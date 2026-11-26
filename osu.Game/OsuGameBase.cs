@@ -683,84 +683,23 @@ namespace osu.Game
 
         protected virtual void InitialiseFonts()
         {
-            AddFont(Resources, @"Fonts/Torus/Torus-Regular");
-            AddFont(Resources, @"Fonts/Torus/Torus-Light");
-            AddFont(Resources, @"Fonts/Torus/Torus-SemiBold");
-            AddFont(Resources, @"Fonts/Torus/Torus-Bold");
+            EzBundledFontBootstrap.Register(this);
 
-            AddFont(Resources, @"Fonts/Torus-Alternate/Torus-Alternate-Regular");
-            AddFont(Resources, @"Fonts/Torus-Alternate/Torus-Alternate-Light");
-            AddFont(Resources, @"Fonts/Torus-Alternate/Torus-Alternate-SemiBold");
-            AddFont(Resources, @"Fonts/Torus-Alternate/Torus-Alternate-Bold");
-
-            AddFont(Resources, @"Fonts/Inter/Inter-Regular");
-            AddFont(Resources, @"Fonts/Inter/Inter-RegularItalic");
-            AddFont(Resources, @"Fonts/Inter/Inter-Light");
-            AddFont(Resources, @"Fonts/Inter/Inter-LightItalic");
-            AddFont(Resources, @"Fonts/Inter/Inter-SemiBold");
-            AddFont(Resources, @"Fonts/Inter/Inter-SemiBoldItalic");
-            AddFont(Resources, @"Fonts/Inter/Inter-Bold");
-            AddFont(Resources, @"Fonts/Inter/Inter-BoldItalic");
-
-            // Localized system outline faces must precede Noto CJK so empty-name scans prefer them.
+            // Localized system outline faces must precede packaged Noto TTF in the empty-name fallback chain.
             EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
 
-            AddFont(Resources, @"Fonts/Noto/Noto-Basic");
-            AddFont(Resources, @"Fonts/Noto/Noto-Bopomofo");
-            AddFont(Resources, @"Fonts/Noto/Noto-CJK-Basic");
-            AddFont(Resources, @"Fonts/Noto/Noto-CJK-Compatibility");
-            AddFont(Resources, @"Fonts/Noto/Noto-Hangul");
-            AddFont(Resources, @"Fonts/Noto/Noto-Thai");
-
-            // Emoji glyph fallback order (empty FontName scan): system colour emoji → packaged
-            // Twemoji / NotoColorEmoji → BMFont Noto-Emoji (monochrome).
+            // Emoji fallback (empty FontName): system colour emoji → packaged Twemoji / seguiemj.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
 
-            const string twemoji = @"Fonts/Twemoji/Twemoji.Mozilla";
-
-            if (resourcesContainFont(twemoji))
-            {
-                try
-                {
-                    AddOutlineFont(Resources, twemoji);
-                }
-                catch
-                {
-                    // Optional packaged colour emoji (CC BY 4.0 Twemoji / Mozilla COLR).
-                }
-            }
-
-            const string color_emoji = @"Fonts/Emoji/NotoColorEmoji-Regular";
-
-            if (resourcesContainFont(color_emoji))
-            {
-                try
-                {
-                    AddOutlineFont(Resources, color_emoji);
-                }
-                catch
-                {
-                    // Optional extra outline fallback after system / Twemoji.
-                }
-            }
-
-            try
-            {
-                Fonts.AddTextureSource(new GlyphStore(Resources, @"Fonts/Emoji/Noto-Emoji", Host.CreateTextureLoaderStore(Resources)));
-            }
-            catch
-            {
-                // Silent BMFont hole-fill when system / outline colour sources miss a codepoint.
-            }
-
-            AddFont(Resources, @"Fonts/Venera/Venera-Light");
-            AddFont(Resources, @"Fonts/Venera/Venera-Bold");
-            AddFont(Resources, @"Fonts/Venera/Venera-Black");
+            tryAddPackagedOutlineFont(@"Fonts/Twemoji/Twemoji.Mozilla");
+            tryAddPackagedOutlineFont(@"Fonts/Emoji/seguiemj");
+            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }
 
-        private bool resourcesContainFont(string assetName)
+        /// <summary>Whether an outline/bitmap font asset exists under <see cref="Resources"/> (probes common extensions).</summary>
+        internal bool ResourcesContainFont(string assetName)
         {
             // OutlineFont ResourceStore probes these extensions.
             foreach (string ext in new[] { ".ttf", ".otf", ".ttc", ".woff", string.Empty })
@@ -772,6 +711,21 @@ namespace osu.Game
             }
 
             return false;
+        }
+
+        private void tryAddPackagedOutlineFont(string assetName)
+        {
+            if (!ResourcesContainFont(assetName))
+                return;
+
+            try
+            {
+                AddOutlineFont(Resources, assetName);
+            }
+            catch
+            {
+                // Packaged colour/outline emoji is optional.
+            }
         }
 
         protected override void LoadComplete()

@@ -21,7 +21,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
         /// <summary>
         /// Registers localized (CJK etc.) outline fonts into the empty-name fallback chain.
-        /// Must run before Noto CJK BMFont so missing glyphs prefer the user's system localized face.
+        /// Must run before packaged Noto TTF so missing glyphs prefer the user's system localized face.
         /// </summary>
         public static void RegisterLocalizedFallbacks(OsuGameBase game, Ez2ConfigManager ezConfig)
         {
@@ -43,7 +43,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
         /// <summary>
         /// Registers the platform / configured colour emoji font into the global FontStore fallback chain.
-        /// Must run before resource BMFont emoji. Empty config = auto-detect; otherwise use the chosen family.
+        /// Must run before packaged colour emoji. Empty config = auto-detect; otherwise use the chosen family.
         /// </summary>
         public static void RegisterSystemEmojiFallback(OsuGameBase game, Ez2ConfigManager ezConfig)
         {
@@ -70,7 +70,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             if (entry == null)
             {
-                Logger.Log("Ez system emoji: no platform emoji font found; BMFont / resource emoji remain fallbacks.", Ez2ConfigManager.LOGGER_NAME);
+                Logger.Log("Ez system emoji: no platform emoji font found; packaged emoji remains fallback.", Ez2ConfigManager.LOGGER_NAME);
                 return;
             }
 

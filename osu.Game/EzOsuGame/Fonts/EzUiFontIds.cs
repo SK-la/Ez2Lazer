@@ -16,7 +16,7 @@ namespace osu.Game.EzOsuGame.Fonts
         public const string NUMERIC = "EzSys-Numeric";
 
         /// <summary>
-        /// Platform colour emoji outline font, registered ahead of resource BMFont emoji for empty-name fallback.
+        /// Platform colour emoji outline font, registered ahead of packaged colour emoji for empty-name fallback.
         /// </summary>
         public const string EMOJI = "EzSys-Emoji";
     }
