@@ -19,13 +19,12 @@ namespace osu.Game.EzOsuGame.Fonts
         /// <summary>
         /// Optional Noto outline files (drop TTF/OTF beside <c>LICENSE.txt</c>). Each name is probed with <see cref="OsuGameBase.ResourcesContainFont"/>.
         /// </summary>
+        /// <summary>简体中文随包回退（拉丁由 <see cref="inter_variable"/> 覆盖）。</summary>
         private static readonly string[] noto_outline_assets =
         {
             @"Fonts/Noto/NotoSansSC-VF",
             @"Fonts/Noto/NotoSansSC-Regular",
             @"Fonts/Noto/NotoSansSC-Medium",
-            @"Fonts/Noto/NotoSansJP-Regular",
-            @"Fonts/Noto/NotoSansKR-Regular",
         };
 
         public static void Register(OsuGameBase game)
