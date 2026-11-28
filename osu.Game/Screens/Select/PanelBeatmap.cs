@@ -335,9 +335,9 @@ namespace osu.Game.Screens.Select
             void updateStarFilterIcon()
             {
                 // Mirrors the system sorting and grouping read from; the panel's own stars stay official.
-                bool useSunnyMetric = EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Id == EzRulesetReadout.SUNNY;
+                bool useSsrMetric = EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Rating == EzAnalysisSystem.SSR;
 
-                starCounter.Icon = useSunnyMetric
+                starCounter.Icon = useSsrMetric
                     ? FontAwesome.Solid.Moon
                     : FontAwesome.Solid.Star;
             }

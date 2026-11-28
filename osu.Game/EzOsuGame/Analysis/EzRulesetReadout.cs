@@ -9,6 +9,7 @@ using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.LocalProfile;
+using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Mina;
 
 namespace osu.Game.EzOsuGame.Analysis
@@ -38,15 +39,14 @@ namespace osu.Game.EzOsuGame.Analysis
     }
 
     /// <summary>
-    /// One selectable readout for a ruleset: which system's rating it renders, and which system holds the skill
-    /// star shown beside the official one.
+    /// One selectable readout for a ruleset: the rating, skill star, and chart-axis systems it presents.
     /// </summary>
     /// <remarks>
-    /// A readout carries no axis vocabulary, no applicability predicate and no revision. It only names two
-    /// <see cref="EzAnalysisSystem"/> values; which of them exist for a ruleset is decided by ruleset identity in
+    /// A readout carries no axis vocabulary, no applicability predicate and no revision. It only names the
+    /// <see cref="EzAnalysisSystem"/> values to read; which of them exist for a ruleset is decided by ruleset identity in
     /// <see cref="EzRulesetReadout.All"/>.
     /// </remarks>
-    public readonly record struct EzReadout(string Id, LocalisableString Name, EzAnalysisSystem Rating, EzAnalysisSystem SkillRating);
+    public readonly record struct EzReadout(string Id, LocalisableString Name, EzAnalysisSystem Rating, EzAnalysisSystem SkillRating, EzAnalysisSystem SkillAxisSystem);
 
     /// <summary>
     /// The readouts a ruleset offers, and the stored-value reads behind them.
@@ -56,20 +56,25 @@ namespace osu.Game.EzOsuGame.Analysis
         public const string OFFICIAL = "official";
         public const string SUNNY = "sunny";
         public const string PPP = "ppp";
+        public const string KEY_PATTERN = "keypattern";
 
         private static readonly EzReadout sunny = new EzReadout(
-            SUNNY, EzSettingsStrings.PANEL_VARIANT_SUNNY, EzAnalysisSystem.SSR, EzAnalysisSystem.SSR);
+            SUNNY, EzSettingsStrings.PANEL_VARIANT_SUNNY, EzAnalysisSystem.SSR, EzAnalysisSystem.SSR, EzAnalysisSystem.SSR);
 
         private static readonly EzReadout ppp = new EzReadout(
-            PPP, EzSettingsStrings.PANEL_VARIANT_PPP, EzAnalysisSystem.PPP, EzAnalysisSystem.PPP);
+            PPP, EzSettingsStrings.PANEL_VARIANT_PPP, EzAnalysisSystem.PPP, EzAnalysisSystem.PPP, EzAnalysisSystem.PPP);
 
         private static readonly EzReadout official_msd = new EzReadout(
-            OFFICIAL, EzSettingsStrings.PANEL_VARIANT_MINA, EzAnalysisSystem.Official, EzAnalysisSystem.Mina);
+            OFFICIAL, EzSettingsStrings.PANEL_VARIANT_MINA, EzAnalysisSystem.Official, EzAnalysisSystem.Mina, EzAnalysisSystem.Mina);
 
         private static readonly EzReadout official_ppp = new EzReadout(
-            OFFICIAL, EzSettingsStrings.PANEL_VARIANT_OFFICIAL, EzAnalysisSystem.Official, EzAnalysisSystem.PPP);
+            OFFICIAL, EzSettingsStrings.PANEL_VARIANT_OFFICIAL, EzAnalysisSystem.Official, EzAnalysisSystem.PPP, EzAnalysisSystem.PPP);
 
-        private static readonly EzReadout[] mania_readouts = [official_msd, sunny, ppp];
+        private static readonly EzReadout key_pattern = new EzReadout(
+            KEY_PATTERN, EzEnumMetaCache<EzAnalysisSystem>.Meta(EzAnalysisSystem.KeyPattern).DisplayName,
+            EzAnalysisSystem.SSR, EzAnalysisSystem.SSR, EzAnalysisSystem.KeyPattern);
+
+        private static readonly EzReadout[] mania_readouts = [official_msd, sunny, ppp, key_pattern];
 
         private static readonly EzReadout[] other_readouts = [official_ppp, ppp];
 

@@ -264,7 +264,9 @@ namespace osu.Game.Screens.Select
 
             return Task.Run(() =>
             {
-                var byHash = ezAnalysisCache.GetChartSkillTagsForHashes(beatmapList.Select(static b => b.Hash));
+                int rulesetOnlineId = ruleset.Value?.OnlineID ?? -1;
+                EzAnalysisSystem skillAxisSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+                var byHash = ezAnalysisCache.GetSkillAxisTagsForHashes(beatmapList.Select(static b => b.Hash), skillAxisSystem, rulesetOnlineId);
                 var resolved = new Dictionary<BeatmapInfo, string[]>(beatmapList.Count);
 
                 foreach (var beatmap in beatmapList)

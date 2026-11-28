@@ -20,9 +20,9 @@ using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
-using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern;
+using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
@@ -381,6 +381,71 @@ namespace osu.Game.EzOsuGame.Analysis
             int rulesetOnlineId = -1)
             => skillProvider?.GetBeatmapSkillAxisForHashes(beatmapHashes, system, axisId, rulesetOnlineId)
                ?? new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /// <summary>Stored chart-skill axes for many hashes, keyed by beatmap hash and axis id.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> GetBeatmapSkillAxesForHashes(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId)
+        {
+            ArgumentNullException.ThrowIfNull(beatmapHashes);
+
+            string[] hashes = beatmapHashes.Where(static hash => !string.IsNullOrEmpty(hash)).Distinct(StringComparer.Ordinal).ToArray();
+            string[] axisIds = EzSkillTagUtil.AxisIds(system, rulesetOnlineId).ToArray();
+
+            if (hashes.Length == 0 || axisIds.Length == 0)
+                return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+
+            var valuesByHash = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+
+            foreach (string axisId in axisIds)
+            {
+                foreach (var (hash, value) in GetBeatmapSkillAxisForHashes(hashes, system, axisId, rulesetOnlineId))
+                {
+                    if (!valuesByHash.TryGetValue(hash, out var values))
+                        valuesByHash[hash] = values = new Dictionary<string, double>(StringComparer.Ordinal);
+
+                    values[axisId] = value;
+                }
+            }
+
+            return valuesByHash.ToDictionary(
+                static pair => pair.Key,
+                static pair => (IReadOnlyDictionary<string, double>)pair.Value,
+                StringComparer.Ordinal);
+        }
+
+        /// <summary>Stored skill-axis tags for many hashes, ordered by descending axis value.</summary>
+        public IReadOnlyDictionary<string, string[]> GetSkillAxisTagsForHashes(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId)
+        {
+            var valuesByHash = GetBeatmapSkillAxesForHashes(beatmapHashes, system, rulesetOnlineId);
+            var result = new Dictionary<string, string[]>(valuesByHash.Count, StringComparer.Ordinal);
+
+            foreach (var (hash, values) in valuesByHash)
+            {
+                string[] tags = EzSkillTagUtil.FromAxes(system, rulesetOnlineId, values).Select(static tag => tag.Id).ToArray();
+
+                if (tags.Length > 0)
+                    result[hash] = tags;
+            }
+
+            return result;
+        }
+
+        /// <summary>Stored prominent tags for one chart using its selected readout's skill-axis system.</summary>
+        public IReadOnlyList<EzSkillTag> GetSkillAxisTags(string hash, EzAnalysisSystem system, int rulesetOnlineId)
+        {
+            if (string.IsNullOrEmpty(hash))
+                return Array.Empty<EzSkillTag>();
+
+            var valuesByHash = GetBeatmapSkillAxesForHashes([hash], system, rulesetOnlineId);
+            return valuesByHash.TryGetValue(hash, out var values)
+                ? EzSkillTagUtil.FromAxes(system, rulesetOnlineId, values)
+                : Array.Empty<EzSkillTag>();
+        }
 
         /// <summary>Stored CSI pattern tags for many hashes. L1 rows only.</summary>
         public IReadOnlyDictionary<string, string[]> GetChartSkillTagsForHashes(IEnumerable<string> beatmapHashes)
