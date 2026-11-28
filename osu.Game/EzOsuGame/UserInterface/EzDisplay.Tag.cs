@@ -42,7 +42,6 @@ namespace osu.Game.EzOsuGame.UserInterface
     public partial class EzDisplayTag : CompositeDrawable
     {
         private const int max_visible_tags = 10;
-        private const int max_skill_tags = 3;
         private const float tag_corner_radius = EzUIStyleV1.CORNER_RADIUS_CHIP;
 
         private readonly FillFlowContainer tagFlow;
@@ -251,7 +250,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             int remaining = max_visible_tags;
 
-            var prominentTags = EzSkillTagUtil.SelectProminent(skillTags, max_skill_tags);
+            var prominentTags = EzSkillTagUtil.SelectProminent(skillTags, EzSkillTagUtil.MAX_PROMINENT_TAGS);
 
             for (int index = 0; index < prominentTags.Count; index++)
             {

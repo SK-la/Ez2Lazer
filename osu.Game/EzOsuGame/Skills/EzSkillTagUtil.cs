@@ -20,6 +20,8 @@ namespace osu.Game.EzOsuGame.Skills
     /// <summary>Resolves the prominent chart-skill axes for a selected skill system.</summary>
     public static class EzSkillTagUtil
     {
+        public const int MAX_PROMINENT_TAGS = 3;
+
         private readonly record struct AxisDefinition(string Id, EzSkillChip Chip, double DisplayMinimum = 0);
 
         /// <summary>Axis ids that can be presented as tags for one system and ruleset.</summary>

@@ -327,8 +327,11 @@ namespace osu.Game.EzOsuGame.Analysis
         public EzAnalysisResult? TryGet(BeatmapInfo beatmap, IReadOnlyList<Mod>? mods)
         {
             ArgumentNullException.ThrowIfNull(beatmap);
-            return liveMetrics.Get(new EzAnalysisLiveCache.AnalysisKey(beatmap.Hash, beatmap.Ruleset.OnlineID, EzAnalysisLookupCache.ComputeModsSignature(mods)));
+            return tryGetLive(beatmap.Hash, beatmap.Ruleset.OnlineID, EzAnalysisLookupCache.ComputeModsSignature(mods));
         }
+
+        private EzAnalysisResult? tryGetLive(string hash, int rulesetOnlineId, int modsSignature)
+            => liveMetrics.Get(new EzAnalysisLiveCache.AnalysisKey(hash, rulesetOnlineId, modsSignature));
 
         /// <summary>
         /// Cached result, or a synchronous pass into the shared store when absent.
@@ -415,8 +418,57 @@ namespace osu.Game.EzOsuGame.Analysis
                 StringComparer.Ordinal);
         }
 
-        /// <summary>Stored skill-axis tags for many hashes, ordered by relative strength.</summary>
-        public IReadOnlyDictionary<string, string[]> GetSkillAxisTagsForHashes(
+        internal IReadOnlyDictionary<BeatmapInfo, string[]> GetProminentSkillTagsForBeatmaps(
+            IEnumerable<BeatmapInfo> beatmaps,
+            IReadOnlyList<Mod>? mods,
+            CancellationToken cancellationToken)
+        {
+            int modsSignature = EzAnalysisLookupCache.ComputeModsSignature(mods);
+            var result = new Dictionary<BeatmapInfo, string[]>();
+
+            foreach (var rulesetGroup in beatmaps.GroupBy(static beatmap => beatmap.Ruleset.OnlineID))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                int rulesetOnlineId = rulesetGroup.Key;
+                EzAnalysisSystem system = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+
+                if (system == EzAnalysisSystem.None)
+                    continue;
+
+                var storedMisses = new List<BeatmapInfo>();
+
+                foreach (var beatmap in rulesetGroup)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (string.IsNullOrEmpty(beatmap.Hash))
+                        continue;
+
+                    if (tryGetLive(beatmap.Hash, rulesetOnlineId, modsSignature) is { } live)
+                        result[beatmap] = prominentTagIds(EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, live));
+                    else
+                        storedMisses.Add(beatmap);
+                }
+
+                if (storedMisses.Count == 0)
+                    continue;
+
+                var storedTags = getStoredProminentSkillTags(storedMisses.Select(static beatmap => beatmap.Hash), system, rulesetOnlineId);
+
+                foreach (var beatmap in storedMisses)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (storedTags.TryGetValue(beatmap.Hash, out string[]? tags))
+                        result[beatmap] = tags;
+                }
+            }
+
+            return result;
+        }
+
+        private IReadOnlyDictionary<string, string[]> getStoredProminentSkillTags(
             IEnumerable<string> beatmapHashes,
             EzAnalysisSystem system,
             int rulesetOnlineId)
@@ -426,7 +478,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
             foreach (var (hash, values) in valuesByHash)
             {
-                string[] tags = EzSkillTagUtil.FromAxes(system, rulesetOnlineId, values).Select(static tag => tag.Id).ToArray();
+                string[] tags = prominentTagIds(EzSkillTagUtil.FromAxes(system, rulesetOnlineId, values));
 
                 if (tags.Length > 0)
                     result[hash] = tags;
@@ -434,6 +486,9 @@ namespace osu.Game.EzOsuGame.Analysis
 
             return result;
         }
+
+        private static string[] prominentTagIds(IReadOnlyList<EzSkillTag> tags)
+            => EzSkillTagUtil.SelectProminent(tags, EzSkillTagUtil.MAX_PROMINENT_TAGS).Select(static tag => tag.Id).ToArray();
 
         /// <summary>Stored skill-axis tags for one chart.</summary>
         public IReadOnlyList<EzSkillTag> GetSkillAxisTags(string hash, EzAnalysisSystem system, int rulesetOnlineId)

@@ -257,28 +257,8 @@ namespace osu.Game.Screens.Select
             IEnumerable<BeatmapInfo> beatmaps,
             CancellationToken cancellationToken)
         {
-            var beatmapList = beatmaps.Distinct().ToList();
-
-            if (beatmapList.Count == 0)
-                return Task.FromResult<IReadOnlyDictionary<BeatmapInfo, string[]>>(new Dictionary<BeatmapInfo, string[]>());
-
-            return Task.Run(() =>
-            {
-                int rulesetOnlineId = ruleset.Value?.OnlineID ?? -1;
-                EzAnalysisSystem skillAxisSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
-                var byHash = ezAnalysisCache.GetSkillAxisTagsForHashes(beatmapList.Select(static b => b.Hash), skillAxisSystem, rulesetOnlineId);
-                var resolved = new Dictionary<BeatmapInfo, string[]>(beatmapList.Count);
-
-                foreach (var beatmap in beatmapList)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (byHash.TryGetValue(beatmap.Hash, out string[]? tags))
-                        resolved[beatmap] = tags;
-                }
-
-                return (IReadOnlyDictionary<BeatmapInfo, string[]>)resolved;
-            }, cancellationToken);
+            var activeMods = Criteria?.Mods;
+            return Task.Run(() => ezAnalysisCache.GetProminentSkillTagsForBeatmaps(beatmaps, activeMods, cancellationToken), cancellationToken);
         }
 
         private Task<IReadOnlyDictionary<BeatmapInfo, double>> getPpValuesForOperationsAsync(IEnumerable<BeatmapInfo> beatmaps, CancellationToken cancellationToken)
