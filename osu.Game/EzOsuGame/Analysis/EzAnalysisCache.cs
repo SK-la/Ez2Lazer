@@ -415,7 +415,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 StringComparer.Ordinal);
         }
 
-        /// <summary>Stored skill-axis tags for many hashes, ordered by descending axis value.</summary>
+        /// <summary>Stored skill-axis tags for many hashes, ordered by relative strength.</summary>
         public IReadOnlyDictionary<string, string[]> GetSkillAxisTagsForHashes(
             IEnumerable<string> beatmapHashes,
             EzAnalysisSystem system,
@@ -435,7 +435,7 @@ namespace osu.Game.EzOsuGame.Analysis
             return result;
         }
 
-        /// <summary>Stored prominent tags for one chart using its selected readout's skill-axis system.</summary>
+        /// <summary>Stored skill-axis tags for one chart.</summary>
         public IReadOnlyList<EzSkillTag> GetSkillAxisTags(string hash, EzAnalysisSystem system, int rulesetOnlineId)
         {
             if (string.IsNullOrEmpty(hash))

@@ -14,19 +14,19 @@ using osu.Game.EzOsuGame.Skills.SSR;
 
 namespace osu.Game.EzOsuGame.Skills
 {
-    /// <summary>A named chart-skill axis and its current value.</summary>
-    public readonly record struct EzSkillTag(string Id, EzSkillChip Chip, double Value);
+    /// <summary>A named chart-skill axis, its value, and its relative strength within the selected system.</summary>
+    public readonly record struct EzSkillTag(string Id, EzSkillChip Chip, double Value, double RelativeStrength);
 
     /// <summary>Resolves the prominent chart-skill axes for a selected skill system.</summary>
     public static class EzSkillTagUtil
     {
-        private readonly record struct AxisDefinition(string Id, EzSkillChip Chip);
+        private readonly record struct AxisDefinition(string Id, EzSkillChip Chip, double DisplayMinimum = 0);
 
         /// <summary>Axis ids that can be presented as tags for one system and ruleset.</summary>
         public static IReadOnlyList<string> AxisIds(EzAnalysisSystem system, int rulesetOnlineId)
             => axesFor(system, rulesetOnlineId).Select(static axis => axis.Id).ToArray();
 
-        /// <summary>Builds positive, finite axis tags in descending value order.</summary>
+        /// <summary>Builds visible axis tags in descending relative strength.</summary>
         public static IReadOnlyList<EzSkillTag> FromAxes(
             EzAnalysisSystem system,
             int rulesetOnlineId,
@@ -38,13 +38,50 @@ namespace osu.Game.EzOsuGame.Skills
             if (maxTags <= 0)
                 return Array.Empty<EzSkillTag>();
 
-            return axesFor(system, rulesetOnlineId)
-                   .Select(axis => (Axis: axis, Value: values.GetValueOrDefault(axis.Id)))
-                   .Where(static entry => double.IsFinite(entry.Value) && entry.Value > 0)
-                   .OrderByDescending(static entry => entry.Value)
+            var axes = axesFor(system, rulesetOnlineId)
+                       .Select(axis => (Axis: axis, Value: values.GetValueOrDefault(axis.Id)))
+                       .Where(static entry => double.IsFinite(entry.Value) && entry.Value > 0 && entry.Value >= entry.Axis.DisplayMinimum)
+                       .ToArray();
+
+            double sharedMaximum = axes.Select(static entry => entry.Value).DefaultIfEmpty(0).Max();
+
+            return axes
+                   .Select(entry => new EzSkillTag(
+                       entry.Axis.Id,
+                       entry.Axis.Chip,
+                       entry.Value,
+                       sharedMaximum > 0 ? entry.Value / sharedMaximum : 0))
+                   .OrderByDescending(static tag => tag.RelativeStrength)
                    .Take(maxTags)
-                   .Select(static entry => new EzSkillTag(entry.Axis.Id, entry.Axis.Chip, entry.Value))
                    .ToArray();
+        }
+
+        /// <summary>Returns a dominant cluster of up to <paramref name="maxTags"/> tags; ties stay with the higher cluster.</summary>
+        public static IReadOnlyList<EzSkillTag> SelectProminent(IReadOnlyList<EzSkillTag> tags, int maxTags)
+        {
+            ArgumentNullException.ThrowIfNull(tags);
+
+            if (maxTags <= 0 || tags.Count == 0)
+                return Array.Empty<EzSkillTag>();
+
+            var ordered = tags.OrderByDescending(static tag => tag.RelativeStrength).ToArray();
+            var selected = new List<EzSkillTag>(Math.Min(maxTags, ordered.Length));
+
+            for (int i = 0; i < ordered.Length && selected.Count < maxTags; i++)
+            {
+                if (i > 0 && i + 1 < ordered.Length)
+                {
+                    double gapToHigher = ordered[i - 1].RelativeStrength - ordered[i].RelativeStrength;
+                    double gapToLower = ordered[i].RelativeStrength - ordered[i + 1].RelativeStrength;
+
+                    if (gapToLower < gapToHigher)
+                        break;
+                }
+
+                selected.Add(ordered[i]);
+            }
+
+            return selected;
         }
 
         /// <summary>Reads a system's chart axes from an analysis result and orders the corresponding tags.</summary>
@@ -59,7 +96,27 @@ namespace osu.Game.EzOsuGame.Skills
                 var values = new Dictionary<string, double>(radar.Count, StringComparer.Ordinal);
 
                 for (int i = 0; i < radar.Count; i++)
-                    values[radar[i].Axis] = radar[i].Value;
+                {
+                    string label = radar[i].Axis;
+
+                    if (EzSunnySrSkillAxisExtensions.TryParse(label, out var parsed))
+                    {
+                        values[parsed.ToMetaId()] = radar[i].Value;
+                        continue;
+                    }
+
+                    foreach (var axis in EzSunnySrSkillAxisExtensions.ChartAxes)
+                    {
+                        var meta = axis.Meta();
+
+                        if (string.Equals(label, meta.NameZh, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(label, meta.NameEn, StringComparison.OrdinalIgnoreCase))
+                        {
+                            values[axis.ToMetaId()] = radar[i].Value;
+                            break;
+                        }
+                    }
+                }
 
                 return FromAxes(system, rulesetOnlineId, values, maxTags);
             }
@@ -73,7 +130,7 @@ namespace osu.Game.EzOsuGame.Skills
             {
                 case EzAnalysisSystem.Mina when rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID:
                     return EzMinaSkillAxisExtensions.RadarAxes
-                                             .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Chip()))
+                                             .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Chip(), EzMinaPlayerSkillModeData.DISPLAY_MIN))
                                              .ToArray();
 
                 case EzAnalysisSystem.PPP when EzPPPSkillCatalog.SupportsRuleset(rulesetOnlineId):
@@ -96,5 +153,6 @@ namespace osu.Game.EzOsuGame.Skills
                     return Array.Empty<AxisDefinition>();
             }
         }
+
     }
 }

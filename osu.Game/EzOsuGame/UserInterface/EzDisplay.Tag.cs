@@ -219,12 +219,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             try
             {
                 if (cache.TryGet(beatmap, activeMods) is { } live)
-                {
-                    var liveTags = EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, live);
-
-                    if (liveTags.Count > 0)
-                        return liveTags.ToArray();
-                }
+                    return EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, live).ToArray();
 
                 var storedTags = cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
 
@@ -256,11 +251,14 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             int remaining = max_visible_tags;
 
-            foreach (var (tag, index) in skillTags.Take(max_skill_tags).Select((tag, index) => (tag, index)))
+            var prominentTags = EzSkillTagUtil.SelectProminent(skillTags, max_skill_tags);
+
+            for (int index = 0; index < prominentTags.Count; index++)
             {
                 if (remaining <= 0)
                     break;
 
+                var tag = prominentTags[index];
                 var skillTag = new SkillChipTag(tag.Chip, index == 0)
                 {
                     Action = () => songSelect?.AddToSearch($@"skill:{tag.Id}"),
