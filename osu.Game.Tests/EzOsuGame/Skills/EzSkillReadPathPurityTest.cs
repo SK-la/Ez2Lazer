@@ -2,10 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Skills;
+using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.Tests.Database;
@@ -46,6 +48,30 @@ namespace osu.Game.Tests.EzOsuGame.Skills
 
                 Assert.That(refreshed.Keys, Is.EquivalentTo(new[] { stored_hash, initially_missing_hash }));
                 Assert.That(refreshed[initially_missing_hash][EzMinaSkillAxis.Overall.ToMetaId()], Is.EqualTo(12).Within(1e-9));
+            });
+        }
+
+        [Test]
+        public void Large_CSI_axis_read_batches_only_the_requested_LN_axes()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
+                const string stored_hash = "large-csi-axis-stored";
+
+                store.WriteBeatmapSystemSkills(stored_hash, EzAnalysisSystem.CSI, new Dictionary<string, double>
+                {
+                    [EzManiaLNAxis.Density.ToId()] = 0.75,
+                    ["rc_ln"] = 0.95,
+                }, rulesetOnlineId: 3);
+
+                var hashes = Enumerable.Range(0, 1024).Select(static i => $"large-csi-axis-miss-{i}").Append(stored_hash);
+                var result = provider.GetBeatmapSkillsForHashes(hashes, EzAnalysisSystem.CSI, 3, [EzManiaLNAxis.Density.ToId()]);
+
+                Assert.That(result.Keys, Is.EquivalentTo(new[] { stored_hash }));
+                Assert.That(result[stored_hash].Keys, Is.EquivalentTo(new[] { EzManiaLNAxis.Density.ToId() }));
+                Assert.That(result[stored_hash][EzManiaLNAxis.Density.ToId()], Is.EqualTo(0.75).Within(1e-9));
             });
         }
 

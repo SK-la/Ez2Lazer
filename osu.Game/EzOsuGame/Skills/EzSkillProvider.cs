@@ -220,8 +220,17 @@ namespace osu.Game.EzOsuGame.Skills
             IEnumerable<string> beatmapHashes,
             EzAnalysisSystem system,
             int rulesetOnlineId = -1)
+            => GetBeatmapSkillsForHashes(beatmapHashes, system, rulesetOnlineId, EzSkillTagUtil.AxisIds(system, rulesetOnlineId));
+
+        /// <summary>Stored axes for many charts, restricted to the requested axis ids.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> GetBeatmapSkillsForHashes(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            IReadOnlyList<string> axisIds)
         {
             ArgumentNullException.ThrowIfNull(beatmapHashes);
+            ArgumentNullException.ThrowIfNull(axisIds);
 
             if (system == EzAnalysisSystem.None)
                 return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
@@ -235,7 +244,7 @@ namespace osu.Game.EzOsuGame.Skills
                 return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
 
             if (hashes.Length > session_memo_capacity)
-                return getBeatmapSkillsFromAxisSessionCache(hashes, system, rulesetOnlineId);
+                return getBeatmapSkillsFromAxisSessionCache(hashes, system, rulesetOnlineId, axisIds);
 
             int version = system.CurrentVersion();
             var result = new Dictionary<string, IReadOnlyDictionary<string, double>>(hashes.Length, StringComparer.Ordinal);
@@ -289,11 +298,12 @@ namespace osu.Game.EzOsuGame.Skills
         private IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> getBeatmapSkillsFromAxisSessionCache(
             IEnumerable<string> beatmapHashes,
             EzAnalysisSystem system,
-            int rulesetOnlineId)
+            int rulesetOnlineId,
+            IReadOnlyList<string> axisIds)
         {
             var valuesByHash = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
 
-            foreach (string axisId in EzSkillTagUtil.AxisIds(system, rulesetOnlineId))
+            foreach (string axisId in axisIds)
             {
                 foreach (var (hash, value) in GetBeatmapSkillAxisForHashes(beatmapHashes, system, axisId, rulesetOnlineId))
                 {

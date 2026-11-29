@@ -126,35 +126,65 @@ namespace osu.Game.EzOsuGame.Skills
             return FromAxes(system, rulesetOnlineId, analysis.AxesOf(system), maxTags);
         }
 
+        /// <summary>Builds LN tags from the same normalized spokes and subtype substitutions used by the mania radar.</summary>
+        public static IReadOnlyList<EzSkillTag> FromLnAxes(
+            IReadOnlyDictionary<string, double> values,
+            double holdRatio,
+            int keyCount,
+            int maxTags = int.MaxValue)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+
+            if (maxTags <= 0)
+                return Array.Empty<EzSkillTag>();
+
+            var axes = new List<(EzSkillTag Tag, float Normalized)>();
+
+            foreach (var axis in EzLnSkillRadar.BuildAxes(holdRatio, values, keyCount))
+            {
+                if (axis.Id == null || axis.Normalized <= 0 || !EzManiaLNAxisExtensions.TryParse(axis.Id, out var parsedAxis))
+                    continue;
+
+                axes.Add((new EzSkillTag(axis.Id, parsedAxis.Meta().Chip, axis.RawValue, 0), axis.Normalized));
+            }
+
+            double sharedMaximum = axes.Select(static entry => entry.Normalized).DefaultIfEmpty(0).Max();
+
+            return axes
+                   .Select(entry => entry.Tag with { RelativeStrength = sharedMaximum > 0 ? entry.Normalized / sharedMaximum : 0 })
+                   .OrderByDescending(static tag => tag.RelativeStrength)
+                   .Take(maxTags)
+                   .ToArray();
+        }
+
         private static IReadOnlyList<AxisDefinition> axesFor(EzAnalysisSystem system, int rulesetOnlineId)
         {
             switch (system)
             {
                 case EzAnalysisSystem.Mina when rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID:
                     return EzMinaSkillAxisExtensions.RadarAxes
-                                             .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Chip(), EzMinaPlayerSkillModeData.DISPLAY_MIN))
-                                             .ToArray();
+                                                    .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Chip(), EzMinaPlayerSkillModeData.DISPLAY_MIN))
+                                                    .ToArray();
 
                 case EzAnalysisSystem.PPP when EzPPPSkillCatalog.SupportsRuleset(rulesetOnlineId):
                     return EzPPPSkillCatalog.MetricsFor(rulesetOnlineId)
-                                             .Where(static spec => spec.InRadar && !spec.MetricId.StartsWith("_pad", StringComparison.Ordinal))
-                                             .Select(static spec => new AxisDefinition(spec.ChartSkillId, new EzSkillChip(spec.DisplayName, spec.AccentHex)))
-                                             .ToArray();
+                                            .Where(static spec => spec.InRadar && !spec.MetricId.StartsWith("_pad", StringComparison.Ordinal))
+                                            .Select(static spec => new AxisDefinition(spec.ChartSkillId, new EzSkillChip(spec.DisplayName, spec.AccentHex)))
+                                            .ToArray();
 
                 case EzAnalysisSystem.SSR when EzSSRUnit.SupportsRuleset(rulesetOnlineId):
                     return EzSunnySrSkillAxisExtensions.ChartAxes
-                                                   .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Meta().Chip))
-                                                   .ToArray();
+                                                       .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Meta().Chip))
+                                                       .ToArray();
 
                 case EzAnalysisSystem.KeyPattern when EzKeyPatternUnit.SupportsRuleset(rulesetOnlineId):
                     return EzKeyPatternAxisExtensions.RadarAxes
-                                                    .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Meta().Chip))
-                                                    .ToArray();
+                                                     .Select(static axis => new AxisDefinition(axis.ToMetaId(), axis.Meta().Chip))
+                                                     .ToArray();
 
                 default:
                     return Array.Empty<AxisDefinition>();
             }
         }
-
     }
 }

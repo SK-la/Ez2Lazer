@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -21,8 +22,11 @@ using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Skills;
+using osu.Game.EzOsuGame.Skills.Dan;
+using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -49,6 +53,7 @@ namespace osu.Game.EzOsuGame.UserInterface
         private readonly FillFlowContainer tagFlow;
 
         private ScheduledDelegate? scheduledTagUpdate;
+        private CancellationTokenSource? skillTagCancellationSource;
         private int skillTagRequestId;
         private Bindable<string>? analysisSystemSelection;
 
@@ -86,6 +91,13 @@ namespace osu.Game.EzOsuGame.UserInterface
 
                 if (selected)
                     scheduleTagUpdate();
+                else
+                {
+                    skillTagRequestId++;
+                    scheduledTagUpdate?.Cancel();
+                    scheduledTagUpdate = null;
+                    cancelSkillTagCalculation();
+                }
             }
         }
 
@@ -136,6 +148,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             skillTagRequestId++;
             scheduledTagUpdate?.Cancel();
             scheduledTagUpdate = null;
+            cancelSkillTagCalculation();
 
             if (!IsLoaded)
                 return;
@@ -145,6 +158,23 @@ namespace osu.Game.EzOsuGame.UserInterface
                 updateTags();
                 scheduledTagUpdate = null;
             }, beatmap != null ? 50 : 0);
+        }
+
+        private void cancelSkillTagCalculation()
+        {
+            var cancellationSource = Interlocked.Exchange(ref skillTagCancellationSource, null);
+
+            if (cancellationSource == null)
+                return;
+
+            try
+            {
+                cancellationSource.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The worker disposes the source after it no longer uses the token.
+            }
         }
 
         protected override void LoadComplete()
@@ -201,64 +231,124 @@ namespace osu.Game.EzOsuGame.UserInterface
                 return;
 
             var detachedTarget = target.Detach();
+            var cancellationSource = new CancellationTokenSource();
+            skillTagCancellationSource = cancellationSource;
 
-            Task.Run(() => getSkillAxisTags(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, selected, useCurrentModLiveAxes)).ContinueWith(t =>
+            Task.Run(() => getSkillAxisTagsAsync(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, selected, useCurrentModLiveAxes,
+                cancellationSource.Token), cancellationSource.Token).ContinueWith(t =>
             {
                 EzSkillTag[] cachedTags = t.Status == TaskStatus.RanToCompletion ? t.GetResultSafely() : [];
+                cancellationSource.Dispose();
 
                 Schedule(() =>
                 {
+                    Interlocked.CompareExchange(ref skillTagCancellationSource, null, cancellationSource);
+
                     if (!isCurrent(requestId, hash))
                         return;
 
                     rebuildTagFlow(cachedTags);
                 });
-            });
+            }, cancellationSource.Token);
         }
 
         private bool hasHighDifferenceConversionMods(IReadOnlyList<Mod>? activeMods)
             => activeMods is { Count: > 0 }
                && ezConfigStore.ModImpactUnit.GetRelevantMods(activeMods, LeaderboardModFilter.Conversion).Length > 0;
 
-        private static EzSkillTag[] getSkillAxisTags(
+        private static async Task<EzSkillTag[]> getSkillAxisTagsAsync(
             EzAnalysisCache cache,
             BeatmapInfo beatmap,
             EzAnalysisSystem system,
             int rulesetOnlineId,
             IReadOnlyList<Mod>? activeMods,
             bool allowMemoryCompute,
-            bool useCurrentModLiveAxes)
+            bool useCurrentModLiveAxes,
+            CancellationToken cancellationToken)
         {
             try
             {
-                IReadOnlyList<Mod>? analysisMods = activeMods;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                if (!useCurrentModLiveAxes)
+                bool useLnSkillAxes = shouldUseLnSkillAxes(cache, beatmap, system, rulesetOnlineId, out double holdRatio, out int keyCount);
+                bool useModdedLiveAxes = useCurrentModLiveAxes && allowMemoryCompute;
+                IReadOnlyList<EzSkillTag> storedTags = Array.Empty<EzSkillTag>();
+
+                if (!useModdedLiveAxes)
                 {
-                    var storedTags = cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
+                    storedTags = useLnSkillAxes
+                        ? getStoredLnSkillTags(cache, beatmap, rulesetOnlineId, holdRatio, keyCount)
+                        : cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
 
                     if (storedTags.Count > 0 || !allowMemoryCompute)
                         return storedTags.ToArray();
-
-                    analysisMods = Array.Empty<Mod>();
                 }
 
+                IReadOnlyList<Mod>? analysisMods = useModdedLiveAxes ? activeMods : Array.Empty<Mod>();
+
                 if (cache.TryGet(beatmap, analysisMods) is { } live)
-                    return EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, live).ToArray();
+                    return getTagsFromAnalysis(system, rulesetOnlineId, live, useLnSkillAxes, holdRatio, keyCount);
 
                 if (!allowMemoryCompute)
-                    return [];
+                    return storedTags.ToArray();
 
-                var computed = cache.GetOrCompute(beatmap, beatmap.Ruleset, analysisMods);
-                return computed is { } result
-                    ? EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, result).ToArray()
+                var analysis = await cache.GetAnalysisAsync(
+                    beatmap,
+                    beatmap.Ruleset,
+                    analysisMods,
+                    cancellationToken,
+                    SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE).ConfigureAwait(false);
+
+                return analysis is { } result
+                    ? getTagsFromAnalysis(system, rulesetOnlineId, result, useLnSkillAxes, holdRatio, keyCount)
                     : [];
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch
             {
                 return [];
             }
         }
+
+        private static bool shouldUseLnSkillAxes(EzAnalysisCache cache, BeatmapInfo beatmap, EzAnalysisSystem system, int rulesetOnlineId, out double holdRatio, out int keyCount)
+        {
+            holdRatio = 0;
+            keyCount = 0;
+
+            if (rulesetOnlineId != EzLocalProfileConstants.MANIA_RULESET_ID || system != EzAnalysisSystem.Mina)
+                return false;
+
+            EzPersistedChartDan? persistedChartDan = null;
+
+            if ((int)Math.Round(beatmap.Difficulty.CircleSize) <= 0)
+                cache.TryGetPersistedChartDan(beatmap, out persistedChartDan);
+
+            return EzLnSkillRadar.ShouldUseLnAxes(beatmap, persistedChartDan, out holdRatio, out keyCount);
+        }
+
+        private static EzSkillTag[] getStoredLnSkillTags(EzAnalysisCache cache, BeatmapInfo beatmap, int rulesetOnlineId, double holdRatio, int keyCount)
+        {
+            string[] axisIds = EzManiaLNAxisExtensions.All.Select(static axis => axis.ToId()).ToArray();
+            var storedAxes = cache.GetBeatmapSkillAxesForHashes([beatmap.Hash], EzAnalysisSystem.CSI, rulesetOnlineId, axisIds);
+
+            return storedAxes.TryGetValue(beatmap.Hash, out var values)
+                ? EzSkillTagUtil.FromLnAxes(values, holdRatio, keyCount).ToArray()
+                : [];
+        }
+
+        private static EzSkillTag[] getTagsFromAnalysis(
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            in EzAnalysisResult analysis,
+            bool useLnSkillAxes,
+            double holdRatio,
+            int keyCount)
+            => useLnSkillAxes
+                ? EzSkillTagUtil.FromLnAxes(analysis.AxesOf(EzAnalysisSystem.CSI), holdRatio, keyCount).ToArray()
+                : EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, analysis).ToArray();
 
         private bool isCurrent(int requestId, string hash)
             => requestId == skillTagRequestId
@@ -335,6 +425,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                 analysisSystemSelection = null;
                 scheduledTagUpdate?.Cancel();
                 scheduledTagUpdate = null;
+                cancelSkillTagCalculation();
                 skillTagRequestId++;
                 beatmap = null;
             }
@@ -350,7 +441,6 @@ namespace osu.Game.EzOsuGame.UserInterface
             private bool altHighlightActive;
             private Colour4 accent;
             private Colour4 idleBackground;
-            private Colour4 idleForeground;
 
             public SkillChipTag(EzSkillChip chip, bool dominant)
             {
@@ -397,7 +487,6 @@ namespace osu.Game.EzOsuGame.UserInterface
             {
                 accent = Colour4.FromHex(chip.AccentHex);
                 idleBackground = accent.Opacity(dominant ? 0.38f : 0.18f);
-                idleForeground = accent;
 
                 CornerRadius = tag_corner_radius;
                 Masking = true;
@@ -416,7 +505,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                         {
                             Text = chip.Name,
                             Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
-                            Colour = idleForeground,
+                            Colour = colourProvider.Content2,
                             Margin = new MarginPadding { Horizontal = 4, Vertical = 1 },
                         }
                     }
@@ -429,7 +518,6 @@ namespace osu.Game.EzOsuGame.UserInterface
                     return;
 
                 background.FadeColour(altHighlightActive ? accent.Opacity(0.55f) : idleBackground, 200, Easing.OutQuint);
-                label.FadeColour(altHighlightActive ? Colour4.White : idleForeground, 200, Easing.OutQuint);
             }
         }
 

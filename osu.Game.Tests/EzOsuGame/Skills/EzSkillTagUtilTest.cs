@@ -1,11 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
+using osu.Game.EzOsuGame.Skills.SkillTag;
 
 namespace osu.Game.Tests.EzOsuGame.Skills
 {
@@ -57,6 +59,40 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             Assert.That(readout.Rating, Is.EqualTo(EzAnalysisSystem.SSR));
             Assert.That(readout.SkillRating, Is.EqualTo(EzAnalysisSystem.SSR));
             Assert.That(readout.SkillAxisSystem, Is.EqualTo(EzAnalysisSystem.KeyPattern));
+        }
+
+        [Test]
+        public void Long_note_tags_follow_radar_spokes_and_keymode_subtype_rules()
+        {
+            var axes = new Dictionary<string, double>
+            {
+                [EzManiaLNAxis.Density.ToId()] = 0.5,
+                [EzManiaLNAxis.Overlap.ToId()] = 2,
+                [EzManiaLNAxis.Release.ToId()] = 20,
+                [EzManiaLNAxis.Chord.ToId()] = 0.5,
+                [EzManiaLNAxis.HoldP90.ToId()] = 400,
+                [EzManiaLNAxis.General.ToId()] = 0.25,
+                [EzManiaLNAxis.Inverse.ToId()] = 0.6,
+                [EzManiaLNAxis.ReleaseSubtype.ToId()] = 0.8,
+                [EzManiaLNAxis.Tech.ToId()] = 0.3,
+                ["rc_ln"] = 100,
+            };
+
+            var sevenKeyTags = EzSkillTagUtil.FromLnAxes(axes, holdRatio: 0.5, keyCount: 7);
+            var fourKeyTags = EzSkillTagUtil.FromLnAxes(axes, holdRatio: 0.5, keyCount: 4);
+
+            Assert.That(sevenKeyTags.Select(static tag => tag.Id), Is.EquivalentTo(new[]
+            {
+                EzManiaLNAxis.General.ToId(),
+                EzManiaLNAxis.Density.ToId(),
+                EzManiaLNAxis.Inverse.ToId(),
+                EzManiaLNAxis.ReleaseSubtype.ToId(),
+                EzManiaLNAxis.Tech.ToId(),
+                EzManiaLNAxis.HoldP90.ToId(),
+            }));
+            Assert.That(sevenKeyTags[0].Id, Is.EqualTo(EzManiaLNAxis.ReleaseSubtype.ToId()));
+            Assert.That(fourKeyTags.Select(static tag => tag.Id), Does.Contain(EzManiaLNAxis.Release.ToId()));
+            Assert.That(fourKeyTags.Select(static tag => tag.Id), Does.Not.Contain(EzManiaLNAxis.ReleaseSubtype.ToId()));
         }
 
         private static EzSkillTag tag(string id, double relativeStrength)
