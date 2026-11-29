@@ -327,7 +327,11 @@ namespace osu.Game.Screens.Select
                 updateKeyCount();
             }, true);
 
-            mods.BindValueChanged(_ => updateKeyCount(), true);
+            mods.BindValueChanged(_ =>
+            {
+                updateKeyCount();
+                ezDisplayTag.RefreshSkillTags();
+            }, true);
 
             ezAnalysisFilter = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisFilter);
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
@@ -335,9 +339,9 @@ namespace osu.Game.Screens.Select
             void updateStarFilterIcon()
             {
                 // Mirrors the system sorting and grouping read from; the panel's own stars stay official.
-                bool useSunnyMetric = EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Id == EzRulesetReadout.SUNNY;
+                bool useSsrMetric = EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Rating == EzAnalysisSystem.SSR;
 
-                starCounter.Icon = useSunnyMetric
+                starCounter.Icon = useSsrMetric
                     ? FontAwesome.Solid.Moon
                     : FontAwesome.Solid.Star;
             }
@@ -494,7 +498,8 @@ namespace osu.Game.Screens.Select
             if (Item == null)
                 return;
 
-            // L3 may finish before KPS is ready under mods; star/pp pills still need the live cache entry.
+            // L3 may finish before KPS is ready under mods; star/pp pills and skill chips still need the live cache entry.
+            ezDisplayTag.RefreshSkillTags();
             updateEzDisplay();
 
             if (!EzSongSelectAnalysisDisplay.ShouldApplyPanelKpsUpdate(ezAnalysisResult, mods.Value))

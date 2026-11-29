@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using osu.Framework.Localisation;
+using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Skills.Dan;
 
 namespace osu.Game.EzOsuGame.Skills.SkillTag
 {
@@ -21,9 +23,32 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         public const double SUBTYPE_REPLACE_MIN = 0.2;
 
         public readonly record struct Axis(
+            string? Id,
             LocalisableString Label,
             double RawValue,
             float Normalized);
+
+        /// <summary>Whether a chart should use the independent LN axis set instead of RC skill axes.</summary>
+        public static bool ShouldUseLnAxes(int keyCount, double holdRatio, int holdCount)
+            => keyCount > 0 && EzDanAlgorithm.AllowsPersistedChartLnHalf(keyCount, holdRatio, holdCount);
+
+        /// <summary>Resolves the same LN gate inputs used by chart selection surfaces.</summary>
+        public static bool ShouldUseLnAxes(BeatmapInfo beatmapInfo, EzPersistedChartDan? persistedChartDan, out double holdRatio, out int keyCount)
+        {
+            ArgumentNullException.ThrowIfNull(beatmapInfo);
+
+            keyCount = (int)Math.Round(beatmapInfo.Difficulty.CircleSize);
+
+            if (keyCount <= 0 && persistedChartDan is { KeyCount: > 0 })
+                keyCount = persistedChartDan.KeyCount;
+
+            holdRatio = EzHoldMetrics.HoldRatio(beatmapInfo);
+
+            if (double.IsNaN(holdRatio))
+                holdRatio = 0;
+
+            return ShouldUseLnAxes(keyCount, holdRatio, EzHoldMetrics.TryHoldCountFromBeatmapInfo(beatmapInfo));
+        }
 
         /// <summary>Spoke order, with the normalisation cap each raw value is divided by.</summary>
         private static readonly (EzManiaLNAxis Axis, double Cap)[] spokes =
@@ -57,7 +82,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
             var result = new List<Axis>(spokes.Length + 1)
             {
                 // Hold: the value is the base ratio, and only a general LN subtype may stand in for it.
-                substituteOrDefault(hold_label, holdRatio, cap: 1, axes, EzManiaLNAxis.General),
+                substituteOrDefault(null, hold_label, holdRatio, cap: 1, axes, EzManiaLNAxis.General),
             };
 
             foreach (var (axis, cap) in spokes)
@@ -65,8 +90,8 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
                 bool replaceable = keyCount == 7 || axis != EzManiaLNAxis.Release;
 
                 result.Add(replaceable && replacements.TryGetValue(axis, out var subtype)
-                    ? substituteOrDefault(axis.Meta().DisplayName, get(axes, axis), cap, axes, subtype)
-                    : structureOnly(axis.Meta().DisplayName, get(axes, axis), cap));
+                    ? substituteOrDefault(axis.ToId(), axis.Meta().DisplayName, get(axes, axis), cap, axes, subtype)
+                    : structureOnly(axis.ToId(), axis.Meta().DisplayName, get(axes, axis), cap));
             }
 
             return result;
@@ -77,21 +102,21 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         private static double get(IReadOnlyDictionary<string, double> axes, EzManiaLNAxis axis)
             => axes.GetValueOrDefault(axis.ToId(), 0);
 
-        private static Axis substituteOrDefault(LocalisableString label, double raw, double cap, IReadOnlyDictionary<string, double> axes, EzManiaLNAxis subtype)
+        private static Axis substituteOrDefault(string? defaultId, LocalisableString label, double raw, double cap, IReadOnlyDictionary<string, double> axes, EzManiaLNAxis subtype)
         {
             if (axes.TryGetValue(subtype.ToId(), out double score) && double.IsFinite(score) && score >= SUBTYPE_REPLACE_MIN)
             {
                 double clamped = Math.Clamp(score, 0, 1);
-                return new Axis(subtype.Meta().DisplayName, clamped, (float)clamped);
+                return new Axis(subtype.ToId(), subtype.Meta().DisplayName, clamped, (float)clamped);
             }
 
-            return structureOnly(label, raw, cap);
+            return structureOnly(defaultId, label, raw, cap);
         }
 
-        private static Axis structureOnly(LocalisableString label, double raw, double cap)
+        private static Axis structureOnly(string? id, LocalisableString label, double raw, double cap)
         {
             double safe = double.IsFinite(raw) && raw > 0 ? raw : 0;
-            return new Axis(label, safe, normalize(safe, cap));
+            return new Axis(id, label, safe, normalize(safe, cap));
         }
 
         private static float normalize(double raw, double cap)

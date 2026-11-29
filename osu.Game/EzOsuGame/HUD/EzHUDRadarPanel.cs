@@ -599,7 +599,7 @@ namespace osu.Game.EzOsuGame.HUD
 
             // Decided before the values land: the long-note frame has its own axis set, and painting the RC frame
             // first would visibly morph into it.
-            if (expectsLnSkillRadar(keyCount, holdRatio, holdCount))
+            if (EzLnSkillRadar.ShouldUseLnAxes(keyCount, holdRatio, holdCount))
             {
                 applyLnSkillRadar(EzLnSkillRadar.BuildAxes(holdRatio, structureAxes, keyCount));
                 return;
@@ -632,17 +632,6 @@ namespace osu.Game.EzOsuGame.HUD
         private static double displayValue(double value) => double.IsFinite(value) && value >= EzMinaPlayerSkillModeData.DISPLAY_MIN ? value : 0;
 
         private static IReadOnlyDictionary<string, double> structureAxesOf(in EzAnalysisResult analysis) => analysis.AxesOf(EzAnalysisSystem.CSI);
-
-        /// <summary>
-        /// Synchronous LN/RC pre-judgement from beatmap object counts only (not ChartDan rows).
-        /// </summary>
-        private static bool expectsLnSkillRadar(int keyCount, double holdRatio, int holdCount)
-        {
-            if (keyCount <= 0)
-                return false;
-
-            return EzDanAlgorithm.AllowsPersistedChartLnHalf(keyCount, holdRatio, holdCount);
-        }
 
         /// <summary>
         /// Paints one skill frame. The spokes are fixed by the analysis system's declaration, so an absent value

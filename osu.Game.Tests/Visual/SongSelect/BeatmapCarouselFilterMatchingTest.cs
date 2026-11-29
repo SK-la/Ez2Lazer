@@ -8,7 +8,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics.Carousel;
+using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Mods;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
 using osu.Game.Tests.Resources;
@@ -18,6 +23,15 @@ namespace osu.Game.Tests.Visual.SongSelect
     [TestFixture]
     public partial class BeatmapCarouselFilterMatchingTest
     {
+        private EzAnalysisCache? skillTagAnalysisCache;
+
+        [TearDown]
+        public void TearDownSkillTagAnalysisCache()
+        {
+            skillTagAnalysisCache?.Dispose();
+            skillTagAnalysisCache = null;
+        }
+
         [Test]
         public async Task TestStarFilterUsesTheOfficialBaselineByDefault()
         {
@@ -101,6 +115,63 @@ namespace osu.Game.Tests.Visual.SongSelect
             var results = await matcher.Run(new[] { jackOnly, chordjack, both }.Select(b => new CarouselItem(b)), CancellationToken.None);
 
             Assert.That(results.Select(i => (BeatmapInfo)i.Model), Is.EquivalentTo(new[] { jackOnly, both }));
+        }
+
+        [Test]
+        public async Task TestSkillTagFilterUsesOnlyTagsShownForTheActiveMods()
+        {
+            Ez2ConfigManager config = GlobalConfigStore.EzConfig;
+            GlobalConfigStore.EzConfig = config;
+            string previousSelection = config.Get<string>(Ez2Setting.AnalysisSystemSelection);
+
+            try
+            {
+                var mania = new ManiaRuleset().RulesetInfo;
+                EzReadoutSelection.Store(mania.OnlineID, EzRulesetReadout.OFFICIAL);
+                var beatmaps = TestResources.CreateTestBeatmapSetInfo(2, [mania]).Beatmaps;
+                var visibleTagChart = beatmaps[0];
+                var hiddenTagChart = beatmaps[1];
+                Mod[] activeMods = [new ManiaModDoubleTime()];
+                var liveCache = new EzAnalysisLiveCache();
+                skillTagAnalysisCache = new EzAnalysisCache(liveCache);
+                int activeSignature = EzAnalysisLookupCache.ComputeModsSignature(activeMods);
+                int noModSignature = EzAnalysisLookupCache.ComputeModsSignature(null);
+
+                void seed(BeatmapInfo beatmap, int signature, double stream, double jack)
+                {
+                    liveCache.Set(new EzAnalysisLiveCache.AnalysisKey(beatmap.Hash, mania.OnlineID, signature), new EzAnalysisResult(
+                        new KpsSummary(0, 0, Array.Empty<double>()),
+                        axes: new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                        {
+                            [EzAnalysisSystem.Mina] = new Dictionary<string, double>
+                            {
+                                ["stream"] = stream,
+                                ["jack"] = jack,
+                                ["tech"] = 7.6,
+                            },
+                        }));
+                }
+
+                seed(visibleTagChart, activeSignature, 9.1, 8.3);
+                seed(hiddenTagChart, activeSignature, 8.3, 9.1);
+                seed(hiddenTagChart, noModSignature, 9.1, 8.3);
+
+                var criteria = new FilterCriteria();
+                FilterQueryParser.ApplyQueries(criteria, "skill:stream");
+                var matcher = new BeatmapCarouselFilterMatching(
+                    () => criteria,
+                    (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()),
+                    (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()),
+                    (items, token) => Task.FromResult(skillTagAnalysisCache!.GetProminentSkillTagsForBeatmaps(items, activeMods, token)));
+
+                var results = await matcher.Run(beatmaps.Select(static beatmap => new CarouselItem(beatmap)), CancellationToken.None);
+
+                Assert.That(results.Select(static item => item.Model), Is.EqualTo(new[] { visibleTagChart }));
+            }
+            finally
+            {
+                config.SetValue(Ez2Setting.AnalysisSystemSelection, previousSelection);
+            }
         }
 
         [Test]

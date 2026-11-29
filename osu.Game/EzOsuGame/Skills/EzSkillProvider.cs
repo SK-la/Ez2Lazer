@@ -152,6 +152,11 @@ namespace osu.Game.EzOsuGame.Skills
         private readonly ConcurrentDictionary<(EzAnalysisSystem System, string AxisId, int Ruleset, int Version), IReadOnlyDictionary<string, double>> skillAxisSessionCache
             = new ConcurrentDictionary<(EzAnalysisSystem, string, int, int), IReadOnlyDictionary<string, double>>();
 
+        private readonly Dictionary<(EzAnalysisSystem System, int Ruleset, int Version, string Hash), IReadOnlyDictionary<string, double>> skillAxesByHashSessionCache
+            = new Dictionary<(EzAnalysisSystem, int, int, string), IReadOnlyDictionary<string, double>>();
+
+        private readonly Lock skillAxesByHashSessionLock = new Lock();
+
         /// <summary>
         /// Session memo of CSI pattern tags by hash. Matching filters that mention <c>skill:</c> re-read this on
         /// every keystroke; the memo keeps the tag table for the session.
@@ -205,6 +210,114 @@ namespace osu.Game.EzOsuGame.Skills
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Stored skill axes for many charts. Small hash batches use one Realm read and memoise values and misses;
+        /// larger carousel batches reuse the per-axis session tables instead of retaining a large hash set.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> GetBeatmapSkillsForHashes(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId = -1)
+            => GetBeatmapSkillsForHashes(beatmapHashes, system, rulesetOnlineId, EzSkillTagUtil.AxisIds(system, rulesetOnlineId));
+
+        /// <summary>Stored axes for many charts, restricted to the requested axis ids.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> GetBeatmapSkillsForHashes(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            IReadOnlyList<string> axisIds)
+        {
+            ArgumentNullException.ThrowIfNull(beatmapHashes);
+            ArgumentNullException.ThrowIfNull(axisIds);
+
+            if (system == EzAnalysisSystem.None)
+                return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+
+            string[] hashes = beatmapHashes
+                              .Where(static hash => !string.IsNullOrEmpty(hash))
+                              .Distinct(StringComparer.Ordinal)
+                              .ToArray();
+
+            if (hashes.Length == 0)
+                return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+
+            if (hashes.Length > session_memo_capacity)
+                return getBeatmapSkillsFromAxisSessionCache(hashes, system, rulesetOnlineId, axisIds);
+
+            int version = system.CurrentVersion();
+            var result = new Dictionary<string, IReadOnlyDictionary<string, double>>(hashes.Length, StringComparer.Ordinal);
+
+            lock (skillAxesByHashSessionLock)
+            {
+                var missingHashes = new List<string>();
+
+                foreach (string hash in hashes)
+                {
+                    var key = (system, rulesetOnlineId, version, hash);
+
+                    if (skillAxesByHashSessionCache.TryGetValue(key, out var cached))
+                    {
+                        if (cached.Count > 0)
+                            result[hash] = cached;
+                    }
+                    else
+                        missingHashes.Add(hash);
+                }
+
+                if (missingHashes.Count == 0)
+                    return result;
+
+                var loaded = ChartStore.GetBeatmapSkillsForHashes(
+                    missingHashes,
+                    system,
+                    rulesetOnlineId,
+                    version > 0 ? version : null);
+
+                foreach (string hash in missingHashes)
+                {
+                    var key = (system, rulesetOnlineId, version, hash);
+                    IReadOnlyDictionary<string, double> axes = loaded.TryGetValue(hash, out var values)
+                        ? values
+                        : new Dictionary<string, double>(StringComparer.Ordinal);
+
+                    if (skillAxesByHashSessionCache.Count >= session_memo_capacity && !skillAxesByHashSessionCache.ContainsKey(key))
+                        skillAxesByHashSessionCache.Clear();
+
+                    skillAxesByHashSessionCache[key] = axes;
+
+                    if (axes.Count > 0)
+                        result[hash] = axes;
+                }
+            }
+
+            return result;
+        }
+
+        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> getBeatmapSkillsFromAxisSessionCache(
+            IEnumerable<string> beatmapHashes,
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            IReadOnlyList<string> axisIds)
+        {
+            var valuesByHash = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+
+            foreach (string axisId in axisIds)
+            {
+                foreach (var (hash, value) in GetBeatmapSkillAxisForHashes(beatmapHashes, system, axisId, rulesetOnlineId))
+                {
+                    if (!valuesByHash.TryGetValue(hash, out var values))
+                        valuesByHash[hash] = values = new Dictionary<string, double>(StringComparer.Ordinal);
+
+                    values[axisId] = value;
+                }
+            }
+
+            return valuesByHash.ToDictionary(
+                static pair => pair.Key,
+                static pair => (IReadOnlyDictionary<string, double>)pair.Value,
+                StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -264,6 +377,9 @@ namespace osu.Game.EzOsuGame.Skills
         public void InvalidateSongSelectSkillFilters()
         {
             skillAxisSessionCache.Clear();
+
+            lock (skillAxesByHashSessionLock)
+                skillAxesByHashSessionCache.Clear();
 
             lock (chartSkillTagsSessionLock)
                 chartSkillTagsSessionCache = null;
