@@ -1,0 +1,33 @@
+{
+  "name": "Ez2Lazer · Release body after CI",
+  "description": "发版 workflow 成功后，GitHub Release 说明 = Wiki manifest 同 tag 的 body。",
+  "workflow": {
+    "triggers": [
+      {
+        "git": {
+          "workflowRun": {
+            "repos": ["SK-la/Ez2Lazer"],
+            "workflowNames": [
+              "Auto Release CL (x64 + arm64, 3 platform manual build + package + release)"
+            ],
+            "conclusion": "GIT_WORKFLOW_RUN_CONCLUSION_SUCCESS"
+          }
+        }
+      }
+    ],
+    "actions": [],
+    "prompts": [
+      {
+        "prompt": "Read docs/release-wiki/README.md and follow the cloud read order. Obey release-notes.md and changelog-format.md. Execute only Automation B — Release body after CI in docs/release-wiki/automation-contract.md. Mirror Wiki manifest body to GitHub Release; do not invent release notes."
+      }
+    ],
+    "gitConfig": {
+      "repo": "SK-la/Ez2Lazer",
+      "branch": "master"
+    },
+    "memoryEnabled": true,
+    "agentOptions": {
+      "skipInstall": false
+    }
+  }
+}

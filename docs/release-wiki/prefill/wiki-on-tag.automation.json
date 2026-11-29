@@ -1,0 +1,31 @@
+{
+  "name": "Ez2Lazer · Wiki on tag",
+  "description": "仅 -ez2lazer tag：更新 Wiki 与 changelog-releases.json。触发源 wiki-automation-kick.yml（tag push），与 auto-release 并行。",
+  "workflow": {
+    "triggers": [
+      {
+        "git": {
+          "workflowRun": {
+            "repos": ["SK-la/Ez2Lazer"],
+            "workflowNames": ["wiki-automation-kick.yml"],
+            "conclusion": "GIT_WORKFLOW_RUN_CONCLUSION_SUCCESS"
+          }
+        }
+      }
+    ],
+    "actions": [],
+    "prompts": [
+      {
+        "prompt": "Read docs/release-wiki/README.md and follow the cloud read order. Obey release-notes.md and changelog-format.md. Execute only Automation A — Wiki on tag in docs/release-wiki/automation-contract.md. Parse Instance configuration YAML. Push to wiki_repo using GitHub/wiki credentials. Do not run Automation B."
+      }
+    ],
+    "gitConfig": {
+      "repo": "SK-la/Ez2Lazer",
+      "branch": "master"
+    },
+    "memoryEnabled": true,
+    "agentOptions": {
+      "skipInstall": false
+    }
+  }
+}

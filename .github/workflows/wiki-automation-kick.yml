@@ -1,0 +1,21 @@
+# 仅供 Cursor Automation A 在 tag push 时触发（workflow run completed）。
+# 不修改 Wiki / Release；与 auto-release 并行启动。
+
+name: Wiki automation kick (tag)
+
+on:
+  push:
+    tags:
+      - '*.*.*-ez2lazer'
+
+concurrency:
+  group: wiki-automation-kick-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  kick:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Tag ${{ github.ref_name }} — signal Cursor Wiki automation."
