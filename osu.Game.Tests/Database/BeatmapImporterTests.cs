@@ -707,11 +707,24 @@ namespace osu.Game.Tests.Database
             {
                 var importer = new BeatmapImporter(storage, realm);
                 using var store = new RealmRulesetStore(realm, storage);
+                using var archiveStream = new MemoryStream();
 
-                Live<BeatmapSetInfo>? imported = await importer.Import(new ImportTask(Path.GetDirectoryName(beatmapPath)!));
+                using (var archive = ZipArchive.CreateArchive())
+                {
+                    foreach (string file in Directory.GetFiles(Path.GetDirectoryName(beatmapPath)!))
+                        archive.AddEntry(Path.GetFileName(file), file);
 
-                Assert.That(imported, Is.Not.Null);
-                imported!.PerformRead(beatmapSet => Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1)));
+                    archive.SaveTo(archiveStream, new ZipWriterOptions(CompressionType.Deflate));
+                }
+
+                archiveStream.Position = 0;
+
+                var notification = new ImportProgressNotification();
+                var imported = await importer.Import(notification, new[] { new ImportTask(archiveStream, "2608542 Frums (unknown lambda) - 19ZZ.osz") });
+
+                Assert.That(notification.State, Is.EqualTo(ProgressNotificationState.Completed));
+                Assert.That(imported, Has.Count.EqualTo(1));
+                imported.Single().PerformRead(beatmapSet => Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1)));
             });
         }
 

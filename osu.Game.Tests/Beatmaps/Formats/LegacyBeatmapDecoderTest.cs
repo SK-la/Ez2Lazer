@@ -1250,6 +1250,46 @@ SliderTickRate:1
         }
 
         [Test]
+        public void TestNonFiniteTimingPointBeatLengths()
+        {
+            const string contents = @"osu file format v14
+
+[General]
+AudioFilename: audio.mp3
+Mode: 0
+
+[Metadata]
+Title:non-finite timing
+Artist:non-finite timing
+Creator:non-finite timing
+Version:non-finite timing
+
+[Difficulty]
+HPDrainRate:5
+CircleSize:4
+OverallDifficulty:5
+ApproachRate:5
+SliderMultiplier:1.4
+SliderTickRate:1
+
+[TimingPoints]
+0,500,4,2,0,60,1,0
+-65053,NaN,4,1,3,46,1,8
+100,∞,4,2,0,60,1,0
+
+[HitObjects]
+256,192,1000,1,0
+";
+
+            var decoded = decode(contents);
+            var nanTimingPoint = decoded.ControlPointInfo.TimingPoints.Single(point => point.Time == -65053);
+
+            Assert.That(double.IsNaN(nanTimingPoint.ParsedBeatLength!.Value), Is.True);
+            Assert.That(decoded.ControlPointInfo.TimingPoints.Any(point => point.Time == 100), Is.False);
+            Assert.That(decoded.HitObjects, Has.Count.EqualTo(1));
+        }
+
+        [Test]
         public void TestMalformedTimingPointsAreStillLoaded()
         {
             // 取自 aspire 谱面的行：时间超出 32 位范围、拍号为负、

@@ -500,7 +500,16 @@ namespace osu.Game.Beatmaps.Formats
 
             // beatLength is allowed to be NaN to handle an edge case in which some beatmaps use NaN slider velocity to disable slider tick generation (see LegacyDifficultyControlPoint).
             // BMS / 损坏导出可能写出超出固定解析上限的 beatLength（如 6E+16）；接受有限 double，赋值时再钳制。
-            double beatLength = Parsing.ParseDouble(split[1].Trim(), parseLimit: double.MaxValue, allowNaN: true);
+            double beatLength;
+
+            try
+            {
+                beatLength = Parsing.ParseDouble(split[1].Trim(), parseLimit: double.MaxValue, allowNaN: true);
+            }
+            catch (FormatException)
+            {
+                return;
+            }
 
             // stable 的 BeatLengthAt 仅在继承值为负时相乘。NaN 不满足该判断，
             // 因此保留红线拍长，本点只用于抑制 tick。
@@ -544,9 +553,6 @@ namespace osu.Game.Beatmaps.Formats
 
             if (timingChange)
             {
-                if (double.IsNaN(beatLength))
-                    throw new InvalidDataException("Beat length cannot be NaN in a timing control point");
-
                 var controlPoint = CreateTimingControlPoint();
 
                 // bindable 下限为 0.6ms。stable 保留写入值；Aspire 从此字段还原。
