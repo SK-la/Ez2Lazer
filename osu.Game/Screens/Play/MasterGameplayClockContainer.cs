@@ -12,6 +12,8 @@ using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Overlays;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Storyboards;
 
 namespace osu.Game.Screens.Play
@@ -66,14 +68,34 @@ namespace osu.Game.Screens.Play
         /// </summary>
         /// <param name="working">The beatmap to be used for time and metadata references.</param>
         /// <param name="gameplayStartTime">The latest time which should be used when introducing gameplay. Will be used when skipping forward.</param>
-        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime)
+        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime, bool useClassicGameplayStartTime = false)
             : base(working.Track, applyOffsets: true, requireDecoupling: true)
         {
             beatmap = working.Beatmap;
             track = working.Track;
 
             GameplayStartTime = gameplayStartTime;
-            StartTime = findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
+            StartTime = useClassicGameplayStartTime
+                ? findClassicStartTime(beatmap, working.Storyboard)
+                : findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
+        }
+
+        private static double findClassicStartTime(IBeatmap beatmap, Storyboard storyboard)
+        {
+            int leadInTime = unchecked((int)beatmap.AudioLeadIn);
+            int firstEventTime = unchecked((int)(storyboard.EarliestEventTime ?? 0));
+            leadInTime = Math.Max(unchecked(-firstEventTime), leadInTime);
+
+            if (beatmap.HitObjects.FirstOrDefault() is HitObject first)
+            {
+                int minimumStartTime = first is IHasTimePreempt hasTimePreempt
+                    ? Math.Max(1800, unchecked((int)hasTimePreempt.TimePreempt))
+                    : 1800;
+                int requiredLeadIn = unchecked(minimumStartTime - unchecked((int)first.StartTime));
+                leadInTime = Math.Max(requiredLeadIn, leadInTime);
+            }
+
+            return unchecked(-leadInTime);
         }
 
         private static double findEarliestStartTime(double gameplayStartTime, IBeatmap beatmap, Storyboard storyboard)
