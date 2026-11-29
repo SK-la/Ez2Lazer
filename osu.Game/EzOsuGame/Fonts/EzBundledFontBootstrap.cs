@@ -15,23 +15,9 @@ namespace osu.Game.EzOsuGame.Fonts
     {
         private const string inter_variable = @"Fonts/Inter/InterVariable";
         private const string inter_italic = @"Fonts/Inter/InterVariable-Italic";
-
-        /// <summary>
-        /// Optional Noto outline files (drop TTF/OTF beside <c>LICENSE.txt</c>). Each name is probed with <see cref="OsuGameBase.ResourcesContainFont"/>.
-        /// </summary>
-        /// <summary>简体中文随包回退（拉丁由 <see cref="inter_variable"/> 覆盖）。</summary>
-        private static readonly string[] noto_outline_assets =
-        {
-            @"Fonts/Noto/NotoSansSC-VF",
-            @"Fonts/Noto/NotoSansSC-Regular",
-            @"Fonts/Noto/NotoSansSC-Medium",
-        };
-
-        public static void Register(OsuGameBase game)
-        {
-            RegisterInter(game);
-            RegisterNotoOutlines(game);
-        }
+        private const string inter_instance_prefix = "InterVariable";
+        private const string inter_italic_instance_prefix = "InterVariableItalic";
+        private const string noto_sc_variable = @"Fonts/Noto/NotoSansSC-VF";
 
         /// <summary>Registers bundled Inter variable fonts and their legacy family aliases.</summary>
         public static void RegisterInter(OsuGameBase game)
@@ -59,73 +45,61 @@ namespace osu.Game.EzOsuGame.Fonts
 
             var upright = game.AddVariableFont(game.Resources, inter_variable);
 
-            addTorusFamily(upright, "Light");
-            addTorusFamily(upright, "Regular");
-            addTorusFamily(upright, "Semi Bold", "SemiBold");
-            addTorusFamily(upright, "Bold");
+            addTorusFamily(upright, $"{inter_instance_prefix}-Light", "Light");
+            addTorusFamily(upright, inter_instance_prefix, "Regular");
+            addTorusFamily(upright, $"{inter_instance_prefix}-SemiBold", "SemiBold");
+            addTorusFamily(upright, $"{inter_instance_prefix}-Bold", "Bold");
 
-            upright.AddInstance("Light", "Venera-Light");
-            upright.AddInstance("Bold", "Venera-Bold");
-            upright.AddInstance("Black", "Venera-Black");
+            upright.AddInstance($"{inter_instance_prefix}-Light", "Venera-Light");
+            upright.AddInstance($"{inter_instance_prefix}-Bold", "Venera-Bold");
+            upright.AddInstance($"{inter_instance_prefix}-Black", "Venera-Black");
 
-            addInterFamily(upright, "Light");
-            addInterFamily(upright, "Regular");
-            addInterFamily(upright, "Semi Bold", "SemiBold");
-            addInterFamily(upright, "Bold");
+            addInterFamily(upright, $"{inter_instance_prefix}-Light", "Light");
+            addInterFamily(upright, inter_instance_prefix, "Regular");
+            addInterFamily(upright, $"{inter_instance_prefix}-SemiBold", "SemiBold");
+            addInterFamily(upright, $"{inter_instance_prefix}-Bold", "Bold");
 
             if (!game.ResourcesContainFont(inter_italic))
                 return;
 
             var italic = game.AddVariableFont(game.Resources, inter_italic);
 
-            addInterItalicFamily(italic, "Light");
-            addInterItalicFamily(italic, "Regular");
-            addInterItalicFamily(italic, "Semi Bold", "SemiBold");
-            addInterItalicFamily(italic, "Bold");
+            addInterItalicFamily(italic, $"{inter_italic_instance_prefix}-Light", "Light");
+            addInterItalicFamily(italic, inter_italic_instance_prefix, "Regular");
+            addInterItalicFamily(italic, $"{inter_italic_instance_prefix}-SemiBold", "SemiBold");
+            addInterItalicFamily(italic, $"{inter_italic_instance_prefix}-Bold", "Bold");
         }
 
-        private static void addTorusFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string? suffix = null)
+        private static void addTorusFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string suffix)
         {
-            suffix ??= instance;
-
             store.AddInstance(instance, $"Torus-{suffix}");
             store.AddInstance(instance, $"Torus-Alternate-{suffix}");
         }
 
-        private static void addInterFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string? suffix = null)
+        private static void addInterFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string suffix)
         {
-            suffix ??= instance;
             store.AddInstance(instance, $"Inter-{suffix}");
         }
 
-        private static void addInterItalicFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string? suffix = null)
+        private static void addInterItalicFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string suffix)
         {
-            suffix ??= instance;
             store.AddInstance(instance, $"Inter-{suffix}Italic");
         }
 
         private static void registerNotoOutlines(OsuGameBase game)
         {
-            int loaded = 0;
+            if (!game.ResourcesContainFont(noto_sc_variable))
+                return;
 
-            foreach (string asset in noto_outline_assets)
+            try
             {
-                if (!game.ResourcesContainFont(asset))
-                    continue;
-
-                try
-                {
-                    game.AddOutlineFont(game.Resources, asset);
-                    loaded++;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"Bundled Noto outline skipped ({asset}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
-                }
+                game.AddOutlineFont(game.Resources, noto_sc_variable);
+                Logger.Log("Bundled Noto Sans SC outline registered.", Ez2ConfigManager.LOGGER_NAME);
             }
-
-            if (loaded > 0)
-                Logger.Log($"Bundled Noto outlines registered: {loaded}", Ez2ConfigManager.LOGGER_NAME);
+            catch (Exception ex)
+            {
+                Logger.Log($"Bundled Noto outline skipped ({noto_sc_variable}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
+            }
         }
     }
 }

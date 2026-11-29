@@ -690,11 +690,10 @@ namespace osu.Game
 
             EzBundledFontBootstrap.RegisterNotoOutlines(this);
 
-            // Emoji fallback (empty FontName): system colour emoji → packaged Twemoji / seguiemj.
+            // Emoji fallback (empty FontName): system colour emoji, then bundled colour and monochrome outlines.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
 
             tryAddPackagedOutlineFont(@"Fonts/Emoji/Twemoji.Mozilla");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/seguiemj");
             tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
             tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoEmoji-Regular");
 
