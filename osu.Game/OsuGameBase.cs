@@ -683,10 +683,12 @@ namespace osu.Game
 
         protected virtual void InitialiseFonts()
         {
-            EzBundledFontBootstrap.Register(this);
+            EzBundledFontBootstrap.RegisterInter(this);
 
             // Localized system outline faces must precede packaged Noto TTF in the empty-name fallback chain.
             EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
+
+            EzBundledFontBootstrap.RegisterNotoOutlines(this);
 
             // Emoji fallback (empty FontName): system colour emoji → packaged Twemoji / seguiemj.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
@@ -694,6 +696,7 @@ namespace osu.Game
             tryAddPackagedOutlineFont(@"Fonts/Emoji/Twemoji.Mozilla");
             tryAddPackagedOutlineFont(@"Fonts/Emoji/seguiemj");
             tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
+            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoEmoji-Regular");
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }

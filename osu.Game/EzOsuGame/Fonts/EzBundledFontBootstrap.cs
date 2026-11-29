@@ -29,9 +29,23 @@ namespace osu.Game.EzOsuGame.Fonts
 
         public static void Register(OsuGameBase game)
         {
+            RegisterInter(game);
+            RegisterNotoOutlines(game);
+        }
+
+        /// <summary>Registers bundled Inter variable fonts and their legacy family aliases.</summary>
+        public static void RegisterInter(OsuGameBase game)
+        {
             ArgumentNullException.ThrowIfNull(game);
 
             registerInter(game);
+        }
+
+        /// <summary>Registers bundled Noto outline fonts when present in the resources package.</summary>
+        public static void RegisterNotoOutlines(OsuGameBase game)
+        {
+            ArgumentNullException.ThrowIfNull(game);
+
             registerNotoOutlines(game);
         }
 
