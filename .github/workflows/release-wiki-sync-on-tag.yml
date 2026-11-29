@@ -1,0 +1,38 @@
+name: Release wiki manifest (on tag)
+
+on:
+  push:
+    tags:
+      - '*.*.*-ez2lazer'
+
+concurrency:
+  group: release-wiki-tag-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  wiki-changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Draft wiki changelog manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WIKI_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if (-not $env:GH_TOKEN) {
+            Write-Error 'Missing WIKI_SYNC_TOKEN (or GITHUB_TOKEN) for wiki push.'
+            exit 1
+          }
+          $wikiUrl = "https://x-access-token:${env:GH_TOKEN}@github.com/${env:REPO}.wiki.git"
+          ./scripts/release-wiki/Draft-WikiChangelogFromTag.ps1 `
+            -Tag $env:TAG `
+            -MainRepo $env:REPO `
+            -WikiRemoteUrl $wikiUrl

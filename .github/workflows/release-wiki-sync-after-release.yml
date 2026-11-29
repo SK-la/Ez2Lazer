@@ -1,0 +1,45 @@
+name: Sync release description from wiki
+
+on:
+  workflow_run:
+    workflows: ['Auto Release CL (x64 + arm64, 3 platform manual build + package + release)']
+    types: [completed]
+
+concurrency:
+  group: release-wiki-sync-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  sync-release-notes:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Resolve tag at release commit
+        id: tag
+        shell: pwsh
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $tags = git tag --points-at $env:HEAD_SHA | Where-Object { $_ -match '-ez2lazer$' }
+          if (-not $tags) {
+            Write-Error "No -ez2lazer tag at $env:HEAD_SHA"
+            exit 1
+          }
+          $tag = @($tags | Sort-Object)[-1]
+          "tag_name=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "Resolved tag: $tag"
+
+      - name: Mirror wiki manifest body to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          ./scripts/release-wiki/Sync-ReleaseDescriptionFromWiki.ps1 -Tag $env:TAG -Repo $env:REPO
