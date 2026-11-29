@@ -18,7 +18,7 @@ description: >
 |------|------|----------|
 | **Wiki `changelog-releases.json`** | **游戏内**更新日志列表与正文 | [Ez2Lazer Wiki](https://github.com/SK-la/Ez2Lazer/wiki) |
 | GitHub Release **Description** | 下载页 / 网页读者（可选） | Releases 页面 |
-| `docs/EZ_CHANGELOG_RELEASE_FORMAT.md` | 格式契约 | 主仓库 |
+| `docs/release-wiki/`（云端必读） | 格式、发布说明、Automation 契约 | 主仓库 |
 | Wiki [发布说明规范（中文）](https://github.com/SK-la/Ez2Lazer/wiki/%E5%8F%91%E5%B8%83%E8%AF%B4%E6%98%8E%E8%A7%84%E8%8C%83-%E4%B8%AD%E6%96%87) | 排版与用语习惯 | Wiki |
 
 **约定**：含 Wiki manifest 的客户端在「更新日志」中展示 **Wiki JSON 的 `body`**。只改 Release 不会更新游戏内；未改 Wiki 则游戏内不变。
@@ -43,7 +43,7 @@ Raw（与客户端一致）：
 - `published_at`：ISO 8601 UTC
 - 建议：`prerelease`、`html_url`
 
-示例：主仓 `docs/changelog-releases.example.json`。JSON 内 `body` 用 `\n`，注意转义；保存前校验 JSON。
+示例：主仓 `docs/release-wiki/changelog-releases.example.json`。云端 Automation 读 `docs/release-wiki/README.md`。JSON 内 `body` 用 `\n`，注意转义；保存前校验 JSON。
 
 新发版在 `releases` 中**新增一条**；客户端按 `published_at` 排序。
 
