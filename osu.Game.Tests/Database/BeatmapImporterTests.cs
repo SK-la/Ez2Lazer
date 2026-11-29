@@ -698,33 +698,23 @@ namespace osu.Game.Tests.Database
         [Test]
         public void TestImportAspire19Zz()
         {
-            string? beatmapPath = findAspire19ZzArtifact();
-
-            if (beatmapPath == null)
-                Assert.Ignore("19ZZ Aspire artifact is not available.");
-
             RunTestWithRealmAsync(async (realm, storage) =>
             {
                 var importer = new BeatmapImporter(storage, realm);
                 using var store = new RealmRulesetStore(realm, storage);
-                using var archiveStream = new MemoryStream();
-
-                using (var archive = ZipArchive.CreateArchive())
-                {
-                    foreach (string file in Directory.GetFiles(Path.GetDirectoryName(beatmapPath)!))
-                        archive.AddEntry(Path.GetFileName(file), file);
-
-                    archive.SaveTo(archiveStream, new ZipWriterOptions(CompressionType.Deflate));
-                }
-
-                archiveStream.Position = 0;
+                using var archiveStream = TestResources.OpenResource("Archives/19ZZ-Aspire.osz");
 
                 var notification = new ImportProgressNotification();
-                var imported = await importer.Import(notification, new[] { new ImportTask(archiveStream, "2608542 Frums (unknown lambda) - 19ZZ.osz") });
+                var imported = await importer.Import(notification, new[] { new ImportTask(archiveStream, "19ZZ-Aspire.osz") });
 
                 Assert.That(notification.State, Is.EqualTo(ProgressNotificationState.Completed));
                 Assert.That(imported, Has.Count.EqualTo(1));
-                imported.Single().PerformRead(beatmapSet => Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1)));
+                imported.Single().PerformRead(beatmapSet =>
+                {
+                    Assert.That(beatmapSet.Metadata.Title, Is.EqualTo("19ZZ"));
+                    Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1));
+                    Assert.That(beatmapSet.Beatmaps.Single().DifficultyName, Is.EqualTo("Aspire"));
+                });
             });
         }
 
@@ -1347,33 +1337,6 @@ namespace osu.Game.Tests.Database
             ClassicAssert.AreEqual(expected, includeDeletePending
                 ? realm.All<BeatmapSetInfo>().Count()
                 : realm.All<BeatmapSetInfo>().Count(s => !s.DeletePending));
-        }
-
-        private static string? findAspire19ZzArtifact()
-        {
-            foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
-            {
-                DirectoryInfo? directory = new DirectoryInfo(start);
-
-                while (directory != null)
-                {
-                    string candidate = Path.Combine(directory.FullName, "artifacts", "aspire");
-
-                    if (Directory.Exists(candidate))
-                    {
-                        const string artifact_file_name = "Frums (unknown lambda) - 19ZZ (add222) [Aspire].osu";
-                        string? path = Directory.GetFiles(candidate, "*.osu", SearchOption.AllDirectories)
-                                                .FirstOrDefault(file => string.Equals(Path.GetFileName(file), artifact_file_name, StringComparison.OrdinalIgnoreCase));
-
-                        if (path != null)
-                            return path;
-                    }
-
-                    directory = directory.Parent;
-                }
-            }
-
-            return null;
         }
 
         private static string hashFile(string filename)
