@@ -292,7 +292,7 @@ SliderTickRate:1
 
                     if (Directory.Exists(candidate))
                     {
-                        string[] files = Directory.GetFiles(candidate, "*.osu", SearchOption.AllDirectories);
+                        string[] files = Directory.GetFiles(candidate, "*FM Synthesis Experiment*.osu", SearchOption.AllDirectories);
 
                         if (files.Length > 0)
                             return files[0];
