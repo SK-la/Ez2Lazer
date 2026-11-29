@@ -696,6 +696,26 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void TestImportAspire19Zz()
+        {
+            string? beatmapPath = findAspire19ZzArtifact();
+
+            if (beatmapPath == null)
+                Assert.Ignore("19ZZ Aspire artifact is not available.");
+
+            RunTestWithRealmAsync(async (realm, storage) =>
+            {
+                var importer = new BeatmapImporter(storage, realm);
+                using var store = new RealmRulesetStore(realm, storage);
+
+                Live<BeatmapSetInfo>? imported = await importer.Import(new ImportTask(Path.GetDirectoryName(beatmapPath)!));
+
+                Assert.That(imported, Is.Not.Null);
+                imported!.PerformRead(beatmapSet => Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1)));
+            });
+        }
+
+        [Test]
         public void TestRollbackOnFailure()
         {
             RunTestWithRealmAsync(async (realm, storage) =>
@@ -1314,6 +1334,33 @@ namespace osu.Game.Tests.Database
             ClassicAssert.AreEqual(expected, includeDeletePending
                 ? realm.All<BeatmapSetInfo>().Count()
                 : realm.All<BeatmapSetInfo>().Count(s => !s.DeletePending));
+        }
+
+        private static string? findAspire19ZzArtifact()
+        {
+            foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+            {
+                DirectoryInfo? directory = new DirectoryInfo(start);
+
+                while (directory != null)
+                {
+                    string candidate = Path.Combine(directory.FullName, "artifacts", "aspire");
+
+                    if (Directory.Exists(candidate))
+                    {
+                        const string artifact_file_name = "Frums (unknown lambda) - 19ZZ (add222) [Aspire].osu";
+                        string? path = Directory.GetFiles(candidate, "*.osu", SearchOption.AllDirectories)
+                                                .FirstOrDefault(file => string.Equals(Path.GetFileName(file), artifact_file_name, StringComparison.OrdinalIgnoreCase));
+
+                        if (path != null)
+                            return path;
+                    }
+
+                    directory = directory.Parent;
+                }
+            }
+
+            return null;
         }
 
         private static string hashFile(string filename)

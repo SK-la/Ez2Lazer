@@ -1216,6 +1216,40 @@ SliderTickRate:1
         }
 
         [Test]
+        public void TestNaNStackLeniencyIsAccepted()
+        {
+            const string contents = @"osu file format v14
+
+[General]
+AudioFilename: audio.mp3
+Mode: 0
+StackLeniency: NaN
+
+[Metadata]
+Title:nan stack leniency
+Artist:test
+Creator:test
+Version:test
+
+[Difficulty]
+HPDrainRate:5
+CircleSize:4
+OverallDifficulty:5
+ApproachRate:5
+SliderMultiplier:1.4
+SliderTickRate:1
+
+[HitObjects]
+256,192,1000,1,0
+";
+
+            var decoded = decode(contents);
+
+            Assert.That(float.IsNaN(decoded.StackLeniency), Is.True);
+            Assert.That(decoded.HitObjects, Has.Count.EqualTo(1));
+        }
+
+        [Test]
         public void TestMalformedTimingPointsAreStillLoaded()
         {
             // 取自 aspire 谱面的行：时间超出 32 位范围、拍号为负、
