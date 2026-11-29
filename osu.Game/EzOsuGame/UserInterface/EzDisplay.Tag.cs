@@ -20,6 +20,8 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
@@ -94,6 +96,9 @@ namespace osu.Game.EzOsuGame.UserInterface
         private EzAnalysisCache? analysisCache { get; set; }
 
         [Resolved]
+        private EzConfigStore ezConfigStore { get; set; } = null!;
+
+        [Resolved]
         private Ez2ConfigManager ezConfig { get; set; } = null!;
 
         [Resolved(canBeNull: true)]
@@ -152,6 +157,9 @@ namespace osu.Game.EzOsuGame.UserInterface
             onAltHighlightChanged(EzDisplayTagAltHighlight.Active);
         }
 
+        /// <summary>Refreshes skill chips after the panel's current-mod analysis result changes.</summary>
+        public void RefreshSkillTags() => scheduleTagUpdate();
+
         private void onAltHighlightChanged(bool active)
         {
             if (altHighlightActive == active)
@@ -184,6 +192,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             int rulesetOnlineId = target.Ruleset.OnlineID;
             EzAnalysisSystem skillAxisSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
             IReadOnlyList<Mod>? activeMods = mods?.Value;
+            bool useCurrentModLiveAxes = hasHighDifferenceConversionMods(activeMods);
 
             // Icons / user tags first; skill chips replace the row once the session cache answers.
             rebuildTagFlow(Array.Empty<EzSkillTag>());
@@ -193,7 +202,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             var detachedTarget = target.Detach();
 
-            Task.Run(() => getSkillAxisTags(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, selected)).ContinueWith(t =>
+            Task.Run(() => getSkillAxisTags(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, selected, useCurrentModLiveAxes)).ContinueWith(t =>
             {
                 EzSkillTag[] cachedTags = t.Status == TaskStatus.RanToCompletion ? t.GetResultSafely() : [];
 
@@ -207,25 +216,40 @@ namespace osu.Game.EzOsuGame.UserInterface
             });
         }
 
+        private bool hasHighDifferenceConversionMods(IReadOnlyList<Mod>? activeMods)
+            => activeMods is { Count: > 0 }
+               && ezConfigStore.ModImpactUnit.GetRelevantMods(activeMods, LeaderboardModFilter.Conversion).Length > 0;
+
         private static EzSkillTag[] getSkillAxisTags(
             EzAnalysisCache cache,
             BeatmapInfo beatmap,
             EzAnalysisSystem system,
             int rulesetOnlineId,
             IReadOnlyList<Mod>? activeMods,
-            bool allowMemoryCompute)
+            bool allowMemoryCompute,
+            bool useCurrentModLiveAxes)
         {
             try
             {
-                if (cache.TryGet(beatmap, activeMods) is { } live)
+                IReadOnlyList<Mod>? analysisMods = activeMods;
+
+                if (!useCurrentModLiveAxes)
+                {
+                    var storedTags = cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
+
+                    if (storedTags.Count > 0 || !allowMemoryCompute)
+                        return storedTags.ToArray();
+
+                    analysisMods = Array.Empty<Mod>();
+                }
+
+                if (cache.TryGet(beatmap, analysisMods) is { } live)
                     return EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, live).ToArray();
 
-                var storedTags = cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
+                if (!allowMemoryCompute)
+                    return [];
 
-                if (storedTags.Count > 0 || !allowMemoryCompute)
-                    return storedTags.ToArray();
-
-                var computed = cache.GetOrCompute(beatmap, beatmap.Ruleset, activeMods);
+                var computed = cache.GetOrCompute(beatmap, beatmap.Ruleset, analysisMods);
                 return computed is { } result
                     ? EzSkillTagUtil.FromAnalysis(system, rulesetOnlineId, result).ToArray()
                     : [];

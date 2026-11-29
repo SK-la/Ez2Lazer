@@ -115,8 +115,21 @@ namespace osu.Game.EzOsuGame.Mods
             return mods.Any(static m => m is IApplicableToBeatmapConverter or IApplicableAfterBeatmapConversion);
         }
 
+        /// <summary>Whether mods can alter the converted chart or its hit objects.</summary>
+        public static bool ChangesPlayableContent(IEnumerable<Mod>? mods)
+        {
+            if (mods == null)
+                return false;
+
+            return mods.Any(static m => m is IApplicableToBeatmapConverter
+                                         or IApplicableAfterBeatmapConversion
+                                         or IApplicableToBeatmapProcessor
+                                         or IApplicableToHitObject
+                                         or IApplicableToBeatmap);
+        }
+
         /// <summary>Whether BeatmapInfo.SunnyStarRating (nomod baseline) may be reused without live recompute.</summary>
         public static bool CanUsePersistedSunnySR(IEnumerable<Mod>? mods)
-            => IsNoModRate(Resolve(mods)) && !ChangesPlayableKeys(mods);
+            => IsNoModRate(Resolve(mods)) && !ChangesPlayableContent(mods);
     }
 }

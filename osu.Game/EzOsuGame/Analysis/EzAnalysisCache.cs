@@ -399,23 +399,25 @@ namespace osu.Game.EzOsuGame.Analysis
             if (hashes.Length == 0 || axisIds.Length == 0)
                 return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
 
-            var valuesByHash = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+            var storedValues = skillProvider?.GetBeatmapSkillsForHashes(hashes, system, rulesetOnlineId);
 
-            foreach (string axisId in axisIds)
+            if (storedValues == null || storedValues.Count == 0)
+                return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+
+            var requestedAxisIds = axisIds.ToHashSet(StringComparer.Ordinal);
+            var valuesByHash = new Dictionary<string, IReadOnlyDictionary<string, double>>(storedValues.Count, StringComparer.Ordinal);
+
+            foreach (var (hash, storedAxes) in storedValues)
             {
-                foreach (var (hash, value) in GetBeatmapSkillAxisForHashes(hashes, system, axisId, rulesetOnlineId))
-                {
-                    if (!valuesByHash.TryGetValue(hash, out var values))
-                        valuesByHash[hash] = values = new Dictionary<string, double>(StringComparer.Ordinal);
+                var axes = storedAxes
+                           .Where(pair => requestedAxisIds.Contains(pair.Key))
+                           .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
 
-                    values[axisId] = value;
-                }
+                if (axes.Count > 0)
+                    valuesByHash[hash] = axes;
             }
 
-            return valuesByHash.ToDictionary(
-                static pair => pair.Key,
-                static pair => (IReadOnlyDictionary<string, double>)pair.Value,
-                StringComparer.Ordinal);
+            return valuesByHash;
         }
 
         internal IReadOnlyDictionary<BeatmapInfo, string[]> GetProminentSkillTagsForBeatmaps(

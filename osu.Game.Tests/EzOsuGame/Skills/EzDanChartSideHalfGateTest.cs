@@ -138,6 +138,12 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             Assert.That(EzModRate.AffectsChartSkills((IReadOnlyList<Mod>?)null), Is.False);
             Assert.That(EzModRate.AffectsChartSkills(Array.Empty<Mod>()), Is.False);
             Assert.That(EzModRate.AffectsChartSkills(new ModBeatmapConverterStub()), Is.True);
+
+            Assert.That(EzModRate.ChangesPlayableContent((IReadOnlyList<Mod>?)null), Is.False);
+            Assert.That(EzModRate.ChangesPlayableContent(Array.Empty<Mod>()), Is.False);
+            Assert.That(EzModRate.ChangesPlayableContent(new[] { new ModBeatmapConverterStub() }), Is.True);
+            Assert.That(EzModRate.ChangesPlayableContent(new[] { new ModDifficultyStub() }), Is.False);
+            Assert.That(EzModRate.CanUsePersistedSunnySR(new[] { new ModDifficultyStub() }), Is.True);
         }
 
         private sealed class ModBeatmapConverterStub : Mod, IApplicableToBeatmapConverter
@@ -150,6 +156,20 @@ namespace osu.Game.Tests.EzOsuGame.Skills
 #pragma warning restore CS0672
 
             public void ApplyToBeatmapConverter(IBeatmapConverter beatmapConverter)
+            {
+            }
+        }
+
+        private sealed class ModDifficultyStub : Mod, IApplicableToDifficulty
+        {
+            public override string Name => "stub";
+            public override string Acronym => "ST";
+            public override LocalisableString Description => "stub";
+#pragma warning disable CS0672
+            public override double ScoreMultiplier => 1;
+#pragma warning restore CS0672
+
+            public void ApplyToDifficulty(BeatmapDifficulty difficulty)
             {
             }
         }

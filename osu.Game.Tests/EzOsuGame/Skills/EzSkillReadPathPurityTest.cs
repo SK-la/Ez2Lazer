@@ -4,8 +4,10 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
+using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.Tests.Database;
 
 namespace osu.Game.Tests.EzOsuGame.Skills
@@ -17,6 +19,36 @@ namespace osu.Game.Tests.EzOsuGame.Skills
     [TestFixture]
     public class EzSkillReadPathPurityTest : RealmTest
     {
+        [Test]
+        public void Batch_skill_axis_reads_memoize_values_and_misses_until_invalidated()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
+                const string stored_hash = "batch-axis-stored";
+                const string initially_missing_hash = "batch-axis-missing";
+
+                store.WriteBeatmapMsd(stored_hash, new EzMinaSkillAxisData(10, 1, 2, 3, 4, 5, 6, 7));
+
+                var first = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+
+                Assert.That(first.Keys, Is.EquivalentTo(new[] { stored_hash }));
+                Assert.That(first[stored_hash][EzMinaSkillAxis.Overall.ToMetaId()], Is.EqualTo(10).Within(1e-9));
+
+                store.WriteBeatmapMsd(initially_missing_hash, new EzMinaSkillAxisData(12, 2, 3, 4, 5, 6, 7, 8));
+
+                var stillCached = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+                Assert.That(stillCached.Keys, Is.EquivalentTo(new[] { stored_hash }));
+
+                provider.InvalidateSongSelectSkillFilters();
+                var refreshed = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+
+                Assert.That(refreshed.Keys, Is.EquivalentTo(new[] { stored_hash, initially_missing_hash }));
+                Assert.That(refreshed[initially_missing_hash][EzMinaSkillAxis.Overall.ToMetaId()], Is.EqualTo(12).Within(1e-9));
+            });
+        }
+
         [Test]
         public void Computing_skillsets_on_a_read_does_not_write_verdicts()
         {
