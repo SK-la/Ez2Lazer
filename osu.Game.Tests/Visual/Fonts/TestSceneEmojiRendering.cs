@@ -32,7 +32,7 @@ namespace osu.Game.Tests.Visual.Fonts
             OsuSpriteText inputPreview;
             OsuSpriteText[] staticEmojiTexts = null;
 
-            AddStep("show emoji using Noto-Emoji font", () =>
+            AddStep("show emoji using NotoEmoji-Regular font", () =>
             {
                 // Use StringInfo to split the string into text elements so surrogate-pair emoji are preserved.
                 int[] indices = StringInfo.ParseCombiningCharacters(emojis);
@@ -45,7 +45,7 @@ namespace osu.Game.Tests.Visual.Fonts
                     return new OsuSpriteText
                     {
                         Text = element,
-                        Font = new FontUsage("Noto-Emoji", 48),
+                        Font = new FontUsage("NotoEmoji-Regular", 48),
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopLeft,
                     };
@@ -61,7 +61,7 @@ namespace osu.Game.Tests.Visual.Fonts
                     {
                         new OsuSpriteText
                         {
-                            Text = "Static emoji glyphs (BMFont Noto-Emoji):",
+                            Text = "Monochrome emoji glyphs (NotoEmoji-Regular):",
                             Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
                         },
                     }.Concat(staticEmojiTexts).Concat(new Drawable[]
@@ -101,7 +101,7 @@ namespace osu.Game.Tests.Visual.Fonts
                         },
                         inputPreview = new OsuSpriteText
                         {
-                            Font = new FontUsage("Noto-Emoji", 48),
+                            Font = new FontUsage("NotoEmoji-Regular", 48),
                             Text = emojis,
                         },
                     }).ToArray()

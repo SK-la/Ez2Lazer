@@ -1301,10 +1301,10 @@ namespace osu.Game.EzOsuGame.Configuration
         /// </summary>
         MaterialGlassEdgeSaturation,
 
-        /// <summary>English / Latin system font for default UI (empty = built-in Torus BMFont).</summary>
+        /// <summary>English / Latin system font for default UI (empty = bundled Inter outline).</summary>
         UiFontDefault,
 
-        /// <summary>Localized (CJK etc.) system font for default UI empty-name fallback (empty = Noto BMFont).</summary>
+        /// <summary>Localized (CJK etc.) system font for default UI empty-name fallback (empty = bundled Noto TTF when present).</summary>
         UiFontDefaultLocalized,
 
         /// <summary>English system font for title/alternate (empty = built-in TorusAlternate).</summary>
@@ -1313,7 +1313,7 @@ namespace osu.Game.EzOsuGame.Configuration
         /// <summary>Localized system font for title/alternate empty-name fallback.</summary>
         UiFontTitleAlternateLocalized,
 
-        /// <summary>System font family for numeric display (empty = built-in Venera).</summary>
+        /// <summary>System font family for numeric display (empty = bundled Inter outline mapped to Venera ids).</summary>
         UiFontNumeric,
 
         /// <summary>System colour emoji font (empty = auto-detect platform emoji face).</summary>
