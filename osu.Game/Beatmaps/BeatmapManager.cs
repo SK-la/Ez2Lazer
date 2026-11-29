@@ -695,6 +695,17 @@ namespace osu.Game.Beatmaps
         /// <param name="refetch">Whether to force a refetch from the database to ensure <see cref="BeatmapInfo"/> is up-to-date.</param>
         /// <returns>A <see cref="WorkingBeatmap"/> instance correlating to the provided <see cref="BeatmapInfo"/>.</returns>
         public WorkingBeatmap GetWorkingBeatmap(BeatmapInfo? beatmapInfo, bool refetch = false)
+            => getWorkingBeatmap(beatmapInfo, refetch, refetchIfNotCached: false);
+
+        /// <summary>
+        /// Retrieve a cached <see cref="WorkingBeatmap"/> or create one from the latest database state when no cached instance exists.
+        /// </summary>
+        /// <param name="beatmapInfo">The beatmap to lookup.</param>
+        /// <returns>A <see cref="WorkingBeatmap"/> instance correlating to the provided <see cref="BeatmapInfo"/>.</returns>
+        public WorkingBeatmap GetWorkingBeatmapIfNotCached(BeatmapInfo? beatmapInfo)
+            => getWorkingBeatmap(beatmapInfo, refetch: false, refetchIfNotCached: true);
+
+        private WorkingBeatmap getWorkingBeatmap(BeatmapInfo? beatmapInfo, bool refetch, bool refetchIfNotCached)
         {
             if (beatmapInfo != null)
             {
@@ -707,14 +718,14 @@ namespace osu.Game.Beatmaps
                 bool missingFiles = beatmapInfo.BeatmapSet?.Files.Count == 0;
                 bool missingExternalHosting = isMissingExternalHosting(beatmapInfo, missingFiles);
 
-                if (beatmapInfo.IsManaged)
-                {
-                    beatmapInfo = beatmapInfo.Detach();
-                }
-                else if (refetch)
+                if (refetchIfNotCached || (refetch && !beatmapInfo.IsManaged))
                 {
                     Guid id = beatmapInfo.ID;
-                    beatmapInfo = Realm.Run(r => r.Find<BeatmapInfo>(id)?.Detach()) ?? beatmapInfo;
+                    beatmapInfo = Realm.Run(r => r.Find<BeatmapInfo>(id)?.Detach()) ?? (beatmapInfo.IsManaged ? beatmapInfo.Detach() : beatmapInfo);
+                }
+                else if (beatmapInfo.IsManaged)
+                {
+                    beatmapInfo = beatmapInfo.Detach();
                 }
                 else if ((missingFiles || missingExternalHosting) && beatmapInfo.BeatmapSet != null)
                 {

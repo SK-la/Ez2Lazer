@@ -102,6 +102,29 @@ namespace osu.Game.Tests.Beatmaps
         });
 
         [Test]
+        public void TestRefreshesUncachedBeatmapInfo() => AddStep("run test", () =>
+        {
+            BeatmapSetInfo set = createTwoDifficultySet();
+            var staleBeatmap = set.Beatmaps.First();
+            const string latest_hash = "updated-hash";
+
+            Realm.Write(r =>
+            {
+                var storedBeatmap = r.Find<BeatmapInfo>(staleBeatmap.ID)!;
+                storedBeatmap.File!.File = r.Add(new RealmFile { Hash = latest_hash });
+                storedBeatmap.Hash = latest_hash;
+            });
+
+            Assert.That(staleBeatmap.File?.File.Hash, Is.Not.EqualTo(latest_hash));
+
+            var working = beatmaps.GetWorkingBeatmapIfNotCached(staleBeatmap);
+
+            Assert.That(working.BeatmapInfo.ID, Is.EqualTo(staleBeatmap.ID));
+            Assert.That(working.BeatmapInfo.Hash, Is.EqualTo(latest_hash));
+            Assert.That(working.BeatmapInfo.File?.File.Hash, Is.EqualTo(latest_hash));
+        });
+
+        [Test]
         public void TestSavePreservesCollections() => AddStep("run test", () =>
         {
             var beatmap = Realm.Run(r => r.Find<BeatmapInfo>(importedSet.Beatmaps.First().ID)!.Detach());
