@@ -38,6 +38,7 @@ namespace osu.Game.Tests.Database
                     var beatmap = beatmapSet.Beatmaps.Single();
                     Assert.That(beatmap.DifficultyName, Is.EqualTo("Aspire"));
                     Assert.That(beatmap.TotalObjectCount, Is.EqualTo(4574));
+                    Assert.That(beatmap.StarRating, Is.GreaterThan(0.0));
                     Assert.That(beatmap.HasStoryboard, Is.Not.Null);
                 });
             }
