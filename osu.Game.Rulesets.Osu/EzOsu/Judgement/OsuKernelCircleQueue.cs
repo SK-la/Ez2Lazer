@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Objects;
@@ -26,15 +27,19 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             public double JudgedTime;
         }
 
+        // 按键检索依赖开始时间顺序，Miss 结算则必须按各自截止时间排序。
         private readonly List<Target> targets = new List<Target>();
+        private readonly List<Target> targetsByMissDeadline = new List<Target>();
         private readonly Dictionary<HitObject, Target> byObject = new Dictionary<HitObject, Target>();
         private readonly IOsuJudgementSampleSource samples;
         private readonly Action<OsuJudgementEvent> emit;
         private int cursor;
+        private int missDeadlineCursor;
 
         public OsuKernelCircleQueue(IReadOnlyList<Target> targets, int deadlineOrder, IOsuJudgementSampleSource samples, Action<OsuJudgementEvent> emit)
         {
             this.targets.AddRange(targets);
+            targetsByMissDeadline.AddRange(this.targets.OrderBy(target => target.MissDeadline));
             this.samples = samples;
             this.emit = emit;
             DeadlineOrder = deadlineOrder;
@@ -49,18 +54,25 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
         {
             get
             {
-                advanceCursor();
-                return cursor < targets.Count ? targets[cursor].MissDeadline : null;
+                advanceMissDeadlineCursor();
+                return missDeadlineCursor < targetsByMissDeadline.Count ? targetsByMissDeadline[missDeadlineCursor].MissDeadline : null;
             }
         }
 
         public void SettleAt(double deadline)
         {
-            advanceCursor();
+            advanceMissDeadlineCursor();
 
-            while (cursor < targets.Count)
+            while (missDeadlineCursor < targetsByMissDeadline.Count)
             {
-                var target = targets[cursor];
+                var target = targetsByMissDeadline[missDeadlineCursor];
+
+                if (target.Judged)
+                {
+                    missDeadlineCursor++;
+                    continue;
+                }
+
                 double missTime = target.MissDeadline;
 
                 if (missTime > deadline)
@@ -69,7 +81,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                 target.Judged = true;
                 target.JudgedTime = missTime;
                 emit(OsuJudgementEvent.Hit(target.HitObject, HitResult.Miss, missTime));
-                cursor++;
+                missDeadlineCursor++;
             }
         }
 
@@ -88,7 +100,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                     continue;
 
                 if (time > target.HitObject.StartTime + target.MissWindow)
-                    break;
+                    continue;
 
                 if (!OsuCircleJudgement.IsInHitRadius(position, target.OsuTarget.StackedPosition, target.OsuTarget.Radius))
                     continue;
@@ -133,10 +145,8 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
 
         public bool ForceMiss(HitObject hitObject, double judgementTime)
         {
-            for (int i = 0; i < targets.Count; i++)
+            foreach (var target in targets)
             {
-                var target = targets[i];
-
                 if (target.Judged || !ReferenceEquals(target.HitObject, hitObject))
                     continue;
 
@@ -151,10 +161,8 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
 
         public void FinalizeRemaining()
         {
-            for (int i = 0; i < targets.Count; i++)
+            foreach (var target in targetsByMissDeadline)
             {
-                var target = targets[i];
-
                 if (target.Judged)
                     continue;
 
@@ -178,12 +186,20 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                     cursor = Math.Min(cursor, i);
                 }
             }
+
+            missDeadlineCursor = 0;
         }
 
         private void advanceCursor()
         {
             while (cursor < targets.Count && targets[cursor].Judged)
                 cursor++;
+        }
+
+        private void advanceMissDeadlineCursor()
+        {
+            while (missDeadlineCursor < targetsByMissDeadline.Count && targetsByMissDeadline[missDeadlineCursor].Judged)
+                missDeadlineCursor++;
         }
 
         public static Target? CreateTarget(HitObject hitObject, IBeatmap beatmap, CancellationToken cancellationToken = default)

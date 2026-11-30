@@ -91,6 +91,82 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Judgement
         }
 
         [Test]
+        public void TestHoldCircleDoesNotDelayLaterCircleMiss()
+        {
+            var (beatmap, holdCircle, followingCircle) = createHoldCircleWithFollowingCircle(duration: 500);
+            var samples = new ManualSampleSource();
+            var kernel = new OsuJudgementKernel(beatmap, new OsuJudgementKernelSettings(), samples);
+            var events = new List<OsuJudgementEvent>();
+            kernel.Judged += e => events.Add(e);
+
+            double missWindow = OsuCircleJudgement.AutoMissWindow(holdCircle.HitWindows!);
+            double followingDeadline = followingCircle.StartTime + missWindow;
+            double holdDeadline = holdCircle.EndTime + missWindow;
+
+            Assert.That(followingDeadline, Is.LessThan(holdDeadline));
+            Assert.That(kernel.NextDeadline, Is.EqualTo(followingDeadline));
+
+            kernel.AdvanceTo(followingDeadline);
+
+            Assert.That(events, Has.Count.EqualTo(1));
+            Assert.That(events[0].Target, Is.SameAs(followingCircle));
+            Assert.That(events[0].Time, Is.EqualTo(followingDeadline));
+            Assert.That(kernel.NextDeadline, Is.EqualTo(holdDeadline));
+
+            kernel.RewindTo(followingDeadline - 1);
+
+            Assert.That(kernel.NextDeadline, Is.EqualTo(followingDeadline));
+
+            kernel.AdvanceTo(followingDeadline);
+
+            Assert.That(events, Has.Count.EqualTo(2));
+            Assert.That(events[1].Target, Is.SameAs(followingCircle));
+        }
+
+        [Test]
+        public void TestExpiredHoldCircleWindowDoesNotBlockLaterPress()
+        {
+            var (beatmap, holdCircle, followingCircle) = createHoldCircleWithFollowingCircle(duration: 500);
+            var samples = new ManualSampleSource();
+            var kernel = new OsuJudgementKernel(beatmap, new OsuJudgementKernelSettings(), samples);
+            var events = new List<OsuJudgementEvent>();
+            kernel.Judged += e => events.Add(e);
+
+            double missWindow = OsuCircleJudgement.AutoMissWindow(holdCircle.HitWindows!);
+            double pressTime = holdCircle.StartTime + missWindow + 1;
+
+            Assert.That(pressTime, Is.GreaterThan(holdCircle.StartTime + missWindow));
+            Assert.That(pressTime, Is.LessThan(followingCircle.StartTime + missWindow));
+
+            kernel.AdvanceBefore(pressTime);
+            kernel.ApplyInput(press(pressTime));
+            kernel.AdvanceTo(pressTime);
+
+            var followingCircleEvent = events.Single(e => ReferenceEquals(e.Target, followingCircle));
+            Assert.That(followingCircleEvent.Result.IsHit(), Is.True);
+            Assert.That(followingCircleEvent.Time, Is.EqualTo(pressTime));
+
+            var holdCircleEvent = events.Single(e => ReferenceEquals(e.Target, holdCircle));
+            Assert.That(holdCircleEvent.Result, Is.EqualTo(HitResult.Miss));
+            Assert.That(holdCircleEvent.Time, Is.EqualTo(pressTime));
+        }
+
+        [Test]
+        public void TestHoldCircleDeadlinesAreFrameRateIndependent()
+        {
+            var fineBeatmap = createHoldCircleWithFollowingCircle(duration: 500);
+            double missWindow = OsuCircleJudgement.AutoMissWindow(fineBeatmap.HoldCircle.HitWindows!);
+            double holdDeadline = fineBeatmap.HoldCircle.EndTime + missWindow;
+            var coarseBeatmap = createHoldCircleWithFollowingCircle(duration: 500);
+            var samples = new ManualSampleSource();
+
+            var fine = run(fineBeatmap.Beatmap, samples, Enumerable.Range(0, 300).Select(i => 900.0 + i * 5), Array.Empty<OsuInputEvent>());
+            var coarse = run(coarseBeatmap.Beatmap, samples, new[] { holdDeadline + 100 }, Array.Empty<OsuInputEvent>());
+
+            Assert.That(describe(fine), Is.EqualTo(describe(coarse)));
+        }
+
+        [Test]
         public void TestSliderDeadlinesAreFrameRateIndependent()
         {
             IBeatmap beatmap = createBeatmap(createSlider());
@@ -207,6 +283,21 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Judgement
             beatmap.HitObjects[0] = holdCircle;
 
             return (beatmap, holdCircle);
+        }
+
+        private static (OsuBeatmap Beatmap, HoldCircle HoldCircle, HitCircle FollowingCircle) createHoldCircleWithFollowingCircle(double duration)
+        {
+            var (beatmap, holdCircle) = createHoldCircle(duration);
+            double missWindow = OsuCircleJudgement.AutoMissWindow(holdCircle.HitWindows!);
+            var followingCircle = new HitCircle
+            {
+                StartTime = holdCircle.StartTime + missWindow - 25,
+                Position = centre,
+            };
+            followingCircle.ApplyDefaults(beatmap.ControlPointInfo, beatmap.BeatmapInfo.Difficulty);
+            beatmap.HitObjects.Add(followingCircle);
+
+            return (beatmap, holdCircle, followingCircle);
         }
 
         private class HoldCircle : HitCircle, IHasDuration
