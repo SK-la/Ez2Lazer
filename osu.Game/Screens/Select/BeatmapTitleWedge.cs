@@ -393,7 +393,6 @@ namespace osu.Game.Screens.Select
 
             Task.Run(() =>
             {
-                var beatmapInfo = working.Value.BeatmapInfo;
                 // This can take time as it is a synchronous task.
                 var beatmap = working.Value.Beatmap;
                 var selectedMods = mods.Value;
@@ -405,7 +404,7 @@ namespace osu.Game.Screens.Select
                 int mostCommonBPM = FormatUtils.RoundBPM(60000 / beatmap.GetMostCommonBeatLength(), rate);
 
                 double drainLength = Math.Round(beatmap.CalculateDrainLength() / rate);
-                double hitLength = Math.Round(beatmapInfo.Length / rate);
+                double hitLength = Math.Round((beatmap.HitObjects.LastOrDefault()?.StartTime ?? 0) / rate);
                 double audioLength = working.Value.TrackLoaded ? Math.Round(working.Value.Track.Length / rate) : hitLength;
 
                 Schedule(() =>

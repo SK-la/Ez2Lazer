@@ -84,8 +84,13 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("select imported 19ZZ Aspire", () => Game.PresentBeatmap(importedSet!, beatmap => beatmap.DifficultyName == "Aspire"));
             addWaitStep("wait for 19ZZ Aspire selection", () => Game.Beatmap.Value.BeatmapInfo.Equals(selectedBeatmap), TimeSpan.FromSeconds(30));
 
+            AddStep("simulate stale cached chart length", () => Game.Realm.Write(r =>
+                r.Find<BeatmapInfo>(selectedBeatmap!.ID)!.Length = 2_000_000_000_000));
             AddStep("enable default Aspire settings", () => Game.SelectedMods.Value = new Mod[] { new OsuModAspire() });
             AddStep("verify default Aspire autoplay", () => Assert.That(Game.SelectedMods.Value.OfType<OsuModAspire>().Single().Autoplay.Value, Is.True));
+            AddUntilStep("display chart length from the final object timestamp",
+                () => Game.ChildrenOfType<BeatmapTitleWedge.Statistic>().Any(statistic => statistic.Text?.ToString() == "13:07:50:00"),
+                () => Is.True);
 
             pushEnter();
 
@@ -115,9 +120,11 @@ namespace osu.Game.Tests.Visual.Navigation
                 Assert.That(gameplayClock!.CurrentTime, Is.LessThan(0));
                 Assert.That(gameplayTrack!.IsRunning, Is.False);
             });
-            addWaitStep("wait for gameplay track to run", () => gameplayTrack?.IsRunning == true, TimeSpan.FromSeconds(180), () => $"Gameplay clock: {gameplayClock?.CurrentTime}ms (running: {gameplayClock?.IsRunning}); track: {gameplayTrack?.CurrentTime}ms (completed: {gameplayTrack?.HasCompleted}).");
+            addWaitStep("wait for gameplay track to run", () => gameplayTrack?.IsRunning == true, TimeSpan.FromSeconds(180),
+                () => $"Gameplay clock: {gameplayClock?.CurrentTime}ms (running: {gameplayClock?.IsRunning}); track: {gameplayTrack?.CurrentTime}ms (completed: {gameplayTrack?.HasCompleted}).");
             addWaitStep("wait for gameplay track time to advance", () => gameplayTrack?.CurrentTime > 2000, TimeSpan.FromSeconds(30));
-            addWaitStep("wait for natural audio end", () => gameplayTrack?.HasCompleted == true, TimeSpan.FromSeconds(180), () => $"Track stopped at {gameplayTrack?.CurrentTime}ms of {gameplayTrack?.Length}ms.");
+            addWaitStep("wait for natural audio end", () => gameplayTrack?.HasCompleted == true, TimeSpan.FromSeconds(180),
+                () => $"Track stopped at {gameplayTrack?.CurrentTime}ms of {gameplayTrack?.Length}ms.");
 
             AddStep("record gameplay state at audio end", () =>
             {
@@ -472,6 +479,7 @@ namespace osu.Game.Tests.Visual.Navigation
             output.Position = 0;
             return output;
         }
+
         private Func<Player> playToResults()
         {
             var player = playToCompletion();
