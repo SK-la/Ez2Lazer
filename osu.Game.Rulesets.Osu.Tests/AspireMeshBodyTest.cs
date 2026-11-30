@@ -35,6 +35,16 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
+        public void TestLargeBeatLengthStaysAboveTheNormalCeiling()
+        {
+            Slider clamped = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,100000000,4,2,0,60,1,0", applyAspire: false);
+            Slider restored = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,100000000,4,2,0,60,1,0", applyAspire: true);
+
+            Assert.That(clamped.Velocity, Is.EqualTo(100 * 1.4 / 600000).Within(0.000001));
+            Assert.That(restored.Velocity, Is.EqualTo(100 * 1.4 / 100000000).Within(0.000000001));
+        }
+
+        [Test]
         public void TestGreenLineVelocityIsUnchangedWithoutAspire()
         {
             // 1.5x 对应拍长 -100/1.5。解码器必须存该比值；10–1000 钳制稍后发生。
