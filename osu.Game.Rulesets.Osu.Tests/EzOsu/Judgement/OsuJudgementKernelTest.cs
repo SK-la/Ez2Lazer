@@ -8,7 +8,9 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
+using osu.Game.Rulesets.Osu.Beatmaps;
 using osu.Game.Rulesets.Osu.EzOsu.Judgement;
+using osu.Game.Rulesets.Osu.EzOsu.ReplayJudge.Judgement;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Tests.Beatmaps;
@@ -52,6 +54,40 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Judgement
             Assert.That(describe(fine), Is.EqualTo(describe(coarse)));
             Assert.That(fine.Single().Result, Is.EqualTo(HitResult.Miss));
             Assert.That(fine.Single().Time, Is.LessThan(1500));
+        }
+
+        [Test]
+        public void TestHoldCircleAcceptsAtStartAndMissesAfterEnd()
+        {
+            var (beatmap, holdCircle) = createHoldCircle(duration: 500);
+            var samples = new ManualSampleSource();
+            var hitKernel = new OsuJudgementKernel(beatmap, new OsuJudgementKernelSettings(), samples);
+            var hitEvents = new List<OsuJudgementEvent>();
+            hitKernel.Judged += e => hitEvents.Add(e);
+
+            hitKernel.AdvanceBefore(holdCircle.StartTime);
+            hitKernel.ApplyInput(press(holdCircle.StartTime));
+            hitKernel.AdvanceTo(holdCircle.StartTime);
+
+            Assert.That(hitEvents.Single().Time, Is.EqualTo(holdCircle.StartTime));
+            Assert.That(hitEvents.Single().Result, Is.EqualTo(HitResult.Great));
+
+            (beatmap, holdCircle) = createHoldCircle(duration: 500);
+            var missKernel = new OsuJudgementKernel(beatmap, new OsuJudgementKernelSettings(), samples);
+            var missEvents = new List<OsuJudgementEvent>();
+            missKernel.Judged += e => missEvents.Add(e);
+            double missWindow = OsuCircleJudgement.AutoMissWindow(holdCircle.HitWindows!);
+            double startDeadline = holdCircle.StartTime + missWindow;
+            double expectedMissTime = holdCircle.EndTime + missWindow;
+
+            missKernel.AdvanceTo(startDeadline);
+            Assert.That(missEvents, Is.Empty);
+
+            missKernel.AdvanceTo(expectedMissTime);
+
+            Assert.That(missEvents, Has.Count.EqualTo(1));
+            Assert.That(missEvents.Single().Result, Is.EqualTo(HitResult.Miss));
+            Assert.That(missEvents.Single().Time, Is.EqualTo(expectedMissTime));
         }
 
         [Test]
@@ -156,6 +192,28 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Judgement
                     new Vector2(600, 0),
                 }),
             };
+        }
+
+        private static (OsuBeatmap Beatmap, HoldCircle HoldCircle) createHoldCircle(double duration)
+        {
+            var beatmap = (OsuBeatmap)createBeatmap(new HitCircle { StartTime = 1000, Position = centre });
+            var holdCircle = new HoldCircle
+            {
+                StartTime = 1000,
+                Duration = duration,
+                Position = centre,
+            };
+            holdCircle.ApplyDefaults(beatmap.ControlPointInfo, beatmap.BeatmapInfo.Difficulty);
+            beatmap.HitObjects[0] = holdCircle;
+
+            return (beatmap, holdCircle);
+        }
+
+        private class HoldCircle : HitCircle, IHasDuration
+        {
+            public double Duration { get; set; }
+
+            public double EndTime => StartTime + Duration;
         }
 
         private static IBeatmap createBeatmap(params HitObject[] objects)

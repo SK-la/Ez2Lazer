@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             public HitObject HitObject = null!;
             public OsuHitObject OsuTarget = null!;
             public double MissWindow;
+            public double MissDeadline;
             public bool Judged;
             public double JudgedTime;
         }
@@ -49,7 +50,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             get
             {
                 advanceCursor();
-                return cursor < targets.Count ? targets[cursor].HitObject.StartTime + targets[cursor].MissWindow : null;
+                return cursor < targets.Count ? targets[cursor].MissDeadline : null;
             }
         }
 
@@ -60,7 +61,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             while (cursor < targets.Count)
             {
                 var target = targets[cursor];
-                double missTime = target.HitObject.StartTime + target.MissWindow;
+                double missTime = target.MissDeadline;
 
                 if (missTime > deadline)
                     break;
@@ -158,7 +159,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                     continue;
 
                 target.Judged = true;
-                target.JudgedTime = target.HitObject.StartTime + target.MissWindow;
+                target.JudgedTime = target.MissDeadline;
                 emit(OsuJudgementEvent.Hit(target.HitObject, HitResult.Miss, target.JudgedTime));
             }
         }
@@ -201,11 +202,14 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             if (hitObject is not OsuHitObject osuTarget)
                 return null;
 
+            double missWindow = OsuCircleJudgement.AutoMissWindow(hitObject.HitWindows);
+
             return new Target
             {
                 HitObject = hitObject,
                 OsuTarget = osuTarget,
-                MissWindow = OsuCircleJudgement.AutoMissWindow(hitObject.HitWindows),
+                MissWindow = missWindow,
+                MissDeadline = hitObject.GetEndTime() + missWindow,
             };
         }
 
