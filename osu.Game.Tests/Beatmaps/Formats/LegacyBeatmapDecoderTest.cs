@@ -1285,6 +1285,8 @@ SliderTickRate:1
             var nanTimingPoint = decoded.ControlPointInfo.TimingPoints.Single(point => point.Time == -65053);
 
             Assert.That(double.IsNaN(nanTimingPoint.ParsedBeatLength!.Value), Is.True);
+            Assert.That(decoded.ControlPointInfo.BPMMaximum, Is.EqualTo(120));
+            Assert.That(decoded.ControlPointInfo.BPMMinimum, Is.EqualTo(120));
             Assert.That(decoded.ControlPointInfo.TimingPoints.Any(point => point.Time == 100), Is.False);
             Assert.That(decoded.HitObjects, Has.Count.EqualTo(1));
         }
@@ -1332,7 +1334,8 @@ SliderTickRate:1
             Assert.That(decoded.ControlPointInfo.Groups, Is.Not.Empty);
 
             // 拍长保留；辅助字段回退而非抛错。
-            Assert.That(decoded.ControlPointInfo.TimingPoints, Has.Some.Matches<osu.Game.Beatmaps.ControlPoints.TimingControlPoint>(p => p != null && Math.Abs(p.BeatLength - 307.692307692308) < 1e-9));
+            Assert.That(decoded.ControlPointInfo.TimingPoints,
+                Has.Some.Matches<osu.Game.Beatmaps.ControlPoints.TimingControlPoint>(p => p != null && Math.Abs(p.BeatLength - 307.692307692308) < 1e-9));
             Assert.That(decoded.ControlPointInfo.TimingPoints.All(p => p.TimeSignature.Numerator > 0), Is.True);
             Assert.That(decoded.HitObjects, Has.Count.EqualTo(1));
         }
