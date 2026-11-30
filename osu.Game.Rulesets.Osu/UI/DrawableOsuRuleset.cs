@@ -88,7 +88,7 @@ namespace osu.Game.Rulesets.Osu.UI
                     if (Mods.Any(m => m is IUseClassicGameplayStartTime))
                     {
                         int preEmpt = Math.Max(2000, unchecked((int)first.TimePreempt));
-                        return Math.Min(0, unchecked((int)first.StartTime - preEmpt));
+                        return unchecked((int)first.StartTime - preEmpt);
                     }
 
                     return first.StartTime - Math.Max(2000, first.TimePreempt);

@@ -43,6 +43,7 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Screens.Backgrounds;
@@ -545,8 +546,14 @@ namespace osu.Game.Screens.Play
             IsBreakTime.BindValueChanged(onBreakTimeChanged, true);
         }
 
-        protected virtual GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart) =>
-            new MasterGameplayClockContainer(beatmap, gameplayStart, DrawableRuleset.Mods.Any(m => m is IUseClassicGameplayStartTime));
+        protected virtual GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)
+        {
+            double? firstObjectTimePreempt = DrawableRuleset.Objects.FirstOrDefault() is IHasTimePreempt firstObject
+                ? firstObject.TimePreempt
+                : null;
+
+            return new MasterGameplayClockContainer(beatmap, gameplayStart, DrawableRuleset.Mods.Any(m => m is IUseClassicGameplayStartTime), firstObjectTimePreempt);
+        }
 
         private Drawable createUnderlayComponents(WorkingBeatmap working)
         {

@@ -68,7 +68,7 @@ namespace osu.Game.Screens.Play
         /// </summary>
         /// <param name="working">The beatmap to be used for time and metadata references.</param>
         /// <param name="gameplayStartTime">The latest time which should be used when introducing gameplay. Will be used when skipping forward.</param>
-        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime, bool useClassicGameplayStartTime = false)
+        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime, bool useClassicGameplayStartTime = false, double? firstObjectTimePreempt = null)
             : base(working.Track, applyOffsets: true, requireDecoupling: true)
         {
             beatmap = working.Beatmap;
@@ -76,11 +76,11 @@ namespace osu.Game.Screens.Play
 
             GameplayStartTime = gameplayStartTime;
             StartTime = useClassicGameplayStartTime
-                ? findClassicStartTime(beatmap, working.Storyboard)
+                ? findClassicStartTime(beatmap, working.Storyboard, firstObjectTimePreempt)
                 : findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
         }
 
-        private static double findClassicStartTime(IBeatmap beatmap, Storyboard storyboard)
+        private static double findClassicStartTime(IBeatmap beatmap, Storyboard storyboard, double? firstObjectTimePreempt)
         {
             int leadInTime = unchecked((int)beatmap.AudioLeadIn);
             int firstEventTime = unchecked((int)(storyboard.EarliestEventTime ?? 0));
@@ -88,9 +88,7 @@ namespace osu.Game.Screens.Play
 
             if (beatmap.HitObjects.FirstOrDefault() is HitObject first)
             {
-                int minimumStartTime = first is IHasTimePreempt hasTimePreempt
-                    ? Math.Max(1800, unchecked((int)hasTimePreempt.TimePreempt))
-                    : 1800;
+                int minimumStartTime = Math.Max(1800, unchecked((int)(firstObjectTimePreempt ?? (first is IHasTimePreempt hasTimePreempt ? hasTimePreempt.TimePreempt : 1800))));
                 int requiredLeadIn = unchecked(minimumStartTime - unchecked((int)first.StartTime));
                 leadInTime = Math.Max(requiredLeadIn, leadInTime);
             }
