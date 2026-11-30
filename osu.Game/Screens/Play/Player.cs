@@ -909,6 +909,7 @@ namespace osu.Game.Screens.Play
                 if (gameplayCompletionTrack != null)
                 {
                     gameplayCompletionTrack.Completed -= onGameplayTrackCompleted;
+                    GameplayClockContainer.OnSeek -= onGameplayClockSeek;
                     gameplayCompletionTrack = null;
                 }
 
@@ -1016,6 +1017,23 @@ namespace osu.Game.Screens.Play
                 completedAtNaturalTrackEnd = true;
                 checkScoreCompleted();
             });
+        }
+
+        private void onGameplayClockSeek()
+        {
+            if (!completedAtNaturalTrackEnd || gameplayCompletionTrack?.HasCompleted != false)
+                return;
+
+            completedAtNaturalTrackEnd = false;
+
+            resultsDisplayDelegate?.Cancel();
+            resultsDisplayDelegate = null;
+
+            GameplayState.HasPassed = false;
+            ValidForResume = true;
+            skipOutroOverlay.Hide();
+
+            SchedulerAfterChildren.Add(checkScoreCompleted);
         }
 
         /// <summary>
@@ -1521,6 +1539,7 @@ namespace osu.Game.Screens.Play
             {
                 gameplayCompletionTrack = Beatmap.Value.Track;
                 gameplayCompletionTrack.Completed += onGameplayTrackCompleted;
+                GameplayClockContainer.OnSeek += onGameplayClockSeek;
             }
 
             StartGameplay();

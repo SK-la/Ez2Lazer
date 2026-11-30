@@ -6,15 +6,19 @@
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
+using osu.Framework.Audio.Track;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking;
 using osu.Game.Storyboards;
+using osu.Game.Tests.Beatmaps;
 using osuTK;
 
 namespace osu.Game.Tests.Visual.Gameplay
@@ -27,6 +31,8 @@ namespace osu.Game.Tests.Visual.Gameplay
         private int resultsDisplayWaitCount =>
             (int)((Screens.Play.Player.RESULTS_DISPLAY_DELAY / TimePerAction) * 2);
 
+        private bool useNaturalTrack;
+
         protected override bool AllowFail => false;
 
         protected override bool AllowBackwardsSeeks => true;
@@ -34,6 +40,7 @@ namespace osu.Game.Tests.Visual.Gameplay
         [SetUpSteps]
         public override void SetUpSteps()
         {
+            useNaturalTrack = false;
             base.SetUpSteps();
 
             // Ensure track has actually running before attempting to seek
@@ -45,6 +52,26 @@ namespace osu.Game.Tests.Visual.Gameplay
         {
             complete();
             cancel();
+
+            checkNoRanking();
+        }
+
+        [Test]
+        public void TestCancelNaturalCompletionOnRewind()
+        {
+            useNaturalTrack = true;
+
+            AddStep("load Aspire player", () => LoadPlayer(new Mod[]
+            {
+                new OsuModAspire { Autoplay = { Value = false } },
+            }));
+            AddUntilStep("Aspire player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            AddUntilStep("wait for natural track to start", () => Beatmap.Value.Track.IsRunning);
+            AddStep("seek near the end of the track", () => Player.Seek(1500));
+            AddUntilStep("track reaches natural end", () => Beatmap.Value.Track.HasCompleted);
+            AddUntilStep("natural completion is passed", () => Player.GameplayState.HasPassed);
+            AddStep("rewind before the end", () => Player.Seek(500));
+            AddUntilStep("natural completion is cancelled", () => !Player.GameplayState.HasPassed && Player.ValidForResume);
 
             checkNoRanking();
         }
@@ -104,7 +131,9 @@ namespace osu.Game.Tests.Visual.Gameplay
         }
 
         protected override WorkingBeatmap CreateWorkingBeatmap(IBeatmap beatmap, Storyboard storyboard = null)
-            => new ClockBackedTestWorkingBeatmap(beatmap, storyboard, new FramedClock(new ManualClock { Rate = 1 }), audio);
+            => useNaturalTrack
+                ? new NaturalEndWorkingBeatmap(beatmap, storyboard, audio)
+                : new ClockBackedTestWorkingBeatmap(beatmap, storyboard, new FramedClock(new ManualClock { Rate = 1 }), audio);
 
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
         {
@@ -123,6 +152,20 @@ namespace osu.Game.Tests.Visual.Gameplay
         }
 
         protected override TestPlayer CreatePlayer(Ruleset ruleset) => new FakeRankingPushPlayer();
+
+        private class NaturalEndWorkingBeatmap : TestWorkingBeatmap
+        {
+            private readonly Track track;
+
+            public NaturalEndWorkingBeatmap(IBeatmap beatmap, Storyboard storyboard, AudioManager audio)
+                : base(beatmap, storyboard, audio)
+            {
+                track = audio.Tracks.GetVirtual(2000);
+                LoadTrack();
+            }
+
+            protected override Track GetBeatmapTrack() => track;
+        }
 
         public partial class FakeRankingPushPlayer : TestPlayer
         {
