@@ -326,7 +326,10 @@ namespace osu.Game.Rulesets.Osu.Objects
 
             TimingControlPoint timingPoint = controlPointInfo.TimingPointAt(StartTime);
 
-            Velocity = BASE_SCORING_DISTANCE * difficulty.SliderMultiplier / LegacyRulesetExtensions.GetPrecisionAdjustedBeatLength(this, timingPoint, OsuRuleset.SHORT_NAME);
+            Velocity = timingPoint.ParsedBeatLength is double beatLength && !double.IsFinite(beatLength)
+                ? BASE_SCORING_DISTANCE * difficulty.SliderMultiplier
+                : BASE_SCORING_DISTANCE * difficulty.SliderMultiplier / LegacyRulesetExtensions.GetPrecisionAdjustedBeatLength(this, timingPoint, OsuRuleset.SHORT_NAME);
+
             // WARNING: this is intentionally not computed as `BASE_SCORING_DISTANCE * difficulty.SliderMultiplier`
             // for backwards compatibility reasons (intentionally introducing floating point errors to match stable).
             double scoringDistance = Velocity * timingPoint.BeatLength;
@@ -343,7 +346,7 @@ namespace osu.Game.Rulesets.Osu.Objects
             // 时长塌缩的滑条没有 tick/折返的时间，其路径正是必须避免近似的形状。只存在头和尾，都在开始时刻。
             var sliderEvents = spanDuration > 0
                 ? SliderEventGenerator.Generate(StartTime, spanDuration, Velocity, TickDistance, getEffectiveDistance(), this.SpanCount(),
-                                                getTickEndMargin(), cancellationToken, skipRepeatsOnShortSpans: limitDurationToGeometry)
+                    getTickEndMargin(), cancellationToken, skipRepeatsOnShortSpans: limitDurationToGeometry)
                 : CreateDegenerateEvents();
 
             // 添加时跟踪，而非从 NestedHitObjects 回读：此处建好的嵌套物件进构造列表，本方法返回后才替换 NestedHitObjects。

@@ -59,6 +59,16 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
+        public void TestNanRedTimingUsesStableFallbackVelocity()
+        {
+            Slider slider = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,NaN,4,2,0,60,1,0");
+
+            Assert.That(slider.GenerateTicks, Is.False);
+            Assert.That(slider.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
+            Assert.That(slider.Duration, Is.EqualTo(100 / (100 * 1.4)).Within(0.0001));
+        }
+
+        [Test]
         public void TestDuplicateAnchorBezierIsASpike()
         {
             // 与 stable 保留的接合相同：重复锚点开始下一段二次曲线，离开再回来。
