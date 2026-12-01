@@ -273,13 +273,13 @@ namespace osu.Game.EzOsuGame.Overlays
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT,
-                    EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
                     uiEn,
                     syncLocalized: uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE,
-                    EzSettingsStrings.UI_FONT_PREVIEW_TITLE,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
                     titleEn,
                     syncLocalized: titleLoc));
             }
@@ -288,38 +288,41 @@ namespace osu.Game.EzOsuGame.Overlays
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_EN,
-                    EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
                     uiEn));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_LOC,
-                    EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
                     uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_EN,
-                    EzSettingsStrings.UI_FONT_PREVIEW_TITLE,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
                     titleEn));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_LOC,
-                    EzSettingsStrings.UI_FONT_PREVIEW_TITLE,
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
                     titleLoc));
             }
 
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_NUMERIC,
-                EzSettingsStrings.UI_FONT_PREVIEW_NUMERIC,
+                getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_NUMERIC, englishUi),
                 numeric));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_EMOJI,
-                EzSettingsStrings.UI_FONT_PREVIEW_EMOJI,
+                getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_EMOJI, englishUi),
                 ezConfig.GetBindable<string>(Ez2Setting.UiFontEmoji),
                 noneLabel: EzSettingsStrings.UI_FONT_EMOJI_AUTO,
                 emojiCatalog: true));
         }
+
+        private static string getPreviewText(EzLocalizationManager.EzLocalisableString text, bool englishUi)
+            => englishUi ? text.English ?? text.Chinese : text.Chinese;
 
         protected override void Dispose(bool isDisposing)
         {
@@ -851,7 +854,7 @@ namespace osu.Game.EzOsuGame.Overlays
             public FontSlotRow(
                 EzFontSettingsOverlay owner,
                 LocalisableString caption,
-                LocalisableString preview,
+                string preview,
                 Bindable<string> current,
                 Bindable<string>? syncLocalized = null,
                 LocalisableString? noneLabel = null,
