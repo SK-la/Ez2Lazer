@@ -32,6 +32,11 @@ using osuTK.Input;
 
 namespace osu.Game.Graphics.Carousel
 {
+    internal static class CarouselTestConfiguration
+    {
+        internal static bool EnablePerformanceInstrumentation { get; set; }
+    }
+
     /// <summary>
     /// A highly efficient vertical list display that is used primarily for the song select screen,
     /// but flexible enough to be used for other use cases.
@@ -382,6 +387,8 @@ namespace osu.Game.Graphics.Carousel
         private CancellationTokenSource cancellationSource = new CancellationTokenSource();
         private int? filterDebounceDelayOverride;
 
+        private bool shouldMeasurePerformance => DebugUtils.LogPerformanceIssues || CarouselTestConfiguration.EnablePerformanceInstrumentation;
+
         internal double MaxFilterWorkerLayoutMs { get; private set; }
         internal double MaxFilterCompletionMs { get; private set; }
         internal double MaxHandleFilterCompletedMs { get; private set; }
@@ -427,7 +434,7 @@ namespace osu.Game.Graphics.Carousel
                         items = await filter.Run(items, cts.Token).ConfigureAwait(false);
                     }
 
-                    long layoutStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+                    long layoutStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                     log("Updating Y positions");
                     updateYPositions(items, visibleHalfHeight);
 
@@ -457,7 +464,7 @@ namespace osu.Game.Graphics.Carousel
                     filterReusesPanels.Validate();
                 }
 
-                long completionStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+                long completionStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                 HandleFilterCompleted();
                 if (completionStart != 0)
                     MaxHandleFilterCompletedMs = Math.Max(MaxHandleFilterCompletedMs, Stopwatch.GetElapsedTime(completionStart).TotalMilliseconds);
@@ -917,7 +924,7 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         private void refreshAfterSelection()
         {
-            long refreshStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+            long refreshStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
             if (refreshStart != 0)
                 SelectionRefreshCount++;
 
@@ -1032,7 +1039,7 @@ namespace osu.Game.Graphics.Carousel
 
         protected override void Update()
         {
-            long updateStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+            long updateStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             if (carouselItems == null)
@@ -1058,7 +1065,7 @@ namespace osu.Game.Graphics.Carousel
 
             if (range != displayedRange)
             {
-                long displayRangeStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+                long displayRangeStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                 displayedRange = range;
                 updateDisplayedRange(range);
 
