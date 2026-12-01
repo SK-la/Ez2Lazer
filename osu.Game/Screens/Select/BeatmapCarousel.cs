@@ -1188,13 +1188,30 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(32);
-        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(32);
-        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(32);
-        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(32);
-        private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(11);
-        private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(9);
-        private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(8);
+        internal static int? InitialPoolSizeOverrideForTest { get; set; }
+        internal static bool UseLegacyPoolSizesForTest { get; set; }
+
+        internal static string InitialPoolSizesForTest => string.Join(',', new[]
+        {
+            getInitialPoolSize(16, 32),
+            getInitialPoolSize(16, 32),
+            getInitialPoolSize(16, 32),
+            getInitialPoolSize(16, 32),
+            getInitialPoolSize(11, 11),
+            getInitialPoolSize(9, 9),
+            getInitialPoolSize(8, 8),
+        });
+
+        private static int getInitialPoolSize(int defaultSize, int legacySize) =>
+            InitialPoolSizeOverrideForTest ?? (UseLegacyPoolSizesForTest ? legacySize : defaultSize);
+
+        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(getInitialPoolSize(16, 32));
+        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(getInitialPoolSize(16, 32));
+        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(getInitialPoolSize(16, 32));
+        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(getInitialPoolSize(16, 32));
+        private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(getInitialPoolSize(11, 11));
+        private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(getInitialPoolSize(9, 9));
+        private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(getInitialPoolSize(8, 8));
 
         private void setupPools()
         {
