@@ -42,7 +42,7 @@ namespace osu.Game.Screens.Menu
 
             var screen = songSelectScreenFactory.Create();
             if (EzStartupTuning.DeferSongSelectCarouselInitialisation)
-                screen.DeferCarouselInitialisationForPreload();
+                screen.RequestCarouselInitialisationDeferral();
 
             EzStartupTrace.Log("SongSelect.preload begin");
             LoadComponentAsync(screen, loaded => loaded.PreloadDeferredCarousel(Scheduler, successfullyLoaded =>
