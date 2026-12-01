@@ -967,7 +967,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 RelativeSizeAxes = Axes.X;
 
                 ((FontFamilyHeader)Header).Initialise(owner, selection);
-                ((FontFamilyMenu)Menu).Initialise(owner);
+                ((FontFamilyMenu)Menu).Initialise(owner, selection);
 
                 AlwaysShowSearchBar = true;
 
@@ -1083,6 +1083,8 @@ namespace osu.Game.EzOsuGame.Overlays
             public partial class FontFamilyMenu : OsuDropdownMenu
             {
                 private EzFontSettingsOverlay? owner;
+                private Bindable<string>? selection;
+                private OsuScrollContainer? scrollContainer;
 
                 public FontFamilyMenu()
                 {
@@ -1094,10 +1096,34 @@ namespace osu.Game.EzOsuGame.Overlays
 
                         foreach (var item in Children.OfType<FontPreviewMenuItem>())
                             item.LoadingActive = open;
+
+                        if (open)
+                        {
+                            ScheduleAfterChildren(() =>
+                            {
+                                if (State != MenuState.Open || selection == null)
+                                    return;
+
+                                var selectedItem = Children.OfType<FontPreviewMenuItem>()
+                                                           .FirstOrDefault(item => string.Equals(item.Family, selection.Value, StringComparison.OrdinalIgnoreCase));
+
+                                if (selectedItem == null)
+                                    return;
+
+                                scrollContainer?.ScrollIntoView(selectedItem, animated: false);
+                            });
+                        }
                     };
                 }
 
-                public void Initialise(EzFontSettingsOverlay fontOwner) => owner = fontOwner;
+                protected override ScrollContainer<Drawable> CreateScrollContainer(Direction direction)
+                    => scrollContainer = new OsuScrollContainer(direction);
+
+                public void Initialise(EzFontSettingsOverlay fontOwner, Bindable<string> selectedFamily)
+                {
+                    owner = fontOwner;
+                    selection = selectedFamily;
+                }
 
                 protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item)
                 {
