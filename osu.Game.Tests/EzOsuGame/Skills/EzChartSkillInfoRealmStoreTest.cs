@@ -234,6 +234,12 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                     DanEligible = true,
                     KeyCount = 4,
                 });
+                store.WriteBeatmapSystemSkills(
+                    real_hash,
+                    EzAnalysisSystem.CSI,
+                    csiStructureAxes(),
+                    algorithmVersion: EzCSIEngine.VERSION,
+                    rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
 
                 var chain = store.CollectChartChainState();
 
@@ -278,6 +284,100 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(chartBatch.Keys, Is.EquivalentTo(new[] { hash_a }));
                 Assert.That(chartBatch[hash_a].SkillTags, Is.EquivalentTo(new[] { "jack" }));
                 Assert.That(chartBatch[hash_a].ChordjackScore, Is.EqualTo(0.8).Within(1e-9));
+            });
+        }
+
+        [Test]
+        public void Chart_chain_persists_csi_when_mina_fails_transiently()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "csi-persists-after-mina-failure";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                store.SetAppliedVersion(EzAnalysisSystem.Mina, EzMinaEngine.VERSION);
+                store.SetAppliedVersion(EzAnalysisSystem.CSI, EzCSIEngine.VERSION);
+
+                var result = new EzChartChainMaintenanceResult(
+                    beatmapId,
+                    hash,
+                    new EzMinaMaintenanceSection.TransientFailure(),
+                    new EzCsiMaintenanceSection.Computed(
+                        new EzChartSkillInfo { SkillTags = ["jack"], KeyCount = 4 },
+                        csiStructureAxes()),
+                    null,
+                    null,
+                    false);
+
+                var batch = store.ApplyChartChainMaintenanceResult(beatmapId, result);
+
+                Assert.That(batch.Failed, Is.EqualTo(1));
+                Assert.That(store.TryGetChartSkillInfo(hash, out var info), Is.True);
+                Assert.That(info!.SkillTags, Is.EqualTo(new[] { "jack" }));
+
+                var persistedAxes = store.GetBeatmapSkillsForHashes(
+                    new[] { hash },
+                    EzAnalysisSystem.CSI,
+                    EzLocalProfileConstants.MANIA_RULESET_ID,
+                    EzCSIEngine.VERSION);
+                Assert.That(persistedAxes[hash].Keys, Is.EquivalentTo(csiStructureAxes().Keys));
+
+                var chain = store.CollectChartChainState();
+                Assert.That(chain.MsdOwed, Does.Contain(hash));
+                Assert.That(chain.ChartSkillInfoOwed, Does.Not.Contain(hash));
+            });
+        }
+
+        [Test]
+        public void Csi_info_is_owed_until_all_current_structure_axes_are_persisted()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "csi-info-without-complete-axes";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                store.SetAppliedVersion(EzAnalysisSystem.Mina, EzMinaEngine.VERSION);
+                store.SetAppliedVersion(EzAnalysisSystem.CSI, EzCSIEngine.VERSION);
+                store.UpsertChartSkillInfo(hash, new EzChartSkillInfo { SkillTags = ["jack"], KeyCount = 4 }, beatmapId);
+
+                Assert.That(store.CollectChartChainState().ChartSkillInfoOwed, Does.Contain(hash));
+
+                var allStructureAxes = csiStructureAxes();
+                var missingOne = allStructureAxes.Where((_, index) => index > 0).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+
+                store.WriteBeatmapSystemSkills(
+                    hash,
+                    EzAnalysisSystem.CSI,
+                    missingOne,
+                    beatmapId,
+                    algorithmVersion: EzCSIEngine.VERSION,
+                    rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
+
+                Assert.That(store.CollectChartChainState().ChartSkillInfoOwed, Does.Contain(hash));
+
+                store.WriteBeatmapSystemSkills(
+                    hash,
+                    EzAnalysisSystem.CSI,
+                    allStructureAxes,
+                    beatmapId,
+                    algorithmVersion: EzCSIEngine.VERSION,
+                    rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
+
+                Assert.That(store.CollectChartChainState().ChartSkillInfoOwed, Does.Not.Contain(hash));
+
+                store.WriteBeatmapSystemSkills(
+                    hash,
+                    EzAnalysisSystem.CSI,
+                    allStructureAxes,
+                    beatmapId,
+                    algorithmVersion: EzCSIEngine.VERSION - 1,
+                    rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
+
+                Assert.That(store.CollectChartChainState().ChartSkillInfoOwed, Does.Contain(hash));
             });
         }
 
@@ -408,6 +508,51 @@ namespace osu.Game.Tests.EzOsuGame.Skills
         }
 
         [Test]
+        public void Invalidating_song_select_skill_filters_notifies_subscribers()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
+                var invalidationCounter = new InvalidationCounter();
+                const string hash = "skill-filter-invalidation";
+
+                store.UpsertChartSkillInfo(hash, new EzChartSkillInfo { SkillTags = ["initial"], KeyCount = 4 });
+                Assert.That(provider.GetChartSkillTagsForHashes([hash])[hash], Is.EqualTo(new[] { "initial" }));
+
+                provider.SongSelectSkillFiltersInvalidated += invalidationCounter.Increment;
+
+                using (provider.DeferSongSelectSkillFilterNotifications())
+                {
+                    provider.InvalidateSongSelectSkillFilters();
+                    Assert.That(invalidationCounter.Count, Is.Zero);
+
+                    store.UpsertChartSkillInfo(hash, new EzChartSkillInfo { SkillTags = ["first-batch"], KeyCount = 4 });
+                    Assert.That(provider.GetChartSkillTagsForHashes([hash])[hash], Is.EqualTo(new[] { "first-batch" }));
+
+                    provider.InvalidateSongSelectSkillFilters();
+                    store.UpsertChartSkillInfo(hash, new EzChartSkillInfo { SkillTags = ["last-batch"], KeyCount = 4 });
+                    Assert.That(provider.GetChartSkillTagsForHashes([hash])[hash], Is.EqualTo(new[] { "last-batch" }));
+                }
+
+                Assert.That(invalidationCounter.Count, Is.EqualTo(1));
+
+                store.UpsertChartSkillInfo(hash, new EzChartSkillInfo { SkillTags = ["after-notification"], KeyCount = 4 });
+                Assert.That(provider.GetChartSkillTagsForHashes([hash])[hash], Is.EqualTo(new[] { "last-batch" }));
+
+                provider.InvalidateSongSelectSkillFilters();
+                Assert.That(invalidationCounter.Count, Is.EqualTo(2));
+            });
+        }
+
+        private sealed class InvalidationCounter
+        {
+            public int Count { get; private set; }
+
+            public void Increment() => Count++;
+        }
+
+        [Test]
         public void A_settled_unrateable_msd_is_not_served_as_axis_input()
         {
             RunTestWithRealm((realm, storage) =>
@@ -459,6 +604,9 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 });
             });
         }
+
+        private static Dictionary<string, double> csiStructureAxes()
+            => EzManiaLNAxisExtensions.StructureIds.ToDictionary(static id => id, static _ => 0d, StringComparer.Ordinal);
 
         private static BeatmapInfo maniaBeatmap(string hash, Guid id) => new BeatmapInfo(new RulesetInfo { OnlineID = 3 }, new BeatmapDifficulty { CircleSize = 4 })
         {
