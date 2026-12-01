@@ -1482,11 +1482,11 @@ namespace osu.Game.Database
         }
 
         /// <summary>
-        /// Fills Sunny pp and Mina star convenience columns from values that are already stored elsewhere.
+        /// Fills Sunny pp and Mina rating columns from values that are already stored elsewhere.
         /// </summary>
         /// <remarks>
         /// Only charts that are missing a column <em>and</em> already hold its source are selected: Sunny pp needs a
-        /// stored Sunny star, Mina star needs a stored Mina overall axis. Charts with neither source are left alone
+        /// stored Sunny star, Mina ratings need a stored Mina overall axis. Charts with neither source are left alone
         /// (they are not "failed" - there is simply nothing this pass can write), so they do not reappear as a full
         /// library workload on every launch. PP+ columns are owned by the PP+ stage and are not filled here.
         /// </remarks>
@@ -1497,7 +1497,7 @@ namespace osu.Game.Database
             if (candidates.Count == 0)
                 return;
 
-            Logger.Log($"Found {candidates.Count} beatmaps which require Sunny pp / Mina star baseline fill.");
+            Logger.Log($"Found {candidates.Count} beatmaps which require Sunny pp / Mina baseline fill.");
 
             var notification = showProgressNotification(candidates.Count,
                 EzAnalysisNotificationStrings.BASELINE_RUNNING,
@@ -1507,7 +1507,7 @@ namespace osu.Game.Database
 
             completeNotification(notification, batch.Processed, candidates.Count, batch.Failed);
 
-            bool processBaseline((Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr) candidate)
+            bool processBaseline((Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp) candidate)
             {
                 var beatmap = realmAccess.Run(r => r.Find<BeatmapInfo>(candidate.Id)?.Detach());
 
@@ -1516,16 +1516,28 @@ namespace osu.Game.Database
 
                 double sunnyPp = -1;
                 double minaSr = -1;
+                double minaPp = -1;
 
                 if (candidate.NeedSunnyPp)
                     sunnyPp = EzAnalysisComputation.ComputeBaselineSunnyPerformancePointsForRealm(beatmapManager, beatmap, CancellationToken.None);
 
-                if (candidate.NeedMinaSr)
+                if (candidate.NeedMinaSr || candidate.NeedMinaPp)
                 {
                     var minaRows = skillStore.GetBeatmapSkills(candidate.Hash, EzAnalysisSystem.Mina);
 
                     if (minaRows.TryGetValue(EzMinaSkillAxis.Overall.ToMetaId(), out double storedMina) && storedMina > 0)
+                    {
                         minaSr = EzMinaStarRatingScale.ToStarRating(storedMina);
+
+                        double computed = EzAnalysisComputation.ComputeBaselinePerformancePointsForRating(
+                            beatmapManager,
+                            beatmap,
+                            minaSr,
+                            CancellationToken.None);
+
+                        if (double.IsFinite(computed) && computed >= 0)
+                            minaPp = computed;
+                    }
                 }
 
                 bool wrote = false;
@@ -1541,9 +1553,9 @@ namespace osu.Game.Database
                         wrote = true;
                     }
 
-                    if (minaSr >= 0)
+                    if ((candidate.NeedMinaSr || candidate.NeedMinaPp) && minaSr >= 0)
                     {
-                        EzRatingWriter.WriteSR(liveBeatmapInfo, EzAnalysisSystem.Mina, minaSr);
+                        EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Mina, minaSr, minaPp);
                         wrote = true;
                     }
                 });
@@ -1559,9 +1571,9 @@ namespace osu.Game.Database
         /// <summary>
         /// Charts that are missing a baseline column whose source is already stored.
         /// </summary>
-        private List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr)> collectMultiSystemBaselineCandidates()
+        private List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)> collectMultiSystemBaselineCandidates()
         {
-            var provisional = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr)>();
+            var provisional = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)>();
 
             realmAccess.Run(r =>
             {
@@ -1569,12 +1581,13 @@ namespace osu.Game.Database
                 {
                     // Mina overall is resolved in bulk below; here only remember charts that still lack MinaSR.
                     bool maybeMina = b.EzRatingData.MinaSR < 0;
+                    bool maybeMinaPp = b.EzRatingData.MinaPP < 0;
                     bool needSunnyPp = b.EzRatingData.SunnyPP < 0 && b.EzRatingData.SunnySR > 0;
 
-                    if (!needSunnyPp && !maybeMina)
+                    if (!needSunnyPp && !maybeMina && !maybeMinaPp)
                         continue;
 
-                    provisional.Add((b.ID, b.Hash, needSunnyPp, maybeMina));
+                    provisional.Add((b.ID, b.Hash, needSunnyPp, maybeMina, maybeMinaPp));
                 }
             });
 
@@ -1583,10 +1596,10 @@ namespace osu.Game.Database
 
             string overallId = EzMinaSkillAxis.Overall.ToMetaId();
             var minaSkills = skillStore.GetBeatmapSkillsForHashes(
-                provisional.Where(p => p.NeedMinaSr).Select(p => p.Hash),
+                provisional.Where(p => p.NeedMinaSr || p.NeedMinaPp).Select(p => p.Hash),
                 EzAnalysisSystem.Mina);
 
-            var candidates = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr)>(provisional.Count);
+            var candidates = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)>(provisional.Count);
 
             foreach (var p in provisional)
             {
@@ -1600,11 +1613,12 @@ namespace osu.Game.Database
                 }
 
                 bool needMinaSr = p.NeedMinaSr && minaOverall is double axis && axis > 0;
+                bool needMinaPp = p.NeedMinaPp && minaOverall is double ppAxis && ppAxis > 0;
 
-                if (!p.NeedSunnyPp && !needMinaSr)
+                if (!p.NeedSunnyPp && !needMinaSr && !needMinaPp)
                     continue;
 
-                candidates.Add((p.Id, p.Hash, p.NeedSunnyPp, needMinaSr));
+                candidates.Add((p.Id, p.Hash, p.NeedSunnyPp, needMinaSr, needMinaPp));
             }
 
             return candidates;

@@ -14,6 +14,8 @@ using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.EzOsuGame.Skills.SkillTag;
+using osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern;
+using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.Rulesets;
 using osu.Game.Tests.Database;
 
@@ -122,6 +124,134 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(persisted.EzRatingData.MinaPP, Is.EqualTo(31));
                 Assert.That(persisted.EzRatingData.PppSR, Is.EqualTo(2.5));
                 Assert.That(persisted.EzRatingData.PppPP, Is.EqualTo(87));
+            });
+        }
+
+        [Test]
+        public void Realtime_analysis_batch_writes_complete_bundles_and_rechecks_hash()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "realtime-analysis-bundle";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+                const string otherRulesetSkillId = "osu-existing-skill";
+                realm.Write(r => r.Add(new EzBeatmapSkillValue
+                {
+                    BeatmapHash = hash,
+                    BeatmapId = beatmapId,
+                    SystemId = EzAnalysisSystem.PPP.ToStorageId(),
+                    RulesetOnlineId = 0,
+                    SkillId = otherRulesetSkillId,
+                    Value = 9,
+                    AlgorithmVersion = 1,
+                    ComputedAt = DateTimeOffset.UtcNow,
+                }));
+
+                var axes = new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                {
+                    [EzAnalysisSystem.Mina] = EzMinaSkillAxisExtensions.All.ToDictionary(static axis => axis.ToMetaId(), static _ => 1d, StringComparer.Ordinal),
+                    [EzAnalysisSystem.CSI] = csiStructureAxes(),
+                    [EzAnalysisSystem.PPP] = new Dictionary<string, double> { [EzPPPSkillCatalog.STRAIN] = 3 },
+                    [EzAnalysisSystem.SSR] = EzSunnySrSkillAxisExtensions.ChartAxisIds.ToDictionary(static id => id, static _ => 2d, StringComparer.Ordinal),
+                    [EzAnalysisSystem.KeyPattern] = EzKeyPatternAxisExtensions.RadarAxisIds.ToDictionary(static id => id, static _ => 4d, StringComparer.Ordinal),
+                };
+                var ratings = new Dictionary<EzAnalysisSystem, EzScalarRating>
+                {
+                    [EzAnalysisSystem.Official] = new EzScalarRating(5, 120),
+                    [EzAnalysisSystem.Mina] = new EzScalarRating(2, 40),
+                    [EzAnalysisSystem.PPP] = new EzScalarRating(3, 60),
+                    [EzAnalysisSystem.SSR] = new EzScalarRating(1.5, 30),
+                };
+                var analysis = new EzAnalysisResult(
+                    new KpsSummary(0, 0, Array.Empty<double>()),
+                    axes: axes,
+                    ratings: ratings,
+                    dan: new EzDanSet { KeyCount = 4, HoldRatio = 0.1, OverallMsd = 1 },
+                    chartSkillInfo: new EzChartSkillInfo { KeyCount = 4 });
+
+                var applied = store.ApplyRealtimeAnalysisBatch(new[]
+                {
+                    new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
+                });
+
+                Assert.That(applied, Has.Count.EqualTo(1));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Mina));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.CSI));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.PPP));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.SSR));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.KeyPattern));
+                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Official));
+                Assert.That(applied[0].ChartDanUpdated, Is.True);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.PPP, EzLocalProfileConstants.MANIA_RULESET_ID)[EzPPPSkillCatalog.STAR_RATING], Is.EqualTo(3));
+                Assert.That(realm.Run(r => r.All<EzBeatmapSkillValue>().Any(row => row.BeatmapHash == hash && row.RulesetOnlineId == 0
+                                                                                                           && row.SkillId == otherRulesetSkillId && row.Value == 9)), Is.True);
+                Assert.That(store.TryGetChartSkillInfo(hash, out var storedInfo), Is.True);
+                Assert.That(storedInfo!.KeyCount, Is.EqualTo(4));
+                Assert.That(store.TryGetChartDan(hash, out var chartDan), Is.True);
+                Assert.That(chartDan!.OverallMsd, Is.EqualTo(1));
+
+                var storedRatings = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach().EzRatingData);
+                Assert.That(storedRatings.OfficialSR, Is.EqualTo(5));
+                Assert.That(storedRatings.OfficialPP, Is.EqualTo(120));
+                Assert.That(storedRatings.MinaSR, Is.EqualTo(2));
+                Assert.That(storedRatings.MinaPP, Is.EqualTo(40));
+                Assert.That(storedRatings.PppSR, Is.EqualTo(3));
+                Assert.That(storedRatings.PppPP, Is.EqualTo(60));
+
+                realm.Write(r => r.Find<BeatmapInfo>(beatmapId)!.Hash = "newer-hash");
+                var stale = store.ApplyRealtimeAnalysisBatch(new[]
+                {
+                    new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
+                });
+
+                Assert.That(stale, Is.Empty);
+                Assert.That(store.GetBeatmapSkills("newer-hash", EzAnalysisSystem.Mina), Is.Empty);
+            });
+        }
+
+        [Test]
+        public void Realtime_analysis_batch_does_not_commit_partial_systems()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "partial-realtime-analysis-bundle";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                var analysis = new EzAnalysisResult(
+                    new KpsSummary(0, 0, Array.Empty<double>()),
+                    axes: new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                    {
+                        [EzAnalysisSystem.Mina] = new Dictionary<string, double> { [EzMinaSkillAxis.Overall.ToMetaId()] = 9 },
+                        [EzAnalysisSystem.CSI] = new Dictionary<string, double> { [EzManiaLNAxis.Density.ToId()] = 1 },
+                        [EzAnalysisSystem.PPP] = new Dictionary<string, double>(),
+                        [EzAnalysisSystem.SSR] = new Dictionary<string, double> { [EzSunnySrSkillAxisExtensions.ChartAxisIds[0]] = 1 },
+                        [EzAnalysisSystem.KeyPattern] = new Dictionary<string, double> { [EzKeyPatternAxisExtensions.RadarAxisIds[0]] = 1 },
+                    },
+                    ratings: new Dictionary<EzAnalysisSystem, EzScalarRating>
+                    {
+                        [EzAnalysisSystem.Mina] = new EzScalarRating(2, 20),
+                        [EzAnalysisSystem.PPP] = new EzScalarRating(3, 30),
+                        [EzAnalysisSystem.SSR] = new EzScalarRating(1.5, 15),
+                    },
+                    chartSkillInfo: new EzChartSkillInfo { KeyCount = 4 });
+
+                var applied = store.ApplyRealtimeAnalysisBatch(new[]
+                {
+                    new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
+                });
+
+                Assert.That(applied, Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.Mina), Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.CSI), Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.PPP), Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.SSR), Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.KeyPattern), Is.Empty);
+                Assert.That(store.TryGetChartSkillInfo(hash, out var missingInfo), Is.False);
+                Assert.That(missingInfo, Is.Null);
             });
         }
 

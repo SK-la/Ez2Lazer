@@ -14,7 +14,7 @@ namespace osu.Game.EzOsuGame.Skills
 
         public sealed record Unrateable : EzMinaMaintenanceSection;
 
-        public sealed record Vector(EzMinaSkillAxisData Data, double? StarRating) : EzMinaMaintenanceSection;
+        public sealed record Vector(EzMinaSkillAxisData Data, double? StarRating, double? PerformancePoints) : EzMinaMaintenanceSection;
 
         public sealed record TransientFailure : EzMinaMaintenanceSection;
     }

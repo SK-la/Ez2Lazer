@@ -126,7 +126,7 @@ namespace osu.Game.EzOsuGame.Skills.Dan
 
         private IReadOnlyDictionary<string, double>? resolveMsd(string hash, EzMinaMaintenanceSection? inMemoryMina, bool allowStoredFallback)
         {
-            if (inMemoryMina is EzMinaMaintenanceSection.Vector(var data, _))
+            if (inMemoryMina is EzMinaMaintenanceSection.Vector(var data, _, _))
                 return EzMinaUnit.ToSkillDictionary(data);
 
             if (inMemoryMina is EzMinaMaintenanceSection.Unrateable)

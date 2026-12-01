@@ -44,10 +44,7 @@ namespace osu.Game.EzOsuGame.Analysis
     /// 已存切片只描述本规则集 NoMod 的 kps/KPC，没有轴和 Dan。
     /// Rec 关闭时 Sunny 与 KeyPattern 多边形可从已落库轴合成；Rec 开启时 live pass 覆盖它们。有 mod 或换规则集的请求没有已存切片，由即时计算回答。
     /// 标量（星 / PP / 技能星）经 <see cref="ReadVariantValues"/> 按当前选中系统读取，缺失的半侧才回落到基线列。
-    /// <para>
-    /// NoMod L3 计算会在同一轮补齐本规则集缺失或过期的 Realm 技能轴；modded 和跨规则集结果只进入会话缓存。
-    /// 其他持久化仍由 BDSP、<see cref="BeatmapUpdater"/> 或设置里的手动重算发起。
-    /// </para>
+    /// Realm 写入由启动期 BDSP 或谱面更新期 BeatmapUpdater 发起；本 cache 的计算结果只进入会话缓存。
     /// </summary>
     /// <summary>
     /// The single place every analysis consumer goes through. Schedule (debounce, cancellation, tracked bindables)
@@ -197,6 +194,24 @@ namespace osu.Game.EzOsuGame.Analysis
                 if (trackedBindablesRefreshRequired)
                     Scheduler.AddOnce(updateTrackedBindables);
             }
+        }
+
+        internal void InvalidatePersistedAnalysisBatch(IReadOnlyList<EzChartSkillStore.RealtimeAnalysisApplyResult> results)
+        {
+            if (results.Count == 0)
+                return;
+
+            foreach (var result in results)
+            {
+                liveMetrics.InvalidateSubject(result.BeatmapHash);
+                skillProvider?.InvalidateBeatmapSkillAxes(result.BeatmapHash, result.RulesetOnlineId, result.UpdatedSystems);
+
+                if (result.ChartDanUpdated)
+                    skillProvider?.InvalidateChartDanSession(result.BeatmapHash);
+            }
+
+            skillProvider?.InvalidateSongSelectSkillFilters();
+            Scheduler.AddOnce(updateTrackedBindables);
         }
 
         public IBindable<EzAnalysisResult> GetBindableAnalysis(IBeatmapInfo beatmapInfo, CancellationToken cancellationToken = default, int computationDelay = 0)
@@ -777,9 +792,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 var computed = computeAnalysis(lookup, cancellationToken);
 
                 if (computed is { } result)
-                {
                     liveMetrics.Set(key, result);
-                }
 
                 return computed;
             }, cancellationToken, TaskCreationOptions.HideScheduler | TaskCreationOptions.RunContinuationsAsynchronously, updateScheduler);

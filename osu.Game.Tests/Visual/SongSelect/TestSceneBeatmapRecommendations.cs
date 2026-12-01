@@ -279,6 +279,14 @@ namespace osu.Game.Tests.Visual.SongSelect
                 {
                 }
 
+                public void ProcessForRuntimeUpdate(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+                {
+                }
+
+                public void QueueRealtimeAnalysisBackfill(Live<BeatmapSetInfo> beatmapSet)
+                {
+                }
+
                 public void ProcessObjectCounts(BeatmapInfo beatmapInfo, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
                 {
                 }

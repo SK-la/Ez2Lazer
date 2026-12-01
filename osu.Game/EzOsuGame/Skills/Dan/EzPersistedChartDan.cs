@@ -169,6 +169,32 @@ namespace osu.Game.EzOsuGame.Skills.Dan
             };
         }
 
+        public static EzPersistedChartDan FromAnalysisResult(string beatmapHash, Guid beatmapId, EzDanSet dan)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(beatmapHash);
+            ArgumentNullException.ThrowIfNull(dan);
+
+            var rc = dan.For(EzDanSide.Rc);
+            var ln = dan.For(EzDanSide.Ln);
+
+            return new EzPersistedChartDan
+            {
+                BeatmapHash = beatmapHash,
+                BeatmapId = beatmapId,
+                AlgorithmVersion = EzDanEngine.VERSION,
+                KeyCount = dan.KeyCount,
+                HoldRatio = dan.HoldRatio,
+                OverallMsd = dan.OverallMsd,
+                RcRawDan = rc?.RawDan ?? -1,
+                RcLabel = rc?.Label ?? string.Empty,
+                RcSkillsetLabels = rc?.SkillsetLabels ?? new Dictionary<string, string>(),
+                LnRawDan = ln?.RawDan ?? -1,
+                LnLabel = ln?.Label ?? string.Empty,
+                LnSkillsetLabels = ln?.SkillsetLabels ?? new Dictionary<string, string>(),
+                ComputedAt = DateTimeOffset.UtcNow,
+            };
+        }
+
         public static string JoinSkillsetLabels(IReadOnlyDictionary<string, string>? labels)
         {
             if (labels == null || labels.Count == 0)

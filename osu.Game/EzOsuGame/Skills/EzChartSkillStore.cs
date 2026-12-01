@@ -375,9 +375,9 @@ namespace osu.Game.EzOsuGame.Skills
                         : null;
 
                     double? missingPerformance = beatmap.EzRatingData.GetPerformance(system) < 0
-                                                && rating.PerformancePoints is double performance
-                                                && double.IsFinite(performance)
-                                                && performance >= 0
+                                                 && rating.PerformancePoints is double performance
+                                                 && double.IsFinite(performance)
+                                                 && performance >= 0
                         ? performance
                         : null;
 
@@ -386,6 +386,223 @@ namespace osu.Game.EzOsuGame.Skills
             });
 
             return updated;
+        }
+
+        public sealed record RealtimeAnalysisInput(Guid BeatmapId, string BeatmapHash, string RulesetShortName, int RulesetOnlineId, EzAnalysisResult Analysis);
+
+        public readonly record struct RealtimeAnalysisApplyResult(
+            string BeatmapHash,
+            int RulesetOnlineId,
+            IReadOnlyList<EzAnalysisSystem> UpdatedSystems,
+            bool ChartDanUpdated);
+
+        private sealed record RealtimeAnalysisPlan(
+            RealtimeAnalysisInput Input,
+            IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> Axes,
+            IReadOnlyDictionary<EzAnalysisSystem, EzScalarRating> Ratings,
+            EzChartSkillInfo? ChartSkillInfo,
+            EzPersistedChartDan? ChartDan);
+
+        public IReadOnlyList<RealtimeAnalysisApplyResult> ApplyRealtimeAnalysisBatch(IReadOnlyList<RealtimeAnalysisInput> items)
+        {
+            ArgumentNullException.ThrowIfNull(items);
+
+            if (items.Count == 0)
+                return Array.Empty<RealtimeAnalysisApplyResult>();
+
+            var plans = items.Select(createRealtimeAnalysisPlan)
+                             .Where(static plan => plan != null)
+                             .Cast<RealtimeAnalysisPlan>()
+                             .ToArray();
+
+            if (plans.Length == 0)
+                return Array.Empty<RealtimeAnalysisApplyResult>();
+
+            var applied = new List<RealtimeAnalysisApplyResult>(plans.Length);
+            DateTimeOffset at = DateTimeOffset.UtcNow;
+
+            realmAccess.Write(r =>
+            {
+                foreach (var plan in plans)
+                {
+                    var input = plan.Input;
+
+                    if (r.Find<BeatmapInfo>(input.BeatmapId) is not { } beatmap
+                        || !string.Equals(beatmap.Hash, input.BeatmapHash, StringComparison.Ordinal)
+                        || beatmap.Ruleset.OnlineID != input.RulesetOnlineId
+                        || !string.Equals(beatmap.Ruleset.ShortName, input.RulesetShortName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    int rulesetOnlineId = beatmap.Ruleset.OnlineID;
+                    var updatedSystems = new List<EzAnalysisSystem>(plan.Axes.Count + plan.Ratings.Count);
+
+                    foreach (var (system, axes) in plan.Axes)
+                    {
+                        replaceBeatmapSystemSkillsForRuleset(
+                            r,
+                            input.BeatmapHash,
+                            system,
+                            axes,
+                            input.BeatmapId,
+                            at,
+                            rulesetOnlineId);
+
+                        updatedSystems.Add(system);
+                    }
+
+                    foreach (var (system, rating) in plan.Ratings)
+                    {
+                        double? pp = rating.PerformancePoints is double points && double.IsFinite(points) && points >= 0
+                            ? points
+                            : -1;
+
+                        EzRatingWriter.Write(beatmap, system, rating.StarRating, pp);
+
+                        if (!updatedSystems.Contains(system))
+                            updatedSystems.Add(system);
+                    }
+
+                    if (plan.ChartSkillInfo is { } chartSkillInfo)
+                    {
+                        upsertChartSkillInfoInTransaction(r, input.BeatmapHash, chartSkillInfo, input.BeatmapId, at);
+
+                        if (!updatedSystems.Contains(EzAnalysisSystem.CSI))
+                            updatedSystems.Add(EzAnalysisSystem.CSI);
+                    }
+
+                    if (plan.ChartDan is { } chartDan && plan.Axes.ContainsKey(EzAnalysisSystem.Mina))
+                        upsertChartDanInTransaction(r, chartDan);
+
+                    bool chartDanUpdated = plan.ChartDan != null && plan.Axes.ContainsKey(EzAnalysisSystem.Mina);
+
+                    if (updatedSystems.Count > 0 || chartDanUpdated)
+                    {
+                        applied.Add(new RealtimeAnalysisApplyResult(
+                            input.BeatmapHash,
+                            rulesetOnlineId,
+                            updatedSystems,
+                            chartDanUpdated));
+                    }
+                }
+            });
+
+            return applied;
+        }
+
+        private static RealtimeAnalysisPlan? createRealtimeAnalysisPlan(RealtimeAnalysisInput input)
+        {
+            if (input.BeatmapId == Guid.Empty
+                || string.IsNullOrWhiteSpace(input.BeatmapHash)
+                || string.IsNullOrWhiteSpace(input.RulesetShortName)
+                || input.RulesetOnlineId < 0)
+                return null;
+
+            var analysis = input.Analysis;
+            int rulesetOnlineId = input.RulesetOnlineId;
+            var axes = new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>();
+            var ratings = new Dictionary<EzAnalysisSystem, EzScalarRating>();
+            EzChartSkillInfo? csi = null;
+
+            if (validRating(analysis.RatingOf(EzAnalysisSystem.Official), out var official))
+                ratings[EzAnalysisSystem.Official] = official;
+
+            if (EzSSRUnit.SupportsRuleset(rulesetOnlineId)
+                && validRating(analysis.RatingOf(EzAnalysisSystem.SSR), out var sunny))
+            {
+                var sunnyAxes = EzSkillTagUtil.AxesFromAnalysis(EzAnalysisSystem.SSR, analysis);
+
+                if (completeAxes(sunnyAxes, EzSunnySrSkillAxisExtensions.ChartAxisIds)
+                    && sunnyAxes.Count == EzSunnySrSkillAxisExtensions.ChartAxisIds.Count)
+                {
+                    axes[EzAnalysisSystem.SSR] = sunnyAxes;
+                    ratings[EzAnalysisSystem.SSR] = sunny;
+                }
+            }
+
+            if (rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID)
+            {
+                var minaAxes = analysis.AxesOf(EzAnalysisSystem.Mina);
+
+                if (EzMinaUnit.IsCurrentMinaCache(minaAxes)
+                    && completeAxes(minaAxes, EzMinaSkillAxisExtensions.All.Select(static axis => axis.ToMetaId()))
+                    && validRating(analysis.RatingOf(EzAnalysisSystem.Mina), out var mina))
+                {
+                    axes[EzAnalysisSystem.Mina] = minaAxes;
+                    ratings[EzAnalysisSystem.Mina] = mina;
+                }
+
+                var csiAxes = analysis.AxesOf(EzAnalysisSystem.CSI);
+
+                if (analysis.ChartSkillInfo is { } chartSkillInfo
+                    && !chartSkillInfo.IsUnavailable
+                    && completeAxes(csiAxes, EzManiaLNAxisExtensions.StructureIds)
+                    && csiAxes.Count == EzManiaLNAxisExtensions.StructureIds.Count)
+                {
+                    axes[EzAnalysisSystem.CSI] = csiAxes;
+                    csi = chartSkillInfo;
+                }
+            }
+
+            if (EzPPPSkillCatalog.SupportsRuleset(rulesetOnlineId)
+                && validRating(analysis.RatingOf(EzAnalysisSystem.PPP), out var ppp))
+            {
+                var pppAxes = analysis.AxesOf(EzAnalysisSystem.PPP).ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
+                pppAxes[EzPPPSkillCatalog.STAR_RATING] = ppp.StarRating!.Value;
+
+                if (completeAxes(pppAxes, EzPPPSkillCatalog.MetricsFor(rulesetOnlineId).Select(static spec => spec.ChartSkillId))
+                    && pppAxes.Count == EzPPPSkillCatalog.MetricsFor(rulesetOnlineId).Count)
+                {
+                    axes[EzAnalysisSystem.PPP] = pppAxes;
+                    ratings[EzAnalysisSystem.PPP] = ppp;
+                }
+            }
+
+            double sunnyStar = analysis.RatingOf(EzAnalysisSystem.SSR).StarRating ?? -1;
+
+            if (EzKeyPatternUnit.SupportsRuleset(rulesetOnlineId)
+                && EzKeyPatternUnit.IsQuantifiableSunny(sunnyStar)
+                && completeAxes(analysis.AxesOf(EzAnalysisSystem.KeyPattern), EzKeyPatternAxisExtensions.RadarAxisIds)
+                && analysis.AxesOf(EzAnalysisSystem.KeyPattern).Count == EzKeyPatternAxisExtensions.RadarAxisIds.Count)
+            {
+                axes[EzAnalysisSystem.KeyPattern] = analysis.AxesOf(EzAnalysisSystem.KeyPattern);
+            }
+
+            if (axes.Count == 0 && ratings.Count == 0 && analysis.Dan == null)
+                return null;
+
+            EzPersistedChartDan? chartDan = analysis.Dan is { } dan
+                ? EzPersistedChartDan.FromAnalysisResult(input.BeatmapHash, input.BeatmapId, dan)
+                : null;
+
+            return new RealtimeAnalysisPlan(input, axes, ratings, csi, chartDan);
+        }
+
+        private static bool validRating(EzScalarRating rating, out EzScalarRating normalized)
+        {
+            normalized = default;
+
+            if (rating.StarRating is not double star || !double.IsFinite(star) || star < 0)
+                return false;
+
+            double? pp = rating.PerformancePoints is double points && double.IsFinite(points) && points >= 0 ? points : null;
+            normalized = new EzScalarRating(star, pp);
+            return true;
+        }
+
+        private static bool completeAxes(IReadOnlyDictionary<string, double> axes, IEnumerable<string> requiredAxisIds)
+        {
+            if (axes.Count == 0)
+                return false;
+
+            foreach (string id in requiredAxisIds)
+            {
+                if (!axes.TryGetValue(id, out double value) || !double.IsFinite(value))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>Writes one Sunny maintenance bundle in a single transaction.</summary>
@@ -574,10 +791,10 @@ namespace osu.Game.EzOsuGame.Skills
             {
                 applyMinaSectionInTransaction(r, beatmapHash, beatmapId, section, at);
 
-                if (section is EzMinaMaintenanceSection.Vector(_, var star) && star != null
-                    && r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live)
+                if (section is EzMinaMaintenanceSection.Vector(_, var star, var performancePoints) && star is double minaStar
+                                                                                                   && r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live)
                 {
-                    EzRatingWriter.Write(live, EzAnalysisSystem.Mina, star);
+                    EzRatingWriter.Write(live, EzAnalysisSystem.Mina, minaStar, performancePoints ?? -1);
                 }
             });
         }
@@ -704,11 +921,11 @@ namespace osu.Game.EzOsuGame.Skills
                 {
                     switch (result.Mina)
                     {
-                        case EzMinaMaintenanceSection.Vector(_, var star):
+                        case EzMinaMaintenanceSection.Vector(_, var star, var performancePoints):
                             applyMinaSectionInTransaction(r, stored.Hash, beatmapId, result.Mina, at);
 
-                            if (star != null)
-                                EzRatingWriter.Write(stored, EzAnalysisSystem.Mina, star);
+                            if (star is double minaStar)
+                                EzRatingWriter.Write(stored, EzAnalysisSystem.Mina, minaStar, performancePoints ?? -1);
 
                             break;
 
@@ -781,7 +998,7 @@ namespace osu.Game.EzOsuGame.Skills
                     writeBeatmapMsdUnrateableInTransaction(r, beatmapHash, beatmapId, at);
                     break;
 
-                case EzMinaMaintenanceSection.Vector(var vector, _):
+                case EzMinaMaintenanceSection.Vector(var vector, _, _):
                     writeBeatmapMsdInTransaction(r, beatmapHash, beatmapId, vector, at);
                     break;
             }
@@ -1143,6 +1360,46 @@ namespace osu.Game.EzOsuGame.Skills
                     SkillId = skillId,
                     Value = value,
                     AlgorithmVersion = rowVersion,
+                    ComputedAt = computedAt,
+                });
+            }
+        }
+
+        private static void replaceBeatmapSystemSkillsForRuleset(
+            Realm realm,
+            string beatmapHash,
+            EzAnalysisSystem system,
+            IReadOnlyDictionary<string, double> skills,
+            Guid beatmapId,
+            DateTimeOffset computedAt,
+            int rulesetOnlineId)
+        {
+            string systemId = system.ToStorageId();
+            int version = system.CurrentVersion();
+
+            var existing = realm.All<EzBeatmapSkillValue>()
+                                .Where(row => row.BeatmapHash == beatmapHash
+                                              && row.SystemId == systemId
+                                              && row.RulesetOnlineId == rulesetOnlineId)
+                                .ToList();
+
+            foreach (var row in existing)
+                realm.Remove(row);
+
+            foreach (var (skillId, value) in skills)
+            {
+                if (!double.IsFinite(value))
+                    continue;
+
+                realm.Add(new EzBeatmapSkillValue
+                {
+                    BeatmapHash = beatmapHash,
+                    BeatmapId = beatmapId,
+                    SystemId = systemId,
+                    RulesetOnlineId = rulesetOnlineId,
+                    SkillId = skillId,
+                    Value = value,
+                    AlgorithmVersion = rowVersionFor(system, skillId, version, null, rulesetOnlineId),
                     ComputedAt = computedAt,
                 });
             }
