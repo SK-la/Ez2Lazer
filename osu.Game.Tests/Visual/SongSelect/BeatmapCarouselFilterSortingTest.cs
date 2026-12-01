@@ -313,6 +313,39 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public async Task TestGroupedTitleSortKeepsSetAndDifficultyOrder()
+        {
+            var recentTitleSet = TestResources.CreateTestBeatmapSetInfo(3);
+            recentTitleSet.DateAdded = new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
+            recentTitleSet.Beatmaps.ForEach(b => b.Metadata.Title = "Alpha");
+            recentTitleSet.Beatmaps[0].StarRating = 5;
+            recentTitleSet.Beatmaps[1].StarRating = 5;
+            recentTitleSet.Beatmaps[2].StarRating = 1;
+
+            var olderTitleSet = TestResources.CreateTestBeatmapSetInfo(2);
+            olderTitleSet.DateAdded = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            olderTitleSet.Beatmaps.ForEach(b => b.Metadata.Title = "Alpha");
+            olderTitleSet.Beatmaps[0].StarRating = 4;
+            olderTitleSet.Beatmaps[1].StarRating = 2;
+
+            var laterTitleSet = TestResources.CreateTestBeatmapSetInfo(1);
+            laterTitleSet.Beatmaps[0].Metadata.Title = "Beta";
+
+            var beatmapSets = new List<BeatmapSetInfo> { olderTitleSet, laterTitleSet, recentTitleSet };
+            var results = (await runSorting(SortMode.Title, beatmapSets)).ToList();
+
+            Assert.That(results, Is.EqualTo(new[]
+            {
+                recentTitleSet.Beatmaps[2],
+                recentTitleSet.Beatmaps[0],
+                recentTitleSet.Beatmaps[1],
+                olderTitleSet.Beatmaps[1],
+                olderTitleSet.Beatmaps[0],
+                laterTitleSet.Beatmaps[0],
+            }));
+        }
+
+        [Test]
         public async Task TestSortBySkillAxisOrdersDescendingAndSinksMissing()
         {
             var beatmapSets = new List<BeatmapSetInfo>();

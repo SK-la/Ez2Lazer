@@ -78,6 +78,12 @@ namespace osu.Game.Screens.Select
 
         private readonly BeatmapCarouselFilterGrouping grouping;
         internal int? InitialFilterDebounceDelayOverride { get; set; }
+        internal double MaxDependencyLoaderMsForTest { get; private set; }
+        internal double MaxPoolRegistrationMsForTest { get; private set; }
+        internal double MaxBeatmapSnapshotMsForTest { get; private set; }
+        internal double MaxSampleLoadMsForTest { get; private set; }
+        internal double MaxConfigurationBindingMsForTest { get; private set; }
+        internal double MaxLoadCompleteMsForTest { get; private set; }
 
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.
@@ -191,15 +197,45 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(BeatmapStore beatmapStore, AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig, CancellationToken? cancellationToken)
         {
+            long dependencyLoadStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            long phaseStart = dependencyLoadStart;
+
             setupPools();
+
+            if (phaseStart != 0)
+            {
+                MaxPoolRegistrationMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             detachedBeatmaps = beatmapStore.GetBeatmapSets(cancellationToken);
+
+            if (phaseStart != 0)
+            {
+                MaxBeatmapSnapshotMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             loadSamples(audio);
+
+            if (phaseStart != 0)
+            {
+                MaxSampleLoadMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             ezAnalysisFilter = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisFilter);
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
             analysisSystemSelection.BindValueChanged(_ => Scheduler.AddOnce(refilterForAnalysisSystemChange));
             ezAnalysisSqliteEnabled = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisSqliteEnabled);
             materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
             config.BindWith(OsuSetting.RandomSelectAlgorithm, randomAlgorithm);
+
+            if (phaseStart != 0)
+                MaxConfigurationBindingMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+
+            if (dependencyLoadStart != 0)
+                MaxDependencyLoaderMsForTest = Stopwatch.GetElapsedTime(dependencyLoadStart).TotalMilliseconds;
         }
 
         private bool useActiveSongsBranchAsBeatmapSource => ezAnalysisCache.IsActiveSongsBranchFor(ruleset.Value, Criteria?.Mods);
@@ -345,6 +381,7 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
             detachedBeatmaps.BindCollectionChanged(beatmapSetsChanged, true);
 
@@ -372,6 +409,9 @@ namespace osu.Game.Screens.Select
                     Filter(Criteria, true);
                 });
             }, false);
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -1188,7 +1228,6 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        internal static int? InitialPoolSizeOverrideForTest { get; set; }
         internal static bool UseLegacyPoolSizesForTest { get; set; }
 
         internal static string InitialPoolSizesForTest => string.Join(',', new[]
@@ -1203,7 +1242,7 @@ namespace osu.Game.Screens.Select
         });
 
         private static int getInitialPoolSize(int defaultSize, int legacySize) =>
-            InitialPoolSizeOverrideForTest ?? (UseLegacyPoolSizesForTest ? legacySize : defaultSize);
+            UseLegacyPoolSizesForTest ? legacySize : defaultSize;
 
         private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(getInitialPoolSize(16, 32));
         private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(getInitialPoolSize(16, 32));

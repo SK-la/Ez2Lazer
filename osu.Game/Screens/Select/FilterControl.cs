@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -34,6 +35,7 @@ using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -79,6 +81,9 @@ namespace osu.Game.Screens.Select
         private bool filteringControlsInitialised;
 
         internal bool FilteringControlsInitialisationPending => !filteringControlsInitialised;
+        internal double MaxDependencyLoaderMsForTest { get; private set; }
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxFilteringControlsInitialisationMsForTest { get; private set; }
 
         /// <summary>
         /// Relay for wedge right-radar mode. <see cref="SongSelect"/> sets <see cref="Bindable{T}.BindTarget"/> to <see cref="BeatmapDetailsArea.RightRadarMode"/>.
@@ -130,6 +135,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(IAPIProvider api)
         {
+            long dependencyLoadStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             sortDirection = ezConfig.GetBindable<SortDirection>(Ez2Setting.SongSelectSortDirection);
 
             RelativeSizeAxes = Axes.X;
@@ -354,10 +360,14 @@ namespace osu.Game.Screens.Select
             };
             localUser = api.LocalUser.GetBoundCopy();
             localUserFavouriteBeatmapSets.BindTo(api.LocalUserState.FavouriteBeatmapSets);
+
+            if (dependencyLoadStart != 0)
+                MaxDependencyLoaderMsForTest = Stopwatch.GetElapsedTime(dependencyLoadStart).TotalMilliseconds;
         }
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
 
             searchTextBox.VisibleResultsAction = () =>
@@ -370,6 +380,9 @@ namespace osu.Game.Screens.Select
 
             if (!EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation)
                 InitialiseFilteringControls();
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds;
         }
 
         internal void InitialiseFilteringControls()
@@ -377,6 +390,7 @@ namespace osu.Game.Screens.Select
             if (filteringControlsInitialised)
                 return;
 
+            long initialisationStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             filteringControlsInitialised = true;
             difficultyRangeSlider.LowerBound = config.GetBindable<double>(OsuSetting.DisplayStarsMinimum);
             difficultyRangeSlider.UpperBound = config.GetBindable<double>(OsuSetting.DisplayStarsMaximum);
@@ -490,6 +504,9 @@ namespace osu.Game.Screens.Select
             updateEzControlVisibility();
             updateVisibleResultsActionAvailability();
             updateCriteria();
+
+            if (initialisationStart != 0)
+                MaxFilteringControlsInitialisationMsForTest = Stopwatch.GetElapsedTime(initialisationStart).TotalMilliseconds;
         }
 
         private void updateEzControlVisibility()
