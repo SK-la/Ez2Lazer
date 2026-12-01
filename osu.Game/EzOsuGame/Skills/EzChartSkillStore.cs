@@ -328,6 +328,66 @@ namespace osu.Game.EzOsuGame.Skills
             realmAccess.Write(r => replaceBeatmapSystemSkills(r, beatmapHash, system, skills, beatmapId, at, version, skillVersions, rulesetOnlineId));
         }
 
+        /// <summary>Fills missing or outdated axes without replacing current producer results.</summary>
+        internal IReadOnlyList<EzAnalysisSystem> BackfillBeatmapAnalysisAxes(
+            string beatmapHash,
+            Guid beatmapId,
+            int rulesetOnlineId,
+            IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> axesBySystem,
+            IReadOnlyDictionary<EzAnalysisSystem, EzScalarRating>? ratingsBySystem = null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(beatmapHash);
+            ArgumentOutOfRangeException.ThrowIfNegative(rulesetOnlineId);
+            ArgumentNullException.ThrowIfNull(axesBySystem);
+
+            var candidates = axesBySystem.Where(static entry => entry.Value.Count > 0 && entry.Key.CurrentVersion() > 0).ToArray();
+            if (candidates.Length == 0)
+                return Array.Empty<EzAnalysisSystem>();
+
+            List<EzAnalysisSystem> updated = new List<EzAnalysisSystem>();
+            DateTimeOffset at = DateTimeOffset.UtcNow;
+
+            realmAccess.Write(r =>
+            {
+                foreach (var (system, skills) in candidates)
+                {
+                    if (backfillBeatmapSystemSkills(r, beatmapHash, system, skills, beatmapId, at, rulesetOnlineId))
+                        updated.Add(system);
+                }
+
+                if (ratingsBySystem == null
+                    || r.Find<BeatmapInfo>(beatmapId) is not { } beatmap
+                    || !string.Equals(beatmap.Hash, beatmapHash, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                foreach (var (system, rating) in ratingsBySystem)
+                {
+                    if (system is not (EzAnalysisSystem.Mina or EzAnalysisSystem.PPP))
+                        continue;
+
+                    double? missingStar = beatmap.EzRatingData.GetStar(system) < 0
+                                          && rating.StarRating is double star
+                                          && double.IsFinite(star)
+                                          && star >= 0
+                        ? star
+                        : null;
+
+                    double? missingPerformance = beatmap.EzRatingData.GetPerformance(system) < 0
+                                                && rating.PerformancePoints is double performance
+                                                && double.IsFinite(performance)
+                                                && performance >= 0
+                        ? performance
+                        : null;
+
+                    EzRatingWriter.Write(beatmap, system, missingStar, missingPerformance);
+                }
+            });
+
+            return updated;
+        }
+
         /// <summary>Writes one Sunny maintenance bundle in a single transaction.</summary>
         public void ApplySunnyMaintenanceResult(Guid beatmapId, EzSunnyMaintenanceResult result)
         {
@@ -996,6 +1056,58 @@ namespace osu.Game.EzOsuGame.Skills
 
                 return SunnyMaintenanceApplyOutcome.Failed;
             }
+        }
+
+        private static bool backfillBeatmapSystemSkills(
+            Realm r,
+            string beatmapHash,
+            EzAnalysisSystem system,
+            IReadOnlyDictionary<string, double> skills,
+            Guid beatmapId,
+            DateTimeOffset computedAt,
+            int rulesetOnlineId)
+        {
+            string systemId = system.ToStorageId();
+            int version = system.CurrentVersion();
+            var existing = r.All<EzBeatmapSkillValue>()
+                            .Where(v => v.BeatmapHash == beatmapHash && v.SystemId == systemId && v.RulesetOnlineId == rulesetOnlineId)
+                            .ToLookup(v => v.SkillId, StringComparer.Ordinal);
+
+            if (existing.Any(group => group.Any(row => row.AlgorithmVersion >= version
+                                                       && (EzSkillRowState)row.State is EzSkillRowState.Unrateable or EzSkillRowState.Unsupported)))
+                return false;
+
+            bool updated = false;
+
+            foreach ((string skillId, double value) in skills)
+            {
+                if (!double.IsFinite(value))
+                    continue;
+
+                int rowVersion = rowVersionFor(system, skillId, version, null, rulesetOnlineId);
+                var rows = existing[skillId];
+
+                if (rows.Any(row => row.AlgorithmVersion >= rowVersion && (EzSkillRowState)row.State == EzSkillRowState.Current && double.IsFinite(row.Value)))
+                    continue;
+
+                foreach (var row in rows)
+                    r.Remove(row);
+
+                r.Add(new EzBeatmapSkillValue
+                {
+                    BeatmapHash = beatmapHash,
+                    BeatmapId = beatmapId,
+                    SystemId = systemId,
+                    RulesetOnlineId = rulesetOnlineId,
+                    SkillId = skillId,
+                    Value = value,
+                    AlgorithmVersion = rowVersion,
+                    ComputedAt = computedAt,
+                });
+                updated = true;
+            }
+
+            return updated;
         }
 
         private static void replaceBeatmapSystemSkills(

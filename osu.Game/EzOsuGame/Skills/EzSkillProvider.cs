@@ -526,6 +526,30 @@ namespace osu.Game.EzOsuGame.Skills
             }
         }
 
+        internal void InvalidateBeatmapSkillAxes(string beatmapHash, int rulesetOnlineId, IReadOnlyList<EzAnalysisSystem> systems)
+        {
+            lock (skillAxisSessionLock)
+            {
+                skillAxisSessionGeneration++;
+
+                foreach (var key in skillAxisSessionCache.Keys)
+                {
+                    if ((key.Ruleset < 0 || key.Ruleset == rulesetOnlineId) && systems.Contains(key.System))
+                        skillAxisSessionCache.TryRemove(key, out _);
+                }
+            }
+
+            lock (skillAxesByHashSessionLock)
+            {
+                var keys = skillAxesByHashSessionCache.Keys.Where(key => key.Hash == beatmapHash
+                                                                         && (key.Ruleset < 0 || key.Ruleset == rulesetOnlineId)
+                                                                         && systems.Contains(key.System)).ToArray();
+
+                foreach (var key in keys)
+                    skillAxesByHashSessionCache.Remove(key);
+            }
+        }
+
         /// <summary>
         /// Generic player skill read. <paramref name="sliceKey"/> is keymode for mania, or
         /// <see cref="EzAxisIds.UNSLICED_KEY"/> for osu. <paramref name="rulesetOnlineId"/> selects the

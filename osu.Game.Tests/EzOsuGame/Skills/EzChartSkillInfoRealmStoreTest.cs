@@ -12,6 +12,7 @@ using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
+using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.Rulesets;
 using osu.Game.Tests.Database;
@@ -83,6 +84,44 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                     Assert.That(row.PatternTagsJoined.Split('\u001f'), Is.EquivalentTo(new[] { "chordjack", "delay" }));
                     Assert.That(row.StreamShare, Is.EqualTo(-1));
                 });
+            });
+        }
+
+        [Test]
+        public void Analysis_axis_backfill_fills_only_missing_mina_and_ppp_baselines()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "axis-backfill-baseline-ratings";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(beatmapId)!;
+                    beatmap.EzRatingData.MinaPP = 31;
+                    beatmap.EzRatingData.PppSR = 2.5;
+                });
+
+                var axes = new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                {
+                    [EzAnalysisSystem.Mina] = new Dictionary<string, double> { [EzMinaSkillAxis.Overall.ToMetaId()] = 8 },
+                    [EzAnalysisSystem.PPP] = new Dictionary<string, double> { [EzPPPSkillCatalog.STAR_RATING] = 4 },
+                };
+                var ratings = new Dictionary<EzAnalysisSystem, EzScalarRating>
+                {
+                    [EzAnalysisSystem.Mina] = new EzScalarRating(3.75, 99),
+                    [EzAnalysisSystem.PPP] = new EzScalarRating(4, 87),
+                };
+
+                store.BackfillBeatmapAnalysisAxes(hash, beatmapId, EzLocalProfileConstants.MANIA_RULESET_ID, axes, ratings);
+
+                var persisted = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(persisted.EzRatingData.MinaSR, Is.EqualTo(3.75));
+                Assert.That(persisted.EzRatingData.MinaPP, Is.EqualTo(31));
+                Assert.That(persisted.EzRatingData.PppSR, Is.EqualTo(2.5));
+                Assert.That(persisted.EzRatingData.PppPP, Is.EqualTo(87));
             });
         }
 

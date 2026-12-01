@@ -13,6 +13,7 @@ using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
+using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.Tests.Database;
 
 namespace osu.Game.Tests.EzOsuGame.Skills
@@ -172,6 +173,72 @@ namespace osu.Game.Tests.EzOsuGame.Skills
 
                 var cachedLnAxes = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [lnAxisId]);
                 Assert.That(cachedLnAxes[hash].Keys, Is.EquivalentTo(new[] { lnAxisId }));
+            });
+        }
+
+        [Test]
+        public void Backfilling_chart_axes_replaces_stale_values_and_invalidates_both_axis_caches()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
+                const string hash = "backfilled-axes";
+                const string stale_axis_id = "jump_aim";
+                const string current_star_axis_id = "star_rating";
+                const int osu_ruleset_id = 0;
+                const int mania_ruleset_id = 3;
+                Guid beatmapId = Guid.NewGuid();
+
+                store.WriteBeatmapSystemSkills(hash, EzAnalysisSystem.PPP, new Dictionary<string, double>
+                    {
+                        [stale_axis_id] = 0.8,
+                        [current_star_axis_id] = 4.2,
+                    },
+                    beatmapId,
+                    skillVersions: new Dictionary<string, int>
+                    {
+                        [stale_axis_id] = EzPPPEngine.VERSION - 1,
+                        [current_star_axis_id] = EzPPPEngine.VERSION,
+                    },
+                    rulesetOnlineId: osu_ruleset_id);
+
+                realm.Write(r => r.Add(new EzBeatmapSkillValue
+                {
+                    BeatmapHash = hash,
+                    BeatmapId = beatmapId,
+                    SystemId = EzAnalysisSystem.PPP.ToStorageId(),
+                    RulesetOnlineId = mania_ruleset_id,
+                    SkillId = stale_axis_id,
+                    Value = 8.8,
+                    AlgorithmVersion = EzPPPEngine.VERSION,
+                }));
+
+                var beforeBatch = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.PPP, osu_ruleset_id, [stale_axis_id, current_star_axis_id]);
+                Assert.That(beforeBatch[hash].Keys, Is.EquivalentTo(new[] { current_star_axis_id }));
+                Assert.That(provider.GetBeatmapSkillAxisForHashes([hash], EzAnalysisSystem.PPP, stale_axis_id, osu_ruleset_id), Is.Empty);
+
+                var updated = store.BackfillBeatmapAnalysisAxes(hash, beatmapId, osu_ruleset_id, new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                {
+                    [EzAnalysisSystem.PPP] = new Dictionary<string, double>
+                    {
+                        [stale_axis_id] = 1.5,
+                    },
+                });
+
+                Assert.That(updated, Is.EquivalentTo(new[] { EzAnalysisSystem.PPP }));
+
+                provider.InvalidateBeatmapSkillAxes(hash, osu_ruleset_id, [EzAnalysisSystem.PPP]);
+
+                var refreshedBatch = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.PPP, osu_ruleset_id, [stale_axis_id, current_star_axis_id]);
+                Assert.That(refreshedBatch[hash][stale_axis_id], Is.EqualTo(1.5).Within(1e-9));
+                Assert.That(refreshedBatch[hash][current_star_axis_id], Is.EqualTo(4.2).Within(1e-9));
+
+                var refreshedAxis = provider.GetBeatmapSkillAxisForHashes([hash], EzAnalysisSystem.PPP, stale_axis_id, osu_ruleset_id);
+                Assert.That(refreshedAxis[hash], Is.EqualTo(1.5).Within(1e-9));
+
+                var otherRuleset = store.GetBeatmapSkills(hash, EzAnalysisSystem.PPP, mania_ruleset_id);
+                Assert.That(otherRuleset[stale_axis_id], Is.EqualTo(8.8).Within(1e-9));
             });
         }
 
