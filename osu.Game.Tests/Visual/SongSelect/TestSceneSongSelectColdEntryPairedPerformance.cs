@@ -281,7 +281,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 if (currentSongSelect.IsPresent)
                     recordEntryMilestone(ref screenPresentMilestoneRecorded, "screenPresent", milestoneElapsedMs);
 
-                FilterControl? currentFilterControl = currentSongSelect.ChildrenOfType<FilterControl>().FirstOrDefault();
+                FilterControl? currentFilterControl = currentSongSelect.FilterControlForTest;
 
                 if (currentFilterControl?.IsLoaded == true)
                 {
@@ -294,7 +294,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                     if (filterBounds.Width > 0 && filterBounds.Height > 0)
                         recordEntryMilestone(ref filterBoundsMilestoneRecorded, "filterBounds", milestoneElapsedMs);
 
-                    ShearedFilterTextBox? currentSearchTextBox = currentFilterControl.ChildrenOfType<ShearedFilterTextBox>().FirstOrDefault();
+                    ShearedFilterTextBox? currentSearchTextBox = currentFilterControl.SearchTextBoxForTest;
 
                     if (currentSearchTextBox?.IsPresent == true)
                     {
@@ -342,7 +342,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 || activeFilterControl.ScreenSpaceDrawQuad.AABBFloat.Height <= 0)
                 return;
 
-            ShearedFilterTextBox? searchTextBox = activeFilterControl.ChildrenOfType<ShearedFilterTextBox>().FirstOrDefault();
+            ShearedFilterTextBox? searchTextBox = activeFilterControl.SearchTextBoxForTest;
             if (searchTextBox == null
                 || !searchTextBox.IsPresent
                 || searchTextBox.ScreenSpaceDrawQuad.AABBFloat.Width <= 0
@@ -770,7 +770,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                     return false;
 
                 BeatmapCarousel carousel = screen.CarouselForTest;
-                FilterControl? filterControl = screen.ChildrenOfType<FilterControl>().FirstOrDefault();
+                FilterControl? filterControl = screen.FilterControlForTest;
 
                 if (filterControl == null)
                     return false;
@@ -1412,9 +1412,13 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"entryGen0={EntryGen0Collections} entryGen1={EntryGen1Collections} entryGen2={EntryGen2Collections} "
                 + $"totalGcPauseMs={TotalGcPauseMs:F1} preloadGcPauseMs={PreloadGcPauseMs:F1} entryGcPauseMs={EntryGcPauseMs:F1} "
                 + $"preloadMaxPauseIntervalMs={PreloadMaximumGcPauseBetweenUpdatesMs:F1} entryMaxPauseIntervalMs={EntryMaximumGcPauseBetweenUpdatesMs:F1} "
+                + $"entryMaxPausePhase={EntryMaximumGcPausePhase} entryMaxPauseAtMs={EntryMaximumGcPauseAtMs:F1} "
                 + $"preloadMaxGcEventMs={PreloadMaximumSingleGcPauseMs:F1} entryMaxGcEventMs={EntryMaximumSingleGcPauseMs:F1} "
+                + $"entryMaxGcEventPhase={EntryMaximumSingleGcPausePhase} entryMaxGcEventAtMs={EntryMaximumSingleGcPauseAtMs:F1} "
                 + $"preloadMaxUpdateGapMs={PreloadMaximumUpdateGapMs:F1} entryMaxUpdateGapMs={EntryMaximumUpdateGapMs:F1} "
+                + $"entryMaxUpdatePhase={EntryMaximumUpdateGapPhase} entryMaxUpdateAtMs={EntryMaximumUpdateGapAtMs:F1} "
                 + $"preloadMaxHostFrameMs={PreloadMaximumHostFrameMs:F1} entryMaxHostFrameMs={EntryMaximumHostFrameMs:F1} filterMs={FilterProcessingMs:F1} "
+                + $"entryMaxHostFramePhase={EntryMaximumHostFramePhase} entryMaxHostFrameAtMs={EntryMaximumHostFrameAtMs:F1} "
                 + $"filterCountAtEntry={FilterCountAtEntry} filterCountAtContentReady={FilterCountAtContentReady} "
                 + $"presentedAtEntry={CarouselPresentedAtEntry} filteringAtEntry={FilteringAtEntry} filterItems={FilterItemCount} visiblePanels={FilterPanelCount} "
                 + $"slowFrames={SlowFrames}";

@@ -168,9 +168,17 @@ try
                 EntryGen2 = [int]$values['entryGen2']
                 EntryGcPauseMs = [double]::Parse($values['entryGcPauseMs'], [Globalization.CultureInfo]::InvariantCulture)
                 EntryMaxPauseIntervalMs = [double]::Parse($values['entryMaxPauseIntervalMs'], [Globalization.CultureInfo]::InvariantCulture)
+                EntryMaxPausePhase = $values['entryMaxPausePhase']
+                EntryMaxPauseAtMs = [double]::Parse($values['entryMaxPauseAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 EntryMaxGcEventMs = [double]::Parse($values['entryMaxGcEventMs'], [Globalization.CultureInfo]::InvariantCulture)
+                EntryMaxGcEventPhase = $values['entryMaxGcEventPhase']
+                EntryMaxGcEventAtMs = [double]::Parse($values['entryMaxGcEventAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 EntryMaxUpdateGapMs = [double]::Parse($values['entryMaxUpdateGapMs'], [Globalization.CultureInfo]::InvariantCulture)
+                EntryMaxUpdatePhase = $values['entryMaxUpdatePhase']
+                EntryMaxUpdateAtMs = [double]::Parse($values['entryMaxUpdateAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 EntryMaxHostFrameMs = [double]::Parse($values['entryMaxHostFrameMs'], [Globalization.CultureInfo]::InvariantCulture)
+                EntryMaxHostFramePhase = $values['entryMaxHostFramePhase']
+                EntryMaxHostFrameAtMs = [double]::Parse($values['entryMaxHostFrameAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 FilterMs = [double]::Parse($values['filterMs'], [Globalization.CultureInfo]::InvariantCulture)
                 FilterCountAtEntry = [int]$values['filterCountAtEntry']
                 FilterCountAtContentReady = [int]$values['filterCountAtContentReady']
@@ -230,13 +238,22 @@ if ($baseline.Count -eq $Pairs -and $optimized.Count -eq $Pairs)
     $pairedContentDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
         ($optimized | Where-Object Pair -eq $pair).ContentReadyMs - ($baseline | Where-Object Pair -eq $pair).ContentReadyMs
     }
+    $pairedInputAcceptedDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
+        ($optimized | Where-Object Pair -eq $pair).InputAcceptedMs - ($baseline | Where-Object Pair -eq $pair).InputAcceptedMs
+    }
     $pairedShellDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
         ($optimized | Where-Object Pair -eq $pair).ShellReadyMs - ($baseline | Where-Object Pair -eq $pair).ShellReadyMs
     }
     $summary.Add("paired median delta shell=$((Get-Median ([double[]]$pairedShellDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms interactive=$((Get-Median ([double[]]$pairedInteractiveDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms content=$((Get-Median ([double[]]$pairedContentDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms fasterInteractivePairs=$( @($pairedInteractiveDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs fasterContentPairs=$( @($pairedContentDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs")
+    $summary.Add("paired median delta inputAccepted=$((Get-Median ([double[]]$pairedInputAcceptedDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms fasterInputAcceptedPairs=$( @($pairedInputAcceptedDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs")
     $summary.Add("optimized preload maxima pauseInterval=$(([double[]]$optimized.PreloadMaxPauseIntervalMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$(([double[]]$optimized.PreloadMaxGcEventMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$(([double[]]$optimized.PreloadMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms hostFrame=$(([double[]]$optimized.PreloadMaxHostFrameMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("optimized entry initial-state prePresented=$( @($optimized | Where-Object CarouselPresentedAtEntry).Count )/$Pairs preFiltering=$( @($optimized | Where-Object FilteringAtEntry).Count )/$Pairs medianFilterCountAtEntry=$((Get-Median ([double[]]$optimized.FilterCountAtEntry)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) medianFilterCountAtContentReady=$((Get-Median ([double[]]$optimized.FilterCountAtContentReady)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )")
-    $summary.Add("optimized maxima interactive=$(([double[]]$optimized.InteractiveMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms content=$(([double[]]$optimized.ContentReadyMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms firstPanel=$(([double[]]$optimized.FirstPanelMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pauseInterval=$(([double[]]$optimized.EntryMaxPauseIntervalMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$(([double[]]$optimized.EntryMaxGcEventMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$(([double[]]$optimized.EntryMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms hostFrame=$(([double[]]$optimized.EntryMaxHostFrameMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gen2=$( (@($optimized | Where-Object { $_.TotalGen2 -gt 0 -or $_.EntryGen2 -gt 0 }).Count) )")
+    $summary.Add("optimized maxima interactive=$(([double[]]$optimized.InteractiveMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms inputAccepted=$(([double[]]$optimized.InputAcceptedMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms content=$(([double[]]$optimized.ContentReadyMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms firstPanel=$(([double[]]$optimized.FirstPanelMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pauseInterval=$(([double[]]$optimized.EntryMaxPauseIntervalMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$(([double[]]$optimized.EntryMaxGcEventMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$(([double[]]$optimized.EntryMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms hostFrame=$(([double[]]$optimized.EntryMaxHostFrameMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gen2=$( (@($optimized | Where-Object { $_.TotalGen2 -gt 0 -or $_.EntryGen2 -gt 0 }).Count) )")
+    $worstPauseInterval = $optimized | Sort-Object EntryMaxPauseIntervalMs -Descending | Select-Object -First 1
+    $worstGcEvent = $optimized | Sort-Object EntryMaxGcEventMs -Descending | Select-Object -First 1
+    $worstUpdate = $optimized | Sort-Object EntryMaxUpdateGapMs -Descending | Select-Object -First 1
+    $worstHostFrame = $optimized | Sort-Object EntryMaxHostFrameMs -Descending | Select-Object -First 1
+    $summary.Add("optimized worst pauseInterval=$($worstPauseInterval.EntryMaxPauseIntervalMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$( $worstPauseInterval.EntryMaxPausePhase ):$($worstPauseInterval.EntryMaxPauseAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$($worstGcEvent.EntryMaxGcEventMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$( $worstGcEvent.EntryMaxGcEventPhase ):$($worstGcEvent.EntryMaxGcEventAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$($worstUpdate.EntryMaxUpdateGapMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$( $worstUpdate.EntryMaxUpdatePhase ):$($worstUpdate.EntryMaxUpdateAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms hostFrame=$($worstHostFrame.EntryMaxHostFrameMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$( $worstHostFrame.EntryMaxHostFramePhase ):$($worstHostFrame.EntryMaxHostFrameAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
 }
 
 $summary.AddRange($failures)
@@ -257,13 +274,16 @@ if ($distinctProcessCount -ne $Pairs * 2)
 
 $pairedInteractiveMedian = Get-Median ([double[]]$pairedInteractiveDeltas)
 $pairedContentMedian = Get-Median ([double[]]$pairedContentDeltas)
-if ($pairedInteractiveMedian -ge 0 -or $pairedContentMedian -ge 0)
+$pairedInputAcceptedMedian = Get-Median ([double[]]$pairedInputAcceptedDeltas)
+if ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedContentMedian -ge 0)
 {
-    throw "Optimized interactive/content did not beat baseline by paired median ($pairedInteractiveMedian / $pairedContentMedian ms). See $summaryPath"
+    throw "Optimized interactive/input/content did not beat baseline by paired median ($pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedContentMedian ms). See $summaryPath"
 }
 
 $gates = @(
     @{ Name = 'UI-interactive-median'; Value = Get-Median ([double[]]$optimized.InteractiveMs); Limit = 200 },
+    @{ Name = 'input-accepted-median'; Value = Get-Median ([double[]]$optimized.InputAcceptedMs); Limit = 200 },
+    @{ Name = 'input-accepted-maximum'; Value = ($optimized | Measure-Object InputAcceptedMs -Maximum).Maximum; Limit = 200 },
     @{ Name = 'complete-content-median'; Value = Get-Median ([double[]]$optimized.ContentReadyMs); Limit = 1000 },
     @{ Name = 'first-visible-panel-median'; Value = Get-Median ([double[]]$optimized.FirstPanelMs); Limit = 1000 },
     @{ Name = 'GC-pause-interval'; Value = ($optimized | Measure-Object EntryMaxPauseIntervalMs -Maximum).Maximum; Limit = 20 },
