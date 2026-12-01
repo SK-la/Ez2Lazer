@@ -193,10 +193,20 @@ namespace osu.Game.EzOsuGame.Statistics
                 Scale = new Vector2(0.96f)
             });
 
+            if (!string.IsNullOrEmpty(title))
+            {
+                Drawable? columnAccuracyDisplay = CreateColumnAccuracyDisplay(groupHitEvents);
+
+                if (columnAccuracyDisplay != null)
+                    groupContainer.Add(columnAccuracyDisplay);
+            }
+
             groupContainer.Add(createStatisticTable(stats));
 
             return groupContainer;
         }
+
+        protected virtual Drawable? CreateColumnAccuracyDisplay(IReadOnlyList<HitEvent> columnHitEvents) => null;
 
         /// <summary>
         /// 一次遍历计算单列的所有统计信息
