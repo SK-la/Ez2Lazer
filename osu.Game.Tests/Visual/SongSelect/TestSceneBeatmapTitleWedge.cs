@@ -79,17 +79,20 @@ namespace osu.Game.Tests.Visual.SongSelect
         [Test]
         public void TestRulesetChange()
         {
-            selectBeatmap(Beatmap.Value.Beatmap);
+            AddStep("select current beatmap", () => selectBeatmap(Beatmap.Value.Beatmap));
 
             AddWaitStep("wait for select", 3);
 
-            foreach (var rulesetInfo in rulesets.AvailableRulesets)
+            AddStep("queue ruleset changes", () =>
             {
-                var testBeatmap = createTestBeatmapFromRuleset(rulesetInfo);
+                foreach (var rulesetInfo in rulesets.AvailableRulesets)
+                {
+                    var testBeatmap = createTestBeatmapFromRuleset(rulesetInfo);
 
-                setRuleset(rulesetInfo);
-                selectBeatmap(testBeatmap);
-            }
+                    setRuleset(rulesetInfo);
+                    selectBeatmap(testBeatmap);
+                }
+            });
         }
 
         [Test]
@@ -296,8 +299,11 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("select heavy beatmap", () => Beatmap.Value = new HeavyWorkingBeatmap(Audio));
 
-            foreach (var rulesetInfo in rulesets.AvailableRulesets)
-                setRuleset(rulesetInfo);
+            AddStep("queue ruleset changes", () =>
+            {
+                foreach (var rulesetInfo in rulesets.AvailableRulesets)
+                    setRuleset(rulesetInfo);
+            });
         }
 
         private void setRuleset(RulesetInfo rulesetInfo)

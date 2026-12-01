@@ -126,7 +126,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("load screen", () => Stack.Push(SongSelect = new SoloSongSelect()));
             AddUntilStep("wait for load", () => Stack.CurrentScreen == SongSelect && SongSelect.IsLoaded);
-            AddUntilStep("wait for filtering", () => !Carousel.IsFiltering);
+            AddUntilStep("wait for filtering", () => SongSelect.CarouselItemsPresented && !Carousel.IsFiltering);
         }
 
         protected void SortBy(SortMode mode) => AddStep($"sort by {mode.GetDescription().ToLowerInvariant()}", () => Config.SetValue(OsuSetting.SongSelectSortingMode, mode));

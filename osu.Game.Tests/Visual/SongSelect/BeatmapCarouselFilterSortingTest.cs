@@ -299,6 +299,20 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public async Task TestTitleSortOrdersDifficultiesBySelectedReadout()
+        {
+            var beatmapSet = TestResources.CreateTestBeatmapSetInfo(2);
+            beatmapSet.Beatmaps[0].StarRating = 9;
+            beatmapSet.Beatmaps[1].StarRating = 1;
+
+            List<BeatmapSetInfo> beatmapSets = [beatmapSet];
+            var results = (await runSorting(SortMode.Title, beatmapSets)).ToList();
+
+            Assert.That(results[0], Is.SameAs(beatmapSet.Beatmaps[1]));
+            Assert.That(results[1], Is.SameAs(beatmapSet.Beatmaps[0]));
+        }
+
+        [Test]
         public async Task TestSortBySkillAxisOrdersDescendingAndSinksMissing()
         {
             var beatmapSets = new List<BeatmapSetInfo>();

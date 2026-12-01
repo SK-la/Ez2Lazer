@@ -32,7 +32,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         [Resolved]
         private EzConfigStore store { get; set; } = null!;
 
-        private EzUserModSelectOverlay overlay => this.ChildrenOfType<EzUserModSelectOverlay>().Single();
+        private EzUserModSelectOverlay overlay => (EzUserModSelectOverlay)SongSelect.ModSelectOverlayForTest;
         private EzModGroupColumn[] groups => overlay.ChildrenOfType<EzModGroupColumn>().ToArray();
         private EzModLayoutPanel[] panels => overlay.ChildrenOfType<EzModLayoutPanel>().ToArray();
 
@@ -156,16 +156,16 @@ namespace osu.Game.Tests.Visual.EzOsuGame
 
             switchTo(EzModSelectLayoutMode.Vertical);
             AddAssert("vertical group order", () => groups.Where(group => group.IsPresent).Zip(groups.Where(group => group.IsPresent).Skip(1))
-                .All(pair => pair.First.ScreenSpaceDrawQuad.Centre.Y < pair.Second.ScreenSpaceDrawQuad.Centre.Y));
+                                                          .All(pair => pair.First.ScreenSpaceDrawQuad.Centre.Y < pair.Second.ScreenSpaceDrawQuad.Centre.Y));
             AddAssert("same states and content", () => states.SequenceEqual(overlay.AllAvailableMods)
-                && acronyms.SequenceEqual(panels.Select(panel => panel.Mod.Acronym).Order()));
+                                                       && acronyms.SequenceEqual(panels.Select(panel => panel.Mod.Acronym).Order()));
             AddAssert("mode saved globally", () => store.ModSelectLayoutMode == EzModSelectLayoutMode.Vertical);
 
             switchTo(EzModSelectLayoutMode.Horizontal);
             AddAssert("horizontal group order", () => groups.Where(group => group.IsPresent).Zip(groups.Where(group => group.IsPresent).Skip(1))
-                .All(pair => pair.First.ScreenSpaceDrawQuad.Centre.X < pair.Second.ScreenSpaceDrawQuad.Centre.X));
+                                                            .All(pair => pair.First.ScreenSpaceDrawQuad.Centre.X < pair.Second.ScreenSpaceDrawQuad.Centre.X));
             AddAssert("content preserved", () => states.SequenceEqual(overlay.AllAvailableMods)
-                && acronyms.SequenceEqual(panels.Select(panel => panel.Mod.Acronym).Order()));
+                                                 && acronyms.SequenceEqual(panels.Select(panel => panel.Mod.Acronym).Order()));
         }
 
         [TestCase(1024, 768, 0f)]
@@ -201,12 +201,14 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("reveal largest section", () => verticalContent.RevealColumn(groups.MaxBy(group => group.AvailableMods.Count)!));
             AddWaitStep("settle wrapped layout", 3);
             AddAssert("cards actually wrap", () => groups.MaxBy(group => group.AvailableMods.Count)!
-                .ChildrenOfType<EzModLayoutPanel>().Where(panel => panel.IsPresent).Select(panel => panel.Y).Distinct().Count() > 1);
+                                                         .ChildrenOfType<EzModLayoutPanel>().Where(panel => panel.IsPresent).Select(panel => panel.Y).Distinct().Count() > 1);
 
             AddStep("scroll to final section", () => verticalContent.RestoreScroll(double.MaxValue));
             AddWaitStep("settle scroll", 3);
-            AddAssert("last section bottom reachable", () => verticalContent.ToLocalSpace(groups.Last().ScreenSpaceDrawQuad.BottomRight - new Vector2(15)).Y, () => Is.InRange(0, verticalContent.DrawHeight));
-            AddAssert("last section right edge reachable", () => verticalContent.ToLocalSpace(groups.Last().ScreenSpaceDrawQuad.BottomRight - new Vector2(15)).X, () => Is.InRange(0, verticalContent.DrawWidth));
+            AddAssert("last section bottom reachable", () => verticalContent.ToLocalSpace(groups.Last().ScreenSpaceDrawQuad.BottomRight - new Vector2(15)).Y,
+                () => Is.InRange(0, verticalContent.DrawHeight));
+            AddAssert("last section right edge reachable", () => verticalContent.ToLocalSpace(groups.Last().ScreenSpaceDrawQuad.BottomRight - new Vector2(15)).X,
+                () => Is.InRange(0, verticalContent.DrawWidth));
             AddAssert("toolbar remains above viewport", () => overlay.LayoutModeButton.ScreenSpaceDrawQuad.Centre.Y < verticalContent.ScreenSpaceDrawQuad.Centre.Y);
         }
 
@@ -420,7 +422,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("search preset by name", () => overlay.SearchTerm = "Layout preset");
             AddUntilStep("preset matches", () => overlay.ChildrenOfType<ModPresetPanel>().First().MatchingFilter);
             AddAssert("matching preset prevents empty results", () => overlay.ChildrenOfType<OsuSpriteText>()
-                .Single(text => text.Text.ToString() == EzModLayoutStrings.NO_RESULTS.ToString()).Alpha == 0);
+                                                                             .Single(text => text.Text.ToString() == EzModLayoutStrings.NO_RESULTS.ToString()).Alpha == 0);
             AddStep("apply preset", () => click(overlay.ChildrenOfType<ModPresetPanel>().First()));
             AddUntilStep("preset applied", () => SelectedMods.Value.OfType<OsuModHidden>().Any());
 
@@ -429,7 +431,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             switchTo(EzModSelectLayoutMode.Horizontal);
             selectSearchResult("HT");
             AddUntilStep("HT replaces incompatible DT", () => SelectedMods.Value.OfType<OsuModHalfTime>().Any()
-                && !SelectedMods.Value.OfType<OsuModDoubleTime>().Any());
+                                                              && !SelectedMods.Value.OfType<OsuModDoubleTime>().Any());
         }
 
         [Test]
@@ -466,7 +468,8 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("focus search", () => click(overlay.SearchTextBox));
             AddUntilStep("search focused", () => overlay.SearchTextBox.HasFocus);
             AddStep($"search {term}", () => overlay.SearchTerm = term);
-            AddUntilStep("search result preselected", () => string.Join("; ", overlay.AllAvailableMods.Where(state => state.Preselected.Value).Select(state => state.Mod.Acronym)), () => Is.EqualTo(term));
+            AddUntilStep("search result preselected", () => string.Join("; ", overlay.AllAvailableMods.Where(state => state.Preselected.Value).Select(state => state.Mod.Acronym)),
+                () => Is.EqualTo(term));
             AddStep("select result", () => InputManager.Key(Key.Enter));
         }
 
@@ -540,7 +543,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         {
             var toolbar = (FillFlowContainer)overlay.LayoutModeButton.Parent!;
             var controls = new Drawable[] { overlay.SearchTextBox }.Concat(toolbar.Children.Where(control => control.IsPresent))
-                .Append(overlay.ChildrenOfType<ModCustomisationHeader>().Single()).ToArray();
+                                                                   .Append(overlay.ChildrenOfType<ModCustomisationHeader>().Single()).ToArray();
             var page = overlay.ScreenSpaceDrawQuad.AABBFloat;
             float top = controls[0].ScreenSpaceDrawQuad.AABBFloat.Top;
             float previousRight = page.Left;
@@ -584,19 +587,19 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         {
             var centre = verticalContent.ToLocalSpace(drawable.ScreenSpaceDrawQuad.Centre);
             return centre.X >= -drawable.DrawWidth / 2 && centre.X <= verticalContent.DrawWidth + drawable.DrawWidth / 2
-                && centre.Y >= -drawable.DrawHeight / 2 && centre.Y <= verticalContent.DrawHeight + drawable.DrawHeight / 2;
+                                                       && centre.Y >= -drawable.DrawHeight / 2 && centre.Y <= verticalContent.DrawHeight + drawable.DrawHeight / 2;
         }
 
         private string visibleBounds() => string.Join("; ", groups.SelectMany(group => group.ChildrenOfType<EzModLayoutPanel>()
-            .Where(panel => panel.IsPresent && isInViewport(panel)).Select(panel =>
-            {
-                var topLeft = panel.ToSpaceOfOtherDrawable(Vector2.Zero, group);
-                var bottomLeft = panel.ToSpaceOfOtherDrawable(new Vector2(0, panel.DrawHeight), group);
-                var topRight = panel.ToSpaceOfOtherDrawable(new Vector2(panel.DrawWidth, 0), group);
-                return Math.Min(topLeft.X, bottomLeft.X) >= -0.5f && topRight.X <= group.DrawWidth + 0.5f
-                    ? string.Empty
-                    : $"{group.GroupId}/{panel.Mod.Acronym}: left={Math.Min(topLeft.X, bottomLeft.X)}, right={topRight.X}, section width={group.DrawWidth}";
-            })).Where(message => message.Length > 0));
+                                                                                            .Where(panel => panel.IsPresent && isInViewport(panel)).Select(panel =>
+                                                                                            {
+                                                                                                var topLeft = panel.ToSpaceOfOtherDrawable(Vector2.Zero, group);
+                                                                                                var bottomLeft = panel.ToSpaceOfOtherDrawable(new Vector2(0, panel.DrawHeight), group);
+                                                                                                var topRight = panel.ToSpaceOfOtherDrawable(new Vector2(panel.DrawWidth, 0), group);
+                                                                                                return Math.Min(topLeft.X, bottomLeft.X) >= -0.5f && topRight.X <= group.DrawWidth + 0.5f
+                                                                                                    ? string.Empty
+                                                                                                    : $"{group.GroupId}/{panel.Mod.Acronym}: left={Math.Min(topLeft.X, bottomLeft.X)}, right={topRight.X}, section width={group.DrawWidth}";
+                                                                                            })).Where(message => message.Length > 0));
 
         private string visibleOverlap()
         {
@@ -633,7 +636,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         private void waitForContent() => AddUntilStep("content loaded", () => groups.Length == 0
             ? "no groups"
             : string.Join("; ", groups.Where(group => !group.IsLoaded || !group.ItemsLoaded)
-                                     .Select(group => $"{group.GroupId}: loaded={group.IsLoaded}, items={group.ItemsLoaded}, alpha={group.Alpha}, mods={group.AvailableMods.Count}")), () => Is.Empty);
+                                      .Select(group => $"{group.GroupId}: loaded={group.IsLoaded}, items={group.ItemsLoaded}, alpha={group.Alpha}, mods={group.AvailableMods.Count}")), () => Is.Empty);
 
         private void switchTo(EzModSelectLayoutMode mode)
         {
@@ -668,7 +671,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         }
 
         private void clickEditToggle() => click(overlay.ChildrenOfType<FillFlowContainer>()
-            .Single(flow => flow.ChildrenOfType<EzLayoutShearControl>().Any()).ChildrenOfType<ShearedButton>().First());
+                                                       .Single(flow => flow.ChildrenOfType<EzLayoutShearControl>().Any()).ChildrenOfType<ShearedButton>().First());
 
         private void click(Drawable drawable)
         {
