@@ -831,8 +831,11 @@ namespace osu.Game.Tests.Visual.SongSelect
                     "The measured entry must use the requested immediate/deferred details-area mode.");
                 Assert.That(EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation, Is.EqualTo(optimized),
                     "The measured entry must use the requested immediate/deferred secondary-filter mode.");
-                Assert.That(activeSongSelect.CarouselInitialisationDeferred, Is.EqualTo(benchmarkPath == "preloaded" && optimized),
+                Assert.That(activeSongSelect.CarouselInitialisationDeferred, Is.EqualTo(optimized),
                     "The measured entry must use the requested immediate/deferred carousel mode.");
+                Assert.That(activeCarousel.InitialPanelCreationBudgetPerUpdate,
+                    Is.EqualTo(optimized ? originalInitialPanelCreationBudget : int.MaxValue),
+                    "The measured entry must use the requested initial panel creation budget.");
 
                 measurements.Add(new EntryMeasurement(
                     pair,

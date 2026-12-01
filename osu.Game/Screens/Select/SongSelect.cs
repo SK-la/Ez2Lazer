@@ -219,7 +219,7 @@ namespace osu.Game.Screens.Select
         private bool footerButtonsCreated;
         private bool deferInitialDetailsAreaLoad;
         private bool initialDetailsAreaRevealPending;
-        private bool carouselDeferralRequestedForPreload;
+        private bool carouselInitialisationDeferralRequested;
         private bool deferInitialCarouselLoad;
         private bool initialCarouselRevealPending;
         private bool filterControlInitialisationScheduled;
@@ -233,9 +233,9 @@ namespace osu.Game.Screens.Select
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
         internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
 
-        internal void DeferCarouselInitialisationForPreload()
+        internal void RequestCarouselInitialisationDeferral()
         {
-            carouselDeferralRequestedForPreload = true;
+            carouselInitialisationDeferralRequested = true;
         }
 
         protected SongSelect()
@@ -259,7 +259,7 @@ namespace osu.Game.Screens.Select
         private void load(AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig)
         {
             deferInitialDetailsAreaLoad = EzStartupTuning.DeferSongSelectDetailsAreaInitialisation;
-            deferInitialCarouselLoad = carouselDeferralRequestedForPreload;
+            deferInitialCarouselLoad = carouselInitialisationDeferralRequested;
             errorSample = audio.Samples.Get(@"UI/generic-error");
             detailsAreaContainer = new Container
             {

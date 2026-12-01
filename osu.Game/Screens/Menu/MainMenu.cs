@@ -566,7 +566,13 @@ namespace osu.Game.Screens.Menu
             if (preloadHit)
                 this.Push(screen!);
             else
-                this.Push(new SoloSongSelect());
+            {
+                var newScreen = new SoloSongSelect();
+                if (EzStartupTuning.DeferSongSelectCarouselInitialisation)
+                    newScreen.RequestCarouselInitialisationDeferral();
+
+                this.Push(newScreen);
+            }
         }
 
         private void setBackgroundWeatherContext(bool isMainMenu)
