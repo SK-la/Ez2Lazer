@@ -99,6 +99,8 @@ namespace osu.Game.Overlays.Mods
         /// </summary>
         public bool ShowPresets { get; init; }
 
+        protected virtual bool DeferAvailableModsLoading => false;
+
         protected virtual ModColumn CreateModColumn(ModType modType) => new ModColumn(modType, false);
 
         protected virtual IReadOnlyList<Mod> ComputeNewModsFromSelection(IReadOnlyList<Mod> oldSelection, IReadOnlyList<Mod> newSelection) => newSelection;
@@ -120,6 +122,7 @@ namespace osu.Game.Overlays.Mods
         protected virtual SelectAllModsButton? SelectAllModsButton => null;
 
         private Sample? columnAppearSample;
+        private bool localModsInitialised;
 
         public readonly Bindable<WorkingBeatmap?> Beatmap = new Bindable<WorkingBeatmap?>();
         public readonly Bindable<RulesetInfo?> Ruleset = new Bindable<RulesetInfo?>();
@@ -130,6 +133,13 @@ namespace osu.Game.Overlays.Mods
         public ModSelectOverlay(OverlayColourScheme colourScheme = OverlayColourScheme.Green)
             : base(colourScheme)
         {
+            SelectedMods.BindValueChanged(updateActiveModsBeforeInitialisation);
+        }
+
+        private void updateActiveModsBeforeInitialisation(ValueChangedEvent<IReadOnlyList<Mod>> _)
+        {
+            if (!localModsInitialised)
+                ActiveMods.Value = ComputeActiveMods();
         }
 
         [BackgroundDependencyLoader]
@@ -202,13 +212,29 @@ namespace osu.Game.Overlays.Mods
             base.Hide();
 
             // clear search for next user interaction with mod overlay
-            SearchTextBox.Current.Value = string.Empty;
+            if (IsLoaded)
+                SearchTextBox.Current.Value = string.Empty;
+        }
+
+        public override void Show()
+        {
+            if (DeferAvailableModsLoading && IsLoaded)
+                ensureLocalModsInitialised();
+
+            base.Show();
         }
 
         protected override void LoadComplete()
         {
             // this is called before base call so that the mod state is populated early, and the transition in `PopIn()` can play out properly.
-            globalAvailableMods.BindValueChanged(_ => createLocalMods(), true);
+            globalAvailableMods.BindValueChanged(_ =>
+            {
+                if (DeferAvailableModsLoading && !localModsInitialised)
+                    return;
+
+                createLocalMods();
+                localModsInitialised = true;
+            }, !DeferAvailableModsLoading);
 
             base.LoadComplete();
 
@@ -219,8 +245,15 @@ namespace osu.Game.Overlays.Mods
             if (AllowCustomisation)
                 ((IBindable<IReadOnlyList<Mod>>)CustomisationPanel.SelectedMods).BindTo(SelectedMods);
 
+            SelectedMods.ValueChanged -= updateActiveModsBeforeInitialisation;
             SelectedMods.BindValueChanged(_ =>
             {
+                if (!localModsInitialised)
+                {
+                    ActiveMods.Value = ComputeActiveMods();
+                    return;
+                }
+
                 updateFromExternalSelection();
                 updateCustomisation();
 
@@ -240,7 +273,26 @@ namespace osu.Game.Overlays.Mods
 
             // Start scrolling from the end, to give the user a sense that
             // there is more horizontal content available.
-            ScheduleAfterChildren(() => ContentView.InitialiseScroll());
+            ScheduleAfterChildren(() =>
+            {
+                if (DeferAvailableModsLoading && State.Value == Visibility.Visible)
+                    ensureLocalModsInitialised();
+                else
+                    ContentView.InitialiseScroll();
+            });
+        }
+
+        private void ensureLocalModsInitialised()
+        {
+            if (localModsInitialised)
+                return;
+
+            createLocalMods(assignImmediately: true);
+            localModsInitialised = true;
+            updateFromExternalSelection();
+            updateCustomisation();
+            ActiveMods.Value = ComputeActiveMods();
+            ContentView.InitialiseScroll();
         }
 
         private void preselectMod()
@@ -304,6 +356,12 @@ namespace osu.Game.Overlays.Mods
         /// </summary>
         public virtual void DeselectAll()
         {
+            if (!IsLoaded)
+            {
+                SelectedMods.Value = Array.Empty<Mod>();
+                return;
+            }
+
             foreach (var column in ContentView.Columns.OfType<ModColumn>())
                 column.DeselectAll();
         }
@@ -338,7 +396,7 @@ namespace osu.Game.Overlays.Mods
             return new ColumnDimContainer(column);
         }
 
-        private void createLocalMods()
+        private void createLocalMods(bool assignImmediately = false)
         {
             var newLocalAvailableMods = new Dictionary<ModType, IReadOnlyList<ModState>>();
 
@@ -359,8 +417,14 @@ namespace osu.Game.Overlays.Mods
 
             AvailableMods.Value = newLocalAvailableMods;
             filterMods();
-            AssignModsToColumns();
+
+            if (assignImmediately)
+                AssignModsToColumnsImmediately();
+            else
+                AssignModsToColumns();
         }
+
+        protected virtual void AssignModsToColumnsImmediately() => AssignModsToColumns();
 
         protected virtual void AssignModsToColumns()
         {

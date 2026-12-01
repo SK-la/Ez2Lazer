@@ -36,6 +36,11 @@ namespace osu.Game.Screens.Footer
         /// </summary>
         public Func<IEnumerable<ShearedButton>>? RightButtons { get; private init; }
 
+        /// <summary>
+        /// Whether footer buttons should load asynchronously from screen dependencies.
+        /// </summary>
+        public bool LoadButtonsAsynchronously { get; private init; }
+
         private ScreenFooterContent()
         {
         }
@@ -69,7 +74,8 @@ namespace osu.Game.Screens.Footer
         /// <param name="rightButtons">The screen-specific buttons to show on the right side of the footer.</param>
         public static ScreenFooterContent Argon(
             Func<IEnumerable<ScreenFooterButton>>? leftButtons = null,
-            Func<IEnumerable<ShearedButton>>? rightButtons = null)
+            Func<IEnumerable<ShearedButton>>? rightButtons = null,
+            bool loadButtonsAsynchronously = false)
         {
             return new ScreenFooterContent
             {
@@ -79,6 +85,7 @@ namespace osu.Game.Screens.Footer
                 BackButton = true,
                 LeftButtons = leftButtons,
                 RightButtons = rightButtons,
+                LoadButtonsAsynchronously = loadButtonsAsynchronously,
             };
         }
 

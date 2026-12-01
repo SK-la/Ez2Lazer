@@ -30,6 +30,7 @@ using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.SSR;
+using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -74,6 +75,9 @@ namespace osu.Game.Screens.Select
         private readonly Bindable<string> configCollectionFilter = new Bindable<string>();
         private Bindable<string> configSkillSortAxis = null!;
         private Bindable<string> configSkillGroupAxis = null!;
+        private bool filteringControlsInitialised;
+
+        internal bool FilteringControlsInitialisationPending => !filteringControlsInitialised;
 
         /// <summary>
         /// Relay for wedge right-radar mode. <see cref="SongSelect"/> sets <see cref="Bindable{T}.BindTarget"/> to <see cref="BeatmapDetailsArea.RightRadarMode"/>.
@@ -175,169 +179,178 @@ namespace osu.Game.Screens.Select
                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
                                     },
                                 },
-                                new GridContainer
+                                new ReverseChildIDFillFlowContainer<Drawable>
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0f, 0.5f),
+                                    Children = new Drawable[]
                                     {
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.Absolute), // can probably be removed?
-                                        new Dimension(GridSizeMode.AutoSize),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        new GridContainer
                                         {
-                                            difficultyRangeSlider = new DifficultyRangeSlider
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                                MinRange = 0.1f,
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.Absolute), // can probably be removed?
+                                                new Dimension(GridSizeMode.AutoSize),
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
-                                            Empty(),
-                                            showConvertedBeatmapsButton = new ShearedToggleButton
+                                            Content = new[]
                                             {
-                                                Anchor = Anchor.Centre,
-                                                Origin = Anchor.Centre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = UserInterfaceStrings.ShowConverts,
-                                                Height = 30f,
-                                            },
-                                            ksPreviewButton = new ShearedKSPreviewButton
-                                            {
-                                                Anchor = Anchor.TopCentre,
-                                                Origin = Anchor.TopCentre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = "kSound",
-                                                TooltipText = EzSongSelectStrings.KEY_SOUND_PREVIEW_TOOLTIP,
-                                                Height = 30f,
+                                                new[]
+                                                {
+                                                    difficultyRangeSlider = new DifficultyRangeSlider
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        MinRange = 0.1f,
+                                                    },
+                                                    Empty(),
+                                                    showConvertedBeatmapsButton = new ShearedToggleButton
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = UserInterfaceStrings.ShowConverts,
+                                                        Height = 30f,
+                                                    },
+                                                    ksPreviewButton = new ShearedKSPreviewButton
+                                                    {
+                                                        Anchor = Anchor.TopCentre,
+                                                        Origin = Anchor.TopCentre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = "kSound",
+                                                        TooltipText = EzSongSelectStrings.KEY_SOUND_PREVIEW_TOOLTIP,
+                                                        Height = 30f,
+                                                    },
+                                                }
                                             },
                                         },
-                                    }
-                                },
-                                new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 4),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 4),
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        new GridContainer
                                         {
-                                            sortDropdown = new SortModeDropdown(SongSelectStrings.Sort, RightRadarMode)
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = 30,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 4),
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 4),
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
-                                            Empty(),
-                                            groupDropdown = new GroupModeDropdown(SongSelectStrings.Group, RightRadarMode)
+                                            Content = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            new CollectionDropdown
+                                                new[]
+                                                {
+                                                    sortDropdown = new SortModeDropdown(SongSelectStrings.Sort, RightRadarMode)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    groupDropdown = new GroupModeDropdown(SongSelectStrings.Group, RightRadarMode)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    new CollectionDropdown
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    new SortDirectionButton(sortDirection)
+                                                    {
+                                                        // Anchor = Anchor.Centre,
+                                                        // Origin = Anchor.Centre,
+                                                    },
+                                                },
+                                            }
+                                        },
+                                        // Second row for skill-axis pickers; collapses when neither sort nor group uses SkillAxis.
+                                        skillAxisRow = new GridContainer
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = 30,
+                                            Shear = -OsuGame.SHEAR,
+                                            Alpha = 0,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 5),
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 5),
+                                                new Dimension(),
                                             },
-                                            new SortDirectionButton(sortDirection)
+                                            Content = new[]
                                             {
-                                                // Anchor = Anchor.Centre,
-                                                // Origin = Anchor.Centre,
+                                                new[]
+                                                {
+                                                    sortAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_SORT)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Alpha = 0,
+                                                    },
+                                                    Empty(),
+                                                    groupAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_GROUP)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Alpha = 0,
+                                                    },
+                                                    Empty(),
+                                                    Empty(),
+                                                }
+                                            }
+                                        },
+                                        new GridContainer
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
+                                            {
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.Absolute), // can probably be removed?
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
+                                            Content = new[]
+                                            {
+                                                new[]
+                                                {
+                                                    csSelector = new EzKeyModeSelector
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    ezAnalysisFilterButton = new ShearedToggleButton
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = EzSongSelectStrings.EZ_ANALYSIS_FILTER,
+                                                        TooltipText = EzSongSelectStrings.EZ_ANALYSIS_FILTER_TOOLTIP,
+                                                        Height = 30f,
+                                                    },
+                                                },
+                                            }
+                                        },
+                                        new ScopedBeatmapSetDisplay
+                                        {
+                                            ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
                                         }
                                     }
                                 },
-                                // Second row for skill-axis pickers; collapses when neither sort nor group uses SkillAxis.
-                                skillAxisRow = new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    Shear = -OsuGame.SHEAR,
-                                    Alpha = 0,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
-                                        {
-                                            sortAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_SORT)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Alpha = 0,
-                                            },
-                                            Empty(),
-                                            groupAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_GROUP)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Alpha = 0,
-                                            },
-                                            Empty(),
-                                            Empty(),
-                                        }
-                                    }
-                                },
-                                new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.Absolute), // can probably be removed?
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
-                                        {
-                                            csSelector = new EzKeyModeSelector
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            ezAnalysisFilterButton = new ShearedToggleButton
-                                            {
-                                                Anchor = Anchor.Centre,
-                                                Origin = Anchor.Centre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = EzSongSelectStrings.EZ_ANALYSIS_FILTER,
-                                                TooltipText = EzSongSelectStrings.EZ_ANALYSIS_FILTER_TOOLTIP,
-                                                Height = 30f,
-                                            },
-                                        },
-                                    }
-                                },
-                                new ScopedBeatmapSetDisplay
-                                {
-                                    ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
-                                }
                             },
-                        }
+                        },
                     },
                 },
             };
-
             localUser = api.LocalUser.GetBoundCopy();
             localUserFavouriteBeatmapSets.BindTo(api.LocalUserState.FavouriteBeatmapSets);
         }
@@ -346,6 +359,24 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
+            searchTextBox.VisibleResultsAction = () =>
+            {
+                if (manageCollectionsDialog == null)
+                    return;
+
+                manageCollectionsDialog.Show();
+            };
+
+            if (!EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation)
+                InitialiseFilteringControls();
+        }
+
+        internal void InitialiseFilteringControls()
+        {
+            if (filteringControlsInitialised)
+                return;
+
+            filteringControlsInitialised = true;
             difficultyRangeSlider.LowerBound = config.GetBindable<double>(OsuSetting.DisplayStarsMinimum);
             difficultyRangeSlider.UpperBound = config.GetBindable<double>(OsuSetting.DisplayStarsMaximum);
             config.BindWith(OsuSetting.ShowConvertedBeatmaps, showConvertedBeatmapsButton.Active);
@@ -403,14 +434,6 @@ namespace osu.Game.Screens.Select
                 updateCriteria();
                 updateVisibleResultsActionAvailability();
             });
-
-            searchTextBox.VisibleResultsAction = () =>
-            {
-                if (manageCollectionsDialog == null)
-                    return;
-
-                manageCollectionsDialog.Show();
-            };
 
             ScheduledDelegate? sliderDebounce = null;
 

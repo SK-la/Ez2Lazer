@@ -27,7 +27,8 @@ namespace osu.Game.Screens.Select
         public BeatmapCarouselFilterSorting(Func<FilterCriteria> getCriteria,
                                             Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getDifficultiesForOperationsAsync,
                                             Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>? getPpForOperationsAsync = null,
-                                            Func<IEnumerable<BeatmapInfo>, EzAnalysisSystem, string, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>? getSkillAxisForOperationsAsync = null)
+                                            Func<IEnumerable<BeatmapInfo>, EzAnalysisSystem, string, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>?
+                                                getSkillAxisForOperationsAsync = null)
         {
             this.getCriteria = getCriteria;
             this.getDifficultiesForOperationsAsync = getDifficultiesForOperationsAsync;
@@ -72,6 +73,8 @@ namespace osu.Game.Screens.Select
                 }
             }
 
+            Dictionary<BeatmapInfo, double>? fallbackSortValues = null;
+
             double getSortValue(BeatmapInfo beatmap)
             {
                 if (operationSortValues != null && operationSortValues.TryGetValue(beatmap, out double sortValue))
@@ -80,19 +83,25 @@ namespace osu.Game.Screens.Select
                 if (criteria.Sort == SortMode.SkillAxis)
                     return double.NegativeInfinity;
 
+                if (fallbackSortValues?.TryGetValue(beatmap, out sortValue) == true)
+                    return sortValue;
+
                 // Difficulty and PP are read from the analysis system this beatmap's ruleset is set to. The pair is
                 // read once so a beatmap cannot be sorted by one system's star next to another's pp.
                 var values = EzRulesetReadout.SelectedValues(beatmap);
 
                 if (criteria.Sort == SortMode.PP)
-                    return values.PerformancePoints ?? (beatmap.PerformancePoints >= 0 ? beatmap.PerformancePoints : -1);
+                    sortValue = values.PerformancePoints ?? (beatmap.PerformancePoints >= 0 ? beatmap.PerformancePoints : -1);
+                else
+                    sortValue = values.Star ?? beatmap.StarRating;
 
-                return values.Star ?? beatmap.StarRating;
+                (fallbackSortValues ??= new Dictionary<BeatmapInfo, double>()).Add(beatmap, sortValue);
+                return sortValue;
             }
 
             BeatmapItemsCount = itemList.Count;
 
-            var stringComparer = EzSortComparer.ForCurrentUiCulture;
+            var stringComparer = EzSortComparer.CreateCurrentUiCultureComparer();
 
             return itemList.Order(Comparer<CarouselItem>.Create((a, b) =>
             {
@@ -176,6 +185,7 @@ namespace osu.Game.Screens.Select
                     if (aggregate)
                     {
                         static double getLastPlayed(BeatmapInfo beatmap) => beatmap.LastPlayed?.ToUnixTimeMilliseconds() ?? double.NegativeInfinity;
+
                         static bool isMissingLastPlayed(double value) => double.IsNegativeInfinity(value);
 
                         comparison = compareUsingAggregateMax(a, b, getLastPlayed, reverseDateDirection(direction), isMissingLastPlayed);
@@ -211,6 +221,9 @@ namespace osu.Game.Screens.Select
 
             if (comparison == 0)
                 comparison = b.BeatmapSet!.ID.CompareTo(a.BeatmapSet!.ID);
+
+            if (comparison == 0)
+                comparison = b.ID.CompareTo(a.ID);
 
             return comparison;
         }

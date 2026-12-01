@@ -60,6 +60,8 @@ namespace osu.Game.Screens.Select
         public required Action<GroupedBeatmap> RequestSelection { private get; init; }
 
         public const float SPACING = 3f;
+        internal int InitialPanelCreationBudgetPerUpdate { get; set; } = int.MaxValue;
+        protected override int MaximumNewPanelsPerUpdate => InitialPanelCreationBudgetPerUpdate;
 
         private IBindableList<BeatmapSetInfo> detachedBeatmaps = null!;
         private Bindable<bool> ezAnalysisFilter = null!;
@@ -75,6 +77,7 @@ namespace osu.Game.Screens.Select
         private readonly LoadingLayer loading;
 
         private readonly BeatmapCarouselFilterGrouping grouping;
+        internal int? InitialFilterDebounceDelayOverride { get; set; }
 
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.
@@ -1070,6 +1073,8 @@ namespace osu.Game.Screens.Select
         public void Filter(FilterCriteria criteria, bool showLoadingImmediately = false)
         {
             bool resetDisplay = grouping.BeatmapSetsGroupedTogether != BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
+            int? debounceDelayOverride = InitialFilterDebounceDelayOverride;
+            InitialFilterDebounceDelayOverride = null;
 
             operationDifficultyCache.Value = null;
             operationPpCache.Value = null;
@@ -1088,7 +1093,7 @@ namespace osu.Game.Screens.Select
             Interlocked.Increment(ref filterRuns);
             var sw = Stopwatch.StartNew();
 
-            FilterAsync(resetDisplay).ContinueWith(_ => Schedule(() =>
+            FilterAsyncWithDebounceOverride(resetDisplay, debounceDelayOverride ?? DebounceDelay).ContinueWith(_ => Schedule(() =>
             {
                 try
                 {
@@ -1180,10 +1185,10 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(100);
-        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(250);
-        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(100);
-        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(100);
+        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(32);
+        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(32);
+        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(32);
+        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(32);
         private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(11);
         private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(9);
         private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(8);

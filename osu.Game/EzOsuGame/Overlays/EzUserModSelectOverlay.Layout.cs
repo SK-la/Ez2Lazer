@@ -18,6 +18,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays.Mods;
 using osu.Game.Rulesets.Mods;
+using osu.Game.EzOsuGame.Startup;
 using osuTK;
 using osuTK.Input;
 
@@ -89,7 +90,11 @@ namespace osu.Game.EzOsuGame.Overlays
             });
         }
 
+        protected override bool DeferAvailableModsLoading => EzStartupTuning.DeferSongSelectModOverlayInitialisation;
+
         protected override void AssignModsToColumns() => Scheduler.AddOnce(assignModsToColumns);
+
+        protected override void AssignModsToColumnsImmediately() => assignModsToColumns();
 
         private void assignModsToColumns()
         {
@@ -415,8 +420,8 @@ namespace osu.Game.EzOsuGame.Overlays
             LayoutModeButton.Enabled.Value = editing.Value && !dragging;
             densityModeButton.Enabled.Value = editing.Value && !dragging;
             emptyResults.Alpha = !editing.Value && SearchTerm.Length > 0
-                && groupColumns.All(column => column.AvailableMods.All(state => !state.Visible))
-                && ContentView.Columns.OfType<ModPresetColumn>().All(column => !column.HasMatchingPresets)
+                                                && groupColumns.All(column => column.AvailableMods.All(state => !state.Visible))
+                                                && ContentView.Columns.OfType<ModPresetColumn>().All(column => !column.HasMatchingPresets)
                 ? 1
                 : 0;
 
@@ -635,7 +640,8 @@ namespace osu.Game.EzOsuGame.Overlays
 
             bool vertical = LayoutMode == EzModSelectLayoutMode.Vertical;
             int to = EzModLayoutGeometry.GroupInsertionIndex(groupColumns.Where(other => other != column)
-                                                                         .Select(other => vertical ? other.ScreenSpaceDrawQuad.Centre.Y : other.ScreenSpaceDrawQuad.Centre.X), vertical ? position.Y : position.X);
+                                                                         .Select(other => vertical ? other.ScreenSpaceDrawQuad.Centre.Y : other.ScreenSpaceDrawQuad.Centre.X),
+                vertical ? position.Y : position.X);
 
             EzModLayoutResolver.MoveGroup(working, from, to);
             scheduleApply();

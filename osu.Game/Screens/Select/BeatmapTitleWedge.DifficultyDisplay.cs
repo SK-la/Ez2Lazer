@@ -8,10 +8,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Configuration;
@@ -77,9 +79,14 @@ namespace osu.Game.Screens.Select
 
             // Mirrors the live difficulty; re-binding the cache's shared bindable per update would stack handlers.
             private readonly Bindable<StarDifficulty> liveDifficulty = new Bindable<StarDifficulty>();
+            private CancellationTokenSource? difficultyStatisticsCancellationSource;
+            private int difficultyStatisticsGeneration;
 
             protected override void Dispose(bool isDisposing)
             {
+                if (isDisposing)
+                    difficultyStatisticsCancellationSource?.Cancel();
+
                 base.Dispose(isDisposing);
 
                 if (isDisposing)
@@ -313,7 +320,8 @@ namespace osu.Game.Screens.Select
                 }
 
                 // The pp pill follows the same live calculation as the official star pill.
-                var difficultyBindable = (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+                var difficultyBindable =
+                    (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
                 dualDifficultyDisplay.Official.Current = difficultyBindable;
 
                 liveDifficulty.UnbindAll();
@@ -411,19 +419,66 @@ namespace osu.Game.Screens.Select
                 }, cancellationToken);
             }
 
-            private void updateDifficultyStatistics() => Scheduler.AddOnce(() =>
+            private void updateDifficultyStatistics()
             {
+                difficultyStatisticsCancellationSource?.Cancel();
+                difficultyStatisticsCancellationSource = null;
+                int generation = ++difficultyStatisticsGeneration;
+
                 if (beatmap.IsDefault || ruleset.Value == null)
                 {
-                    difficultyStatisticsDisplay.Statistics = Array.Empty<StatisticDifficulty.Data>();
+                    Scheduler.AddOnce(() =>
+                    {
+                        if (!IsDisposed && generation == difficultyStatisticsGeneration)
+                            difficultyStatisticsDisplay.Statistics = Array.Empty<StatisticDifficulty.Data>();
+                    });
                     return;
                 }
 
+                var selectedBeatmap = beatmap.Value.BeatmapInfo;
                 Ruleset rulesetInstance = ruleset.Value.CreateInstance();
+                var selectedMods = mods.Value.ToArray();
+                var statisticsCancellationSource = difficultyStatisticsCancellationSource = new CancellationTokenSource();
+                var cancellationToken = statisticsCancellationSource.Token;
 
-                var displayAttributes = rulesetInstance.GetBeatmapAttributesForDisplay(beatmap.Value.BeatmapInfo, mods.Value).ToList();
-                difficultyStatisticsDisplay.Statistics = displayAttributes.Select(a => new StatisticDifficulty.Data(a)).ToList();
-            });
+                Task<List<StatisticDifficulty.Data>> statisticsTask = Task.Run(() =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return rulesetInstance.GetBeatmapAttributesForDisplay(selectedBeatmap, selectedMods)
+                                          .Select(attribute => new StatisticDifficulty.Data(attribute))
+                                          .ToList();
+                }, cancellationToken);
+
+                statisticsTask.ContinueWith((Task<List<StatisticDifficulty.Data>> task) =>
+                {
+                    try
+                    {
+                        if (task.IsCanceled || cancellationToken.IsCancellationRequested)
+                            return;
+
+                        if (task.IsFaulted)
+                        {
+                            Logger.Error(task.Exception!.GetBaseException(), "Failed to update Song Select difficulty statistics.");
+                            return;
+                        }
+
+                        var statistics = task.GetResultSafely();
+
+                        Schedule(() =>
+                        {
+                            if (IsDisposed || cancellationToken.IsCancellationRequested || generation != difficultyStatisticsGeneration)
+                                return;
+
+                            difficultyStatisticsDisplay.Statistics = statistics;
+                        });
+                    }
+                    finally
+                    {
+                        Interlocked.CompareExchange(ref difficultyStatisticsCancellationSource, null, statisticsCancellationSource);
+                        statisticsCancellationSource.Dispose();
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
 
             protected override void Update()
             {

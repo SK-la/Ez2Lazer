@@ -18,8 +18,12 @@ namespace osu.Game.Screens.Select
     /// </summary>
     public partial class BeatmapDetailsArea : VisibilityContainer
     {
+        private readonly bool deferInitialContent;
         private Header header = null!;
         private Container contentContainer = null!;
+        private bool initialContentAwaitingUpdate;
+        internal bool InitialContentReadyForTest => IsLoaded && header.InitialisationReadyForTest && currentContent?.IsLoaded == true;
+        internal bool EzAnalysisControlsReadyForTest => header.EzAnalysisControlsReadyForTest;
 
         /// <summary>
         /// Shared with <see cref="FilterControl"/> before <see cref="Header"/> exists; <see cref="Header.RightRadarMode"/> mirrors this in <see cref="load"/>.
@@ -27,7 +31,13 @@ namespace osu.Game.Screens.Select
         public Bindable<EzRadarDisplayMode> RightRadarMode { get; } = new Bindable<EzRadarDisplayMode>(EzRadarDisplayMode.MSDSkillDual);
 
         public BeatmapDetailsArea()
+            : this(false)
         {
+        }
+
+        internal BeatmapDetailsArea(bool deferInitialContent)
+        {
+            this.deferInitialContent = deferInitialContent;
             RelativeSizeAxes = Axes.X;
         }
 
@@ -62,7 +72,27 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
-            header.Type.BindValueChanged(_ => updateDisplay(), true);
+            header.Type.BindValueChanged(_ => updateDisplay());
+
+            if (deferInitialContent)
+                initialContentAwaitingUpdate = true;
+            else
+                updateDisplay();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (!initialContentAwaitingUpdate)
+                return;
+
+            initialContentAwaitingUpdate = false;
+            Schedule(() =>
+            {
+                if (currentContent == null)
+                    updateDisplay();
+            });
         }
 
         protected override void PopIn()

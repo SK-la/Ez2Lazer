@@ -38,6 +38,14 @@ namespace osu.Game.Screens.Select
             private WedgeSelector<Selection> tabControl = null!;
             private FillFlowContainer leaderboardControls = null!;
             private FillFlowContainer ezAnalysisControls = null!;
+            private Container ezAnalysisControlsContainer = null!;
+            private bool ezAnalysisControlsLoadStarted;
+            private bool ezAnalysisControlsAttached;
+
+            internal bool InitialisationReadyForTest
+                => IsLoaded && (tabControl.Current.Value != Selection.EzAnalysis || ezAnalysisControlsAttached);
+
+            internal bool EzAnalysisControlsReadyForTest => ezAnalysisControlsAttached;
 
             private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
             private ShearedDropdown<LeaderboardSortMode> sortDropdown = null!;
@@ -142,40 +150,14 @@ namespace osu.Game.Screens.Select
                                     },
                                 },
                             },
-                            ezAnalysisControls = new FillFlowContainer
+                            ezAnalysisControlsContainer = new Container
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
                                 RelativeSizeAxes = Axes.X,
                                 Height = 30,
-                                Spacing = new Vector2(5f, 0f),
-                                Direction = FillDirection.Horizontal,
                                 Padding = new MarginPadding { Left = 258 },
                                 Alpha = 0,
-                                Children = new Drawable[]
-                                {
-                                    rightRadarDropdown = new RadarModeDropdown(EzSongSelectStrings.EZ_ANALYSIS_RADAR_RIGHT)
-                                    {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        RelativeSizeAxes = Axes.X,
-                                        Width = 0.32f,
-                                    },
-                                    leftRadarDropdown = new RadarModeDropdown(EzSongSelectStrings.EZ_ANALYSIS_RADAR_LEFT)
-                                    {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        RelativeSizeAxes = Axes.X,
-                                        Width = 0.32f,
-                                    },
-                                    ezPlayerDropdown = new ShearedDropdown<string>(EzSongSelectStrings.EZ_ANALYSIS_PLAYER)
-                                    {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        RelativeSizeAxes = Axes.X,
-                                        Width = 0.32f,
-                                    },
-                                },
                             },
                         },
                     },
@@ -199,27 +181,13 @@ namespace osu.Game.Screens.Select
 
                 tabControl.IsItemActivatable = type => !flowMode.Value || !EqualityComparer<Selection>.Default.Equals(type, Selection.Ranking);
 
-                leftRadarDropdown.Current.BindTo(LeftRadarMode);
-                rightRadarDropdown.Current.BindTo(RightRadarMode);
-
-                if (ezAnalysisPlayerSelection != null)
-                    EzAnalysisPlayer.BindTo(ezAnalysisPlayerSelection.Current);
-
-                refreshPlayerDropdownItems();
-                ezPlayerDropdown.Current.BindValueChanged(e => EzAnalysisPlayer.Value = string.IsNullOrWhiteSpace(e.NewValue) ? null : e.NewValue);
-                EzAnalysisPlayer.BindValueChanged(e =>
-                {
-                    if (e.NewValue != null && ezPlayerDropdown.Items.Contains(e.NewValue))
-                        ezPlayerDropdown.Current.Value = e.NewValue;
-                });
-
                 tabControl.Current.BindValueChanged(v =>
                 {
                     leaderboardControls.FadeTo(v.NewValue == Selection.Ranking ? 1 : 0, 300, Easing.OutQuint);
-                    ezAnalysisControls.FadeTo(v.NewValue == Selection.EzAnalysis ? 1 : 0, 300, Easing.OutQuint);
+                    ezAnalysisControlsContainer.FadeTo(v.NewValue == Selection.EzAnalysis ? 1 : 0, 300, Easing.OutQuint);
 
                     if (v.NewValue == Selection.EzAnalysis)
-                        refreshPlayerDropdownItems();
+                        loadEzAnalysisControls();
 
                     updateConfigDetailTab();
                 }, true);
@@ -247,6 +215,73 @@ namespace osu.Game.Screens.Select
                         sortDropdown.Current.Disabled = true;
                     }
                 }, true);
+            }
+
+            private void loadEzAnalysisControls()
+            {
+                if (ezAnalysisControlsAttached || ezAnalysisControlsLoadStarted)
+                    return;
+
+                ezAnalysisControlsLoadStarted = true;
+                ezAnalysisControls = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = 30,
+                    Spacing = new Vector2(5f, 0f),
+                    Direction = FillDirection.Horizontal,
+                    Children = new Drawable[]
+                    {
+                        rightRadarDropdown = new RadarModeDropdown(EzSongSelectStrings.EZ_ANALYSIS_RADAR_RIGHT)
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            RelativeSizeAxes = Axes.X,
+                            Width = 0.32f,
+                        },
+                        leftRadarDropdown = new RadarModeDropdown(EzSongSelectStrings.EZ_ANALYSIS_RADAR_LEFT)
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            RelativeSizeAxes = Axes.X,
+                            Width = 0.32f,
+                        },
+                        ezPlayerDropdown = new ShearedDropdown<string>(EzSongSelectStrings.EZ_ANALYSIS_PLAYER)
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            RelativeSizeAxes = Axes.X,
+                            Width = 0.32f,
+                        },
+                    },
+                };
+
+                LoadComponentAsync(ezAnalysisControls, loaded =>
+                {
+                    ezAnalysisControlsLoadStarted = false;
+
+                    if (IsDisposed)
+                    {
+                        loaded.Expire();
+                        return;
+                    }
+
+                    leftRadarDropdown.Current.BindTo(LeftRadarMode);
+                    rightRadarDropdown.Current.BindTo(RightRadarMode);
+
+                    if (ezAnalysisPlayerSelection != null)
+                        EzAnalysisPlayer.BindTo(ezAnalysisPlayerSelection.Current);
+
+                    ezPlayerDropdown.Current.BindValueChanged(e => EzAnalysisPlayer.Value = string.IsNullOrWhiteSpace(e.NewValue) ? null : e.NewValue);
+                    EzAnalysisPlayer.BindValueChanged(e =>
+                    {
+                        if (e.NewValue != null && ezPlayerDropdown.Items.Contains(e.NewValue))
+                            ezPlayerDropdown.Current.Value = e.NewValue;
+                    });
+
+                    ezAnalysisControlsContainer.Child = loaded;
+                    ezAnalysisControlsAttached = true;
+                    refreshPlayerDropdownItems();
+                });
             }
 
             private void refreshPlayerDropdownItems()
