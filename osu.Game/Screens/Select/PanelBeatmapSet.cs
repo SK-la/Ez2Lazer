@@ -79,6 +79,11 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxPrepareForUseMsForTest { get; private set; }
+        internal double MaxBackgroundRetrievalMsForTest { get; private set; }
+        internal double MaxUpdateMsForTest { get; private set; }
+
         private GroupedBeatmapSet groupedBeatmapSet
         {
             get
@@ -177,20 +182,28 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
 
             Expanded.BindValueChanged(_ => onExpanded(), true);
             materialUiMode.BindValueChanged(_ => onExpanded());
             KeyboardSelected.BindValueChanged(k => KeyboardSelected.Value = k.NewValue, true);
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }
 
         protected override void Update()
         {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             // Keep accent strip width in sync while the chevron icon animates open/closed.
             if (EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value))
                 ApplyAcrylicIconStripBackground(chevronBackground, true, colourProvider.Highlight1);
+
+            if (updateStart != 0)
+                MaxUpdateMsForTest = Math.Max(MaxUpdateMsForTest, Stopwatch.GetElapsedTime(updateStart).TotalMilliseconds);
         }
 
         private void onExpanded()
@@ -232,19 +245,30 @@ namespace osu.Game.Screens.Select
 
         protected override void PrepareForUse()
         {
+            long prepareForUseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.PrepareForUse();
 
             var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
             // Choice of background image matches BSS implementation (always uses the lowest `beatmap_id` from the set).
             scheduledBackgroundRetrieval?.Cancel();
-            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s => setBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(s.Beatmaps.MinBy(b => b.OnlineID)), beatmapSet, 50);
+            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s =>
+            {
+                long backgroundRetrievalStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                setBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(s.Beatmaps.MinBy(b => b.OnlineID));
+
+                if (backgroundRetrievalStart != 0)
+                    MaxBackgroundRetrievalMsForTest = Math.Max(MaxBackgroundRetrievalMsForTest, Stopwatch.GetElapsedTime(backgroundRetrievalStart).TotalMilliseconds);
+            }, beatmapSet, 50);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
             updateButton.BeatmapSet = beatmapSet;
             statusPill.Status = beatmapSet.Status;
             spreadDisplay.BeatmapSet.Value = beatmapSet;
+
+            if (prepareForUseStart != 0)
+                MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
         }
 
         protected override void FreeAfterUse()

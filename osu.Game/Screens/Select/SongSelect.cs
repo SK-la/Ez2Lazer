@@ -134,7 +134,6 @@ namespace osu.Game.Screens.Select
         [Cached]
         private readonly Bindable<EzRadarDisplayMode> rightRadarModeForSkillTags = new Bindable<EzRadarDisplayMode>(EzRadarDisplayMode.MSDSkillDual);
 
-        private BeatmapCarousel carousel = null!;
         private Container carouselContainer = null!;
         private Container detailsAreaContainer = null!;
 
@@ -239,6 +238,7 @@ namespace osu.Game.Screens.Select
         internal double MaxGetWorkingBeatmapForSelectionMsForTest { get; private set; }
         internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
         internal double MaxNextRandomForSelectionMsForTest { get; private set; }
+        internal double MaxUpdateMsForTest { get; private set; }
 
         internal void RequestCarouselInitialisationDeferral()
         {
@@ -621,6 +621,7 @@ namespace osu.Game.Screens.Select
 
         protected override void Update()
         {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             detailsArea?.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
@@ -711,6 +712,9 @@ namespace osu.Game.Screens.Select
 
             if (this.IsCurrentScreen())
                 updateDebounce();
+
+            if (updateStart != 0)
+                MaxUpdateMsForTest = Math.Max(MaxUpdateMsForTest, Stopwatch.GetElapsedTime(updateStart).TotalMilliseconds);
         }
 
         private void createDetailsArea()

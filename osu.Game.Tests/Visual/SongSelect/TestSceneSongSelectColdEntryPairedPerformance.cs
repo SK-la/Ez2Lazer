@@ -488,6 +488,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             captureLatestGcPause();
             captureEntryAndTotalMetrics();
             performanceMetricsFrozen = true;
+            CarouselTestConfiguration.EnablePerformanceInstrumentation = false;
         }
 
         [Test]
@@ -828,6 +829,9 @@ namespace osu.Game.Tests.Visual.SongSelect
                     Is.EqualTo(optimized ? optimizedPanelCreationBudget : int.MaxValue),
                     "The measured entry must use the requested initial panel creation budget.");
 
+                PanelBeatmap[] measuredPanels = measuredCarousel.ChildrenOfType<PanelBeatmap>().ToArray();
+                PanelBeatmapSet[] measuredSetPanels = measuredCarousel.ChildrenOfType<PanelBeatmapSet>().ToArray();
+
                 measurements.Add(new EntryMeasurement(
                     pair,
                     mode,
@@ -895,6 +899,14 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredCarousel.SelectionRefreshCount,
                     measuredCarousel.MaxDisplayRangeUpdateMs,
                     measuredCarousel.MaxUpdateBodyMs,
+                    measuredScreen.MaxUpdateMsForTest,
+                    measuredPanels.Max(panel => panel.MaxLoadCompleteMsForTest),
+                    measuredPanels.Max(panel => panel.MaxPrepareForUseMsForTest),
+                    measuredPanels.Max(panel => panel.MaxUpdateMsForTest),
+                    measuredSetPanels.Max(panel => panel.MaxLoadCompleteMsForTest),
+                    measuredSetPanels.Max(panel => panel.MaxPrepareForUseMsForTest),
+                    measuredSetPanels.Max(panel => panel.MaxBackgroundRetrievalMsForTest),
+                    measuredSetPanels.Max(panel => panel.MaxUpdateMsForTest),
                     allocatedBytesAtInteractive,
                     carouselPresentedAtEntry,
                     filteringAtEntry,
@@ -1380,6 +1392,14 @@ namespace osu.Game.Tests.Visual.SongSelect
             int CarouselSelectionRefreshCount,
             double CarouselDisplayRangeUpdateMs,
             double CarouselUpdateBodyMs,
+            double SongSelectUpdateMs,
+            double PanelLoadCompleteMs,
+            double PanelPrepareForUseMs,
+            double PanelUpdateMs,
+            double SetPanelLoadCompleteMs,
+            double SetPanelPrepareForUseMs,
+            double SetPanelBackgroundRetrievalMs,
+            double SetPanelUpdateMs,
             long InteractiveAllocatedBytes,
             bool CarouselPresentedAtEntry,
             bool FilteringAtEntry,
@@ -1410,6 +1430,8 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
                 + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
                 + $"carouselSelectionRefreshMs={CarouselSelectionRefreshMs:F1} carouselSelectionRefreshCount={CarouselSelectionRefreshCount} carouselDisplayRangeUpdateMs={CarouselDisplayRangeUpdateMs:F1} carouselUpdateBodyMs={CarouselUpdateBodyMs:F1} "
+                + $"panelLoadCompleteMs={PanelLoadCompleteMs:F1} panelPrepareForUseMs={PanelPrepareForUseMs:F1} panelUpdateMs={PanelUpdateMs:F1} "
+                + $"songSelectUpdateMs={SongSelectUpdateMs:F1} setPanelLoadCompleteMs={SetPanelLoadCompleteMs:F1} setPanelPrepareForUseMs={SetPanelPrepareForUseMs:F1} setPanelBackgroundRetrievalMs={SetPanelBackgroundRetrievalMs:F1} setPanelUpdateMs={SetPanelUpdateMs:F1} "
                 + $"slowFrames={SlowFrames}";
 
             public override string ToString() =>
