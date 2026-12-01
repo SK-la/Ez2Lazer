@@ -92,38 +92,40 @@ namespace osu.Game.EzOsuGame.Skills
             int rulesetOnlineId,
             in EzAnalysisResult analysis,
             int maxTags = int.MaxValue)
+            => FromAxes(system, rulesetOnlineId, AxesFromAnalysis(system, analysis), maxTags);
+
+        /// <summary>Reads the taggable skill axes from a live analysis result.</summary>
+        public static IReadOnlyDictionary<string, double> AxesFromAnalysis(EzAnalysisSystem system, in EzAnalysisResult analysis)
         {
-            if (system == EzAnalysisSystem.SSR && analysis.SsrPatternRadar is { } radar)
+            if (system != EzAnalysisSystem.SSR || analysis.SsrPatternRadar is not { } radar)
+                return analysis.AxesOf(system);
+
+            var values = new Dictionary<string, double>(radar.Count, StringComparer.Ordinal);
+
+            for (int i = 0; i < radar.Count; i++)
             {
-                var values = new Dictionary<string, double>(radar.Count, StringComparer.Ordinal);
+                string label = radar[i].Axis;
 
-                for (int i = 0; i < radar.Count; i++)
+                if (EzSunnySrSkillAxisExtensions.TryParse(label, out var parsed))
                 {
-                    string label = radar[i].Axis;
-
-                    if (EzSunnySrSkillAxisExtensions.TryParse(label, out var parsed))
-                    {
-                        values[parsed.ToMetaId()] = radar[i].Value;
-                        continue;
-                    }
-
-                    foreach (var axis in EzSunnySrSkillAxisExtensions.ChartAxes)
-                    {
-                        var meta = axis.Meta();
-
-                        if (string.Equals(label, meta.NameZh, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(label, meta.NameEn, StringComparison.OrdinalIgnoreCase))
-                        {
-                            values[axis.ToMetaId()] = radar[i].Value;
-                            break;
-                        }
-                    }
+                    values[parsed.ToMetaId()] = radar[i].Value;
+                    continue;
                 }
 
-                return FromAxes(system, rulesetOnlineId, values, maxTags);
+                foreach (var axis in EzSunnySrSkillAxisExtensions.ChartAxes)
+                {
+                    var meta = axis.Meta();
+
+                    if (string.Equals(label, meta.NameZh, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(label, meta.NameEn, StringComparison.OrdinalIgnoreCase))
+                    {
+                        values[axis.ToMetaId()] = radar[i].Value;
+                        break;
+                    }
+                }
             }
 
-            return FromAxes(system, rulesetOnlineId, analysis.AxesOf(system), maxTags);
+            return values;
         }
 
         /// <summary>Builds LN tags from the same normalized spokes and subtype substitutions used by the mania radar.</summary>

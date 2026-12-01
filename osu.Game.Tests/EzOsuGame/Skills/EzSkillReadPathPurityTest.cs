@@ -1,8 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Analysis;
@@ -30,24 +33,145 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
                 const string stored_hash = "batch-axis-stored";
                 const string initially_missing_hash = "batch-axis-missing";
+                string axisId = EzMinaSkillAxis.Overall.ToMetaId();
+                string[] hashes = [stored_hash, initially_missing_hash];
 
                 store.WriteBeatmapMsd(stored_hash, new EzMinaSkillAxisData(10, 1, 2, 3, 4, 5, 6, 7));
 
-                var first = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+                var first = provider.GetBeatmapSkillsForHashes(hashes, EzAnalysisSystem.Mina, 3, [axisId]);
 
                 Assert.That(first.Keys, Is.EquivalentTo(new[] { stored_hash }));
-                Assert.That(first[stored_hash][EzMinaSkillAxis.Overall.ToMetaId()], Is.EqualTo(10).Within(1e-9));
+                Assert.That(first[stored_hash][axisId], Is.EqualTo(10).Within(1e-9));
 
                 store.WriteBeatmapMsd(initially_missing_hash, new EzMinaSkillAxisData(12, 2, 3, 4, 5, 6, 7, 8));
 
-                var stillCached = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+                var stillCached = provider.GetBeatmapSkillsForHashes(hashes, EzAnalysisSystem.Mina, 3, [axisId]);
                 Assert.That(stillCached.Keys, Is.EquivalentTo(new[] { stored_hash }));
 
                 provider.InvalidateSongSelectSkillFilters();
-                var refreshed = provider.GetBeatmapSkillsForHashes([stored_hash, initially_missing_hash], EzAnalysisSystem.Mina);
+                var refreshed = provider.GetBeatmapSkillsForHashes(hashes, EzAnalysisSystem.Mina, 3, [axisId]);
 
                 Assert.That(refreshed.Keys, Is.EquivalentTo(new[] { stored_hash, initially_missing_hash }));
-                Assert.That(refreshed[initially_missing_hash][EzMinaSkillAxis.Overall.ToMetaId()], Is.EqualTo(12).Within(1e-9));
+                Assert.That(refreshed[initially_missing_hash][axisId], Is.EqualTo(12).Within(1e-9));
+            });
+        }
+
+        [Test]
+        public async Task Panel_tag_axis_reads_batch_per_system_ruleset_and_axis_set()
+        {
+            var batches = new List<(EzAnalysisSystem System, int RulesetOnlineId, string[] Hashes, string[] AxisIds)>();
+            object batchLock = new object();
+            var batcher = new EzSkillTagAxisReadBatcher((hashes, system, rulesetOnlineId, axisIds) =>
+            {
+                lock (batchLock)
+                    batches.Add((system, rulesetOnlineId, hashes, axisIds));
+
+                return hashes.ToDictionary(
+                    static hash => hash,
+                    hash => (IReadOnlyDictionary<string, double>)new Dictionary<string, double>
+                    {
+                        [axisIds[0]] = hash.Length,
+                    },
+                    StringComparer.Ordinal);
+            }, batchWindowMilliseconds: 30);
+
+            string minaAxis = EzMinaSkillAxis.Overall.ToMetaId();
+            const string alternate_axis = "alternate-axis";
+            var minaFirst = batcher.ReadAsync("tag-first", EzAnalysisSystem.Mina, 3, [minaAxis], CancellationToken.None);
+            var minaSecond = batcher.ReadAsync("tag-second", EzAnalysisSystem.Mina, 3, [minaAxis], CancellationToken.None);
+            var differentRuleset = batcher.ReadAsync("tag-other-ruleset", EzAnalysisSystem.Mina, 4, [minaAxis], CancellationToken.None);
+            var differentAxisSet = batcher.ReadAsync("tag-other-axes", EzAnalysisSystem.Mina, 3, [alternate_axis], CancellationToken.None);
+            var lnAxes = batcher.ReadAsync("tag-ln", EzAnalysisSystem.CSI, 3, [EzManiaLNAxis.Density.ToId()], CancellationToken.None);
+
+            var results = await Task.WhenAll(minaFirst, minaSecond, differentRuleset, differentAxisSet, lnAxes);
+
+            Assert.That(results[0][minaAxis], Is.EqualTo("tag-first".Length));
+            Assert.That(results[1][minaAxis], Is.EqualTo("tag-second".Length));
+            Assert.That(results[2][minaAxis], Is.EqualTo("tag-other-ruleset".Length));
+            Assert.That(results[3][alternate_axis], Is.EqualTo("tag-other-axes".Length));
+            Assert.That(batches, Has.Count.EqualTo(4));
+            Assert.That(
+                batches.Single(batch => batch.System == EzAnalysisSystem.Mina
+                                        && batch.RulesetOnlineId == 3
+                                        && batch.AxisIds.SequenceEqual(new[] { minaAxis })).Hashes,
+                Is.EquivalentTo(new[] { "tag-first", "tag-second" }));
+            Assert.That(
+                batches.Single(batch => batch.System == EzAnalysisSystem.Mina && batch.RulesetOnlineId == 4).Hashes,
+                Is.EquivalentTo(new[] { "tag-other-ruleset" }));
+            Assert.That(
+                batches.Single(batch => batch.System == EzAnalysisSystem.Mina
+                                        && batch.AxisIds.SequenceEqual(new[] { alternate_axis })).Hashes,
+                Is.EquivalentTo(new[] { "tag-other-axes" }));
+            Assert.That(
+                batches.Single(static batch => batch.System == EzAnalysisSystem.CSI).Hashes,
+                Is.EquivalentTo(new[] { "tag-ln" }));
+        }
+
+        [Test]
+        public async Task Cancelled_panel_tag_read_is_excluded_from_the_batch()
+        {
+            string[]? readHashes = null;
+            var batcher = new EzSkillTagAxisReadBatcher((hashes, _, _, _) =>
+            {
+                readHashes = hashes;
+                return hashes.ToDictionary(
+                    static hash => hash,
+                    static _ => (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(),
+                    StringComparer.Ordinal);
+            }, batchWindowMilliseconds: 30);
+            using var cancellationSource = new CancellationTokenSource();
+
+            var cancelled = batcher.ReadAsync("tag-cancelled", EzAnalysisSystem.Mina, 3, [EzMinaSkillAxis.Overall.ToMetaId()], cancellationSource.Token);
+            var active = batcher.ReadAsync("tag-active", EzAnalysisSystem.Mina, 3, [EzMinaSkillAxis.Overall.ToMetaId()], CancellationToken.None);
+            await cancellationSource.CancelAsync();
+
+            await Assert.ThrowsAsync<TaskCanceledException>(async () => { await cancelled; });
+            await active;
+
+            Assert.That(readHashes, Is.EqualTo(new[] { "tag-active" }));
+        }
+
+        [Test]
+        public void Small_CSI_axis_reads_keep_misses_scoped_to_the_requested_axes()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                var provider = new EzSkillProvider(store, new EzPlayerSkillStore(storage));
+                const string hash = "partial-csi-axis-stored";
+                const string regular_axis_id = "rc_ln";
+                string lnAxisId = EzManiaLNAxis.Density.ToId();
+
+                store.WriteBeatmapSystemSkills(hash, EzAnalysisSystem.CSI, new Dictionary<string, double>
+                {
+                    [regular_axis_id] = 0.95,
+                }, rulesetOnlineId: 3);
+
+                Assert.That(provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [lnAxisId]), Is.Empty);
+
+                var regularAxes = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [regular_axis_id]);
+                Assert.That(regularAxes[hash].Keys, Is.EquivalentTo(new[] { regular_axis_id }));
+                Assert.That(regularAxes[hash][regular_axis_id], Is.EqualTo(0.95).Within(1e-9));
+
+                store.WriteBeatmapSystemSkills(hash, EzAnalysisSystem.CSI, new Dictionary<string, double>
+                {
+                    [regular_axis_id] = 0.95,
+                    [lnAxisId] = 0.75,
+                }, rulesetOnlineId: 3);
+
+                Assert.That(provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [lnAxisId]), Is.Empty);
+
+                provider.InvalidateSongSelectSkillFilters();
+
+                var lnAxes = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [lnAxisId]);
+                Assert.That(lnAxes[hash].Keys, Is.EquivalentTo(new[] { lnAxisId }));
+                Assert.That(lnAxes[hash][lnAxisId], Is.EqualTo(0.75).Within(1e-9));
+
+                var both = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [regular_axis_id, lnAxisId]);
+                Assert.That(both[hash].Keys, Is.EquivalentTo(new[] { regular_axis_id, lnAxisId }));
+
+                var cachedLnAxes = provider.GetBeatmapSkillsForHashes([hash], EzAnalysisSystem.CSI, 3, [lnAxisId]);
+                Assert.That(cachedLnAxes[hash].Keys, Is.EquivalentTo(new[] { lnAxisId }));
             });
         }
 
