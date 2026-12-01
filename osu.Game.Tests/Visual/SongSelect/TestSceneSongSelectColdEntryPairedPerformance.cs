@@ -95,9 +95,12 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly bool originalDeferSecondaryFilterInitialisation = EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation;
         private readonly bool originalDeferCarouselInitialisation = EzStartupTuning.DeferSongSelectCarouselInitialisation;
         private readonly int originalInitialPanelCreationBudget = EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate;
+        private readonly int? originalPoolInitialSizeOverride = BeatmapCarousel.InitialPoolSizeOverrideForTest;
+        private readonly bool originalUseLegacyPoolSizes = BeatmapCarousel.UseLegacyPoolSizesForTest;
         private int optimizedPanelCreationBudget;
         private readonly double originalMainMenuUiSettleDelay = EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs;
         private readonly bool originalCarouselPerformanceInstrumentation = CarouselTestConfiguration.EnablePerformanceInstrumentation;
+        private readonly long testHostProcessStartTimeUtcTicks = Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
         private readonly List<EntryMeasurement> measurements = new List<EntryMeasurement>();
         private List<BeatmapSetInfo> syntheticBeatmapSets = null!;
         private HashSet<Guid> expectedBeatmapIds = null!;
@@ -671,6 +674,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep($"pair {pair} {mode} configure entry workload", () =>
             {
                 CarouselTestConfiguration.EnablePerformanceInstrumentation = true;
+                BeatmapCarousel.InitialPoolSizeOverrideForTest = null;
+                BeatmapCarousel.UseLegacyPoolSizesForTest = !optimized;
 
                 if (performanceDiagnosticsEnabled)
                 {
@@ -852,6 +857,8 @@ namespace osu.Game.Tests.Visual.SongSelect
                     detailsReadyMs,
                     visualReadyMs,
                     optimized ? optimizedPanelCreationBudget : int.MaxValue,
+                    BeatmapCarousel.InitialPoolSizesForTest,
+                    testHostProcessStartTimeUtcTicks,
                     totalAllocatedBytes,
                     preloadAllocatedBytes,
                     entryAllocatedBytes,
@@ -1320,6 +1327,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation = originalDeferSecondaryFilterInitialisation;
             EzStartupTuning.DeferSongSelectCarouselInitialisation = originalDeferCarouselInitialisation;
             EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = originalInitialPanelCreationBudget;
+            BeatmapCarousel.InitialPoolSizeOverrideForTest = originalPoolInitialSizeOverride;
+            BeatmapCarousel.UseLegacyPoolSizesForTest = originalUseLegacyPoolSizes;
             EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs = originalMainMenuUiSettleDelay;
             CarouselTestConfiguration.EnablePerformanceInstrumentation = originalCarouselPerformanceInstrumentation;
             base.Dispose(isDisposing);
@@ -1345,6 +1354,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             double DetailsReadyMs,
             double VisualReadyMs,
             int PanelBudget,
+            string PoolInitialSizes,
+            long ProcessStartTimeUtcTicks,
             long AllocatedBytes,
             long PreloadAllocatedBytes,
             long EntryAllocatedBytes,
@@ -1407,9 +1418,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             string SlowFrames)
         {
             public string ToResultLine() =>
-                $"sample pair={Pair} mode={Mode} path={Path} pid={Environment.ProcessId} "
+                $"sample pair={Pair} mode={Mode} path={Path} pid={Environment.ProcessId} processStartTimeUtcTicks={ProcessStartTimeUtcTicks} "
                 + $"preloadReadyMs={PreloadReadyMs:F1} "
-                + $"playActionMs={PlayActionDurationMs:F1} shellReadyMs={ShellReadyMs:F1} interactiveMs={InteractiveMs:F1} inputAcceptedMs={InputAcceptedMs:F1} carouselLoadedAtInteractive={CarouselLoadedAtInteractive} carouselLoadedMs={CarouselLoadedMs:F1} filterStartedMs={FilterStartMs:F1} listReadyMs={ListReadyMs:F1} firstPanelMs={FirstVisiblePanelMs:F1} pendingPanelsDrainedMs={PendingPanelsDrainedMs:F1} detailsReadyMs={DetailsReadyMs:F1} visualReadyMs={VisualReadyMs:F1} panelBudget={PanelBudget} "
+                + $"playActionMs={PlayActionDurationMs:F1} shellReadyMs={ShellReadyMs:F1} interactiveMs={InteractiveMs:F1} inputAcceptedMs={InputAcceptedMs:F1} carouselLoadedAtInteractive={CarouselLoadedAtInteractive} carouselLoadedMs={CarouselLoadedMs:F1} filterStartedMs={FilterStartMs:F1} listReadyMs={ListReadyMs:F1} firstPanelMs={FirstVisiblePanelMs:F1} pendingPanelsDrainedMs={PendingPanelsDrainedMs:F1} detailsReadyMs={DetailsReadyMs:F1} visualReadyMs={VisualReadyMs:F1} panelBudget={PanelBudget} poolInitialSizes={PoolInitialSizes} "
                 + $"interactionBasis=search-focus sortCulture={CultureInfo.CurrentUICulture.Name} "
                 + $"allocatedBytes={AllocatedBytes} preloadAllocatedBytes={PreloadAllocatedBytes} entryAllocatedBytes={EntryAllocatedBytes} "
                 + $"interactiveAllocatedBytes={InteractiveAllocatedBytes} "

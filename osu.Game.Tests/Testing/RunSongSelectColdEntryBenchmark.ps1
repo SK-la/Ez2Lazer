@@ -173,15 +173,30 @@ try
                 throw "Sample metadata does not match requested pair/mode/path or workload: $( $sampleFile.FullName )"
             }
 
+            $expectedPoolInitialSize = if ($mode -eq 'optimized')
+            {
+                '16,16,16,16,11,9,8'
+            }
+            else
+            {
+                '32,32,32,32,11,9,8'
+            }
+            if ($values['poolInitialSizes'] -ne $expectedPoolInitialSize)
+            {
+                throw "Sample used pool initial sizes $( $values['poolInitialSizes'] ), expected $expectedPoolInitialSize for $mode`: $( $sampleFile.FullName )"
+            }
+
             $samples.Add([pscustomobject]@{
                 Pair = [int]$values['pair']
                 Mode = $values['mode']
                 Path = $values['path']
                 ProcessId = [int]$values['pid']
+                ProcessStartTimeUtcTicks = [long]$values['processStartTimeUtcTicks']
                 Charts = [int]$workloadValues['expectedBeatmaps']
                 Sets = [int]$workloadValues['sets']
                 DifficultiesPerSet = [int]$workloadValues['difficultiesPerSet']
                 PanelBudget = [int]$workloadValues['panelBudget']
+                PoolInitialSizes = $values['poolInitialSizes']
                 CarouselItems = [int]$workloadValues['carouselItems']
                 SortCulture = $workloadValues['sortCulture']
                 SetupAllocatedBytes = [long]$workloadValues['setupAllocatedBytes']
@@ -255,7 +270,7 @@ try
                 FilteringAtEntry = [bool]::Parse($values['filteringAtEntry'])
                 Report = $sampleFile.FullName
             })
-            Write-Host "pair=$pair mode=$mode pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms panelPrepare=$( $values['panelPrepareForUseMs'] )ms panelUpdate=$( $values['panelUpdateMs'] )ms setPanelPrepare=$( $values['setPanelPrepareForUseMs'] )ms setBackground=$( $values['setPanelBackgroundRetrievalMs'] )ms songSelectUpdate=$( $values['songSelectUpdateMs'] )ms"
+            Write-Host "pair=$pair mode=$mode poolInitialSizes=$( $values['poolInitialSizes'] ) pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms panelPrepare=$( $values['panelPrepareForUseMs'] )ms panelUpdate=$( $values['panelUpdateMs'] )ms setPanelPrepare=$( $values['setPanelPrepareForUseMs'] )ms setBackground=$( $values['setPanelBackgroundRetrievalMs'] )ms songSelectUpdate=$( $values['songSelectUpdateMs'] )ms"
         }
     }
 }
@@ -278,13 +293,13 @@ $samples | Export-Csv -LiteralPath (Join-Path $runDirectory 'samples.csv') -NoTy
 $baseline = @($samples | Where-Object Mode -eq 'baseline')
 $optimized = @($samples | Where-Object Mode -eq 'optimized')
 $summary = [System.Collections.Generic.List[string]]::new()
-$independentProcessCount = @($samples.ProcessId | Select-Object -Unique).Count
+$independentProcessCount = @($samples | ForEach-Object { "$( $_.ProcessId )-$( $_.ProcessStartTimeUtcTicks )" } | Select-Object -Unique).Count
 $summary.Add("runId=$runId path=$EntryPath charts=$Charts sets=$( $Charts / 8 ) difficultiesPerSet=8 optimizedPanelBudget=$OptimizedPanelBudget pairs=$Pairs successfulSamples=$( $samples.Count ) independentProcesses=$independentProcessCount")
 
 if ($samples.Count -gt 0)
 {
     $cultures = @($samples.SortCulture | Select-Object -Unique) -join ','
-    $summary.Add("verifiedWorkload charts=$( @($samples.Charts | Select-Object -Unique) -join ',' ) sets=$( @($samples.Sets | Select-Object -Unique) -join ',' ) carouselItems=$( @($samples.CarouselItems | Select-Object -Unique) -join ',' ) panelBudgets=$( @($samples.PanelBudget | Select-Object -Unique) -join ',' ) sortCultures=$cultures")
+    $summary.Add("verifiedWorkload charts=$( @($samples.Charts | Select-Object -Unique) -join ',' ) sets=$( @($samples.Sets | Select-Object -Unique) -join ',' ) carouselItems=$( @($samples.CarouselItems | Select-Object -Unique) -join ',' ) panelBudgets=$( @($samples.PanelBudget | Select-Object -Unique) -join ',' ) poolInitialSizes=$( @($samples.PoolInitialSizes | Select-Object -Unique) -join ',' ) sortCultures=$cultures")
     $summary.Add("synthetic setup allocatedBytes=$( @($samples.SetupAllocatedBytes | Select-Object -Unique) -join ',' ) gc=$( @($samples.SetupGen0 | Select-Object -Unique) -join ',' )/$( @($samples.SetupGen1 | Select-Object -Unique) -join ',' )/$( @($samples.SetupGen2 | Select-Object -Unique) -join ',' ) pausesMs=$( @($samples.SetupGcPauseMs | Select-Object -Unique) -join ',' )")
 }
 
