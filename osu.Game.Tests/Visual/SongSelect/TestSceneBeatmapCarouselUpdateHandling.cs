@@ -349,6 +349,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             Guid[] originalOrder = null!;
 
             SortBy(SortMode.Artist);
+            WaitForFiltering();
+            AddUntilStep("all beatmaps presented before save", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(diff_count * 3));
 
             AddAssert("Items in descending added order", () => Carousel.PostFilterBeatmaps.Select(b => b.BeatmapSet!.DateAdded), () => Is.Ordered.Descending);
             AddStep("Save order", () => originalOrder = Carousel.PostFilterBeatmaps.Select(b => b.ID).ToArray());
@@ -360,10 +362,12 @@ namespace osu.Game.Tests.Visual.SongSelect
             });
             AddStep("Re-add item", () => BeatmapSets.Insert(1, removedBeatmap));
             WaitForFiltering();
-
+            AddUntilStep("all beatmaps presented after readd", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(originalOrder.Length));
             AddAssert("Order didn't change", () => Carousel.PostFilterBeatmaps.Select(b => b.ID), () => Is.EqualTo(originalOrder));
 
             SortBy(SortMode.Title);
+            WaitForFiltering();
+            AddUntilStep("all beatmaps presented after title sort", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(originalOrder.Length));
 
             AddAssert("Order didn't change", () => Carousel.PostFilterBeatmaps.Select(b => b.ID), () => Is.EqualTo(originalOrder));
         }
@@ -400,6 +404,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             Guid[] originalOrder = null!;
 
             SortBy(SortMode.Artist);
+            WaitForFiltering();
+            AddUntilStep("all beatmaps presented before save", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(diff_count * 3));
 
             AddAssert("Items in descending added order", () => Carousel.PostFilterBeatmaps.Select(b => b.BeatmapSet!.DateAdded), () => Is.Ordered.Descending);
             AddStep("Save order", () => originalOrder = Carousel.PostFilterBeatmaps.Select(b => b.ID).ToArray());
@@ -422,10 +428,12 @@ namespace osu.Game.Tests.Visual.SongSelect
                 originalOrder = set.Beatmaps.Select(b => b.ID).Concat(originalOrder).ToArray();
             });
             WaitForFiltering();
-
+            AddUntilStep("all beatmaps presented after addition", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(originalOrder.Length));
             AddAssert("Order didn't change", () => Carousel.PostFilterBeatmaps.Select(b => b.ID), () => Is.EqualTo(originalOrder));
 
             SortBy(SortMode.Title);
+            WaitForFiltering();
+            AddUntilStep("all beatmaps presented after title sort", () => Carousel.PostFilterBeatmaps.Count(), () => Is.EqualTo(originalOrder.Length));
 
             AddAssert("Order didn't change", () => Carousel.PostFilterBeatmaps.Select(b => b.ID), () => Is.EqualTo(originalOrder));
         }

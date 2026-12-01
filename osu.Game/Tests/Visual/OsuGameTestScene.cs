@@ -133,6 +133,8 @@ namespace osu.Game.Tests.Visual
 
             public new BeatmapManager BeatmapManager => base.BeatmapManager;
 
+            public BeatmapStore BeatmapStore => Dependencies.Get<BeatmapStore>();
+
             public new ScoreManager ScoreManager => base.ScoreManager;
 
             public new Container ScreenOffsetContainer => base.ScreenOffsetContainer;

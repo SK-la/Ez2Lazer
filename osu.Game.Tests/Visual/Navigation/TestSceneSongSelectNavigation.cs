@@ -282,7 +282,6 @@ namespace osu.Game.Tests.Visual.Navigation
             pushEscape();
             AddUntilStep("went back to main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
             PushAndConfirm(() => new SoloSongSelect());
-
             AddUntilStep("selected beatmap is still osu! ruleset", () => Game.Beatmap.Value.BeatmapInfo, () => Is.EqualTo(selectedBeatmap));
         }
 

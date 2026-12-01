@@ -282,6 +282,20 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public async Task TestTitleSortOrdersDifficultiesBySelectedReadout()
+        {
+            var beatmapSet = TestResources.CreateTestBeatmapSetInfo(2);
+            beatmapSet.Beatmaps[0].StarRating = 9;
+            beatmapSet.Beatmaps[1].StarRating = 1;
+
+            List<BeatmapSetInfo> beatmapSets = [beatmapSet];
+            var results = (await runSorting(SortMode.Title, beatmapSets)).ToList();
+
+            Assert.That(results[0], Is.SameAs(beatmapSet.Beatmaps[1]));
+            Assert.That(results[1], Is.SameAs(beatmapSet.Beatmaps[0]));
+        }
+
+        [Test]
         public async Task TestSortBySkillAxisOrdersDescendingAndSinksMissing()
         {
             var beatmapSets = new List<BeatmapSetInfo>();
@@ -328,7 +342,8 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private static double resolveSunnySR(BeatmapInfo beatmap) => beatmap.EzRatingData.SunnySR >= 0 ? beatmap.EzRatingData.SunnySR : beatmap.StarRating;
 
-        private static async Task<IEnumerable<BeatmapInfo>> runSorting(SortMode sort, List<BeatmapSetInfo> beatmapSets,
+        private static async Task<IEnumerable<BeatmapInfo>> runSorting(SortMode sort,
+                                                                       List<BeatmapSetInfo> beatmapSets,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? ssrValueProvider = null,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? ppValueProvider = null,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? skillAxisValueProvider = null,

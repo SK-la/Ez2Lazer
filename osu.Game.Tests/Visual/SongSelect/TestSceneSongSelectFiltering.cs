@@ -56,6 +56,26 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void TestSearchVisibleBeforeInitialResults()
+        {
+            SoloSongSelect screen = null!;
+            FilterControl searchControl = null!;
+
+            ImportBeatmapForRuleset(0);
+
+            AddStep("push song select", () =>
+            {
+                screen = new SoloSongSelect();
+                Stack.Push(screen);
+            });
+            AddUntilStep("wait for screen load", () => Stack.CurrentScreen == screen && screen.IsLoaded);
+            AddStep("capture search control", () => searchControl = screen.ChildrenOfType<FilterControl>().Single());
+            AddUntilStep("search visible while initial filter is pending", () => searchControl.IsPresent && !screen.CarouselItemsPresented);
+            AddAssert("search remains available before initial results", () => searchControl.IsPresent && !screen.CarouselItemsPresented);
+            AddUntilStep("wait for initial results", () => screen.CarouselItemsPresented && !screen.IsFiltering);
+        }
+
+        [Test]
         public void TestNoFilterOnSimpleResume()
         {
             ImportBeatmapForRuleset(0);
@@ -96,16 +116,17 @@ namespace osu.Game.Tests.Visual.SongSelect
         [Test]
         public void TestFilterSingleResult_ReselectedAfterRulesetSwitches()
         {
+            AddStep("disable converts", () => Config.SetValue(OsuSetting.ShowConvertedBeatmaps, false));
             LoadSongSelect();
 
             ImportBeatmapForRuleset(0);
             ImportBeatmapForRuleset(0);
 
-            AddStep("disable converts", () => Config.SetValue(OsuSetting.ShowConvertedBeatmaps, false));
             AddStep("set filter text", () => filterTextBox.Current.Value = $"\"{Beatmaps.GetAllUsableBeatmapSets().Last().Metadata.Title}\"");
 
             AddWaitStep("wait for debounce", 5);
-            AddUntilStep("wait for filter", () => !Carousel.IsFiltering);
+            WaitForFiltering();
+            AddAssert("single matching set leaves its three difficulties", () => Carousel.MatchedBeatmapsCount, () => Is.EqualTo(3));
             AddUntilStep("selection is second beatmap set", () => Beatmap.Value.BeatmapInfo, () => Is.EqualTo(Beatmaps.GetAllUsableBeatmapSets().Last().Beatmaps.First()));
 
             AddStep("select last difficulty", () => Beatmap.Value = Beatmaps.GetWorkingBeatmap(Beatmap.Value.BeatmapSetInfo.Beatmaps.Last()));
@@ -492,8 +513,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         [TestCase(true)]
         public void TestUnscopeByChangingRuleset(bool grouped)
         {
-            bool showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps);
-
+            bool showConverts = false;
+            AddStep("remember convert setting", () => showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps));
             AddStep("hide converts", () => Config.SetValue(OsuSetting.ShowConvertedBeatmaps, false));
 
             ImportBeatmapForRuleset(0, 2);
@@ -520,8 +541,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         [TestCase(true)]
         public void TestUnscopeByShowingConverts(bool grouped)
         {
-            bool showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps);
-
+            bool showConverts = false;
+            AddStep("remember convert setting", () => showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps));
             AddStep("hide converts", () => Config.SetValue(OsuSetting.ShowConvertedBeatmaps, false));
 
             ImportBeatmapForRuleset(0);
@@ -530,6 +551,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             LoadSongSelect();
             SortBy(grouped ? SortMode.Title : SortMode.Difficulty);
             checkMatchedBeatmaps(6);
+            AddUntilStep("wait for initial beatmap selection", () => !Beatmap.IsDefault);
 
             AddStep("set star difficulty filter", () => Config.SetValue(OsuSetting.DisplayStarsMaximum, Beatmap.Value.BeatmapSetInfo.Beatmaps.ElementAt(1).StarRating + 0.1));
             WaitForFiltering();
@@ -579,8 +601,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         [TestCase(true)]
         public void TestUnscopeByPresentingBeatmap(bool grouped)
         {
-            bool showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps);
-
+            bool showConverts = false;
+            AddStep("remember convert setting", () => showConverts = Config.Get<bool>(OsuSetting.ShowConvertedBeatmaps));
             AddStep("hide converts", () => Config.SetValue(OsuSetting.ShowConvertedBeatmaps, false));
 
             ImportBeatmapForRuleset(_ => { }, 2, 0, 0);

@@ -29,6 +29,38 @@ namespace osu.Game.Tests.Visual.SongSelect
     public class BeatmapCarouselFilterMatchingTest : RealmTest
     {
         [Test]
+        public async Task TestUnfilteredMatchingSkipsAnalysisCallbacks()
+        {
+            var beatmaps = TestResources.CreateTestBeatmapSetInfo(2).Beatmaps;
+            int callbackCount = 0;
+
+            var matcher = new BeatmapCarouselFilterMatching(
+                () => new FilterCriteria(),
+                (_, _) =>
+                {
+                    callbackCount++;
+                    return Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>());
+                },
+                (_, _) =>
+                {
+                    callbackCount++;
+                    return Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>());
+                },
+                (_, _, _) =>
+                {
+                    callbackCount++;
+                    return Task.FromResult<IReadOnlyDictionary<BeatmapInfo, string[]>>(new Dictionary<BeatmapInfo, string[]>());
+                });
+
+            var input = beatmaps.Select(beatmap => new CarouselItem(beatmap)).ToList();
+            var results = await matcher.Run(input, CancellationToken.None);
+
+            Assert.That(callbackCount, Is.Zero);
+            Assert.That(results, Is.EqualTo(input));
+            Assert.That(matcher.BeatmapItemsCount, Is.EqualTo(beatmaps.Count));
+        }
+
+        [Test]
         public async Task TestStarFilterUsesTheOfficialBaselineByDefault()
         {
             var inRange = createBeatmap(ssr: 1.0, starRating: 5.0);
