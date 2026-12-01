@@ -390,6 +390,8 @@ namespace osu.Game.Graphics.Carousel
         private bool shouldMeasurePerformance => DebugUtils.LogPerformanceIssues || CarouselTestConfiguration.EnablePerformanceInstrumentation;
 
         internal double MaxFilterWorkerLayoutMs { get; private set; }
+        internal double MaxFilterStageMsForTest { get; private set; }
+        internal string MaxFilterStageNameForTest { get; private set; } = string.Empty;
         internal double MaxFilterCompletionMs { get; private set; }
         internal double MaxHandleFilterCompletedMs { get; private set; }
         internal double MaxSelectionRefreshMs { get; private set; }
@@ -430,8 +432,20 @@ namespace osu.Game.Graphics.Carousel
                 {
                     foreach (var filter in Filters)
                     {
+                        long filterStageStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                         log($"Performing {filter.GetType().ReadableName()}");
                         items = await filter.Run(items, cts.Token).ConfigureAwait(false);
+
+                        if (filterStageStart != 0)
+                        {
+                            double filterStageMs = Stopwatch.GetElapsedTime(filterStageStart).TotalMilliseconds;
+
+                            if (filterStageMs > MaxFilterStageMsForTest)
+                            {
+                                MaxFilterStageMsForTest = filterStageMs;
+                                MaxFilterStageNameForTest = filter.GetType().Name;
+                            }
+                        }
                     }
 
                     long layoutStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;

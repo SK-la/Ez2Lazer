@@ -95,7 +95,6 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly bool originalDeferSecondaryFilterInitialisation = EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation;
         private readonly bool originalDeferCarouselInitialisation = EzStartupTuning.DeferSongSelectCarouselInitialisation;
         private readonly int originalInitialPanelCreationBudget = EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate;
-        private readonly int? originalPoolInitialSizeOverride = BeatmapCarousel.InitialPoolSizeOverrideForTest;
         private readonly bool originalUseLegacyPoolSizes = BeatmapCarousel.UseLegacyPoolSizesForTest;
         private int optimizedPanelCreationBudget;
         private readonly double originalMainMenuUiSettleDelay = EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs;
@@ -674,7 +673,6 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep($"pair {pair} {mode} configure entry workload", () =>
             {
                 CarouselTestConfiguration.EnablePerformanceInstrumentation = true;
-                BeatmapCarousel.InitialPoolSizeOverrideForTest = null;
                 BeatmapCarousel.UseLegacyPoolSizesForTest = !optimized;
 
                 if (performanceDiagnosticsEnabled)
@@ -836,6 +834,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
                 PanelBeatmap[] measuredPanels = measuredCarousel.ChildrenOfType<PanelBeatmap>().ToArray();
                 PanelBeatmapSet[] measuredSetPanels = measuredCarousel.ChildrenOfType<PanelBeatmapSet>().ToArray();
+                FilterControl measuredFilterControl = requireActiveFilterControl();
 
                 measurements.Add(new EntryMeasurement(
                     pair,
@@ -894,6 +893,11 @@ namespace osu.Game.Tests.Visual.SongSelect
                     filterProcessingMs,
                     filterItemCount,
                     filterPanelCount,
+                    measuredFilterControl.MaxDependencyLoaderMsForTest,
+                    measuredFilterControl.MaxLoadCompleteMsForTest,
+                    measuredFilterControl.MaxFilteringControlsInitialisationMsForTest,
+                    measuredCarousel.MaxFilterStageMsForTest,
+                    measuredCarousel.MaxFilterStageNameForTest,
                     measuredScreen.MaxNewItemsPresentedMsForTest,
                     measuredScreen.MaxEnsureGlobalBeatmapValidMsForTest,
                     measuredScreen.MaxGetWorkingBeatmapForSelectionMsForTest,
@@ -906,6 +910,12 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredCarousel.SelectionRefreshCount,
                     measuredCarousel.MaxDisplayRangeUpdateMs,
                     measuredCarousel.MaxUpdateBodyMs,
+                    measuredCarousel.MaxDependencyLoaderMsForTest,
+                    measuredCarousel.MaxPoolRegistrationMsForTest,
+                    measuredCarousel.MaxBeatmapSnapshotMsForTest,
+                    measuredCarousel.MaxSampleLoadMsForTest,
+                    measuredCarousel.MaxConfigurationBindingMsForTest,
+                    measuredCarousel.MaxLoadCompleteMsForTest,
                     measuredScreen.MaxUpdateMsForTest,
                     measuredPanels.Max(panel => panel.MaxLoadCompleteMsForTest),
                     measuredPanels.Max(panel => panel.MaxPrepareForUseMsForTest),
@@ -1327,7 +1337,6 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation = originalDeferSecondaryFilterInitialisation;
             EzStartupTuning.DeferSongSelectCarouselInitialisation = originalDeferCarouselInitialisation;
             EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = originalInitialPanelCreationBudget;
-            BeatmapCarousel.InitialPoolSizeOverrideForTest = originalPoolInitialSizeOverride;
             BeatmapCarousel.UseLegacyPoolSizesForTest = originalUseLegacyPoolSizes;
             EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs = originalMainMenuUiSettleDelay;
             CarouselTestConfiguration.EnablePerformanceInstrumentation = originalCarouselPerformanceInstrumentation;
@@ -1391,6 +1400,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             double FilterProcessingMs,
             int FilterItemCount,
             int FilterPanelCount,
+            double FilterControlDependencyLoaderMs,
+            double FilterControlLoadCompleteMs,
+            double FilterControlsInitialisationMs,
+            double CarouselFilterStageMs,
+            string CarouselFilterStageName,
             double NewItemsPresentedMs,
             double EnsureGlobalBeatmapValidMs,
             double GetWorkingBeatmapForSelectionMs,
@@ -1403,6 +1417,12 @@ namespace osu.Game.Tests.Visual.SongSelect
             int CarouselSelectionRefreshCount,
             double CarouselDisplayRangeUpdateMs,
             double CarouselUpdateBodyMs,
+            double CarouselDependencyLoaderMs,
+            double CarouselPoolRegistrationMs,
+            double CarouselBeatmapSnapshotMs,
+            double CarouselSampleLoadMs,
+            double CarouselConfigurationBindingMs,
+            double CarouselLoadCompleteMs,
             double SongSelectUpdateMs,
             double PanelLoadCompleteMs,
             double PanelPrepareForUseMs,
@@ -1437,10 +1457,13 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"filterMs={FilterProcessingMs:F1} "
                 + $"filterCountAtEntry={FilterCountAtEntry} filterCountAtListReady={FilterCountAtListReady} "
                 + $"presentedAtEntry={CarouselPresentedAtEntry} filteringAtEntry={FilteringAtEntry} filterItems={FilterItemCount} visiblePanels={FilterPanelCount} "
+                + $"filterControlDependencyLoaderMs={FilterControlDependencyLoaderMs:F1} filterControlLoadCompleteMs={FilterControlLoadCompleteMs:F1} filterControlsInitialisationMs={FilterControlsInitialisationMs:F1} "
+                + $"carouselFilterStageMs={CarouselFilterStageMs:F1} carouselFilterStage={CarouselFilterStageName} "
                 + $"newItemsPresentedMs={NewItemsPresentedMs:F1} ensureGlobalBeatmapValidMs={EnsureGlobalBeatmapValidMs:F1} "
                 + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
                 + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
                 + $"carouselSelectionRefreshMs={CarouselSelectionRefreshMs:F1} carouselSelectionRefreshCount={CarouselSelectionRefreshCount} carouselDisplayRangeUpdateMs={CarouselDisplayRangeUpdateMs:F1} carouselUpdateBodyMs={CarouselUpdateBodyMs:F1} "
+                + $"carouselDependencyLoaderMs={CarouselDependencyLoaderMs:F1} carouselPoolRegistrationMs={CarouselPoolRegistrationMs:F1} carouselBeatmapSnapshotMs={CarouselBeatmapSnapshotMs:F1} carouselSampleLoadMs={CarouselSampleLoadMs:F1} carouselConfigurationBindingMs={CarouselConfigurationBindingMs:F1} carouselLoadCompleteMs={CarouselLoadCompleteMs:F1} "
                 + $"panelLoadCompleteMs={PanelLoadCompleteMs:F1} panelPrepareForUseMs={PanelPrepareForUseMs:F1} panelUpdateMs={PanelUpdateMs:F1} "
                 + $"songSelectUpdateMs={SongSelectUpdateMs:F1} setPanelLoadCompleteMs={SetPanelLoadCompleteMs:F1} setPanelPrepareForUseMs={SetPanelPrepareForUseMs:F1} setPanelBackgroundRetrievalMs={SetPanelBackgroundRetrievalMs:F1} setPanelUpdateMs={SetPanelUpdateMs:F1} "
                 + $"slowFrames={SlowFrames}";
