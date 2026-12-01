@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Skills;
 
 namespace osu.Game.EzOsuGame.HUD
 {
@@ -19,5 +20,20 @@ namespace osu.Game.EzOsuGame.HUD
             EzRadarDisplayMode.PPPSkillDual or EzRadarDisplayMode.PPPSkillChart => EzAnalysisSystem.PPP,
             _ => EzAnalysisSystem.None,
         };
+
+        /// <summary>
+        /// Analysis system used by skill radar modes for a chart's ruleset. The dual/chart mode selects presentation;
+        /// the chart profile selects the skill system.
+        /// </summary>
+        public static EzAnalysisSystem SkillAxisSystemForChart(this EzRadarDisplayMode mode, int rulesetOnlineId)
+        {
+            if (mode is EzRadarDisplayMode.MSDSkillDual or EzRadarDisplayMode.MSDSkillChart
+                                                        or EzRadarDisplayMode.PPPSkillDual or EzRadarDisplayMode.PPPSkillChart)
+            {
+                return EzSkillProfile.ForChart(rulesetOnlineId)?.DefaultSystem ?? EzAnalysisSystem.None;
+            }
+
+            return mode.SkillAxisSystem();
+        }
     }
 }

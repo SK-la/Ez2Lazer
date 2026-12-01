@@ -529,7 +529,7 @@ namespace osu.Game.Screens.Select
         {
             var items = new List<SkillAxisDropdownItem>();
 
-            switch (rightRadarMode.SkillAxisSystem())
+            switch (rightRadarMode.SkillAxisSystemForChart(rulesetOnlineId))
             {
                 case EzAnalysisSystem.KeyPattern:
                     if (rulesetOnlineId != EzLocalProfileConstants.MANIA_RULESET_ID)
@@ -629,6 +629,7 @@ namespace osu.Game.Screens.Select
                 AllowConvertedBeatmaps = showConvertedBeatmapsButton.Active.Value,
                 Ruleset = ruleset.Value,
                 Mods = mods.Value,
+                SkillTagRadarMode = RightRadarMode.Value,
                 CollectionBeatmapMD5Hashes = collectionBeatmapMD5Hashes,
                 LocalUserId = isValidUser ? localUser.Value.Id : null,
                 LocalUserUsername = isValidUser ? localUser.Value.Username : null,

@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Filter;
@@ -37,6 +38,9 @@ namespace osu.Game.Screens.Select
 
         /// <summary>CSI / pattern tags to match (exact id). Populated by <c>skill:</c> / <c>pattern:</c> / <c>csi:</c> queries.</summary>
         public List<OptionalTextFilter> SkillTags = [];
+
+        /// <summary>Radar presentation used to resolve skill tags for each chart's ruleset.</summary>
+        public EzRadarDisplayMode? SkillTagRadarMode;
 
         public BeatmapSetInfo? SelectedBeatmapSet;
 

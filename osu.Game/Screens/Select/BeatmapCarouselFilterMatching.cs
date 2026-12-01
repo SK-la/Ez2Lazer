@@ -18,20 +18,20 @@ namespace osu.Game.Screens.Select
         private readonly Func<FilterCriteria> getCriteria;
         private readonly Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getDifficultiesForOperationsAsync;
         private readonly Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getPpForOperationsAsync;
-        private readonly Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, string[]>>> getSkillTagsForOperationsAsync;
+        private readonly Func<IEnumerable<BeatmapInfo>, FilterCriteria, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, string[]>>> getSkillTagsForOperationsAsync;
 
         public int BeatmapItemsCount { get; private set; }
 
         public BeatmapCarouselFilterMatching(Func<FilterCriteria> getCriteria,
                                              Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getDifficultiesForOperationsAsync,
                                              Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getPpForOperationsAsync,
-                                             Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, string[]>>>? getSkillTagsForOperationsAsync = null)
+                                             Func<IEnumerable<BeatmapInfo>, FilterCriteria, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, string[]>>>? getSkillTagsForOperationsAsync = null)
         {
             this.getCriteria = getCriteria;
             this.getDifficultiesForOperationsAsync = getDifficultiesForOperationsAsync;
             this.getPpForOperationsAsync = getPpForOperationsAsync;
             this.getSkillTagsForOperationsAsync = getSkillTagsForOperationsAsync
-                                                  ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, string[]>>(new Dictionary<BeatmapInfo, string[]>()));
+                                                  ?? ((_, _, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, string[]>>(new Dictionary<BeatmapInfo, string[]>()));
         }
 
         public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken)
@@ -61,7 +61,7 @@ namespace osu.Game.Screens.Select
                 operationPpValues = await getPpForOperationsAsync(uniqueBeatmaps, cancellationToken).ConfigureAwait(false);
 
             if (requiresSkillTags)
-                operationSkillTags = await getSkillTagsForOperationsAsync(uniqueBeatmaps, cancellationToken).ConfigureAwait(false);
+                operationSkillTags = await getSkillTagsForOperationsAsync(uniqueBeatmaps, criteria, cancellationToken).ConfigureAwait(false);
 
             foreach (var item in itemList)
             {

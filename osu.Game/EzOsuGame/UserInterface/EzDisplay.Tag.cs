@@ -21,6 +21,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Scoring;
@@ -43,7 +44,7 @@ namespace osu.Game.EzOsuGame.UserInterface
     /// <summary>
     /// 难度卡底部标签行：当前 readout 的主要技能轴 / 视频 / 故事版 / 用户标签。
     /// Video/Storyboard 标记由 <see cref="BeatmapUpdater"/> 写入 <see cref="BeatmapInfo"/>，此处只读 Realm 字段。
-    /// 技能轴标签按 <see cref="EzRulesetReadout.Selected"/> 选择的轴系统排序；仅选中谱面在缺少缓存时尝试内存复算。
+    /// 技能轴标签按 <see cref="EzRulesetReadout.Selected"/> 选择的轴系统排序；高差异转换 mod 仅对可见面板即时复算。
     /// </summary>
     public partial class EzDisplayTag : CompositeDrawable
     {
@@ -55,12 +56,37 @@ namespace osu.Game.EzOsuGame.UserInterface
         private ScheduledDelegate? scheduledTagUpdate;
         private CancellationTokenSource? skillTagCancellationSource;
         private int skillTagRequestId;
+        private SkillTagRequestKey? pendingOrActiveSkillTagRequest;
+        private SkillTagRequestKey? completedSkillTagRequest;
+        private bool skillTagRefreshRequested;
+        private string? displayedBeatmapHash;
+        private EzSkillTag[] displayedSkillTags = [];
         private Bindable<string>? analysisSystemSelection;
 
+        [Resolved(canBeNull: true)]
+        private Bindable<EzRadarDisplayMode>? rightRadarModeForSkillTags { get; set; }
+
         private bool altHighlightActive;
-        private bool selected;
+        private bool panelVisible;
 
         private BeatmapInfo? beatmap;
+
+        public bool PanelVisible
+        {
+            get => panelVisible;
+            set
+            {
+                if (panelVisible == value)
+                    return;
+
+                panelVisible = value;
+
+                if (panelVisible)
+                    scheduleTagUpdate();
+                else
+                    cancelPendingSkillTagRequest();
+            }
+        }
 
         public BeatmapInfo? Beatmap
         {
@@ -72,32 +98,20 @@ namespace osu.Game.EzOsuGame.UserInterface
 
                 beatmap = value;
                 skillTagRequestId++;
-                scheduleTagUpdate();
-            }
-        }
 
-        /// <summary>
-        /// 选歌 carousel 的当前选中。未选中的卡只读会话缓存；选中时额外做一次 live 复算。
-        /// </summary>
-        public bool Selected
-        {
-            get => selected;
-            set
-            {
-                if (selected == value)
-                    return;
+                SkillTagRequestKey? request = IsLoaded ? getCurrentSkillTagRequest() : null;
 
-                selected = value;
-
-                if (selected)
-                    scheduleTagUpdate();
+                if (beatmap == null || !IsLoaded || request != completedSkillTagRequest)
+                {
+                    completedSkillTagRequest = null;
+                    replaceDisplayedTags(beatmap?.Hash, []);
+                }
                 else
                 {
-                    skillTagRequestId++;
-                    scheduledTagUpdate?.Cancel();
-                    scheduledTagUpdate = null;
-                    cancelSkillTagCalculation();
+                    rebuildTagFlow(displayedSkillTags);
                 }
+
+                scheduleTagUpdate();
             }
         }
 
@@ -143,21 +157,54 @@ namespace osu.Game.EzOsuGame.UserInterface
             };
         }
 
-        private void scheduleTagUpdate()
+        private void scheduleTagUpdate(bool forceRefresh = false)
+        {
+            if (!IsLoaded)
+                return;
+
+            SkillTagRequestKey? request = getCurrentSkillTagRequest();
+
+            if (request == null)
+            {
+                cancelPendingSkillTagRequest();
+                completedSkillTagRequest = null;
+                replaceDisplayedTags(null, []);
+                return;
+            }
+
+            if (!panelVisible)
+                return;
+
+            if (request == pendingOrActiveSkillTagRequest && (scheduledTagUpdate != null || skillTagCancellationSource != null))
+            {
+                if (forceRefresh && scheduledTagUpdate == null)
+                    skillTagRefreshRequested = true;
+
+                return;
+            }
+
+            if (!forceRefresh && request == completedSkillTagRequest)
+                return;
+
+            cancelPendingSkillTagRequest();
+            int requestId = ++skillTagRequestId;
+            pendingOrActiveSkillTagRequest = request;
+
+            scheduledTagUpdate = Scheduler.AddDelayed(() =>
+            {
+                updateTags(requestId, request.Value);
+                scheduledTagUpdate = null;
+            }, beatmap != null ? 50 : 0);
+        }
+
+        private void cancelPendingSkillTagRequest()
         {
             skillTagRequestId++;
             scheduledTagUpdate?.Cancel();
             scheduledTagUpdate = null;
+            pendingOrActiveSkillTagRequest = null;
+            skillTagRefreshRequested = false;
             cancelSkillTagCalculation();
-
-            if (!IsLoaded)
-                return;
-
-            scheduledTagUpdate = Scheduler.AddDelayed(() =>
-            {
-                updateTags();
-                scheduledTagUpdate = null;
-            }, beatmap != null ? 50 : 0);
         }
 
         private void cancelSkillTagCalculation()
@@ -181,14 +228,31 @@ namespace osu.Game.EzOsuGame.UserInterface
         {
             base.LoadComplete();
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
-            analysisSystemSelection.BindValueChanged(_ => scheduleTagUpdate());
+            if (rightRadarModeForSkillTags != null)
+                rightRadarModeForSkillTags.ValueChanged += onRightRadarModeChanged;
+            else
+                analysisSystemSelection.BindValueChanged(_ => scheduleTagUpdate());
+
             scheduleTagUpdate();
             EzDisplayTagAltHighlight.ActiveChanged += onAltHighlightChanged;
             onAltHighlightChanged(EzDisplayTagAltHighlight.Active);
         }
 
-        /// <summary>Refreshes skill chips after the panel's current-mod analysis result changes.</summary>
-        public void RefreshSkillTags() => scheduleTagUpdate();
+        /// <summary>Re-resolves skill chips after the mods change on a visible panel.</summary>
+        public void RefreshSkillTags()
+        {
+            if (panelVisible)
+                scheduleTagUpdate();
+        }
+
+        /// <summary>Refreshes skill chips after the visible panel's analysis result changes.</summary>
+        internal void RefreshSkillTagsForAnalysis()
+        {
+            if (panelVisible)
+                scheduleTagUpdate(forceRefresh: true);
+        }
+
+        private void onRightRadarModeChanged(ValueChangedEvent<EzRadarDisplayMode> _) => scheduleTagUpdate();
 
         private void onAltHighlightChanged(bool active)
         {
@@ -208,37 +272,56 @@ namespace osu.Game.EzOsuGame.UserInterface
             }
         }
 
-        private void updateTags()
+        private SkillTagRequestKey? getCurrentSkillTagRequest()
         {
-            tagFlow.Clear();
-
             if (beatmap == null)
+                return null;
+
+            int rulesetOnlineId = beatmap.Ruleset.OnlineID;
+            EzAnalysisSystem skillAxisSystem = rightRadarModeForSkillTags?.Value.SkillAxisSystemForChart(rulesetOnlineId)
+                                               ?? EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem
+                                               ?? EzAnalysisSystem.None;
+            IReadOnlyList<Mod>? activeMods = mods?.Value;
+            bool useModdedLiveAxes = panelVisible && hasHighDifferenceConversionMods(activeMods);
+            int modsSignature = useModdedLiveAxes ? EzAnalysisLookupCache.ComputeModsSignature(activeMods) : 0;
+
+            return new SkillTagRequestKey(beatmap.Hash, rulesetOnlineId, skillAxisSystem, useModdedLiveAxes, modsSignature);
+        }
+
+        private void updateTags(int requestId, SkillTagRequestKey request)
+        {
+            var target = beatmap;
+            if (target == null || requestId != skillTagRequestId || getCurrentSkillTagRequest() != request)
                 return;
 
-            int requestId = ++skillTagRequestId;
-            var target = beatmap;
             var cache = analysisCache;
-            string hash = target.Hash;
-            int rulesetOnlineId = target.Ruleset.OnlineID;
-            EzAnalysisSystem skillAxisSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+            string hash = request.BeatmapHash;
+            int rulesetOnlineId = request.RulesetOnlineId;
+            EzAnalysisSystem skillAxisSystem = request.SkillAxisSystem;
             IReadOnlyList<Mod>? activeMods = mods?.Value;
-            bool useCurrentModLiveAxes = hasHighDifferenceConversionMods(activeMods);
-
-            // Icons / user tags first; skill chips replace the row once the session cache answers.
-            rebuildTagFlow(Array.Empty<EzSkillTag>());
+            bool useModdedLiveAxes = request.UseModdedLiveAxes;
 
             if (cache == null || skillAxisSystem == EzAnalysisSystem.None || string.IsNullOrEmpty(hash))
+            {
+                pendingOrActiveSkillTagRequest = null;
+                completedSkillTagRequest = request;
+                replaceDisplayedTags(hash, []);
                 return;
+            }
 
             var detachedTarget = target.Detach();
             var cancellationSource = new CancellationTokenSource();
             skillTagCancellationSource = cancellationSource;
 
-            Task.Run(() => getSkillAxisTagsAsync(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, selected, useCurrentModLiveAxes,
+            Task.Run(() => getSkillAxisTagsAsync(cache, detachedTarget, skillAxisSystem, rulesetOnlineId, activeMods, useModdedLiveAxes,
                 cancellationSource.Token), cancellationSource.Token).ContinueWith(t =>
             {
-                EzSkillTag[] cachedTags = t.Status == TaskStatus.RanToCompletion ? t.GetResultSafely() : [];
                 cancellationSource.Dispose();
+
+                if (t.IsCanceled)
+                    return;
+
+                EzSkillTag[] cachedTags = t.Status == TaskStatus.RanToCompletion ? t.GetResultSafely() : [];
 
                 Schedule(() =>
                 {
@@ -247,9 +330,33 @@ namespace osu.Game.EzOsuGame.UserInterface
                     if (!isCurrent(requestId, hash))
                         return;
 
-                    rebuildTagFlow(cachedTags);
+                    pendingOrActiveSkillTagRequest = null;
+                    completedSkillTagRequest = request;
+                    replaceDisplayedTags(hash, cachedTags);
+
+                    if (!skillTagRefreshRequested)
+                        return;
+
+                    skillTagRefreshRequested = false;
+                    scheduleTagUpdate(forceRefresh: true);
                 });
-            }, cancellationSource.Token);
+            }, CancellationToken.None);
+        }
+
+        private void replaceDisplayedTags(string? hash, EzSkillTag[] tags)
+        {
+            bool beatmapChanged = !string.Equals(displayedBeatmapHash, hash, StringComparison.Ordinal);
+            bool tagsChanged = !displayedSkillTags.SequenceEqual(tags);
+
+            if (!beatmapChanged && !tagsChanged)
+                return;
+
+            displayedBeatmapHash = hash;
+
+            if (tagsChanged)
+                displayedSkillTags = tags;
+
+            rebuildTagFlow(displayedSkillTags);
         }
 
         private bool hasHighDifferenceConversionMods(IReadOnlyList<Mod>? activeMods)
@@ -262,8 +369,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             EzAnalysisSystem system,
             int rulesetOnlineId,
             IReadOnlyList<Mod>? activeMods,
-            bool allowMemoryCompute,
-            bool useCurrentModLiveAxes,
+            bool useModdedLiveAxes,
             CancellationToken cancellationToken)
         {
             try
@@ -271,37 +377,13 @@ namespace osu.Game.EzOsuGame.UserInterface
                 cancellationToken.ThrowIfCancellationRequested();
 
                 bool useLnSkillAxes = shouldUseLnSkillAxes(cache, beatmap, system, rulesetOnlineId, out double holdRatio, out int keyCount);
-                bool useModdedLiveAxes = useCurrentModLiveAxes && allowMemoryCompute;
-                IReadOnlyList<EzSkillTag> storedTags = Array.Empty<EzSkillTag>();
 
-                if (!useModdedLiveAxes)
-                {
-                    storedTags = useLnSkillAxes
-                        ? getStoredLnSkillTags(cache, beatmap, rulesetOnlineId, holdRatio, keyCount)
-                        : cache.GetSkillAxisTags(beatmap.Hash, system, rulesetOnlineId);
-
-                    if (storedTags.Count > 0 || !allowMemoryCompute)
-                        return storedTags.ToArray();
-                }
-
-                IReadOnlyList<Mod>? analysisMods = useModdedLiveAxes ? activeMods : Array.Empty<Mod>();
-
-                if (cache.TryGet(beatmap, analysisMods) is { } live)
+                if (useModdedLiveAxes && cache.TryGet(beatmap, activeMods) is { } live)
                     return getTagsFromAnalysis(system, rulesetOnlineId, live, useLnSkillAxes, holdRatio, keyCount);
 
-                if (!allowMemoryCompute)
-                    return storedTags.ToArray();
-
-                var analysis = await cache.GetAnalysisAsync(
-                    beatmap,
-                    beatmap.Ruleset,
-                    analysisMods,
-                    cancellationToken,
-                    SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE).ConfigureAwait(false);
-
-                return analysis is { } result
-                    ? getTagsFromAnalysis(system, rulesetOnlineId, result, useLnSkillAxes, holdRatio, keyCount)
-                    : [];
+                return useLnSkillAxes
+                    ? await getStoredLnSkillTagsAsync(cache, beatmap.Hash, rulesetOnlineId, holdRatio, keyCount, cancellationToken).ConfigureAwait(false)
+                    : await getStoredSkillTagsAsync(cache, beatmap.Hash, system, rulesetOnlineId, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -329,14 +411,29 @@ namespace osu.Game.EzOsuGame.UserInterface
             return EzLnSkillRadar.ShouldUseLnAxes(beatmap, persistedChartDan, out holdRatio, out keyCount);
         }
 
-        private static EzSkillTag[] getStoredLnSkillTags(EzAnalysisCache cache, BeatmapInfo beatmap, int rulesetOnlineId, double holdRatio, int keyCount)
+        private static async Task<EzSkillTag[]> getStoredLnSkillTagsAsync(
+            EzAnalysisCache cache,
+            string beatmapHash,
+            int rulesetOnlineId,
+            double holdRatio,
+            int keyCount,
+            CancellationToken cancellationToken)
         {
             string[] axisIds = EzManiaLNAxisExtensions.All.Select(static axis => axis.ToId()).ToArray();
-            var storedAxes = cache.GetBeatmapSkillAxesForHashes([beatmap.Hash], EzAnalysisSystem.CSI, rulesetOnlineId, axisIds);
+            var values = await cache.GetBeatmapSkillAxesForTagAsync(beatmapHash, EzAnalysisSystem.CSI, rulesetOnlineId, axisIds, cancellationToken).ConfigureAwait(false);
+            return EzSkillTagUtil.FromLnAxes(values, holdRatio, keyCount).ToArray();
+        }
 
-            return storedAxes.TryGetValue(beatmap.Hash, out var values)
-                ? EzSkillTagUtil.FromLnAxes(values, holdRatio, keyCount).ToArray()
-                : [];
+        private static async Task<EzSkillTag[]> getStoredSkillTagsAsync(
+            EzAnalysisCache cache,
+            string beatmapHash,
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            CancellationToken cancellationToken)
+        {
+            var axisIds = EzSkillTagUtil.AxisIds(system, rulesetOnlineId);
+            var values = await cache.GetBeatmapSkillAxesForTagAsync(beatmapHash, system, rulesetOnlineId, axisIds, cancellationToken).ConfigureAwait(false);
+            return EzSkillTagUtil.FromAxes(system, rulesetOnlineId, values).ToArray();
         }
 
         private static EzSkillTag[] getTagsFromAnalysis(
@@ -352,8 +449,16 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         private bool isCurrent(int requestId, string hash)
             => requestId == skillTagRequestId
+               && panelVisible
                && beatmap != null
                && string.Equals(beatmap.Hash, hash, StringComparison.Ordinal);
+
+        private readonly record struct SkillTagRequestKey(
+            string BeatmapHash,
+            int RulesetOnlineId,
+            EzAnalysisSystem SkillAxisSystem,
+            bool UseModdedLiveAxes,
+            int ModsSignature);
 
         private void rebuildTagFlow(IReadOnlyList<EzSkillTag> skillTags)
         {
@@ -421,6 +526,9 @@ namespace osu.Game.EzOsuGame.UserInterface
             if (isDisposing)
             {
                 EzDisplayTagAltHighlight.ActiveChanged -= onAltHighlightChanged;
+                if (rightRadarModeForSkillTags != null)
+                    rightRadarModeForSkillTags.ValueChanged -= onRightRadarModeChanged;
+
                 analysisSystemSelection?.UnbindAll();
                 analysisSystemSelection = null;
                 scheduledTagUpdate?.Cancel();

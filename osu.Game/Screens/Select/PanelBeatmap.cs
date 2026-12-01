@@ -356,9 +356,6 @@ namespace osu.Game.Screens.Select
                     updateEzDisplay();
             });
             ezAnalysisFilter.BindValueChanged(_ => updateStarFilterIcon(), true);
-
-            // Only the selected card runs the live chart-skill recheck; the rest read the session cache.
-            Selected.BindValueChanged(s => ezDisplayTag.Selected = s.NewValue, true);
         }
 
         protected override void PrepareForUse()
@@ -380,6 +377,7 @@ namespace osu.Game.Screens.Select
             resetEzDisplay();
             ezDisplaySkillsDan.Beatmap = beatmap;
             ezDisplayTag.Beatmap = beatmap;
+            ezDisplayTag.PanelVisible = Item?.IsVisible == true;
 
             updateEzDisplay();
 
@@ -430,6 +428,7 @@ namespace osu.Game.Screens.Select
 
         protected override void FreeAfterUse()
         {
+            ezDisplayTag.PanelVisible = false;
             base.FreeAfterUse();
 
             localRank.Beatmap = null;
@@ -499,7 +498,7 @@ namespace osu.Game.Screens.Select
                 return;
 
             // L3 may finish before KPS is ready under mods; star/pp pills and skill chips still need the live cache entry.
-            ezDisplayTag.RefreshSkillTags();
+            ezDisplayTag.RefreshSkillTagsForAnalysis();
             updateEzDisplay();
 
             if (!EzSongSelectAnalysisDisplay.ShouldApplyPanelKpsUpdate(ezAnalysisResult, mods.Value))
@@ -574,7 +573,10 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
-            if (Item?.IsVisible != true)
+            bool panelIsVisible = Item?.IsVisible == true;
+            ezDisplayTag.PanelVisible = panelIsVisible;
+
+            if (!panelIsVisible)
             {
                 starDifficultyCancellationSource?.Cancel();
                 starDifficultyCancellationSource?.Dispose();
