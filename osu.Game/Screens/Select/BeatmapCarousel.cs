@@ -602,7 +602,7 @@ namespace osu.Game.Screens.Select
                 // therefore, in cases where it is known that they will not be, default to a null group.
                 // even if grouping is active, this will be rectified to a correct group on the next invocation of `HandleFilterCompleted()`.
                 CurrentGroupedBeatmap = IsLoaded && !IsFiltering
-                    ? GetCarouselItems()?.Select(item => item.Model).OfType<GroupedBeatmap>().FirstOrDefault(gb => gb.Beatmap.Equals(value))
+                    ? grouping.GetFirstGroupedBeatmap(value)
                     : new GroupedBeatmap(null, value);
             }
         }
@@ -733,6 +733,9 @@ namespace osu.Game.Screens.Select
 
         protected override void HandleFilterCompleted()
         {
+            if (GetCarouselItems() is { } items)
+                grouping.ActivateResult(items);
+
             base.HandleFilterCompleted();
 
             attemptSelectSingleFilteredResult();
@@ -1341,14 +1344,13 @@ namespace osu.Game.Screens.Select
 
         private bool nextRandomBeatmap()
         {
-            ICollection<GroupedBeatmap> visibleBeatmaps = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
-                // In the case of grouping, users expect random to only operate on the expanded group.
-                // This is going to incur some overhead as we don't have a group-beatmapset mapping currently.
-                //
-                // If this becomes an issue, we could either store a mapping, or run the random algorithm many times
-                // using the `SetItems` method until we get a group HIT.
-                ? groupItems.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray()
-                : GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray();
+            bool randomPermutation = randomAlgorithm.Value == RandomSelectAlgorithm.RandomPermutation;
+
+            if (ExpandedGroup == null)
+                return nextRandomBeatmap(randomPermutation ? grouping.UniqueBeatmapsInFilterOrder : grouping.BeatmapsInFilterOrder);
+
+            if (!grouping.GroupItems.TryGetValue(ExpandedGroup, out var visibleItems))
+                return nextRandomBeatmap(randomPermutation ? grouping.UniqueBeatmapsInFilterOrder : grouping.BeatmapsInFilterOrder);
 
             GroupedBeatmap beatmap;
 
@@ -1356,25 +1358,33 @@ namespace osu.Game.Screens.Select
             {
                 case RandomSelectAlgorithm.RandomPermutation:
                 {
-                    ICollection<GroupedBeatmap> notYetVisitedBeatmaps = visibleBeatmaps.ExceptBy(previouslyVisitedRandomBeatmaps, gb => gb.Beatmap).ToList();
+                    HashSet<Guid> seenBeatmapIds = new HashSet<Guid>();
+                    int notYetVisitedBeatmapCount = countRandomBeatmaps(visibleItems, seenBeatmapIds, unvisitedOnly: true);
 
-                    if (!notYetVisitedBeatmaps.Any())
+                    GroupedBeatmap? excludedBeatmap = null;
+
+                    if (notYetVisitedBeatmapCount == 0)
                     {
-                        previouslyVisitedRandomBeatmaps.ExceptWith(visibleBeatmaps.Select(b => b.Beatmap));
-                        notYetVisitedBeatmaps = visibleBeatmaps;
-                        if (CurrentSelection is GroupedBeatmap groupedBeatmap)
-                            notYetVisitedBeatmaps = notYetVisitedBeatmaps.Except([groupedBeatmap]).ToList();
+                        resetVisitedRandomBeatmaps(visibleItems);
+                        excludedBeatmap = CurrentSelection as GroupedBeatmap;
+                        seenBeatmapIds.Clear();
+                        notYetVisitedBeatmapCount = countRandomBeatmaps(visibleItems, seenBeatmapIds, excluded: excludedBeatmap);
                     }
 
-                    if (notYetVisitedBeatmaps.Count == 0)
+                    if (notYetVisitedBeatmapCount == 0)
                         return false;
 
-                    beatmap = notYetVisitedBeatmaps.ElementAt(RNG.Next(notYetVisitedBeatmaps.Count));
+                    seenBeatmapIds.Clear();
+                    beatmap = selectRandomBeatmap(visibleItems, notYetVisitedBeatmapCount, seenBeatmapIds, unvisitedOnly: true, excluded: excludedBeatmap);
                     break;
                 }
 
                 case RandomSelectAlgorithm.Random:
-                    beatmap = visibleBeatmaps.ElementAt(RNG.Next(visibleBeatmaps.Count));
+                    int visibleBeatmapCount = countRandomBeatmaps(visibleItems);
+                    if (visibleBeatmapCount == 0)
+                        return false;
+
+                    beatmap = selectRandomBeatmap(visibleItems, visibleBeatmapCount);
                     break;
 
                 default:
@@ -1383,6 +1393,133 @@ namespace osu.Game.Screens.Select
 
             RequestSelection(beatmap);
             return true;
+        }
+
+        private bool nextRandomBeatmap(IReadOnlyList<GroupedBeatmap> visibleBeatmaps)
+        {
+            GroupedBeatmap beatmap;
+
+            switch (randomAlgorithm.Value)
+            {
+                case RandomSelectAlgorithm.Random:
+                    if (visibleBeatmaps.Count == 0)
+                        return false;
+
+                    beatmap = visibleBeatmaps[RNG.Next(visibleBeatmaps.Count)];
+                    break;
+
+                case RandomSelectAlgorithm.RandomPermutation:
+                    int unvisitedCount = countUnvisitedRandomBeatmaps(visibleBeatmaps);
+                    GroupedBeatmap? excludedBeatmap = null;
+
+                    if (unvisitedCount == 0)
+                    {
+                        foreach (var visibleBeatmap in visibleBeatmaps)
+                            previouslyVisitedRandomBeatmaps.Remove(visibleBeatmap.Beatmap);
+
+                        excludedBeatmap = CurrentSelection as GroupedBeatmap;
+                        unvisitedCount = countUnvisitedRandomBeatmaps(visibleBeatmaps, excludedBeatmap);
+                    }
+
+                    if (unvisitedCount == 0)
+                        return false;
+
+                    int selectedIndex = RNG.Next(unvisitedCount);
+                    GroupedBeatmap? selectedBeatmap = null;
+
+                    foreach (var item in visibleBeatmaps)
+                    {
+                        if (previouslyVisitedRandomBeatmaps.Contains(item.Beatmap)
+                            || excludedBeatmap != null && item.Equals(excludedBeatmap))
+                            continue;
+
+                        if (selectedIndex-- == 0)
+                        {
+                            selectedBeatmap = item;
+                            break;
+                        }
+                    }
+
+                    beatmap = selectedBeatmap
+                              ?? throw new InvalidOperationException("Random beatmap selection count no longer matches the carousel contents.");
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException();
+            }
+
+            RequestSelection(beatmap);
+            return true;
+        }
+
+        private int countUnvisitedRandomBeatmaps(IReadOnlyList<GroupedBeatmap> visibleBeatmaps, GroupedBeatmap? excluded = null)
+        {
+            int count = 0;
+
+            foreach (var item in visibleBeatmaps)
+            {
+                if (previouslyVisitedRandomBeatmaps.Contains(item.Beatmap)
+                    || excluded != null && item.Equals(excluded))
+                    continue;
+
+                count++;
+            }
+
+            return count;
+        }
+
+        private int countRandomBeatmaps(IList<CarouselItem> items, HashSet<Guid>? seenBeatmapIds = null, bool unvisitedOnly = false, GroupedBeatmap? excluded = null)
+        {
+            int count = 0;
+
+            foreach (var item in items)
+            {
+                if (item.Model is not GroupedBeatmap beatmap)
+                    continue;
+
+                if (seenBeatmapIds != null && !seenBeatmapIds.Add(beatmap.Beatmap.ID))
+                    continue;
+
+                if (excluded != null && beatmap.Equals(excluded)
+                    || unvisitedOnly && previouslyVisitedRandomBeatmaps.Contains(beatmap.Beatmap))
+                    continue;
+
+                count++;
+            }
+
+            return count;
+        }
+
+        private void resetVisitedRandomBeatmaps(IList<CarouselItem> items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Model is GroupedBeatmap beatmap)
+                    previouslyVisitedRandomBeatmaps.Remove(beatmap.Beatmap);
+            }
+        }
+
+        private GroupedBeatmap selectRandomBeatmap(IList<CarouselItem> items, int count, HashSet<Guid>? seenBeatmapIds = null, bool unvisitedOnly = false, GroupedBeatmap? excluded = null)
+        {
+            int selectedIndex = RNG.Next(count);
+
+            foreach (var item in items)
+            {
+                if (item.Model is not GroupedBeatmap beatmap)
+                    continue;
+
+                if (seenBeatmapIds != null && !seenBeatmapIds.Add(beatmap.Beatmap.ID))
+                    continue;
+
+                if (excluded != null && beatmap.Equals(excluded)
+                    || unvisitedOnly && previouslyVisitedRandomBeatmaps.Contains(beatmap.Beatmap))
+                    continue;
+
+                if (selectedIndex-- == 0)
+                    return beatmap;
+            }
+
+            throw new InvalidOperationException("Random beatmap selection count no longer matches the carousel contents.");
         }
 
         private bool nextRandomSet()
