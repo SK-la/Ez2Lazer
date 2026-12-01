@@ -5,12 +5,16 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Animations;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Imaging;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Screens.Menu;
+using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual;
 
 namespace osu.Game.Tests.EzOsuGame.Textures
@@ -250,6 +254,77 @@ namespace osu.Game.Tests.EzOsuGame.Textures
             AddAssert("显式 {name}/frame_{0} 命中子目录", () => expect(new[] { 400, 401 }, "Judge/Cool", template: "{name}/frame_{0}"));
             AddAssert("{name}_overlay 表达单图", () => expect(new[] { 500 }, "Judge/Single", template: "{name}_overlay"));
             AddAssert("没有连字符的 {0} 不算帧", () => expect(Array.Empty<int>(), "Judge/Suffixed", template: "{0}"));
+        }
+
+        [Test]
+        public void IntroWelcomeMediaPriority()
+        {
+            const string videoPath = "EzResources/Modify/Intro/welcome.mp4";
+            const string firstFramePath = "EzResources/Modify/Intro/welcome/000.png";
+            const string secondFramePath = "EzResources/Modify/Intro/welcome/001.png";
+            const string stillPath = "EzResources/Modify/Intro/welcome.png";
+
+            AddStep("准备资源", createResourceStore);
+
+            AddStep("写入视频和帧动画", () =>
+            {
+                writePng(firstFramePath, 20);
+                writePng(secondFramePath, 21);
+
+                using var videoSample = TestResources.OpenResource("Videos/test-video.mp4");
+                using var videoResource = LocalStorage.GetStream(videoPath, FileAccess.Write);
+                videoSample.CopyTo(videoResource);
+            });
+
+            AddAssert("视频优先于帧动画", () =>
+            {
+                Stream? videoStream = IntroWelcomeMediaLoader.GetVideoStream(resources!);
+                Assert.That(videoStream, Is.Not.Null);
+                videoStream?.Dispose();
+                return true;
+            });
+
+            AddStep("移除视频并刷新资源", () =>
+            {
+                File.Delete(LocalStorage.GetFullPath(videoPath));
+                resources!.InvalidateResourceCaches();
+            });
+
+            AddAssert("无视频时加载帧动画", () =>
+            {
+                TextureAnimation? animation = IntroWelcomeMediaLoader.Load(resources!) as TextureAnimation;
+                Assert.That(animation, Is.Not.Null);
+                animation?.Dispose();
+                return true;
+            });
+
+            AddStep("移除帧并加入单图", () =>
+            {
+                File.Delete(LocalStorage.GetFullPath(firstFramePath));
+                File.Delete(LocalStorage.GetFullPath(secondFramePath));
+                writePng(stillPath, 22);
+                resources!.InvalidateResourceCaches();
+            });
+
+            AddAssert("无帧动画时加载单图", () =>
+            {
+                Sprite? sprite = IntroWelcomeMediaLoader.Load(resources!) as Sprite;
+                Assert.That(sprite, Is.Not.Null);
+                sprite?.Dispose();
+                return true;
+            });
+
+            AddStep("移除单图并刷新资源", () =>
+            {
+                File.Delete(LocalStorage.GetFullPath(stillPath));
+                resources!.InvalidateResourceCaches();
+            });
+
+            AddAssert("无自定义素材时留给原有回退路径", () =>
+            {
+                Assert.That(IntroWelcomeMediaLoader.Load(resources!), Is.Null);
+                return true;
+            });
         }
 
         [Test]
