@@ -228,6 +228,7 @@ namespace osu.Game.Screens.Select
         private FilterCriteria? initialCarouselFilterCriteria;
 
         internal ModSelectOverlay ModSelectOverlayForTest { get; private set; } = null!;
+        internal FilterControl FilterControlForTest => FilterControl;
         internal BeatmapCarousel CarouselForTest => carousel;
         internal bool CarouselInitialisationDeferred => deferInitialCarouselLoad;
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
