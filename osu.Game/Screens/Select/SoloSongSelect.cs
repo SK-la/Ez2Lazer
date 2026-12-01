@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
@@ -31,6 +32,7 @@ namespace osu.Game.Screens.Select
     public partial class SoloSongSelect : SongSelect
     {
         protected override UserActivity InitialActivity => new UserActivity.ChoosingBeatmap();
+        protected override bool LoadModSelectOverlayAsync => EzStartupTuning.DeferSongSelectModOverlayInitialisation;
 
         private PlayerLoader? playerLoader;
         private IReadOnlyList<Mod>? modsAtGameplayStart;

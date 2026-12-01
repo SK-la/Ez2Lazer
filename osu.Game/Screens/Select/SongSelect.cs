@@ -42,6 +42,7 @@ using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Online;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Pets;
+using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -134,11 +135,13 @@ namespace osu.Game.Screens.Select
         private readonly Bindable<EzRadarDisplayMode> rightRadarModeForSkillTags = new Bindable<EzRadarDisplayMode>(EzRadarDisplayMode.MSDSkillDual);
 
         private BeatmapCarousel carousel = null!;
+        private Container carouselContainer = null!;
+        private Container detailsAreaContainer = null!;
 
         protected FilterControl FilterControl { get; private set; } = null!;
 
         private BeatmapTitleWedge titleWedge = null!;
-        private BeatmapDetailsArea detailsArea = null!;
+        private BeatmapDetailsArea? detailsArea;
         private FillFlowContainer wedgesContainer = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
@@ -211,16 +214,92 @@ namespace osu.Game.Screens.Select
         private const int preview_mod_reload_debounce = 220;
 
         private IDisposable? modSelectOverlayRegistration;
+        private bool modSelectOverlayLoadStarted;
+        private bool modSelectOverlayRegistered;
+        private bool footerButtonsCreated;
+        private bool deferInitialDetailsAreaLoad;
+        private bool initialDetailsAreaRevealPending;
+        private bool carouselDeferralRequestedForPreload;
+        private bool deferInitialCarouselLoad;
+        private bool initialCarouselRevealPending;
+        private bool filterControlInitialisationScheduled;
+        private bool carouselSubtreeAttached;
+        private bool carouselLoadStarted;
+        private FilterCriteria? initialCarouselFilterCriteria;
+
+        internal ModSelectOverlay ModSelectOverlayForTest { get; private set; } = null!;
+        internal BeatmapCarousel CarouselForTest => carousel;
+        internal bool CarouselInitialisationDeferred => deferInitialCarouselLoad;
+        internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
+        internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
+
+        internal void DeferCarouselInitialisationForPreload()
+        {
+            carouselDeferralRequestedForPreload = true;
+        }
 
         protected SongSelect()
         {
-            FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons);
+            if (EzStartupTuning.DeferSongSelectFooterInitialisation)
+                FooterContent.Value = ScreenFooterContent.Argon();
+            else
+                createFooterButtons();
+        }
+
+        private void createFooterButtons(bool loadAsynchronously = false)
+        {
+            if (footerButtonsCreated)
+                return;
+
+            footerButtonsCreated = true;
+            FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons, loadButtonsAsynchronously: loadAsynchronously);
         }
 
         [BackgroundDependencyLoader]
         private void load(AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig)
         {
+            deferInitialDetailsAreaLoad = EzStartupTuning.DeferSongSelectDetailsAreaInitialisation;
+            deferInitialCarouselLoad = carouselDeferralRequestedForPreload;
             errorSample = audio.Samples.Get(@"UI/generic-error");
+            detailsAreaContainer = new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+            };
+
+            if (!deferInitialDetailsAreaLoad)
+                createDetailsArea();
+
+            carousel = new BeatmapCarousel
+            {
+                InitialPanelCreationBudgetPerUpdate = deferInitialCarouselLoad
+                    ? EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate
+                    : int.MaxValue,
+                BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
+                BleedBottom = ScreenFooter.HEIGHT + 5,
+                RelativeSizeAxes = Axes.Both,
+                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
+                RequestSelection = queueBeatmapSelection,
+                RequestRecommendedSelection = requestRecommendedSelection,
+                NewItemsPresented = newItemsPresented,
+            };
+            noResultsPlaceholder = new NoResultsPlaceholder
+            {
+                RequestClearFilterText = () => FilterControl.Search(string.Empty)
+            };
+            carouselContainer = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding
+                {
+                    Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
+                    Bottom = 5,
+                },
+                Alpha = deferInitialCarouselLoad ? 0 : 1,
+            };
+
+            if (!deferInitialCarouselLoad)
+                attachCarouselSubtree();
 
             AddRangeInternal(new Drawable[]
             {
@@ -298,10 +377,7 @@ namespace osu.Game.Screens.Select
                                                                 RelativeSizeAxes = Axes.X,
                                                                 Height = 4
                                                             },
-                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea
-                                                            {
-                                                                RightRadarMode = { BindTarget = rightRadarModeForSkillTags },
-                                                            }),
+                                                            new ShearAligningWrapper(detailsAreaContainer),
                                                         },
                                                     },
                                                 }
@@ -319,39 +395,14 @@ namespace osu.Game.Screens.Select
                                                         Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
                                                         RelativeSizeAxes = Axes.Both,
                                                     },
-                                                    new Container
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Padding = new MarginPadding
-                                                        {
-                                                            Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                            Bottom = 5,
-                                                        },
-                                                        Children = new Drawable[]
-                                                        {
-                                                            carousel = new BeatmapCarousel
-                                                            {
-                                                                BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
-                                                                RelativeSizeAxes = Axes.Both,
-                                                                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
-                                                                RequestSelection = queueBeatmapSelection,
-                                                                RequestRecommendedSelection = requestRecommendedSelection,
-                                                                NewItemsPresented = newItemsPresented,
-                                                            },
-                                                            noResultsPlaceholder = new NoResultsPlaceholder
-                                                            {
-                                                                RequestClearFilterText = () => FilterControl.Search(string.Empty)
-                                                            }
-                                                        }
-                                                    },
+                                                    carouselContainer,
                                                     FilterControl = new FilterControl
                                                     {
                                                         Anchor = Anchor.TopRight,
                                                         Origin = Anchor.TopRight,
                                                         RelativeSizeAxes = Axes.X,
                                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
-                                                        RightRadarMode = { BindTarget = detailsArea.RightRadarMode },
+                                                        RightRadarMode = { BindTarget = rightRadarModeForSkillTags },
                                                     },
                                                 }
                                             },
@@ -380,7 +431,11 @@ namespace osu.Game.Screens.Select
                 modSpeedHotkeyHandler = new ModSpeedHotkeyHandler(),
             });
 
-            LoadComponent(modSelectOverlay = CreateModSelectOverlay());
+            modSelectOverlay = CreateModSelectOverlay();
+            ModSelectOverlayForTest = modSelectOverlay;
+
+            if (!LoadModSelectOverlayAsync)
+                LoadComponent(modSelectOverlay);
 
             EzMaterialOverlayAlpha.BindHiddenWhenAcrylic(rightGradientBackground, ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode));
 
@@ -483,15 +538,24 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            if (!LoadModSelectOverlayAsync)
+            {
+                modSelectOverlayRegistered = true;
+                modSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(modSelectOverlay);
+            }
+
             base.LoadComplete();
 
             rightRadarModeForSkillTags.BindValueChanged(mode => ezAnalysisCache.SetSkillTagRadarMode(mode.NewValue), true);
 
-            modSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(modSelectOverlay);
-
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
+            initialDetailsAreaRevealPending = deferInitialDetailsAreaLoad;
+            initialCarouselRevealPending = deferInitialCarouselLoad;
+
+            if (deferInitialCarouselLoad)
+                startDeferredCarouselLoad();
 
             // 全屏预览会铺满屏幕，隐藏游戏级 Ez 布局层的选歌 HUD 与桌宠（含 Live2D），避免被其遮挡。
             ezBeatmapPreviewOverlay.FullMapFocusState.BindValueChanged(e =>
@@ -502,6 +566,9 @@ namespace osu.Game.Screens.Select
 
             modSelectOverlay.State.BindValueChanged(v =>
             {
+                if (LoadModSelectOverlayAsync && v.NewValue == Visibility.Visible)
+                    loadAndRegisterModSelectOverlay();
+
                 if (!this.IsCurrentScreen())
                     return;
 
@@ -525,11 +592,99 @@ namespace osu.Game.Screens.Select
             AddInternal(keyboardHandler);
         }
 
+        private void loadAndRegisterModSelectOverlay()
+        {
+            if (modSelectOverlayLoadStarted || modSelectOverlayRegistered || overlayManager == null)
+                return;
+
+            modSelectOverlayLoadStarted = true;
+
+            LoadComponentAsync(modSelectOverlay, loaded =>
+            {
+                if (IsDisposed)
+                {
+                    loaded.Expire();
+                    return;
+                }
+
+                modSelectOverlayRegistered = true;
+                modSelectOverlayRegistration = overlayManager.RegisterBlockingOverlay(loaded);
+            });
+        }
+
         protected override void Update()
         {
             base.Update();
 
-            detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
+            if (detailsArea != null)
+                detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
+
+            if (initialDetailsAreaRevealPending
+                && this.IsCurrentScreen()
+                && (!deferInitialCarouselLoad
+                    || carousel.IsLoaded && CarouselItemsPresented && !IsFiltering && carousel.PendingPanelCountForTest == 0))
+            {
+                initialDetailsAreaRevealPending = false;
+                Scheduler.AddDelayed(() =>
+                {
+                    if (IsDisposed)
+                        return;
+
+                    if (!this.IsCurrentScreen())
+                    {
+                        initialDetailsAreaRevealPending = true;
+                        return;
+                    }
+
+                    loadDetailsArea();
+                }, EzStartupTuning.SongSelectDetailsAreaInitialisationDelayMs);
+            }
+
+            if (initialCarouselRevealPending && this.IsCurrentScreen())
+            {
+                initialCarouselRevealPending = false;
+                Scheduler.AddDelayed(() =>
+                {
+                    if (IsDisposed)
+                        return;
+
+                    if (!this.IsCurrentScreen())
+                    {
+                        initialCarouselRevealPending = true;
+                        return;
+                    }
+
+                    loadCarouselSubtree();
+                }, EzStartupTuning.SongSelectCarouselInitialisationDelayMs);
+            }
+
+            if (!filterControlInitialisationScheduled
+                && EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation
+                && FilterControl.FilteringControlsInitialisationPending
+                && this.IsCurrentScreen())
+            {
+                filterControlInitialisationScheduled = true;
+                Scheduler.AddDelayed(() =>
+                {
+                    if (IsDisposed)
+                        return;
+
+                    if (!this.IsCurrentScreen())
+                    {
+                        filterControlInitialisationScheduled = false;
+                        return;
+                    }
+
+                    FilterControl.InitialiseFilteringControls();
+                }, 1);
+            }
+
+            if (deferInitialCarouselLoad && initialCarouselFilterCriteria != null && carousel.IsLoaded)
+            {
+                FilterCriteria criteria = initialCarouselFilterCriteria;
+                initialCarouselFilterCriteria = null;
+                criteriaChanged(criteria);
+            }
 
             float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
             float leftMax = 700 + widescreenBonusWidth * 100;
@@ -552,11 +707,135 @@ namespace osu.Game.Screens.Select
                 updateDebounce();
         }
 
+        private void createDetailsArea()
+        {
+            var area = new BeatmapDetailsArea(EzStartupTuning.DeferSongSelectDetailsInitialisation);
+            area.RightRadarMode.BindTarget = rightRadarModeForSkillTags;
+            detailsArea = area;
+            detailsAreaContainer.Child = area;
+        }
+
+        private void loadDetailsArea()
+        {
+            if (detailsArea != null)
+                return;
+
+            var area = new BeatmapDetailsArea(EzStartupTuning.DeferSongSelectDetailsInitialisation);
+            area.RightRadarMode.BindTarget = rightRadarModeForSkillTags;
+
+            LoadComponentAsync(area, loaded =>
+            {
+                if (IsDisposed)
+                {
+                    loaded.Expire();
+                    return;
+                }
+
+                loaded.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
+                detailsArea = loaded;
+                detailsAreaContainer.Child = loaded;
+
+                if (this.IsCurrentScreen())
+                    updateWedgeVisibility();
+            });
+        }
+
+        internal void PreloadDeferredCarousel(Scheduler scheduler, Action<bool> onLoaded)
+        {
+            if (IsDisposed)
+            {
+                onLoaded(false);
+                return;
+            }
+
+            if (!deferInitialCarouselLoad || carousel.LoadState >= LoadState.Ready)
+            {
+                carouselLoadStarted = false;
+                attachCarouselSubtree();
+                onLoaded(true);
+                return;
+            }
+
+            carouselLoadStarted = true;
+            LoadComponentAsync(carousel, loaded =>
+            {
+                carouselLoadStarted = false;
+
+                if (IsDisposed)
+                {
+                    loaded.Expire();
+                    onLoaded(false);
+                    return;
+                }
+
+                carousel = loaded;
+                attachCarouselSubtree();
+                onLoaded(true);
+            }, scheduler: scheduler);
+        }
+
+        private void loadCarouselSubtree()
+        {
+            carouselContainer.Alpha = 1;
+
+            if (carouselSubtreeAttached)
+                return;
+
+            if (carousel.LoadState < LoadState.Ready)
+            {
+                startDeferredCarouselLoad();
+                return;
+            }
+
+            attachCarouselSubtree();
+        }
+
+        private void startDeferredCarouselLoad()
+        {
+            if (carouselSubtreeAttached || carouselLoadStarted)
+                return;
+
+            if (carousel.LoadState >= LoadState.Ready)
+            {
+                attachCarouselSubtree();
+                return;
+            }
+
+            carouselLoadStarted = true;
+            LoadComponentAsync(carousel, loaded =>
+            {
+                carouselLoadStarted = false;
+
+                if (IsDisposed)
+                {
+                    loaded.Expire();
+                    return;
+                }
+
+                carousel = loaded;
+                attachCarouselSubtree();
+
+                if (!initialCarouselRevealPending)
+                    carouselContainer.Alpha = 1;
+            });
+        }
+
+        private void attachCarouselSubtree()
+        {
+            if (carouselSubtreeAttached)
+                return;
+
+            carouselContainer.AddRange(new Drawable[] { carousel, noResultsPlaceholder });
+            carouselSubtreeAttached = true;
+        }
+
         #region Selection debounce
 
         private BeatmapInfo? debounceQueuedSelection;
+        private BeatmapInfo? scopedSelectionRestorePending;
         private double debounceElapsedTime;
         private bool isEnsuringGlobalBeatmapValid;
+        private bool preserveGlobalBeatmapSelectionUntilFilterSettles;
 
         private void debounceQueueSelection(BeatmapInfo beatmap)
         {
@@ -594,6 +873,9 @@ namespace osu.Game.Screens.Select
             debounceQueuedSelection = null;
             debounceElapsedTime = 0;
 
+            if (scopedSelectionRestorePending?.Equals(selection) == true)
+                scopedSelectionRestorePending = null;
+
             if (Beatmap.Value.BeatmapInfo.Equals(selection))
                 return;
 
@@ -607,6 +889,7 @@ namespace osu.Game.Screens.Select
         private void cancelDebounceSelection()
         {
             debounceQueuedSelection = null;
+            scopedSelectionRestorePending = null;
             debounceElapsedTime = 0;
         }
 
@@ -732,6 +1015,18 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen())
                 return;
 
+            if (preserveGlobalBeatmapSelectionUntilFilterSettles)
+            {
+                preserveGlobalBeatmapSelection();
+                return;
+            }
+
+            if (scopedSelectionRestorePending != null && !groupedBeatmap.Beatmap.Equals(scopedSelectionRestorePending))
+            {
+                carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, scopedSelectionRestorePending);
+                return;
+            }
+
             carousel.CurrentGroupedBeatmap = groupedBeatmap;
 
             // Debounce consideration is to avoid beatmap churn on key repeat selection.
@@ -743,6 +1038,12 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen() || isEnsuringGlobalBeatmapValid)
                 return false;
 
+            if (!carousel.IsLoaded)
+            {
+                preserveGlobalBeatmapSelection();
+                return false;
+            }
+
             isEnsuringGlobalBeatmapValid = true;
 
             try
@@ -750,9 +1051,12 @@ namespace osu.Game.Screens.Select
                 performDebounceSelection();
 
                 // While filtering, let's not ever attempt to change selection.
-                // This will be resolved after the filter completes, see `newItemsPresented`.
+                // Preserve a valid explicit selection so the filter can remap it when results are presented.
                 if (IsFiltering)
+                {
+                    preserveGlobalBeatmapSelection();
                     return false;
+                }
 
                 // Refetch only if explicitly requested (e.g. when returning to screen after potential external changes).
                 // Avoid refetching during normal beatmap selection to prevent unnecessary cache invalidation and memory spikes.
@@ -822,9 +1126,25 @@ namespace osu.Game.Screens.Select
             }
         }
 
-        private bool checkBeatmapValidForSelection(BeatmapInfo beatmap)
+        private void preserveGlobalBeatmapSelection()
+            => preserveGlobalBeatmapSelection(Ruleset.Value, showConvertedBeatmaps.Value);
+
+        private void preserveGlobalBeatmapSelection(RulesetInfo? ruleset, bool allowConvertedBeatmaps)
         {
-            if (!beatmap.AllowGameplayWithRuleset(Ruleset.Value, showConvertedBeatmaps.Value))
+            if (Beatmap.IsDefault || !checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo, ruleset, allowConvertedBeatmaps))
+                return;
+
+            preserveGlobalBeatmapSelectionUntilFilterSettles = true;
+            cancelDebounceSelection();
+            carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, Beatmap.Value.BeatmapInfo);
+        }
+
+        private bool checkBeatmapValidForSelection(BeatmapInfo beatmap)
+            => checkBeatmapValidForSelection(beatmap, Ruleset.Value, showConvertedBeatmaps.Value);
+
+        private bool checkBeatmapValidForSelection(BeatmapInfo beatmap, RulesetInfo? ruleset, bool allowConvertedBeatmaps)
+        {
+            if (ruleset != null && !beatmap.AllowGameplayWithRuleset(ruleset, allowConvertedBeatmaps))
                 return false;
 
             if (beatmap.Hidden)
@@ -855,6 +1175,7 @@ namespace osu.Game.Screens.Select
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            createFooterButtons();
             base.OnResuming(e);
             setBackgroundWeatherContext(isMainMenu: false);
 
@@ -864,7 +1185,8 @@ namespace osu.Game.Screens.Select
             // 保持原样
             ensureGlobalBeatmapValid(refetch: true);
 
-            detailsArea.Refresh();
+            if (detailsArea?.IsLoaded == true)
+                detailsArea.Refresh();
 
             if (ControlGlobalMusic)
             {
@@ -1116,18 +1438,21 @@ namespace osu.Game.Screens.Select
             //
             // After the carousel finishes filtering, it will attempt a selection then call this method again.
             if (!CarouselItemsPresented && !checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo))
+            {
+                FilterControl.Show();
                 return;
+            }
 
             if (carousel.VisuallyFocusSelected)
             {
                 titleWedge.Hide();
-                detailsArea.Hide();
+                detailsArea?.Hide();
                 FilterControl.Hide();
             }
             else
             {
                 titleWedge.Show();
-                detailsArea.Show();
+                detailsArea?.Show();
                 FilterControl.Show();
             }
         }
@@ -1214,13 +1539,30 @@ namespace osu.Game.Screens.Select
 
         private void criteriaChanged(FilterCriteria criteria)
         {
+            if (deferInitialCarouselLoad && !carousel.IsLoaded)
+            {
+                initialCarouselFilterCriteria = criteria;
+                return;
+            }
+
+            initialCarouselFilterCriteria = null;
             filterDebounce?.Cancel();
 
             // The first filter needs to be applied immediately as this triggers the initial carousel load.
             bool isFirstFilter = filterDebounce == null;
 
             // Criteria change may have included a ruleset change which made the current selection invalid.
-            bool isSelectionValid = checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo);
+            bool isSelectionValid = checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo, criteria.Ruleset, criteria.AllowConvertedBeatmaps);
+            bool selectionCompatibilityChanged = carousel.Criteria is { } previousCriteria
+                                                 && (!EqualityComparer<RulesetInfo?>.Default.Equals(previousCriteria.Ruleset, criteria.Ruleset)
+                                                     || previousCriteria.AllowConvertedBeatmaps != criteria.AllowConvertedBeatmaps);
+
+            if (isSelectionValid
+                && selectionCompatibilityChanged
+                && scopedSelectionRestorePending == null
+                && criteria.SelectedBeatmapSet == null
+                && criteria.SearchTerms.Length == 0)
+                preserveGlobalBeatmapSelection(criteria.Ruleset, criteria.AllowConvertedBeatmaps);
 
             filterDebounce = Scheduler.AddDelayed(() => carousel.Filter(criteria, !isSelectionValid), GetFilterScheduleDelay(isFirstFilter, isSelectionValid));
         }
@@ -1263,7 +1605,14 @@ namespace osu.Game.Screens.Select
             // Interrupting could cause the debounce interval to be reduced.
             //
             // `ensureGlobalBeatmapValid` is run post-selection which will resolve any pending incompatibilities (see `Beatmap` bindable callback).
-            if (debounceQueuedSelection == null)
+            if (preserveGlobalBeatmapSelectionUntilFilterSettles)
+            {
+                ensureGlobalBeatmapValid();
+
+                if (!carousel.IsFiltering)
+                    preserveGlobalBeatmapSelectionUntilFilterSettles = false;
+            }
+            else if (debounceQueuedSelection == null)
                 ensureGlobalBeatmapValid();
 
             updateWedgeVisibility();
@@ -1327,7 +1676,7 @@ namespace osu.Game.Screens.Select
             // For simplicity, disable this functionality on mobile.
             bool isTouchInput = e.CurrentState.Mouse.LastSource is ISourcedFromTouch;
 
-            if (!carousel.AbsoluteScrolling && !isTouchInput && mouseDownPriority && revealBackgroundDelegate == null)
+            if (carousel.IsLoaded && !carousel.AbsoluteScrolling && !isTouchInput && mouseDownPriority && revealBackgroundDelegate == null)
             {
                 revealBackgroundDelegate = Scheduler.AddDelayed(() =>
                 {
@@ -1684,7 +2033,11 @@ namespace osu.Game.Screens.Select
                 return;
 
             if (beforeScopedSelection != null && restorePreviousSelection)
+            {
+                preserveGlobalBeatmapSelectionUntilFilterSettles = false;
+                scopedSelectionRestorePending = beforeScopedSelection.Beatmap;
                 queueBeatmapSelection(beforeScopedSelection);
+            }
 
             scopedBeatmapSet.Value = null;
             beforeScopedSelection = null;

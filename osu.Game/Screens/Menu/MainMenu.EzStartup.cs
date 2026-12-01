@@ -13,7 +13,7 @@ namespace osu.Game.Screens.Menu
     public partial class MainMenu : IEzStartupSongSelectPreloadHost
     {
         private SoloSongSelect? preloadedSongSelect;
-        private bool songSelectPreloadScheduled;
+        internal bool SongSelectPreloadScheduled { get; private set; }
         private bool songSelectConsumed = true;
         private double? mainMenuEnteredAt;
         private ScheduledDelegate? songSelectUiSettleDelegate;
@@ -21,34 +21,48 @@ namespace osu.Game.Screens.Menu
         [Resolved(CanBeNull = true)]
         private ISongSelectScreenFactory? songSelectScreenFactory { get; set; }
 
+        internal SoloSongSelect? ReadyPreloadedSongSelect
+            => preloadedSongSelect != null && !songSelectConsumed && isSongSelectPreloadReady(preloadedSongSelect)
+                ? preloadedSongSelect
+                : null;
+
         public void ScheduleSongSelectPreload()
         {
-            if (songSelectPreloadScheduled || songSelectScreenFactory == null)
+            if (SongSelectPreloadScheduled || songSelectScreenFactory == null)
                 return;
 
             songSelectUiSettleDelegate?.Cancel();
             songSelectUiSettleDelegate = null;
 
-            songSelectPreloadScheduled = true;
+            SongSelectPreloadScheduled = true;
             songSelectConsumed = false;
 
             preloadedSongSelect?.Expire();
             preloadedSongSelect = null;
 
             var screen = songSelectScreenFactory.Create();
+            if (EzStartupTuning.DeferSongSelectCarouselInitialisation)
+                screen.DeferCarouselInitialisationForPreload();
 
             EzStartupTrace.Log("SongSelect.preload begin");
-            LoadComponentAsync(screen, loaded =>
+            LoadComponentAsync(screen, loaded => loaded.PreloadDeferredCarousel(Scheduler, successfullyLoaded =>
             {
-                songSelectPreloadScheduled = false;
+                SongSelectPreloadScheduled = false;
+
+                if (!successfullyLoaded || IsDisposed)
+                {
+                    loaded.Expire();
+                    return;
+                }
+
                 preloadedSongSelect = loaded;
                 EzStartupTrace.Log("SongSelect.preload ready");
-            });
+            }));
         }
 
         public void ScheduleSongSelectPreloadAfterUiSettle()
         {
-            if (songSelectPreloadScheduled || songSelectScreenFactory == null)
+            if (SongSelectPreloadScheduled || songSelectScreenFactory == null)
                 return;
 
             songSelectUiSettleDelegate?.Cancel();

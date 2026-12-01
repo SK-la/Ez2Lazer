@@ -95,6 +95,7 @@ namespace osu.Game.Screens.Select
         private double lastDrainLengthMs;
         private double lastBaselineLengthMs;
         private bool wedgeMetricsApplied;
+        private bool deferInitialAnalysisUpdate;
         private EzSongSelectAnalysisDisplay.PanelMetrics lastWedgeMetrics;
 
         private FillFlowContainer statisticsFlow = null!;
@@ -233,6 +234,7 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
+            deferInitialAnalysisUpdate = true;
             working.BindValueChanged(_ => updateDisplay());
             ruleset.BindValueChanged(_ => updateDisplay());
             onlineLookupResult.BindValueChanged(_ => updateDisplay());
@@ -253,6 +255,14 @@ namespace osu.Game.Screens.Select
             });
 
             updateDisplay();
+            Scheduler.AddDelayed(() =>
+            {
+                if (IsDisposed)
+                    return;
+
+                deferInitialAnalysisUpdate = false;
+                updateEzAnalysisDisplay();
+            }, 1);
 
             statisticsFlow.AutoSizeDuration = 100;
             statisticsFlow.AutoSizeEasing = Easing.OutQuint;
@@ -297,7 +307,16 @@ namespace osu.Game.Screens.Select
             artistLink.Action = () => songSelect?.AddToSearch(artistText.GetPreferred(localisation.CurrentParameters.Value.PreferOriginalScript));
             DisplayedArtist = artistText.ToString();
 
-            updateEzAnalysisDisplay();
+            if (deferInitialAnalysisUpdate)
+            {
+                clearEzAnalysisBinding();
+                kpsGraph.SetPoints(EzSongSelectAnalysisDisplay.EMPTY.KpsList);
+                wedgeMetricsApplied = false;
+                difficultyDisplay.ApplyKpcMetrics(EzSongSelectAnalysisDisplay.EMPTY, null);
+            }
+            else
+                updateEzAnalysisDisplay();
+
             updateLengthAndBpmStatistics();
             updateOnlineDisplay();
         }

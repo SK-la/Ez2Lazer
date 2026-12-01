@@ -80,10 +80,10 @@ namespace osu.Game.EzOsuGame.Localization
         {
             int value = rune.Value;
 
-            return value is >= 0x3400 and <= 0x4DBF   // extension A
-                   or >= 0x4E00 and <= 0x9FFF         // unified ideographs
-                   or >= 0xF900 and <= 0xFAFF         // compatibility ideographs
-                   or >= 0x20000 and <= 0x3FFFF;      // extensions B-H
+            return value is >= 0x3400 and <= 0x4DBF // extension A
+                            or >= 0x4E00 and <= 0x9FFF // unified ideographs
+                            or >= 0xF900 and <= 0xFAFF // compatibility ideographs
+                            or >= 0x20000 and <= 0x3FFFF; // extensions B-H
         }
 
         private sealed class PinyinSortByCaseComparer : IComparer<string>

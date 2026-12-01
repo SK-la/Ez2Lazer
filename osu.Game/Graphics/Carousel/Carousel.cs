@@ -147,6 +147,11 @@ namespace osu.Game.Graphics.Carousel
         }
 
         /// <summary>
+        /// Maximum number of new panels to add during a single update. The default keeps existing carousel behaviour.
+        /// </summary>
+        protected virtual int MaximumNewPanelsPerUpdate => int.MaxValue;
+
+        /// <summary>
         /// Activate the specified item.
         /// </summary>
         /// <param name="item"></param>
@@ -215,15 +220,35 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         /// <param name="clearExistingPanels">Whether all existing drawable panels should be reset post filter.</param>
         protected virtual Task<IEnumerable<CarouselItem>> FilterAsync(bool clearExistingPanels = false)
+            => filterAsync(clearExistingPanels, filterDebounceDelayOverride);
+
+        protected Task<IEnumerable<CarouselItem>> FilterAsyncWithDebounceOverride(bool clearExistingPanels, int debounceDelayOverride)
+        {
+            int? previousOverride = filterDebounceDelayOverride;
+            filterDebounceDelayOverride = debounceDelayOverride;
+
+            try
+            {
+                return FilterAsync(clearExistingPanels);
+            }
+            finally
+            {
+                filterDebounceDelayOverride = previousOverride;
+            }
+        }
+
+        private Task<IEnumerable<CarouselItem>> filterAsync(bool clearExistingPanels, int? debounceDelayOverride)
         {
             FilterCount++;
+            if (FilterCount == 1 && MaximumNewPanelsPerUpdate < int.MaxValue)
+                initialPanelCreationBudgetActive = true;
 
             if (clearExistingPanels)
                 filterReusesPanels.Invalidate();
 
             filterAfterItemsChanged.Validate();
 
-            filterTask = performFilter();
+            filterTask = performFilter(debounceDelayOverride);
             filterTask.FireAndForget();
             return filterTask;
         }
@@ -355,6 +380,15 @@ namespace osu.Game.Graphics.Carousel
 
         private Task<IEnumerable<CarouselItem>> filterTask = Task.FromResult(Enumerable.Empty<CarouselItem>());
         private CancellationTokenSource cancellationSource = new CancellationTokenSource();
+        private int? filterDebounceDelayOverride;
+
+        internal double MaxFilterWorkerLayoutMs { get; private set; }
+        internal double MaxFilterCompletionMs { get; private set; }
+        internal double MaxHandleFilterCompletedMs { get; private set; }
+        internal double MaxSelectionRefreshMs { get; private set; }
+        internal int SelectionRefreshCount { get; private set; }
+        internal double MaxDisplayRangeUpdateMs { get; private set; }
+        internal double MaxUpdateBodyMs { get; private set; }
 
         /// <summary>
         /// For background re-filters, ensure we wait for the previous filter operation to complete before starting another.
@@ -362,7 +396,7 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         private readonly Cached filterAfterItemsChanged = new Cached();
 
-        private async Task<IEnumerable<CarouselItem>> performFilter()
+        private async Task<IEnumerable<CarouselItem>> performFilter(int? debounceDelayOverride)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
             var cts = new CancellationTokenSource();
@@ -370,10 +404,12 @@ namespace osu.Game.Graphics.Carousel
             var previousCancellationSource = Interlocked.Exchange(ref cancellationSource, cts);
             await previousCancellationSource.CancelAsync().ConfigureAwait(true);
 
-            if (DebounceDelay > 0)
+            int debounceDelay = debounceDelayOverride ?? DebounceDelay;
+
+            if (debounceDelay > 0)
             {
-                log($"Filter operation queued, waiting for {DebounceDelay} ms debounce");
-                await Task.Delay(DebounceDelay, cts.Token).ConfigureAwait(true);
+                log($"Filter operation queued, waiting for {debounceDelay} ms debounce");
+                await Task.Delay(debounceDelay, cts.Token).ConfigureAwait(true);
             }
 
             // Copy must be performed on update thread for now (see ConfigureAwait above).
@@ -391,8 +427,12 @@ namespace osu.Game.Graphics.Carousel
                         items = await filter.Run(items, cts.Token).ConfigureAwait(false);
                     }
 
+                    long layoutStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
                     log("Updating Y positions");
                     updateYPositions(items, visibleHalfHeight);
+
+                    if (layoutStart != 0)
+                        MaxFilterWorkerLayoutMs = Math.Max(MaxFilterWorkerLayoutMs, Stopwatch.GetElapsedTime(layoutStart).TotalMilliseconds);
                 }
                 catch (OperationCanceledException)
                 {
@@ -417,13 +457,19 @@ namespace osu.Game.Graphics.Carousel
                     filterReusesPanels.Validate();
                 }
 
+                long completionStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
                 HandleFilterCompleted();
+                if (completionStart != 0)
+                    MaxHandleFilterCompletedMs = Math.Max(MaxHandleFilterCompletedMs, Stopwatch.GetElapsedTime(completionStart).TotalMilliseconds);
 
                 refreshAfterSelection();
                 if (!Scroll.UserScrolling)
                     ScrollToSelection(immediate: true);
 
                 NewItemsPresented?.Invoke(carouselItems);
+
+                if (completionStart != 0)
+                    MaxFilterCompletionMs = Math.Max(MaxFilterCompletionMs, Stopwatch.GetElapsedTime(completionStart).TotalMilliseconds);
             });
 
             return items;
@@ -871,6 +917,10 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         private void refreshAfterSelection()
         {
+            long refreshStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
+            if (refreshStart != 0)
+                SelectionRefreshCount++;
+
             float yPos = visibleHalfHeight;
 
             // Invalidate display range as panel positions and visible status may have changed.
@@ -886,7 +936,12 @@ namespace osu.Game.Graphics.Carousel
             currentSelection = new Selection(currentSelection.Model);
 
             if (carouselItems == null)
+            {
+                if (refreshStart != 0)
+                    MaxSelectionRefreshMs = Math.Max(MaxSelectionRefreshMs, Stopwatch.GetElapsedTime(refreshStart).TotalMilliseconds);
+
                 return;
+            }
 
             CarouselItem? lastVisible = null;
             int count = carouselItems.Count;
@@ -916,6 +971,9 @@ namespace osu.Game.Graphics.Carousel
             // That means that we should offset the immediate scroll position by any change in Y position for the selection.
             if (prevKeyboard.YPosition != null && currentKeyboardSelection.YPosition != null && currentKeyboardSelection.YPosition != prevKeyboard.YPosition)
                 Scroll.OffsetScrollPosition((float)(currentKeyboardSelection.YPosition!.Value - prevKeyboard.YPosition.Value));
+
+            if (refreshStart != 0)
+                MaxSelectionRefreshMs = Math.Max(MaxSelectionRefreshMs, Stopwatch.GetElapsedTime(refreshStart).TotalMilliseconds);
         }
 
         protected virtual void FindCarouselItemsForSelection(ref Selection keyboardSelection, ref Selection selection, IList<CarouselItem> items)
@@ -944,6 +1002,11 @@ namespace osu.Game.Graphics.Carousel
         #region Display handling
 
         private DisplayRange? displayedRange;
+        private List<CarouselItem> pendingPanelsToDisplay = new List<CarouselItem>();
+        private readonly List<CarouselItem> addedPanelsThisUpdate = new List<CarouselItem>();
+        private bool initialPanelCreationBudgetActive;
+
+        internal int PendingPanelCountForTest => pendingPanelsToDisplay.Count;
 
         private readonly CarouselItem carouselBoundsItem = new CarouselItem(new object());
 
@@ -969,6 +1032,7 @@ namespace osu.Game.Graphics.Carousel
 
         protected override void Update()
         {
+            long updateStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             if (carouselItems == null)
@@ -994,9 +1058,15 @@ namespace osu.Game.Graphics.Carousel
 
             if (range != displayedRange)
             {
+                long displayRangeStart = DebugUtils.LogPerformanceIssues ? Stopwatch.GetTimestamp() : 0;
                 displayedRange = range;
                 updateDisplayedRange(range);
+
+                if (displayRangeStart != 0)
+                    MaxDisplayRangeUpdateMs = Math.Max(MaxDisplayRangeUpdateMs, Stopwatch.GetElapsedTime(displayRangeStart).TotalMilliseconds);
             }
+            else if (pendingPanelsToDisplay.Count > 0)
+                addPendingPanels();
 
             double selectedYPos = currentSelection.CarouselItem?.CarouselYPosition ?? 0;
 
@@ -1023,6 +1093,9 @@ namespace osu.Game.Graphics.Carousel
 
             if (!filterAfterItemsChanged.IsValid && !IsFiltering)
                 FilterAsync();
+
+            if (updateStart != 0)
+                MaxUpdateBodyMs = Math.Max(MaxUpdateBodyMs, Stopwatch.GetElapsedTime(updateStart).TotalMilliseconds);
         }
 
         protected override void UpdateAfterChildren()
@@ -1092,6 +1165,7 @@ namespace osu.Game.Graphics.Carousel
         private void updateDisplayedRange(DisplayRange range)
         {
             Debug.Assert(carouselItems != null);
+            pendingPanelsToDisplay.Clear();
 
             List<CarouselItem> toDisplay;
 
@@ -1134,8 +1208,29 @@ namespace osu.Game.Graphics.Carousel
                 expirePanel(panel);
             }
 
-            // Add any new items which need to be displayed and haven't yet.
-            foreach (var item in toDisplay)
+            pendingPanelsToDisplay = toDisplay;
+            addPendingPanels();
+        }
+
+        private void addPendingPanels()
+        {
+            if (pendingPanelsToDisplay.Count == 0)
+                return;
+
+            int budget = initialPanelCreationBudgetActive
+                ? Math.Max(1, MaximumNewPanelsPerUpdate)
+                : int.MaxValue;
+            int count = Math.Min(budget, pendingPanelsToDisplay.Count);
+            addedPanelsThisUpdate.Clear();
+
+            for (int i = 0; i < count; i++)
+                addedPanelsThisUpdate.Add(pendingPanelsToDisplay[i]);
+
+            pendingPanelsToDisplay.RemoveRange(0, count);
+            if (pendingPanelsToDisplay.Count == 0)
+                initialPanelCreationBudgetActive = false;
+
+            foreach (var item in addedPanelsThisUpdate)
             {
                 var drawable = GetDrawableForDisplay(item);
 
@@ -1148,7 +1243,7 @@ namespace osu.Game.Graphics.Carousel
                 Scroll.Add(drawable);
             }
 
-            if (toDisplay.Any())
+            if (addedPanelsThisUpdate.Count > 0)
             {
                 // To make transitions of items appearing in the flow look good, do a pass and make sure newly added items spawn from
                 // just beneath the *current interpolated position* of the previous panel.
@@ -1163,7 +1258,7 @@ namespace osu.Game.Graphics.Carousel
                 {
                     var panel = orderedPanels[i];
 
-                    if (toDisplay.Contains(panel.Item!))
+                    if (addedPanelsThisUpdate.Contains(panel.Item!))
                     {
                         // Don't apply to the last because animating the tail of the list looks bad.
                         // It's usually off-screen anyway.

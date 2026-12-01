@@ -30,9 +30,59 @@ namespace osu.Game.EzOsuGame.Startup
         public static double MainMenuUiSettleBeforeHeavyWorkMs { get; set; } = 600;
 
         /// <summary>
-        /// First carousel filter after entering song select from main menu; staggers with screen fade-in.
+        /// First carousel filter after entering song select from main menu; zero runs filtering alongside the screen transition.
         /// </summary>
-        public static double SongSelectEnterFilterDelayMs { get; set; } = 400;
+        public static double SongSelectEnterFilterDelayMs { get; set; } = 0;
+
+        /// <summary>
+        /// Debounce for the first carousel filter after entering song select from main menu. Regular filters keep their usual debounce.
+        /// </summary>
+        public static int SongSelectEnterFilterDebounceDelayMs { get; set; } = 0;
+
+        /// <summary>
+        /// Defer the Song Select mod overlay's local mod-state construction until the overlay is first shown.
+        /// </summary>
+        public static bool DeferSongSelectModOverlayInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Defer Song Select footer button creation until shortly after entering from the Main Menu.
+        /// </summary>
+        public static bool DeferSongSelectFooterInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Defer creation of the Song Select details content until after the first screen update.
+        /// </summary>
+        public static bool DeferSongSelectDetailsInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Defer loading the Song Select details header until after the initial interaction window.
+        /// </summary>
+        public static bool DeferSongSelectDetailsAreaInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Defer non-search filter setup until after the Song Select screen's first update.
+        /// </summary>
+        public static bool DeferSongSelectSecondaryFilterInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Defer loading the Song Select carousel subtree briefly so the search control can become interactive first.
+        /// </summary>
+        public static bool DeferSongSelectCarouselInitialisation { get; set; } = true;
+
+        /// <summary>
+        /// Delay before the deferred Song Select carousel subtree is made present.
+        /// </summary>
+        public static double SongSelectCarouselInitialisationDelayMs { get; set; } = 100;
+
+        /// <summary>
+        /// Number of Song Select panels to materialise per update during the initial filter.
+        /// </summary>
+        public static int SongSelectInitialPanelCreationBudgetPerUpdate { get; set; } = 4;
+
+        /// <summary>
+        /// Delay before the deferred Song Select details area is made present.
+        /// </summary>
+        public static double SongSelectDetailsAreaInitialisationDelayMs { get; set; } = 100;
 
         /// <summary>
         /// Master switch for the high-level <see cref="EzStartupTrace.Log"/> milestones in a release build.

@@ -40,6 +40,7 @@ namespace osu.Game.Screens.Footer
         private readonly IBindable<ScreenFooterContent> footerContent = new Bindable<ScreenFooterContent>(ScreenFooterContent.None);
 
         private readonly ScreenStackTracker screenTracker;
+        private int footerLoadGeneration;
 
         public ScreenStackFooter(ScreenStack screenStack, ScreenFooter.BackReceptor? backReceptor = null)
         {
@@ -96,6 +97,8 @@ namespace osu.Game.Screens.Footer
 
         private void footerContentChanged()
         {
+            int generation = ++footerLoadGeneration;
+
             switch (footerContent.Value.Mode)
             {
                 case ScreenFooterContent.FooterMode.None:
@@ -143,19 +146,49 @@ namespace osu.Game.Screens.Footer
 
             void updateFooterButtons(OsuScreen osuScreen, Direction direction)
             {
+                if (generation != footerLoadGeneration || !ReferenceEquals(screenTracker.LeadingScreen, osuScreen))
+                    return;
+
                 var leftButtons = footerContent.Value.LeftButtons?.Invoke().ToArray() ?? [];
                 var rightButtons = footerContent.Value.RightButtons?.Invoke().ToArray() ?? [];
 
-                osuScreen.LoadComponentsAgainstScreenDependencies(leftButtons);
-                osuScreen.LoadComponentsAgainstScreenDependencies(rightButtons);
+                if (leftButtons.Length == 0 && rightButtons.Length == 0)
+                {
+                    Footer.SetButtons(leftButtons, rightButtons, direction);
+                    Footer.Show();
+                    return;
+                }
 
-                Footer.SetButtons(leftButtons, rightButtons, direction);
-                Footer.Show();
+                if (!footerContent.Value.LoadButtonsAsynchronously)
+                {
+                    osuScreen.LoadComponentsAgainstScreenDependencies(leftButtons);
+                    osuScreen.LoadComponentsAgainstScreenDependencies(rightButtons);
+                    Footer.SetButtons(leftButtons, rightButtons, direction);
+                    Footer.Show();
+                    return;
+                }
+
+                Footer.SetButtons([], [], direction);
+                Drawable[] buttons = leftButtons.Cast<Drawable>().Concat(rightButtons).ToArray();
+                osuScreen.LoadComponentsAgainstScreenDependenciesAsync(buttons, loaded =>
+                {
+                    if (generation != footerLoadGeneration || !ReferenceEquals(screenTracker.LeadingScreen, osuScreen))
+                    {
+                        foreach (var button in loaded)
+                            button.Expire();
+
+                        return;
+                    }
+
+                    Footer.SetButtons(loaded.OfType<ScreenFooterButton>().ToArray(), loaded.OfType<ShearedButton>().ToArray(), direction);
+                    Footer.Show();
+                });
             }
         }
 
         protected override void Dispose(bool isDisposing)
         {
+            footerLoadGeneration++;
             base.Dispose(isDisposing);
 
             screenTracker.Dispose();

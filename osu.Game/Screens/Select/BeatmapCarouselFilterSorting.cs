@@ -27,7 +27,8 @@ namespace osu.Game.Screens.Select
         public BeatmapCarouselFilterSorting(Func<FilterCriteria> getCriteria,
                                             Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getDifficultiesForOperationsAsync,
                                             Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>? getPpForOperationsAsync = null,
-                                            Func<IEnumerable<BeatmapInfo>, EzAnalysisSystem, string, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>? getSkillAxisForOperationsAsync = null)
+                                            Func<IEnumerable<BeatmapInfo>, EzAnalysisSystem, string, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>>?
+                                                getSkillAxisForOperationsAsync = null)
         {
             this.getCriteria = getCriteria;
             this.getDifficultiesForOperationsAsync = getDifficultiesForOperationsAsync;
@@ -119,6 +120,7 @@ namespace osu.Game.Screens.Select
                 var bb = (BeatmapInfo)b.Item.Model;
 
                 int comparison;
+
                 if (groupedSets)
                 {
                     if (ab.BeatmapSet!.Equals(bb.BeatmapSet))
@@ -208,6 +210,7 @@ namespace osu.Game.Screens.Select
                     if (aggregate)
                     {
                         static double getLastPlayed(BeatmapInfo beatmap) => beatmap.LastPlayed?.ToUnixTimeMilliseconds() ?? double.NegativeInfinity;
+
                         static bool isMissingLastPlayed(double value) => double.IsNegativeInfinity(value);
 
                         comparison = compareUsingAggregateMax(a, b, getLastPlayed, reverseDateDirection(direction), isMissingLastPlayed);
