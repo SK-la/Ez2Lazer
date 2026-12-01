@@ -18,6 +18,7 @@ using osu.Framework.Testing.Input;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Startup;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
@@ -96,6 +97,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly int originalInitialPanelCreationBudget = EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate;
         private int optimizedPanelCreationBudget;
         private readonly double originalMainMenuUiSettleDelay = EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs;
+        private readonly bool originalCarouselPerformanceInstrumentation = CarouselTestConfiguration.EnablePerformanceInstrumentation;
         private readonly List<EntryMeasurement> measurements = new List<EntryMeasurement>();
         private List<BeatmapSetInfo> syntheticBeatmapSets = null!;
         private HashSet<Guid> expectedBeatmapIds = null!;
@@ -667,6 +669,8 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep($"pair {pair} {mode} configure entry workload", () =>
             {
+                CarouselTestConfiguration.EnablePerformanceInstrumentation = true;
+
                 if (performanceDiagnosticsEnabled)
                 {
                     originalPerformanceLogging = testHost.PerformanceLogging.Value;
@@ -884,6 +888,13 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredScreen.MaxGetWorkingBeatmapForSelectionMsForTest,
                     measuredScreen.MaxCheckBeatmapValidForSelectionMsForTest,
                     measuredScreen.MaxNextRandomForSelectionMsForTest,
+                    measuredCarousel.MaxFilterWorkerLayoutMs,
+                    measuredCarousel.MaxFilterCompletionMs,
+                    measuredCarousel.MaxHandleFilterCompletedMs,
+                    measuredCarousel.MaxSelectionRefreshMs,
+                    measuredCarousel.SelectionRefreshCount,
+                    measuredCarousel.MaxDisplayRangeUpdateMs,
+                    measuredCarousel.MaxUpdateBodyMs,
                     allocatedBytesAtInteractive,
                     carouselPresentedAtEntry,
                     filteringAtEntry,
@@ -1298,6 +1309,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzStartupTuning.DeferSongSelectCarouselInitialisation = originalDeferCarouselInitialisation;
             EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = originalInitialPanelCreationBudget;
             EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs = originalMainMenuUiSettleDelay;
+            CarouselTestConfiguration.EnablePerformanceInstrumentation = originalCarouselPerformanceInstrumentation;
             base.Dispose(isDisposing);
         }
 
@@ -1361,6 +1373,13 @@ namespace osu.Game.Tests.Visual.SongSelect
             double GetWorkingBeatmapForSelectionMs,
             double CheckBeatmapValidForSelectionMs,
             double NextRandomForSelectionMs,
+            double CarouselFilterWorkerLayoutMs,
+            double CarouselFilterCompletionMs,
+            double CarouselHandleFilterCompletedMs,
+            double CarouselSelectionRefreshMs,
+            int CarouselSelectionRefreshCount,
+            double CarouselDisplayRangeUpdateMs,
+            double CarouselUpdateBodyMs,
             long InteractiveAllocatedBytes,
             bool CarouselPresentedAtEntry,
             bool FilteringAtEntry,
@@ -1389,6 +1408,8 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"presentedAtEntry={CarouselPresentedAtEntry} filteringAtEntry={FilteringAtEntry} filterItems={FilterItemCount} visiblePanels={FilterPanelCount} "
                 + $"newItemsPresentedMs={NewItemsPresentedMs:F1} ensureGlobalBeatmapValidMs={EnsureGlobalBeatmapValidMs:F1} "
                 + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
+                + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
+                + $"carouselSelectionRefreshMs={CarouselSelectionRefreshMs:F1} carouselSelectionRefreshCount={CarouselSelectionRefreshCount} carouselDisplayRangeUpdateMs={CarouselDisplayRangeUpdateMs:F1} carouselUpdateBodyMs={CarouselUpdateBodyMs:F1} "
                 + $"slowFrames={SlowFrames}";
 
             public override string ToString() =>
