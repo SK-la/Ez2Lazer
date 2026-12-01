@@ -35,5 +35,14 @@ namespace osu.Game.EzOsuGame.HUD
 
             return mode.SkillAxisSystem();
         }
+
+        public static EzAnalysisSystem SkillAxisSystemForSkillTag(
+            this EzRadarDisplayMode? wedgeRadarMode,
+            int rulesetOnlineId,
+            EzAnalysisSystem selectedReadoutSystem)
+        {
+            EzAnalysisSystem system = wedgeRadarMode?.SkillAxisSystemForChart(rulesetOnlineId) ?? EzAnalysisSystem.None;
+            return system == EzAnalysisSystem.None ? selectedReadoutSystem : system;
+        }
     }
 }

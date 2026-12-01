@@ -438,10 +438,8 @@ namespace osu.Game.EzOsuGame.Analysis
                 cancellationToken.ThrowIfCancellationRequested();
 
                 int rulesetOnlineId = rulesetGroup.Key;
-                EzAnalysisSystem system = skillTagRadarMode?.SkillAxisSystemForChart(rulesetOnlineId) ?? EzAnalysisSystem.None;
-
-                if (system == EzAnalysisSystem.None)
-                    system = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+                EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+                EzAnalysisSystem system = skillTagRadarMode.SkillAxisSystemForSkillTag(rulesetOnlineId, readoutSystem);
 
                 if (system == EzAnalysisSystem.None)
                     continue;

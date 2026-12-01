@@ -33,5 +33,18 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             Assert.That(EzRadarDisplayMode.MSDSkillDual.SkillAxisSystemForChart(-1), Is.EqualTo(EzAnalysisSystem.None));
             Assert.That(EzRadarDisplayMode.KeyPattern.SkillAxisSystemForChart(osuRulesetId), Is.EqualTo(EzAnalysisSystem.KeyPattern));
         }
+
+        [Test]
+        public void Skill_tag_axis_uses_readout_only_when_wedge_radar_has_no_axis()
+        {
+            Assert.That(((EzRadarDisplayMode?)EzRadarDisplayMode.Metadate).SkillAxisSystemForSkillTag(0, EzAnalysisSystem.PPP),
+                Is.EqualTo(EzAnalysisSystem.PPP));
+            Assert.That(((EzRadarDisplayMode?)EzRadarDisplayMode.SunnySRSkill).SkillAxisSystemForSkillTag(0, EzAnalysisSystem.PPP),
+                Is.EqualTo(EzAnalysisSystem.SSR));
+            Assert.That(((EzRadarDisplayMode?)null).SkillAxisSystemForSkillTag(0, EzAnalysisSystem.Mina),
+                Is.EqualTo(EzAnalysisSystem.Mina));
+
+            Assert.That(EzRadarDisplayMode.Metadate.SkillAxisSystem(), Is.EqualTo(EzAnalysisSystem.None));
+        }
     }
 }

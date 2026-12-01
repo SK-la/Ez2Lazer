@@ -121,6 +121,9 @@ namespace osu.Game.EzOsuGame.UserInterface
         [Resolved(canBeNull: true)]
         private EzAnalysisCache? analysisCache { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private EzSkillProvider? skillProvider { get; set; }
+
         [Resolved]
         private EzConfigStore ezConfigStore { get; set; } = null!;
 
@@ -233,6 +236,9 @@ namespace osu.Game.EzOsuGame.UserInterface
             else
                 analysisSystemSelection.BindValueChanged(_ => scheduleTagUpdate());
 
+            if (skillProvider != null)
+                skillProvider.SongSelectSkillFiltersInvalidated += onSongSelectSkillDataInvalidated;
+
             scheduleTagUpdate();
             EzDisplayTagAltHighlight.ActiveChanged += onAltHighlightChanged;
             onAltHighlightChanged(EzDisplayTagAltHighlight.Active);
@@ -253,6 +259,12 @@ namespace osu.Game.EzOsuGame.UserInterface
         }
 
         private void onRightRadarModeChanged(ValueChangedEvent<EzRadarDisplayMode> _) => scheduleTagUpdate();
+
+        private void onSongSelectSkillDataInvalidated() => Schedule(() =>
+        {
+            if (panelVisible)
+                scheduleTagUpdate(forceRefresh: true);
+        });
 
         private void onAltHighlightChanged(bool active)
         {
@@ -278,9 +290,9 @@ namespace osu.Game.EzOsuGame.UserInterface
                 return null;
 
             int rulesetOnlineId = beatmap.Ruleset.OnlineID;
-            EzAnalysisSystem skillAxisSystem = rightRadarModeForSkillTags?.Value.SkillAxisSystemForChart(rulesetOnlineId)
-                                               ?? EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem
-                                               ?? EzAnalysisSystem.None;
+            EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+            EzRadarDisplayMode? wedgeRadarMode = rightRadarModeForSkillTags?.Value;
+            EzAnalysisSystem skillAxisSystem = wedgeRadarMode.SkillAxisSystemForSkillTag(rulesetOnlineId, readoutSystem);
             IReadOnlyList<Mod>? activeMods = mods?.Value;
             bool useModdedLiveAxes = panelVisible && hasHighDifferenceConversionMods(activeMods);
             int modsSignature = useModdedLiveAxes ? EzAnalysisLookupCache.ComputeModsSignature(activeMods) : 0;
@@ -528,6 +540,9 @@ namespace osu.Game.EzOsuGame.UserInterface
                 EzDisplayTagAltHighlight.ActiveChanged -= onAltHighlightChanged;
                 if (rightRadarModeForSkillTags != null)
                     rightRadarModeForSkillTags.ValueChanged -= onRightRadarModeChanged;
+
+                if (skillProvider != null)
+                    skillProvider.SongSelectSkillFiltersInvalidated -= onSongSelectSkillDataInvalidated;
 
                 analysisSystemSelection?.UnbindAll();
                 analysisSystemSelection = null;
