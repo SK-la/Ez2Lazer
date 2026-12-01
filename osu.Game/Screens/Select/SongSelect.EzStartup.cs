@@ -43,7 +43,7 @@ namespace osu.Game.Screens.Select
                 ezDeferInitialCarouselFilter = false;
                 EzInitialCarouselFilterDelayAppliedMs = EzStartupTuning.SongSelectEnterFilterDelayMs;
                 EzInitialCarouselFilterDebounceDelayAppliedMs = EzStartupTuning.SongSelectEnterFilterDebounceDelayMs;
-                carousel.InitialFilterDebounceDelayOverride = EzInitialCarouselFilterDebounceDelayAppliedMs;
+                CarouselForTest.InitialFilterDebounceDelayOverride = EzInitialCarouselFilterDebounceDelayAppliedMs;
                 return EzInitialCarouselFilterDelayAppliedMs;
             }
 

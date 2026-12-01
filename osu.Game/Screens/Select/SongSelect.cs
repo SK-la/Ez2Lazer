@@ -220,7 +220,6 @@ namespace osu.Game.Screens.Select
         private bool deferInitialDetailsAreaLoad;
         private bool initialDetailsAreaRevealPending;
         private bool carouselInitialisationDeferralRequested;
-        private bool deferInitialCarouselLoad;
         private bool initialCarouselRevealPending;
         private bool filterControlInitialisationScheduled;
         private bool carouselSubtreeAttached;
@@ -229,10 +228,17 @@ namespace osu.Game.Screens.Select
 
         internal ModSelectOverlay ModSelectOverlayForTest { get; private set; } = null!;
         internal FilterControl FilterControlForTest => FilterControl;
-        internal BeatmapCarousel CarouselForTest => carousel;
-        internal bool CarouselInitialisationDeferred => deferInitialCarouselLoad;
+        internal BeatmapCarousel CarouselForTest { get; private set; } = null!;
+
+        internal bool CarouselInitialisationDeferred { get; private set; }
+
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
         internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
+        internal double MaxNewItemsPresentedMsForTest { get; private set; }
+        internal double MaxEnsureGlobalBeatmapValidMsForTest { get; private set; }
+        internal double MaxGetWorkingBeatmapForSelectionMsForTest { get; private set; }
+        internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
+        internal double MaxNextRandomForSelectionMsForTest { get; private set; }
 
         internal void RequestCarouselInitialisationDeferral()
         {
@@ -260,7 +266,7 @@ namespace osu.Game.Screens.Select
         private void load(AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig)
         {
             deferInitialDetailsAreaLoad = EzStartupTuning.DeferSongSelectDetailsAreaInitialisation;
-            deferInitialCarouselLoad = carouselInitialisationDeferralRequested;
+            CarouselInitialisationDeferred = carouselInitialisationDeferralRequested;
             errorSample = audio.Samples.Get(@"UI/generic-error");
             detailsAreaContainer = new Container
             {
@@ -271,9 +277,9 @@ namespace osu.Game.Screens.Select
             if (!deferInitialDetailsAreaLoad)
                 createDetailsArea();
 
-            carousel = new BeatmapCarousel
+            CarouselForTest = new BeatmapCarousel
             {
-                InitialPanelCreationBudgetPerUpdate = deferInitialCarouselLoad
+                InitialPanelCreationBudgetPerUpdate = CarouselInitialisationDeferred
                     ? EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate
                     : int.MaxValue,
                 BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
@@ -296,10 +302,10 @@ namespace osu.Game.Screens.Select
                     Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
                     Bottom = 5,
                 },
-                Alpha = deferInitialCarouselLoad ? 0 : 1,
+                Alpha = CarouselInitialisationDeferred ? 0 : 1,
             };
 
-            if (!deferInitialCarouselLoad)
+            if (!CarouselInitialisationDeferred)
                 attachCarouselSubtree();
 
             AddRangeInternal(new Drawable[]
@@ -356,8 +362,8 @@ namespace osu.Game.Screens.Select
                                                         RelativeSizeAxes = Axes.Both,
                                                         Child = new LeftSideInteractionContainer(() =>
                                                         {
-                                                            if (!carousel.UserScrolling)
-                                                                carousel.ScrollToSelection();
+                                                            if (!CarouselForTest.UserScrolling)
+                                                                CarouselForTest.ScrollToSelection();
                                                         })
                                                         {
                                                             RelativeSizeAxes = Axes.Both,
@@ -511,12 +517,12 @@ namespace osu.Game.Screens.Select
                 {
                     NextRandom = () =>
                     {
-                        if (!carousel.NextRandom())
+                        if (!CarouselForTest.NextRandom())
                             errorSample?.Play();
                     },
                     PreviousRandom = () =>
                     {
-                        if (!carousel.PreviousRandom())
+                        if (!CarouselForTest.PreviousRandom())
                             errorSample?.Play();
                     }
                 },
@@ -525,7 +531,7 @@ namespace osu.Game.Screens.Select
                     Hotkey = GlobalAction.ToggleBeatmapOptions,
                 },
                 new FooterButtonEzExport(
-                    carousel.GetFilteredBeatmaps,
+                    CarouselForTest.GetFilteredBeatmaps,
                     () => Beatmap.IsDefault ? null : Beatmap.Value.BeatmapInfo),
                 new FooterButtonEzPreView(
                     () =>
@@ -553,9 +559,9 @@ namespace osu.Game.Screens.Select
 
             FilterControl.CriteriaChanged += criteriaChanged;
             initialDetailsAreaRevealPending = deferInitialDetailsAreaLoad;
-            initialCarouselRevealPending = deferInitialCarouselLoad;
+            initialCarouselRevealPending = CarouselInitialisationDeferred;
 
-            if (deferInitialCarouselLoad)
+            if (CarouselInitialisationDeferred)
                 startDeferredCarouselLoad();
 
             // 全屏预览会铺满屏幕，隐藏游戏级 Ez 布局层的选歌 HUD 与桌宠（含 Live2D），避免被其遮挡。
@@ -617,13 +623,12 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
-            if (detailsArea != null)
-                detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
+            detailsArea?.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
 
             if (initialDetailsAreaRevealPending
                 && this.IsCurrentScreen()
-                && (!deferInitialCarouselLoad
-                    || carousel.IsLoaded && CarouselItemsPresented && !IsFiltering && carousel.PendingPanelCountForTest == 0))
+                && (!CarouselInitialisationDeferred
+                    || CarouselForTest.IsLoaded && CarouselItemsPresented && !IsFiltering && CarouselForTest.PendingPanelCountForTest == 0))
             {
                 initialDetailsAreaRevealPending = false;
                 Scheduler.AddDelayed(() =>
@@ -680,7 +685,7 @@ namespace osu.Game.Screens.Select
                 }, 1);
             }
 
-            if (deferInitialCarouselLoad && initialCarouselFilterCriteria != null && carousel.IsLoaded)
+            if (CarouselInitialisationDeferred && initialCarouselFilterCriteria != null && CarouselForTest.IsLoaded)
             {
                 FilterCriteria criteria = initialCarouselFilterCriteria;
                 initialCarouselFilterCriteria = null;
@@ -749,7 +754,7 @@ namespace osu.Game.Screens.Select
                 return;
             }
 
-            if (!deferInitialCarouselLoad || carousel.LoadState >= LoadState.Ready)
+            if (!CarouselInitialisationDeferred || CarouselForTest.LoadState >= LoadState.Ready)
             {
                 carouselLoadStarted = false;
                 attachCarouselSubtree();
@@ -758,7 +763,7 @@ namespace osu.Game.Screens.Select
             }
 
             carouselLoadStarted = true;
-            LoadComponentAsync(carousel, loaded =>
+            LoadComponentAsync(CarouselForTest, loaded =>
             {
                 carouselLoadStarted = false;
 
@@ -769,7 +774,7 @@ namespace osu.Game.Screens.Select
                     return;
                 }
 
-                carousel = loaded;
+                CarouselForTest = loaded;
                 attachCarouselSubtree();
                 onLoaded(true);
             }, scheduler: scheduler);
@@ -782,7 +787,7 @@ namespace osu.Game.Screens.Select
             if (carouselSubtreeAttached)
                 return;
 
-            if (carousel.LoadState < LoadState.Ready)
+            if (CarouselForTest.LoadState < LoadState.Ready)
             {
                 startDeferredCarouselLoad();
                 return;
@@ -796,14 +801,14 @@ namespace osu.Game.Screens.Select
             if (carouselSubtreeAttached || carouselLoadStarted)
                 return;
 
-            if (carousel.LoadState >= LoadState.Ready)
+            if (CarouselForTest.LoadState >= LoadState.Ready)
             {
                 attachCarouselSubtree();
                 return;
             }
 
             carouselLoadStarted = true;
-            LoadComponentAsync(carousel, loaded =>
+            LoadComponentAsync(CarouselForTest, loaded =>
             {
                 carouselLoadStarted = false;
 
@@ -813,7 +818,7 @@ namespace osu.Game.Screens.Select
                     return;
                 }
 
-                carousel = loaded;
+                CarouselForTest = loaded;
                 attachCarouselSubtree();
 
                 if (!initialCarouselRevealPending)
@@ -826,7 +831,7 @@ namespace osu.Game.Screens.Select
             if (carouselSubtreeAttached)
                 return;
 
-            carouselContainer.AddRange(new Drawable[] { carousel, noResultsPlaceholder });
+            carouselContainer.AddRange(new Drawable[] { CarouselForTest, noResultsPlaceholder });
             carouselSubtreeAttached = true;
         }
 
@@ -1024,11 +1029,11 @@ namespace osu.Game.Screens.Select
 
             if (scopedSelectionRestorePending != null && !groupedBeatmap.Beatmap.Equals(scopedSelectionRestorePending))
             {
-                carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, scopedSelectionRestorePending);
+                CarouselForTest.CurrentGroupedBeatmap = new GroupedBeatmap(null, scopedSelectionRestorePending);
                 return;
             }
 
-            carousel.CurrentGroupedBeatmap = groupedBeatmap;
+            CarouselForTest.CurrentGroupedBeatmap = groupedBeatmap;
 
             // Debounce consideration is to avoid beatmap churn on key repeat selection.
             debounceQueueSelection(groupedBeatmap.Beatmap);
@@ -1039,7 +1044,7 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen() || isEnsuringGlobalBeatmapValid)
                 return false;
 
-            if (!carousel.IsLoaded)
+            if (!CarouselForTest.IsLoaded)
             {
                 preserveGlobalBeatmapSelection();
                 return false;
@@ -1074,25 +1079,34 @@ namespace osu.Game.Screens.Select
                     if (!stillPresent)
                     {
                         Beatmap.SetDefault();
-                        bool picked = carousel.NextRandom();
+                        long randomSelectionStart = Stopwatch.GetTimestamp();
+                        bool picked = CarouselForTest.NextRandom();
+                        MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(randomSelectionStart).TotalMilliseconds);
                         performDebounceSelection();
                         return picked;
                     }
                 }
 
+                long workingBeatmapStart = Stopwatch.GetTimestamp();
                 var currentBeatmap = beatmaps.GetWorkingBeatmap(Beatmap.Value.BeatmapInfo, refetch);
+                MaxGetWorkingBeatmapForSelectionMsForTest = Math.Max(MaxGetWorkingBeatmapForSelectionMsForTest, Stopwatch.GetElapsedTime(workingBeatmapStart).TotalMilliseconds);
+
+                long validityCheckStart = Stopwatch.GetTimestamp();
                 bool validSelection = checkBeatmapValidForSelection(currentBeatmap.BeatmapInfo);
+                MaxCheckBeatmapValidForSelectionMsForTest = Math.Max(MaxCheckBeatmapValidForSelectionMsForTest, Stopwatch.GetElapsedTime(validityCheckStart).TotalMilliseconds);
 
                 if (validSelection)
                 {
-                    carousel.CurrentBeatmap = currentBeatmap.BeatmapInfo;
+                    CarouselForTest.CurrentBeatmap = currentBeatmap.BeatmapInfo;
                     return true;
                 }
 
                 // If there was no beatmap selected, pick a random one.
                 if (Beatmap.IsDefault)
                 {
-                    validSelection = carousel.NextRandom();
+                    long randomSelectionStart = Stopwatch.GetTimestamp();
+                    validSelection = CarouselForTest.NextRandom();
+                    MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(randomSelectionStart).TotalMilliseconds);
                     performDebounceSelection();
                     return validSelection;
                 }
@@ -1108,7 +1122,7 @@ namespace osu.Game.Screens.Select
                     if (validBeatmaps.Any())
                     {
                         var beatmap = difficultyRecommender?.GetRecommendedBeatmap(validBeatmaps) ?? validBeatmaps.First();
-                        carousel.CurrentBeatmap = beatmap;
+                        CarouselForTest.CurrentBeatmap = beatmap;
                         debounceQueueSelection(beatmap);
                         return true;
                     }
@@ -1116,7 +1130,9 @@ namespace osu.Game.Screens.Select
 
                 // If all else fails, use the default beatmap, then try a random selection.
                 Beatmap.SetDefault();
-                validSelection = carousel.NextRandom();
+                long fallbackSelectionStart = Stopwatch.GetTimestamp();
+                validSelection = CarouselForTest.NextRandom();
+                MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(fallbackSelectionStart).TotalMilliseconds);
                 performDebounceSelection();
 
                 return validSelection;
@@ -1137,7 +1153,7 @@ namespace osu.Game.Screens.Select
 
             preserveGlobalBeatmapSelectionUntilFilterSettles = true;
             cancelDebounceSelection();
-            carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, Beatmap.Value.BeatmapInfo);
+            CarouselForTest.CurrentGroupedBeatmap = new GroupedBeatmap(null, Beatmap.Value.BeatmapInfo);
         }
 
         private bool checkBeatmapValidForSelection(BeatmapInfo beatmap)
@@ -1200,7 +1216,7 @@ namespace osu.Game.Screens.Select
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
-            carousel.VisuallyFocusSelected = true;
+            CarouselForTest.VisuallyFocusSelected = true;
 
             this.FadeOut(fade_duration, Easing.OutQuint);
             onLeavingScreen();
@@ -1222,7 +1238,7 @@ namespace osu.Game.Screens.Select
         /// </summary>
         private IReadOnlyList<BeatmapInfo> getFilteredBeatmaps()
         {
-            return carousel.GetFilteredBeatmaps();
+            return CarouselForTest.GetFilteredBeatmaps();
         }
 
         private void onArrivingAtScreen()
@@ -1235,7 +1251,7 @@ namespace osu.Game.Screens.Select
             modSelectOverlay.SelectedMods.Disabled = false;
             modSelectOverlay.SelectedMods.BindTo(Mods);
 
-            carousel.VisuallyFocusSelected = false;
+            CarouselForTest.VisuallyFocusSelected = false;
 
             updateWedgeVisibility();
 
@@ -1444,7 +1460,7 @@ namespace osu.Game.Screens.Select
                 return;
             }
 
-            if (carousel.VisuallyFocusSelected)
+            if (CarouselForTest.VisuallyFocusSelected)
             {
                 titleWedge.Hide();
                 detailsArea?.Hide();
@@ -1531,7 +1547,7 @@ namespace osu.Game.Screens.Select
         /// <summary>
         /// Whether the carousel is or will be undergoing a filter operation.
         /// </summary>
-        public bool IsFiltering => carousel.IsFiltering || filterDebounce?.State == ScheduledDelegate.RunState.Waiting;
+        public bool IsFiltering => CarouselForTest.IsFiltering || filterDebounce?.State == ScheduledDelegate.RunState.Waiting;
 
         private const double filter_delay = 250;
         public const double REVEAL_BACKGROUND_DELAY = 200;
@@ -1540,7 +1556,7 @@ namespace osu.Game.Screens.Select
 
         private void criteriaChanged(FilterCriteria criteria)
         {
-            if (deferInitialCarouselLoad && !carousel.IsLoaded)
+            if (CarouselInitialisationDeferred && !CarouselForTest.IsLoaded)
             {
                 initialCarouselFilterCriteria = criteria;
                 return;
@@ -1554,7 +1570,7 @@ namespace osu.Game.Screens.Select
 
             // Criteria change may have included a ruleset change which made the current selection invalid.
             bool isSelectionValid = checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo, criteria.Ruleset, criteria.AllowConvertedBeatmaps);
-            bool selectionCompatibilityChanged = carousel.Criteria is { } previousCriteria
+            bool selectionCompatibilityChanged = CarouselForTest.Criteria is { } previousCriteria
                                                  && (!EqualityComparer<RulesetInfo?>.Default.Equals(previousCriteria.Ruleset, criteria.Ruleset)
                                                      || previousCriteria.AllowConvertedBeatmaps != criteria.AllowConvertedBeatmaps);
 
@@ -1565,7 +1581,7 @@ namespace osu.Game.Screens.Select
                 && criteria.SearchTerms.Length == 0)
                 preserveGlobalBeatmapSelection(criteria.Ruleset, criteria.AllowConvertedBeatmaps);
 
-            filterDebounce = Scheduler.AddDelayed(() => carousel.Filter(criteria, !isSelectionValid), GetFilterScheduleDelay(isFirstFilter, isSelectionValid));
+            filterDebounce = Scheduler.AddDelayed(() => CarouselForTest.Filter(criteria, !isSelectionValid), GetFilterScheduleDelay(isFirstFilter, isSelectionValid));
         }
 
         /// <summary>
@@ -1592,15 +1608,16 @@ namespace osu.Game.Screens.Select
 
         private void newItemsPresented(IEnumerable<CarouselItem> carouselItems)
         {
-            if (carousel.Criteria == null)
+            if (CarouselForTest.Criteria == null)
                 return;
 
+            long presentationStart = Stopwatch.GetTimestamp();
             CarouselItemsPresented = true;
             onEzCarouselItemsPresented();
 
             updateNoResultsPlaceholder();
 
-            FilterControl.StatusText = SongSelectStrings.MatchesCount(carousel.MatchedBeatmapsCount);
+            FilterControl.StatusText = SongSelectStrings.MatchesCount(CarouselForTest.MatchedBeatmapsCount);
 
             // If there's already a selection update in progress, let's not interrupt it.
             // Interrupting could cause the debounce interval to be reduced.
@@ -1608,20 +1625,28 @@ namespace osu.Game.Screens.Select
             // `ensureGlobalBeatmapValid` is run post-selection which will resolve any pending incompatibilities (see `Beatmap` bindable callback).
             if (preserveGlobalBeatmapSelectionUntilFilterSettles)
             {
+                long validationStart = Stopwatch.GetTimestamp();
                 ensureGlobalBeatmapValid();
+                MaxEnsureGlobalBeatmapValidMsForTest = Math.Max(MaxEnsureGlobalBeatmapValidMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
 
-                if (!carousel.IsFiltering)
+                if (!CarouselForTest.IsFiltering)
                     preserveGlobalBeatmapSelectionUntilFilterSettles = false;
             }
             else if (debounceQueuedSelection == null)
+            {
+                long validationStart = Stopwatch.GetTimestamp();
                 ensureGlobalBeatmapValid();
+                MaxEnsureGlobalBeatmapValidMsForTest = Math.Max(MaxEnsureGlobalBeatmapValidMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
+            }
 
             updateWedgeVisibility();
+
+            MaxNewItemsPresentedMsForTest = Math.Max(MaxNewItemsPresentedMsForTest, Stopwatch.GetElapsedTime(presentationStart).TotalMilliseconds);
         }
 
         private void updateNoResultsPlaceholder()
         {
-            int count = carousel.MatchedBeatmapsCount;
+            int count = CarouselForTest.MatchedBeatmapsCount;
 
             if (count == 0)
             {
@@ -1641,7 +1666,7 @@ namespace osu.Game.Screens.Select
                 }
 
                 noResultsPlaceholder.Show();
-                noResultsPlaceholder.Filter = carousel.Criteria!;
+                noResultsPlaceholder.Filter = CarouselForTest.Criteria!;
 
                 rightGradientBackground.ResizeWidthTo(3, 1000, Easing.OutPow10);
             }
@@ -1677,7 +1702,7 @@ namespace osu.Game.Screens.Select
             // For simplicity, disable this functionality on mobile.
             bool isTouchInput = e.CurrentState.Mouse.LastSource is ISourcedFromTouch;
 
-            if (carousel.IsLoaded && !carousel.AbsoluteScrolling && !isTouchInput && mouseDownPriority && revealBackgroundDelegate == null)
+            if (CarouselForTest.IsLoaded && !CarouselForTest.AbsoluteScrolling && !isTouchInput && mouseDownPriority && revealBackgroundDelegate == null)
             {
                 revealBackgroundDelegate = Scheduler.AddDelayed(() =>
                 {
@@ -2021,7 +2046,7 @@ namespace osu.Game.Screens.Select
 
         public void ScopeToBeatmapSet(BeatmapSetInfo beatmapSet)
         {
-            beforeScopedSelection = carousel.CurrentGroupedBeatmap;
+            beforeScopedSelection = CarouselForTest.CurrentGroupedBeatmap;
 
             scopedBeatmapSet.Value = beatmapSet;
         }
