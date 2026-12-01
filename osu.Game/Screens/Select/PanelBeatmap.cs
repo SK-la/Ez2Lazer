@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -123,6 +124,10 @@ namespace osu.Game.Screens.Select
         private IPanelAccentColourProvider? accentColourProvider { get; set; }
 
         private BeatmapInfo beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
+
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxPrepareForUseMsForTest { get; private set; }
+        internal double MaxUpdateMsForTest { get; private set; }
 
         private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
 
@@ -338,6 +343,7 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
 
             ruleset.BindValueChanged(_ =>
@@ -443,10 +449,16 @@ namespace osu.Game.Screens.Select
                     paintStoredBaseline();
                 });
             }, TaskScheduler.Default);
+            // Only the selected card runs the live chart-skill recheck; the rest read the session cache.
+            Selected.BindValueChanged(s => ezDisplayTag.Selected = s.NewValue, true);
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }
 
         protected override void PrepareForUse()
         {
+            long prepareForUseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.PrepareForUse();
 
             difficultyIcon.Icon = getRulesetIcon(beatmap.Ruleset);
@@ -466,6 +478,9 @@ namespace osu.Game.Screens.Select
             updateEzDisplay();
 
             computeEzAnalysis();
+
+            if (prepareForUseStart != 0)
+                MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
         }
 
         private void updateEzDisplay()
@@ -748,6 +763,7 @@ namespace osu.Game.Screens.Select
 
         protected override void Update()
         {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             // Item is cleared as soon as the carousel releases the panel, before the fade returns it to the pool.
@@ -807,6 +823,9 @@ namespace osu.Game.Screens.Select
             {
                 difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
             }
+
+            if (updateStart != 0)
+                MaxUpdateMsForTest = Math.Max(MaxUpdateMsForTest, Stopwatch.GetElapsedTime(updateStart).TotalMilliseconds);
         }
 
         private void updateKeyCount()
