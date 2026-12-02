@@ -1,5 +1,5 @@
 param(
-    [ValidateRange(5, 20)]
+    [ValidateRange(1, 20)]
     [int]$Pairs = 5,
     [ValidateSet('direct-cold', 'preloaded')]
     [string]$EntryPath = 'preloaded',
@@ -7,6 +7,8 @@ param(
     [int]$Charts = 14752,
     [ValidateRange(1, 16)]
     [int]$OptimizedPanelBudget = 4,
+    [ValidateRange(60, 600)]
+    [int]$VSTestConnectionTimeoutSeconds = 180,
     [switch]$SkipBuild
 )
 
@@ -70,7 +72,7 @@ $oldMsBuildUseServer = $env:MSBUILDUSESERVER
 $oldMsBuildDisableNodeReuse = $env:MSBUILDDISABLENODEREUSE
 $env:MSBUILDUSESERVER = '0'
 $env:MSBUILDDISABLENODEREUSE = '1'
-$env:VSTEST_CONNECTION_TIMEOUT = '180'
+$env:VSTEST_CONNECTION_TIMEOUT = [string]$VSTestConnectionTimeoutSeconds
 $samples = [System.Collections.Generic.List[object]]::new()
 $failures = [System.Collections.Generic.List[string]]::new()
 
@@ -139,8 +141,9 @@ try
 
             if ($testExitCode -ne 0 -or $null -eq $sampleFile)
             {
-                $failures.Add("pair $pair $mode failed (exit=$testExitCode, report=$( $sampleFile.FullName )); see $consoleLog")
-                continue
+                $failureMessage = "pair $pair $mode failed (exit=$testExitCode, report=$( $sampleFile.FullName )); see $consoleLog"
+                $failures.Add($failureMessage)
+                throw $failureMessage
             }
 
             $reportLines = Get-Content -LiteralPath $sampleFile.FullName
@@ -168,9 +171,11 @@ try
                     ([int]$values['pair'] -ne $pair) -or
                     ($values['path'] -ne $EntryPath) -or
                     ([int]$values['pid'] -ne [int]$workloadValues['processId']) -or
-                    ([int]$values['filterItems'] -ne [int]$workloadValues['carouselItems']))
+                    ([int]$values['filterItems'] -ne [int]$workloadValues['carouselItems']) -or
+                    ($workloadValues['sortCulture'] -ne 'zh-CN') -or
+                    ($values['sortCulture'] -ne 'zh-CN'))
             {
-                throw "Sample metadata does not match requested pair/mode/path or workload: $( $sampleFile.FullName )"
+                throw "Sample metadata does not match requested pair/mode/path/workload or fixed zh-CN culture: $( $sampleFile.FullName )"
             }
 
             $expectedPoolInitialSize = if ($mode -eq 'optimized')
@@ -198,7 +203,7 @@ try
                 PanelBudget = [int]$workloadValues['panelBudget']
                 PoolInitialSizes = $values['poolInitialSizes']
                 CarouselItems = [int]$workloadValues['carouselItems']
-                SortCulture = $workloadValues['sortCulture']
+                SortCulture = $values['sortCulture']
                 SetupAllocatedBytes = [long]$workloadValues['setupAllocatedBytes']
                 SetupGen0 = [int]$workloadValues['setupGen0']
                 SetupGen1 = [int]$workloadValues['setupGen1']
@@ -249,6 +254,38 @@ try
                 FilterControlDependencyLoaderMs = [double]::Parse($values['filterControlDependencyLoaderMs'], [Globalization.CultureInfo]::InvariantCulture)
                 FilterControlLoadCompleteMs = [double]::Parse($values['filterControlLoadCompleteMs'], [Globalization.CultureInfo]::InvariantCulture)
                 FilterControlsInitialisationMs = [double]::Parse($values['filterControlsInitialisationMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlBindingsMs = [double]::Parse($values['filterControlBindingsMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlEventBindingsMs = [double]::Parse($values['filterControlEventBindingsMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlRefreshMs = [double]::Parse($values['filterControlRefreshMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlInitialCriteriaMs = [double]::Parse($values['filterControlInitialCriteriaMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlUpdateSubtreeMs = [double]::Parse($values['filterControlUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterControlUpdateSubtreeAtMs = [double]::Parse($values['filterControlUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SongSelectUpdateSubtreeMs = [double]::Parse($values['songSelectUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SongSelectUpdateSubtreeAtMs = [double]::Parse($values['songSelectUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                CarouselUpdateSubtreeMs = [double]::Parse($values['carouselUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                CarouselUpdateSubtreeAtMs = [double]::Parse($values['carouselUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                MainMenuUpdateSubtreeMs = [double]::Parse($values['mainMenuUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                MainMenuUpdateSubtreeAtMs = [double]::Parse($values['mainMenuUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OsuScreenStackUpdateSubtreeMs = [double]::Parse($values['osuScreenStackUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OsuScreenStackUpdateSubtreeAtMs = [double]::Parse($values['osuScreenStackUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OsuGameUpdateSubtreeMs = [double]::Parse($values['osuGameUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OsuGameUpdateSubtreeAtMs = [double]::Parse($values['osuGameUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                ScreenOffsetUpdateSubtreeMs = [double]::Parse($values['screenOffsetUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                ScreenOffsetUpdateSubtreeAtMs = [double]::Parse($values['screenOffsetUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OverlayOffsetUpdateSubtreeMs = [double]::Parse($values['overlayOffsetUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OverlayOffsetUpdateSubtreeAtMs = [double]::Parse($values['overlayOffsetUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OverlayContentUpdateSubtreeMs = [double]::Parse($values['overlayContentUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                OverlayContentUpdateSubtreeAtMs = [double]::Parse($values['overlayContentUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                LeftFloatingOverlayUpdateSubtreeMs = [double]::Parse($values['leftFloatingOverlayUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                LeftFloatingOverlayUpdateSubtreeAtMs = [double]::Parse($values['leftFloatingOverlayUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                RightFloatingOverlayUpdateSubtreeMs = [double]::Parse($values['rightFloatingOverlayUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                RightFloatingOverlayUpdateSubtreeAtMs = [double]::Parse($values['rightFloatingOverlayUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                VolumeOverlayUpdateSubtreeMs = [double]::Parse($values['volumeOverlayUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                VolumeOverlayUpdateSubtreeAtMs = [double]::Parse($values['volumeOverlayUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SettingsOverlayUpdateSubtreeMs = [double]::Parse($values['settingsOverlayUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SettingsOverlayUpdateSubtreeAtMs = [double]::Parse($values['settingsOverlayUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
+                TopMostOverlayUpdateSubtreeMs = [double]::Parse($values['topMostOverlayUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                TopMostOverlayUpdateSubtreeAtMs = [double]::Parse($values['topMostOverlayUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 CarouselFilterStageMs = [double]::Parse($values['carouselFilterStageMs'], [Globalization.CultureInfo]::InvariantCulture)
                 CarouselFilterStageName = $values['carouselFilterStage']
                 NewItemsPresentedMs = [double]::Parse($values['newItemsPresentedMs'], [Globalization.CultureInfo]::InvariantCulture)
@@ -272,16 +309,20 @@ try
                 PanelLoadCompleteMs = [double]::Parse($values['panelLoadCompleteMs'], [Globalization.CultureInfo]::InvariantCulture)
                 PanelPrepareForUseMs = [double]::Parse($values['panelPrepareForUseMs'], [Globalization.CultureInfo]::InvariantCulture)
                 PanelUpdateMs = [double]::Parse($values['panelUpdateMs'], [Globalization.CultureInfo]::InvariantCulture)
+                PanelUpdateSubtreeMs = [double]::Parse($values['panelUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                PanelUpdateSubtreeAtMs = [double]::Parse($values['panelUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 SongSelectUpdateMs = [double]::Parse($values['songSelectUpdateMs'], [Globalization.CultureInfo]::InvariantCulture)
                 SetPanelLoadCompleteMs = [double]::Parse($values['setPanelLoadCompleteMs'], [Globalization.CultureInfo]::InvariantCulture)
                 SetPanelPrepareForUseMs = [double]::Parse($values['setPanelPrepareForUseMs'], [Globalization.CultureInfo]::InvariantCulture)
                 SetPanelBackgroundRetrievalMs = [double]::Parse($values['setPanelBackgroundRetrievalMs'], [Globalization.CultureInfo]::InvariantCulture)
                 SetPanelUpdateMs = [double]::Parse($values['setPanelUpdateMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SetPanelUpdateSubtreeMs = [double]::Parse($values['setPanelUpdateSubtreeMs'], [Globalization.CultureInfo]::InvariantCulture)
+                SetPanelUpdateSubtreeAtMs = [double]::Parse($values['setPanelUpdateSubtreeAtMs'], [Globalization.CultureInfo]::InvariantCulture)
                 CarouselPresentedAtEntry = [bool]::Parse($values['presentedAtEntry'])
                 FilteringAtEntry = [bool]::Parse($values['filteringAtEntry'])
                 Report = $sampleFile.FullName
             })
-            Write-Host "pair=$pair mode=$mode poolInitialSizes=$( $values['poolInitialSizes'] ) pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms filterControlLoad=$( $values['filterControlDependencyLoaderMs'] )ms filterControlsInit=$( $values['filterControlsInitialisationMs'] )ms filterStage=$( $values['carouselFilterStage'] ):$( $values['carouselFilterStageMs'] )ms carouselLoad=$( $values['carouselDependencyLoaderMs'] )ms snapshot=$( $values['carouselBeatmapSnapshotMs'] )ms loadComplete=$( $values['carouselLoadCompleteMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms"
+            Write-Host "pair=$pair mode=$mode poolInitialSizes=$( $values['poolInitialSizes'] ) pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms filterControlLoad=$( $values['filterControlDependencyLoaderMs'] )ms filterControlsInit=$( $values['filterControlsInitialisationMs'] )ms filterControlTree=$( $values['filterControlUpdateSubtreeMs'] )ms songSelectTree=$( $values['songSelectUpdateSubtreeMs'] )ms carouselTree=$( $values['carouselUpdateSubtreeMs'] )ms filterStage=$( $values['carouselFilterStage'] ):$( $values['carouselFilterStageMs'] )ms carouselLoad=$( $values['carouselDependencyLoaderMs'] )ms snapshot=$( $values['carouselBeatmapSnapshotMs'] )ms loadComplete=$( $values['carouselLoadCompleteMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms"
         }
     }
 }
@@ -356,6 +397,27 @@ if ($baseline.Count -eq $Pairs -and $optimized.Count -eq $Pairs)
     $worstFilterStage = $optimized | Sort-Object CarouselFilterStageMs -Descending | Select-Object -First 1
     $summary.Add("optimized slowest filter stage=$( $worstFilterStage.CarouselFilterStageName ):$($worstFilterStage.CarouselFilterStageMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("optimized filter-control maxima dependency=$(([double[]]$optimized.FilterControlDependencyLoaderMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms loadComplete=$(([double[]]$optimized.FilterControlLoadCompleteMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms initialise=$(([double[]]$optimized.FilterControlsInitialisationMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("optimized filter-control init phases bindings=$(([double[]]$optimized.FilterControlBindingsMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms eventBindings=$(([double[]]$optimized.FilterControlEventBindingsMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms refresh=$(([double[]]$optimized.FilterControlRefreshMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms initialCriteria=$(([double[]]$optimized.FilterControlInitialCriteriaMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("optimized subtree maxima filterControl=$(([double[]]$optimized.FilterControlUpdateSubtreeMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms songSelect=$(([double[]]$optimized.SongSelectUpdateSubtreeMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms carousel=$(([double[]]$optimized.CarouselUpdateSubtreeMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $peakFilterTree = $optimized | Sort-Object FilterControlUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakSongSelectTree = $optimized | Sort-Object SongSelectUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakMainMenuTree = $optimized | Sort-Object MainMenuUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakOsuScreenStackTree = $optimized | Sort-Object OsuScreenStackUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakOsuGameTree = $optimized | Sort-Object OsuGameUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakScreenOffsetTree = $optimized | Sort-Object ScreenOffsetUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakOverlayOffsetTree = $optimized | Sort-Object OverlayOffsetUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakOverlayContentTree = $optimized | Sort-Object OverlayContentUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakLeftFloatingOverlayTree = $optimized | Sort-Object LeftFloatingOverlayUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakRightFloatingOverlayTree = $optimized | Sort-Object RightFloatingOverlayUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakVolumeOverlayTree = $optimized | Sort-Object VolumeOverlayUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakSettingsOverlayTree = $optimized | Sort-Object SettingsOverlayUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakTopMostOverlayTree = $optimized | Sort-Object TopMostOverlayUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakCarouselTree = $optimized | Sort-Object CarouselUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakPanelTree = $optimized | Sort-Object PanelUpdateSubtreeMs -Descending | Select-Object -First 1
+    $peakSetPanelTree = $optimized | Sort-Object SetPanelUpdateSubtreeMs -Descending | Select-Object -First 1
+    $summary.Add("optimized subtree peaks game=$($peakOsuGameTree.OsuGameUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakOsuGameTree.OsuGameUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms screenOffset=$($peakScreenOffsetTree.ScreenOffsetUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakScreenOffsetTree.ScreenOffsetUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms overlayOffset=$($peakOverlayOffsetTree.OverlayOffsetUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakOverlayOffsetTree.OverlayOffsetUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms topMostOverlay=$($peakTopMostOverlayTree.TopMostOverlayUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakTopMostOverlayTree.TopMostOverlayUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms screenStack=$($peakOsuScreenStackTree.OsuScreenStackUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakOsuScreenStackTree.OsuScreenStackUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms songSelect=$($peakSongSelectTree.SongSelectUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakSongSelectTree.SongSelectUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms filterControl=$($peakFilterTree.FilterControlUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakFilterTree.FilterControlUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms carousel=$($peakCarouselTree.CarouselUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakCarouselTree.CarouselUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms panel=$($peakPanelTree.PanelUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakPanelTree.PanelUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms setPanel=$($peakSetPanelTree.SetPanelUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakSetPanelTree.SetPanelUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("optimized overlay descendant peaks content=$($peakOverlayContentTree.OverlayContentUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakOverlayContentTree.OverlayContentUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms leftFloating=$($peakLeftFloatingOverlayTree.LeftFloatingOverlayUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakLeftFloatingOverlayTree.LeftFloatingOverlayUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms rightFloating=$($peakRightFloatingOverlayTree.RightFloatingOverlayUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakRightFloatingOverlayTree.RightFloatingOverlayUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("optimized left-floating descendants volume=$($peakVolumeOverlayTree.VolumeOverlayUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakVolumeOverlayTree.VolumeOverlayUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms settings=$($peakSettingsOverlayTree.SettingsOverlayUpdateSubtreeMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms@$($peakSettingsOverlayTree.SettingsOverlayUpdateSubtreeAtMs.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $worstPauseInterval = $optimized | Sort-Object EntryMaxPauseIntervalMs -Descending | Select-Object -First 1
     $worstGcEvent = $optimized | Sort-Object EntryMaxGcEventMs -Descending | Select-Object -First 1
     $worstUpdate = $optimized | Sort-Object EntryMaxUpdateGapMs -Descending | Select-Object -First 1

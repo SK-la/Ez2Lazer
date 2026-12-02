@@ -128,6 +128,8 @@ namespace osu.Game.Screens.Select
         internal double MaxLoadCompleteMsForTest { get; private set; }
         internal double MaxPrepareForUseMsForTest { get; private set; }
         internal double MaxUpdateMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
         private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
 
@@ -759,6 +761,26 @@ namespace osu.Game.Screens.Select
 
             if (skillTagBindable != null)
                 ezDisplayTag.SetSkillTags(skillTagBindable.Value);
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
         }
 
         protected override void Update()
