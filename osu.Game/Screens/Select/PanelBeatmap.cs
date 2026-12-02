@@ -366,9 +366,6 @@ namespace osu.Game.Screens.Select
             });
             ezAnalysisFilter.BindValueChanged(_ => updateStarFilterIcon(), true);
 
-            // Only the selected card runs the live chart-skill recheck; the rest read the session cache.
-            Selected.BindValueChanged(s => ezDisplayTag.Selected = s.NewValue, true);
-
             if (loadCompleteStart != 0)
                 MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }

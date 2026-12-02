@@ -40,7 +40,7 @@ namespace osu.Game.Screens.Select
         public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken)
         {
             var criteria = getCriteria();
-            var itemList = items.ToList();
+            var itemList = items as List<CarouselItem> ?? items.ToList();
 
             bool groupedSets = BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
             bool usesDifficultyValues = criteria.Sort == SortMode.Difficulty;

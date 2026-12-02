@@ -79,8 +79,13 @@ namespace osu.Game.Screens.Select
         private Bindable<string> configSkillSortAxis = null!;
         private Bindable<string> configSkillGroupAxis = null!;
         private bool filteringControlsInitialised;
+        private bool filteringControlsInitialising;
+        private double filteringControlsInitialisationElapsedMs;
+        private double filteringControlsEventBindingsElapsedMs;
+        private FilteringControlsInitialisationPhase filteringControlsInitialisationPhase;
 
         internal bool FilteringControlsInitialisationPending => !filteringControlsInitialised;
+        internal bool FilteringControlsInitialisationInProgress => filteringControlsInitialising;
         internal double MaxDependencyLoaderMsForTest { get; private set; }
         internal double MaxLoadCompleteMsForTest { get; private set; }
         internal double MaxFilteringControlsInitialisationMsForTest { get; private set; }
@@ -88,6 +93,19 @@ namespace osu.Game.Screens.Select
         internal double MaxFilteringControlEventBindingsMsForTest { get; private set; }
         internal double MaxFilteringControlRefreshMsForTest { get; private set; }
         internal double MaxFilteringControlInitialCriteriaMsForTest { get; private set; }
+
+        private enum FilteringControlsInitialisationPhase
+        {
+            NotStarted,
+            RulesetAndSearchEvents,
+            FilterOptionEvents,
+            CollectionsSubscription,
+            UserStateEvents,
+            RefreshControls,
+            ApplyInitialCriteria,
+            Complete,
+        }
+
         internal double MaxUpdateSubtreeMsForTest { get; private set; }
         internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
@@ -416,9 +434,21 @@ namespace osu.Game.Screens.Select
             if (filteringControlsInitialised)
                 return;
 
-            long initialisationStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
-            filteringControlsInitialised = true;
-            long phaseStart = initialisationStart;
+            BeginFilteringControlsInitialisation();
+
+            while (filteringControlsInitialising)
+                AdvanceFilteringControlsInitialisation();
+        }
+
+        internal void BeginFilteringControlsInitialisation()
+        {
+            if (filteringControlsInitialised || filteringControlsInitialising)
+                return;
+
+            filteringControlsInitialising = true;
+            filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.RulesetAndSearchEvents;
+
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             difficultyRangeSlider.LowerBound = config.GetBindable<double>(OsuSetting.DisplayStarsMinimum);
             difficultyRangeSlider.UpperBound = config.GetBindable<double>(OsuSetting.DisplayStarsMaximum);
             config.BindWith(OsuSetting.ShowConvertedBeatmaps, showConvertedBeatmapsButton.Active);
@@ -433,13 +463,74 @@ namespace osu.Game.Screens.Select
 
             if (phaseStart != 0)
             {
-                MaxFilteringControlBindingsMsForTest = Math.Max(MaxFilteringControlBindingsMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
-                phaseStart = Stopwatch.GetTimestamp();
+                double elapsed = recordFilteringControlsInitialisationPhase(phaseStart);
+                MaxFilteringControlBindingsMsForTest = Math.Max(MaxFilteringControlBindingsMsForTest, elapsed);
             }
+        }
 
+        internal void AdvanceFilteringControlsInitialisation()
+        {
+            if (!filteringControlsInitialising)
+                return;
+
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+
+            switch (filteringControlsInitialisationPhase)
+            {
+                case FilteringControlsInitialisationPhase.RulesetAndSearchEvents:
+                    bindRulesetAndSearchEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.FilterOptionEvents;
+                    break;
+
+                case FilteringControlsInitialisationPhase.FilterOptionEvents:
+                    bindFilterOptionEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.CollectionsSubscription;
+                    break;
+
+                case FilteringControlsInitialisationPhase.CollectionsSubscription:
+                    bindCollectionsSubscription();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.UserStateEvents;
+                    break;
+
+                case FilteringControlsInitialisationPhase.UserStateEvents:
+                    bindUserStateEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.RefreshControls;
+                    break;
+
+                case FilteringControlsInitialisationPhase.RefreshControls:
+                    refreshFilteringControls();
+                    if (phaseStart != 0)
+                        MaxFilteringControlRefreshMsForTest = Math.Max(MaxFilteringControlRefreshMsForTest, recordFilteringControlsInitialisationPhase(phaseStart));
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.ApplyInitialCriteria;
+                    break;
+
+                case FilteringControlsInitialisationPhase.ApplyInitialCriteria:
+                    filteringControlsInitialising = false;
+                    filteringControlsInitialised = true;
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.Complete;
+                    updateCriteria();
+
+                    if (phaseStart != 0)
+                    {
+                        MaxFilteringControlInitialCriteriaMsForTest = Math.Max(MaxFilteringControlInitialCriteriaMsForTest, recordFilteringControlsInitialisationPhase(phaseStart));
+                        MaxFilteringControlsInitialisationMsForTest = filteringControlsInitialisationElapsedMs;
+                    }
+
+                    break;
+            }
+        }
+
+        private void bindRulesetAndSearchEvents()
+        {
             ruleset.BindValueChanged(_ =>
             {
-                // 切模式会顺带刷新技能轴和分组。那些控件自己也会请求筛选，这里收成一次。
+                if (filteringControlsInitialising)
+                    return;
+
                 criteriaUpdateSuppression++;
 
                 try
@@ -456,20 +547,17 @@ namespace osu.Game.Screens.Select
             });
             RightRadarMode.BindValueChanged(_ =>
             {
-                refreshSkillAxisDropdowns();
-                sortDropdown.NotifyRightRadarModeChanged();
-                groupDropdown.NotifyRightRadarModeChanged();
+                if (filteringControlsInitialising)
+                    return;
+
+                bool hasSkillAxes = refreshSkillAxisDropdowns();
+                sortDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
+                groupDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
                 updateCriteria();
             });
             mods.BindValueChanged(m =>
             {
-                // The following is a note carried from old song select and may not be a valid reason anymore:
-                // // Mods are updated once by the mod select overlay when song select is entered,
-                // // regardless of if there are any mods or any changes have taken place.
-                // // Updating the criteria here so early triggers a re-ordering of panels on song select, via... some mechanism.
-                // // Todo: Investigate/fix and potentially remove this.
-                // TODO: this might be simply removable with the new song select & carousel code.
-                if (m.NewValue.SequenceEqual(m.OldValue))
+                if (filteringControlsInitialising || currentCriteria == null || m.NewValue.SequenceEqual(m.OldValue))
                     return;
 
                 var rulesetCriteria = currentCriteria.RulesetCriteria;
@@ -479,14 +567,18 @@ namespace osu.Game.Screens.Select
 
             searchTextBox.Current.BindValueChanged(_ =>
             {
+                if (filteringControlsInitialising)
+                    return;
+
                 updateCriteria();
                 updateVisibleResultsActionAvailability();
             });
+        }
 
+        private void bindFilterOptionEvents()
+        {
             ScheduledDelegate? sliderDebounce = null;
 
-            // For slider dragging (where input events can arrive very often), even creating criteria can have
-            // overhead, especially when a collection is selected (see ToImmutableHashSet() call).
             void debouncedUpdateCriteria()
             {
                 sliderDebounce?.Cancel();
@@ -499,12 +591,16 @@ namespace osu.Game.Screens.Select
             showConvertedBeatmapsButton.Active.BindValueChanged(_ => updateCriteria());
             sortDropdown.Current.BindValueChanged(_ =>
             {
-                updateSkillAxisDropdownVisibility();
+                if (!filteringControlsInitialising)
+                    updateSkillAxisDropdownVisibility();
+
                 updateCriteria();
             });
             groupDropdown.Current.BindValueChanged(_ =>
             {
-                updateSkillAxisDropdownVisibility();
+                if (!filteringControlsInitialising)
+                    updateSkillAxisDropdownVisibility();
+
                 updateCriteria();
             });
             sortAxisDropdown.Current.BindValueChanged(e =>
@@ -520,42 +616,53 @@ namespace osu.Game.Screens.Select
                 updateCriteria();
             });
             configCollectionFilter.BindValueChanged(_ => updateCriteria());
+        }
+
+        private void bindCollectionsSubscription()
+        {
             collectionsSubscription = realm.RegisterForNotifications(r => r.All<BeatmapCollection>(), (_, changeSet) =>
             {
                 if (changeSet != null && groupDropdown.Current.Value.Value == GroupMode.Collections)
                     updateCriteria();
             });
+        }
 
+        private void bindUserStateEvents()
+        {
             localUser.BindValueChanged(_ => updateCriteria());
             localUserFavouriteBeatmapSets.BindCollectionChanged((_, _) => updateCriteria());
             ScopedBeatmapSet.BindValueChanged(_ => updateCriteria(clearScopedSet: false));
 
             csSelector.Current.BindValueChanged(_ => updateCriteria());
             ezAnalysisFilterButton.Active.BindValueChanged(_ => updateCriteria());
+        }
 
-            if (phaseStart != 0)
-            {
-                MaxFilteringControlEventBindingsMsForTest = Math.Max(MaxFilteringControlEventBindingsMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
-                phaseStart = Stopwatch.GetTimestamp();
-            }
-
-            refreshSkillAxisDropdowns();
+        private void refreshFilteringControls()
+        {
+            bool hasSkillAxes = refreshSkillAxisDropdowns();
+            sortDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
+            groupDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
             updateEzControlVisibility();
             updateVisibleResultsActionAvailability();
+        }
 
-            if (phaseStart != 0)
-            {
-                MaxFilteringControlRefreshMsForTest = Math.Max(MaxFilteringControlRefreshMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
-                phaseStart = Stopwatch.GetTimestamp();
-            }
+        private double recordFilteringControlsInitialisationPhase(long phaseStart)
+        {
+            if (phaseStart == 0)
+                return 0;
 
-            updateCriteria();
+            double elapsed = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+            filteringControlsInitialisationElapsedMs += elapsed;
+            return elapsed;
+        }
 
-            if (phaseStart != 0)
-                MaxFilteringControlInitialCriteriaMsForTest = Math.Max(MaxFilteringControlInitialCriteriaMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
+        private void recordFilteringControlsEventBindingPhase(long phaseStart)
+        {
+            if (phaseStart == 0)
+                return;
 
-            if (initialisationStart != 0)
-                MaxFilteringControlsInitialisationMsForTest = Stopwatch.GetElapsedTime(initialisationStart).TotalMilliseconds;
+            filteringControlsEventBindingsElapsedMs += recordFilteringControlsInitialisationPhase(phaseStart);
+            MaxFilteringControlEventBindingsMsForTest = Math.Max(MaxFilteringControlEventBindingsMsForTest, filteringControlsEventBindingsElapsedMs);
         }
 
         private void updateEzControlVisibility()
@@ -580,12 +687,13 @@ namespace osu.Game.Screens.Select
             updateSkillAxisDropdownVisibility();
         }
 
-        private void refreshSkillAxisDropdowns()
+        private bool refreshSkillAxisDropdowns()
         {
             var axes = buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, RightRadarMode.Value);
             sortAxisDropdown.SetAxes(axes, configSkillSortAxis.Value);
             groupAxisDropdown.SetAxes(axes, configSkillGroupAxis.Value);
             updateSkillAxisDropdownVisibility();
+            return axes.Length > 0;
         }
 
         private void updateSkillAxisDropdownVisibility()
@@ -615,7 +723,7 @@ namespace osu.Game.Screens.Select
                 configSkillGroupAxis.Value = string.Empty;
         }
 
-        private static List<SkillAxisDropdownItem> buildSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
+        private static SkillAxisDropdownItem[] buildSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
         {
             var items = new List<SkillAxisDropdownItem>();
 
@@ -657,7 +765,32 @@ namespace osu.Game.Screens.Select
                     break;
             }
 
-            return items;
+            return items.ToArray();
+        }
+
+        internal static bool HasSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
+        {
+            switch (rightRadarMode.SkillAxisSystemForChart(rulesetOnlineId))
+            {
+                case EzAnalysisSystem.KeyPattern:
+                    return rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID
+                           && EzKeyPatternAxisExtensions.RadarAxes.Length > 0;
+
+                case EzAnalysisSystem.Mina:
+                    return rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID
+                           && EzMinaSkillAxisExtensions.RadarAxes.Length > 0;
+
+                case EzAnalysisSystem.SSR:
+                    return EzSunnySrSkillAxisExtensions.ChartAxes.Length > 0;
+
+                case EzAnalysisSystem.PPP:
+                    return EzPPPSkillCatalog.SupportsRuleset(rulesetOnlineId)
+                           && EzPPPSkillCatalog.MetricsFor(rulesetOnlineId)
+                                               .Any(spec => spec.InRadar && !spec.MetricId.StartsWith("_pad", StringComparison.Ordinal));
+
+                default:
+                    return false;
+            }
         }
 
         private static string formatAxisConfig(EzAnalysisSystem system, string axisId)
@@ -762,7 +895,7 @@ namespace osu.Game.Screens.Select
 
         private void updateCriteria(bool clearScopedSet = true)
         {
-            if (criteriaUpdateSuppression > 0)
+            if (criteriaUpdateSuppression > 0 || filteringControlsInitialising)
                 return;
 
             if (clearScopedSet && ScopedBeatmapSet.Value != null)
@@ -948,9 +1081,9 @@ namespace osu.Game.Screens.Select
                 this.rightRadarMode = rightRadarMode;
             }
 
-            public void NotifyRightRadarModeChanged()
+            public void NotifyRightRadarModeChanged(bool hasSkillAxes)
             {
-                updateAvailableItems();
+                updateAvailableItems(hasSkillAxes);
                 updateCurrentFromConfig();
             }
 
@@ -975,7 +1108,12 @@ namespace osu.Game.Screens.Select
 
             private void updateAvailableItems()
             {
-                bool hasSkillAxes = buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value).Count > 0;
+                bool hasSkillAxes = HasSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value);
+                updateAvailableItems(hasSkillAxes);
+            }
+
+            private void updateAvailableItems(bool hasSkillAxes)
+            {
                 Items = Enum.GetValues<SortMode>().Where(m => m != SortMode.SkillAxis || hasSkillAxes).ToArray();
             }
 
@@ -1017,11 +1155,11 @@ namespace osu.Game.Screens.Select
             {
             }
 
-            public void SetAxes(IReadOnlyList<SkillAxisDropdownItem> axes, string? preferredConfig)
+            public void SetAxes(SkillAxisDropdownItem[] axes, string? preferredConfig)
             {
-                Items = axes.ToArray();
+                Items = axes;
 
-                if (axes.Count == 0)
+                if (axes.Length == 0)
                 {
                     Current.Value = null!;
                     return;
@@ -1046,6 +1184,9 @@ namespace osu.Game.Screens.Select
             private readonly IBindable<EzRadarDisplayMode> rightRadarMode;
 
             private Bindable<GroupMode> configGroupMode { get; } = new Bindable<GroupMode>();
+            private bool variantInformationLoaded;
+            private bool hasVariantGroup;
+            private LocalisableString variantDescription;
 
             public GroupModeDropdown(LocalisableString label, IBindable<EzRadarDisplayMode> rightRadarMode)
                 : base(label)
@@ -1053,9 +1194,13 @@ namespace osu.Game.Screens.Select
                 this.rightRadarMode = rightRadarMode;
             }
 
-            public void NotifyRightRadarModeChanged()
+            public void NotifyRightRadarModeChanged(bool hasSkillAxes)
             {
-                updateAvailableItems();
+                if (variantInformationLoaded)
+                    updateAvailableItems(hasSkillAxes);
+                else
+                    updateAvailableItems();
+
                 updateCurrentFromConfig();
             }
 
@@ -1085,6 +1230,16 @@ namespace osu.Game.Screens.Select
             private void updateAvailableItems()
             {
                 var rulesetInstance = ruleset.Value.CreateInstance();
+                hasVariantGroup = rulesetInstance.GameplayVariants.Count() > 1;
+                variantDescription = rulesetInstance.VariantDescription;
+                variantInformationLoaded = true;
+
+                bool hasSkillAxes = HasSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value);
+                updateAvailableItems(hasSkillAxes);
+            }
+
+            private void updateAvailableItems(bool hasSkillAxes)
+            {
                 var items = new List<GroupModeDropdownItem>();
 
                 foreach (var item in Enum.GetValues<GroupMode>())
@@ -1096,7 +1251,7 @@ namespace osu.Game.Screens.Select
                             break;
 
                         case GroupMode.SkillAxis:
-                            if (buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value).Count == 0)
+                            if (!hasSkillAxes)
                                 break;
 
                             items.Add(new GroupModeDropdownItem(GroupMode.SkillAxis, EzSongSelectStrings.SKILL_AXIS));
@@ -1107,10 +1262,10 @@ namespace osu.Game.Screens.Select
                             break;
 
                         case GroupMode.Variant:
-                            if (rulesetInstance.GameplayVariants.Count() <= 1)
+                            if (!hasVariantGroup)
                                 break;
 
-                            items.Add(new GroupModeDropdownItem(GroupMode.Variant, rulesetInstance.VariantDescription));
+                            items.Add(new GroupModeDropdownItem(GroupMode.Variant, variantDescription));
                             break;
                     }
                 }
