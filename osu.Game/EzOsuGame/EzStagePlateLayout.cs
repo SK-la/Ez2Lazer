@@ -79,6 +79,12 @@ namespace osu.Game.EzOsuGame
         public Dictionary<string, List<EzStagePlateKey>>? Keys { get; set; }
 
         /// <summary>
+        /// 各键数的下落列布局，键为键数，列表按列索引排列。
+        /// </summary>
+        [JsonPropertyName("columns")]
+        public Dictionary<string, List<EzStageColumnLayout>?>? Columns { get; set; }
+
+        /// <summary>
         /// 某键数的按键槽位；未声明时返回 <c>null</c>。
         /// </summary>
         public IReadOnlyList<EzStagePlateKey>? GetKeys(int keyMode)
@@ -87,6 +93,18 @@ namespace osu.Game.EzOsuGame
                 return null;
 
             return keys.Count > 0 ? keys : null;
+        }
+
+        public EzStageColumnLayout? GetColumnLayout(int keyMode, int columnIndex)
+        {
+            if (columnIndex < 0
+                || Columns == null
+                || !Columns.TryGetValue(keyMode.ToString(CultureInfo.InvariantCulture), out List<EzStageColumnLayout>? columns)
+                || columns == null
+                || columnIndex >= columns.Count)
+                return null;
+
+            return columns[columnIndex];
         }
 
         public static EzStagePlateLayout? TryLoad(EzResourceStore resource, string stageName)
@@ -292,6 +310,111 @@ namespace osu.Game.EzOsuGame
                 return index < 0 ? null : path[..index] + "Press" + path[(index + 4)..];
             }
         }
+    }
+
+    /// <summary>
+    /// Layout settings for one Mania column in a stage layout.
+    /// </summary>
+    public sealed class EzStageColumnLayout
+    {
+        /// <summary>
+        /// Whether the column's visual content is drawn.
+        /// </summary>
+        [JsonPropertyName("visible")]
+        public bool Visible { get; set; } = true;
+
+        /// <summary>
+        /// Visual order relative to other columns. Higher values are drawn in front.
+        /// </summary>
+        [JsonPropertyName("layerOrder")]
+        public int? LayerOrder { get; set; }
+
+        /// <summary>
+        /// Width multiplier applied after the configured column width.
+        /// </summary>
+        [JsonPropertyName("widthRatio")]
+        public float WidthRatio { get; set; } = 1;
+
+        /// <summary>
+        /// Height as a ratio of the available stage height.
+        /// </summary>
+        [JsonPropertyName("heightRatio")]
+        public float HeightRatio { get; set; } = 1;
+
+        /// <summary>
+        /// Horizontal offset as a ratio of the available stage width.
+        /// </summary>
+        [JsonPropertyName("offsetX")]
+        public float OffsetX { get; set; }
+
+        /// <summary>
+        /// Vertical offset as a ratio of the available stage height.
+        /// </summary>
+        [JsonPropertyName("offsetY")]
+        public float OffsetY { get; set; }
+
+        /// <summary>
+        /// Optional independent touch-receptor rectangle in normalized screen coordinates.
+        /// </summary>
+        [JsonPropertyName("touchArea")]
+        public EzStageColumnTouchArea? TouchArea { get; set; }
+
+        /// <summary>
+        /// Gets a positive width ratio, falling back to one when the configured value is invalid.
+        /// </summary>
+        public float GetWidthRatio() => getPositiveRatio(WidthRatio);
+
+        /// <summary>
+        /// Gets a positive height ratio, falling back to one when the configured value is invalid.
+        /// </summary>
+        public float GetHeightRatio() => getPositiveRatio(HeightRatio);
+
+        /// <summary>
+        /// Converts the normalized offsets to coordinates in the available stage size.
+        /// </summary>
+        public Vector2 GetOffset(Vector2 availableSize) => new Vector2(OffsetX * availableSize.X, OffsetY * availableSize.Y);
+
+        /// <summary>
+        /// Gets the configured visual order, or the supplied default when no order is configured.
+        /// </summary>
+        public int GetLayerOrder(int defaultOrder) => LayerOrder ?? defaultOrder;
+
+        private static float getPositiveRatio(float ratio) => float.IsFinite(ratio) && ratio > 0 ? ratio : 1;
+    }
+
+    /// <summary>
+    /// Independent touch-receptor bounds for one Mania column.
+    /// </summary>
+    public sealed class EzStageColumnTouchArea
+    {
+        /// <summary>
+        /// Horizontal center position from the left edge of the screen, normalized to screen width.
+        /// </summary>
+        [JsonPropertyName("x")]
+        public float X { get; set; }
+
+        /// <summary>
+        /// Vertical center position from the top edge of the screen, normalized to screen height.
+        /// </summary>
+        [JsonPropertyName("y")]
+        public float Y { get; set; }
+
+        /// <summary>
+        /// Receptor width normalized to screen width.
+        /// </summary>
+        [JsonPropertyName("width")]
+        public float Width { get; set; }
+
+        /// <summary>
+        /// Receptor height normalized to screen height.
+        /// </summary>
+        [JsonPropertyName("height")]
+        public float Height { get; set; }
+
+        /// <summary>
+        /// Whether the rectangle has finite coordinates and positive dimensions.
+        /// </summary>
+        public bool IsValid => float.IsFinite(X) && float.IsFinite(Y) && float.IsFinite(Width) && float.IsFinite(Height) && Width > 0 && Height > 0;
     }
 
     internal sealed class EzStagePlateMeter : EzStagePlateElement

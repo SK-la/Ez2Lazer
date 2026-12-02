@@ -50,6 +50,8 @@ namespace osu.Game.Rulesets.Mania.UI
 
         public Column[] Columns => columnFlow.Content;
         private readonly ColumnFlow<Column> columnFlow;
+        private readonly Drawable[] columnBackgroundProxies;
+        private readonly Drawable[] columnTopLevelProxies;
 
         private readonly JudgementContainer<DrawableManiaJudgement> judgements;
         private readonly JudgementPooler<DrawableManiaJudgement> judgementPooler;
@@ -76,8 +78,12 @@ namespace osu.Game.Rulesets.Mania.UI
         [Resolved]
         private Ez2ConfigManager ezSkinConfig { get; set; } = null!;
 
+        [Resolved]
+        private EzLocalTextureFactory ezTextureFactory { get; set; } = null!;
+
         // private Bindable<double> osuConfigDim = null!;
         private Bindable<double> columnDim = null!;
+        private Bindable<string>? stageName;
 
         private readonly Box dimBox;
         public readonly SkinnableDrawable StageBackground;
@@ -152,7 +158,7 @@ namespace osu.Game.Rulesets.Mania.UI
                                 Child = HitObjectContainer,
                             }
                         },
-                        columnFlow = new ColumnFlow<Column>(definition)
+                        columnFlow = new EzStageColumnFlow(definition)
                         {
                             RelativeSizeAxes = Axes.Y,
                         },
@@ -183,6 +189,8 @@ namespace osu.Game.Rulesets.Mania.UI
             };
 
             int displayColumns = ManiaPlayfieldLayoutHelper.GetDisplayColumnCount(definition);
+            columnBackgroundProxies = new Drawable[displayColumns];
+            columnTopLevelProxies = new Drawable[displayColumns];
 
             for (int i = 0; i < displayColumns; i++)
             {
@@ -194,11 +202,18 @@ namespace osu.Game.Rulesets.Mania.UI
                 {
                     c.RelativeSizeAxes = Axes.Both;
                     c.Width = 1;
+                    c.Anchor = Anchor.Centre;
+                    c.Origin = Anchor.Centre;
                     c.Action.Value = action;
                 });
 
-                topLevelContainer.Add(column.TopLevelContainer.CreateProxy());
-                columnBackgrounds.Add(column.BackgroundContainer.CreateProxy());
+                Drawable topLevelProxy = column.TopLevelContainer.CreateProxy();
+                Drawable backgroundProxy = column.BackgroundContainer.CreateProxy();
+
+                columnTopLevelProxies[i] = topLevelProxy;
+                columnBackgroundProxies[i] = backgroundProxy;
+                topLevelContainer.Add(topLevelProxy);
+                columnBackgrounds.Add(backgroundProxy);
                 columnFlow.SetContentForColumn(i, column);
                 AddNested(column);
             }
@@ -235,6 +250,29 @@ namespace osu.Game.Rulesets.Mania.UI
 
             var stagePanelEnabled = ezSkinConfig.GetBindable<bool>(Ez2Setting.StagePanelEnabled);
             stagePanelEnabled.BindValueChanged(setStagePanelVisible, true);
+
+            stageName = ezSkinConfig.GetBindable<string>(Ez2Setting.StageName);
+            stageName.ValueChanged += onStageNameChanged;
+            updateColumnVisuals();
+        }
+
+        private void onStageNameChanged(ValueChangedEvent<string> _)
+            => updateColumnVisuals();
+
+        private void updateColumnVisuals()
+        {
+            for (int i = 0; i < Columns.Length; i++)
+            {
+                EzStageColumnLayout? layout = ezTextureFactory.GetStageColumnLayout(Definition.Columns, i);
+                float alpha = layout == null || layout.Visible ? 1 : 0;
+                float depth = -(float)(layout?.GetLayerOrder(i) ?? i);
+
+                Columns[i].SetVisualAlpha(alpha);
+                columnBackgroundProxies[i].Alpha = alpha;
+                columnBackgroundProxies[i].Depth = depth;
+                columnTopLevelProxies[i].Alpha = alpha;
+                columnTopLevelProxies[i].Depth = depth;
+            }
         }
 
         private void setStagePanelVisible(ValueChangedEvent<bool> b)
@@ -275,6 +313,9 @@ namespace osu.Game.Rulesets.Mania.UI
         {
             // must happen before children are disposed in base call to prevent illegal accesses to the judgement pool.
             NewResult -= OnNewResult;
+
+            if (stageName.IsNotNull())
+                stageName.ValueChanged -= onStageNameChanged;
 
             base.Dispose(isDisposing);
 

@@ -785,6 +785,12 @@ namespace osu.Game.EzOsuGame
         }
 
         /// <summary>
+        /// Gets the stage JSON settings for one gameplay column, if configured.
+        /// </summary>
+        public EzStageColumnLayout? GetStageColumnLayout(int keyMode, int columnIndex)
+            => getPlateLayout()?.GetColumnLayout(keyMode, columnIndex);
+
+        /// <summary>
         /// 当前舞台的按键动画帧率（keybase 与 keypress 共用），由 stage layout 的 <c>keyPressFps</c> 声明；
         /// 未声明或非正数时为 <see cref="EzStagePlateLayout.DEFAULT_KEY_PRESS_FPS"/>（与旧固定帧长等价）。
         /// </summary>
