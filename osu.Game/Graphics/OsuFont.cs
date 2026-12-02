@@ -65,7 +65,7 @@ namespace osu.Game.Graphics
         /// <summary>
         /// The default font.
         /// </summary>
-        public static FontUsage Default => GetFont(weight: FontWeight.Medium);
+        public static FontUsage Default => GetFont(weight: FontWeight.Regular);
 
         /// <summary>
         /// Font face for numeric display.
@@ -128,7 +128,7 @@ namespace osu.Game.Graphics
         /// <summary>
         /// Retrieves a <see cref="FontUsage"/>.
         /// </summary>
-        public static FontUsage GetFont(Typeface typeface = Typeface.Torus, float size = DEFAULT_FONT_SIZE, FontWeight weight = FontWeight.Medium, bool italics = false, bool fixedWidth = false)
+        public static FontUsage GetFont(Typeface typeface = Typeface.Torus, float size = DEFAULT_FONT_SIZE, FontWeight weight = FontWeight.Regular, bool italics = false, bool fixedWidth = false)
         {
             string familyString = GetFamilyString(typeface);
 
