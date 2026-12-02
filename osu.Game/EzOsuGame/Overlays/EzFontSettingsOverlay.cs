@@ -18,6 +18,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
+using osu.Framework.Text;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Fonts;
@@ -51,7 +52,7 @@ namespace osu.Game.EzOsuGame.Overlays
         private IDisposable? duckOperation;
         private IReadOnlyList<EzSystemFontEntry> catalogEntries = Array.Empty<EzSystemFontEntry>();
         private IReadOnlyList<EzSystemFontEntry> emojiCatalogEntries = Array.Empty<EzSystemFontEntry>();
-        private readonly HashSet<string> failedFontPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> failedFontFaces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Faces currently loaded into <see cref="dialogFonts"/>, keyed by font file path. A face stays loaded while at
@@ -439,7 +440,7 @@ namespace osu.Game.EzOsuGame.Overlays
             lock (fontRegisterLock)
             {
                 foreach (var face in activeFaces.Values)
-                    dialogFonts?.RemoveTextureStore(face.Store);
+                    releaseFaceStores(face);
 
                 activeFaces.Clear();
             }
@@ -551,48 +552,42 @@ namespace osu.Game.EzOsuGame.Overlays
             if (entry == null)
                 return null;
 
+            string key = getFaceKey(entry.Value.Path, entry.Value.FaceIndex);
+
             lock (fontRegisterLock)
             {
-                if (failedFontPaths.Contains(entry.Value.Path))
+                if (failedFontFaces.Contains(key))
                     return null;
 
-                if (!activeFaces.TryGetValue(entry.Value.Path, out var face))
-                    activeFaces[entry.Value.Path] = face = new FaceLease($"EzDlg-{Interlocked.Increment(ref sharedLookupSerial)}", entry.Value.Path);
+                if (!activeFaces.TryGetValue(key, out var face))
+                    activeFaces[key] = face = new FaceLease($"EzDlg-{Interlocked.Increment(ref sharedLookupSerial)}", entry.Value.Path, entry.Value.FaceIndex);
 
                 face.RefCount++;
 
-                return face.LoadTask ??= loadFaceAsync(entry.Value.Path, entry.Value.FaceIndex);
+                return face.LoadTask ??= loadFaceAsync(face);
             }
         }
 
-        private async Task<string?> loadFaceAsync(string path, int faceIndex)
+        private async Task<string?> loadFaceAsync(FaceLease lease)
         {
-            FaceLease? lease;
-
-            lock (fontRegisterLock)
-            {
-                if (!activeFaces.TryGetValue(path, out lease))
-                    return null;
-            }
-
-            var store = new OutlineGlyphStore(path, lease.LookupId, faceIndex);
+            var store = new EzSystemFontFaceStore(renderer, lease.Path, lease.FaceIndex);
 
             try
             {
-                await store.LoadFontAsync().ConfigureAwait(false);
+                await store.AddInstanceAsync(null, lease.LookupId).ConfigureAwait(false);
             }
             catch (Exception)
             {
-                return await discardFaceAsync(path, lease, store).ConfigureAwait(false);
+                return await discardFaceAsync(lease, store).ConfigureAwait(false);
             }
 
             return await handOverToDialog(lease, store).ConfigureAwait(false);
         }
 
-        private void registerPreviewVariant(string family, string rootLookupId, bool bold, bool italic)
+        private Task? registerPreviewVariant(string family, string rootLookupId, bool bold, bool italic)
         {
             if (!bold && !italic)
-                return;
+                return null;
 
             string weight = bold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular);
             string variantName = new FontUsage(rootLookupId, 18, weight, italic).FontName;
@@ -600,49 +595,51 @@ namespace osu.Game.EzOsuGame.Overlays
             lock (fontRegisterLock)
             {
                 var entry = EzSystemFontCatalog.FindByFamily(family);
+                string key = entry == null ? string.Empty : getFaceKey(entry.Value.Path, entry.Value.FaceIndex);
 
-                if (entry == null || !activeFaces.TryGetValue(entry.Value.Path, out var lease) || lease.Store == null)
-                    return;
+                if (entry == null || !activeFaces.TryGetValue(key, out var lease) || lease.Store == null)
+                    return null;
 
-                if (!lease.RegisteredVariants.Add(variantName))
-                    return;
+                if (lease.RegisteredVariants.TryGetValue(variantName, out var loadTask))
+                    return loadTask;
 
                 EzSystemFontStyleFace? styleFace = EzSystemFontCatalog.FindStyleFace(family, bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic);
                 styleFace ??= EzSystemFontCatalog.FindStyleFace(family, bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic: false);
                 styleFace ??= new EzSystemFontStyleFace(entry.Value, EzSystemFontFaceInfoReader.Read(entry.Value.Path, entry.Value.FaceIndex));
 
-                if (styleFace.Value.Info.IsVariable && styleFace.Value.Entry.FaceIndex == 0)
+                FontVariation? variation = styleFace.Value.Info.IsVariable
+                    ? styleFace.Value.Info.CreateVariation(bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic && styleFace.Value.Info.SupportsItalic)
+                    : null;
+
+                string variantFaceKey = getFaceKey(styleFace.Value.Entry.Path, styleFace.Value.Entry.FaceIndex);
+                EzSystemFontFaceStore variantStore;
+
+                if (variantFaceKey == lease.Key)
+                    variantStore = lease.Store;
+                else if (!lease.VariantStores.TryGetValue(variantFaceKey, out variantStore!))
                 {
-                    var variableStore = new OutlineFontStore(
-                        renderer,
-                        new ResourceStore<byte[]>(new FileResourceStore(styleFace.Value.Entry.Path)),
-                        System.IO.Path.GetFileNameWithoutExtension(styleFace.Value.Entry.Path));
-                    variableStore.AddInstance(
-                        styleFace.Value.Info.CreateVariation(bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic && styleFace.Value.Info.SupportsItalic),
-                        variantName);
-                    dialogFonts!.AddStore(variableStore);
-                    lease.VariableStores.Add(variableStore);
+                    variantStore = new EzSystemFontFaceStore(renderer, styleFace.Value.Entry.Path, styleFace.Value.Entry.FaceIndex);
+                    dialogFonts!.AddStore(variantStore);
+                    lease.VariantStores.Add(variantFaceKey, variantStore);
                 }
-                else
-                {
-                    var variantStore = new OutlineGlyphStore(styleFace.Value.Entry.Path, variantName, styleFace.Value.Entry.FaceIndex);
-                    dialogFonts!.AddTextureSource(variantStore);
-                    lease.VariantStores.Add(variantStore);
-                }
+
+                loadTask = variantStore.AddInstanceAsync(variation, variantName);
+                lease.RegisteredVariants.Add(variantName, loadTask);
+                return loadTask;
             }
         }
 
         /// <summary>
         /// Records an unloadable face and disposes the store it built.
         /// </summary>
-        private Task<string?> discardFaceAsync(string path, FaceLease lease, OutlineGlyphStore store)
+        private Task<string?> discardFaceAsync(FaceLease lease, EzSystemFontFaceStore store)
         {
             lock (fontRegisterLock)
             {
-                failedFontPaths.Add(path);
+                failedFontFaces.Add(lease.Key);
 
-                if (activeFaces.TryGetValue(path, out var current) && ReferenceEquals(current, lease))
-                    activeFaces.Remove(path);
+                if (activeFaces.TryGetValue(lease.Key, out var current) && ReferenceEquals(current, lease))
+                    activeFaces.Remove(lease.Key);
             }
 
             store.Dispose();
@@ -658,7 +655,7 @@ namespace osu.Game.EzOsuGame.Overlays
         /// scheduled but never runs (the overlay closed in the meantime) leaves the face to its finalizer, which closes
         /// the FreeType handle.
         /// </remarks>
-        private Task<string?> handOverToDialog(FaceLease lease, OutlineGlyphStore store)
+        private Task<string?> handOverToDialog(FaceLease lease, EzSystemFontFaceStore store)
         {
             var tcs = new TaskCompletionSource<string?>();
 
@@ -678,7 +675,7 @@ namespace osu.Game.EzOsuGame.Overlays
         /// <summary>
         /// Drops a face that was never handed over. Nothing else holds it, so disposing off the update thread is safe.
         /// </summary>
-        private static Task<string?> abandonFace(OutlineGlyphStore store)
+        private static Task<string?> abandonFace(EzSystemFontFaceStore store)
         {
             store.Dispose();
             return Task.FromResult<string?>(null);
@@ -688,12 +685,12 @@ namespace osu.Game.EzOsuGame.Overlays
         /// Takes ownership of <paramref name="store"/> when the lease still wants it, and disposes it otherwise.
         /// Runs on the update thread.
         /// </summary>
-        private string? attachFace(FaceLease lease, OutlineGlyphStore store)
+        private string? attachFace(FaceLease lease, EzSystemFontFaceStore store)
         {
             lock (fontRegisterLock)
             {
                 if (dialogFontsActive
-                    && activeFaces.TryGetValue(lease.Path, out var current)
+                    && activeFaces.TryGetValue(lease.Key, out var current)
                     && ReferenceEquals(current, lease))
                 {
                     ensureDialogFontStore();
@@ -701,7 +698,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     if (dialogFonts != null)
                     {
                         lease.Store = store;
-                        dialogFonts.AddTextureSource(store);
+                        dialogFonts.AddStore(store);
                         return lease.LookupId;
                     }
                 }
@@ -725,17 +722,18 @@ namespace osu.Game.EzOsuGame.Overlays
             if (entry == null)
                 return;
 
+            string key = getFaceKey(entry.Value.Path, entry.Value.FaceIndex);
             FaceLease? released = null;
 
             lock (fontRegisterLock)
             {
-                if (!activeFaces.TryGetValue(entry.Value.Path, out var face))
+                if (!activeFaces.TryGetValue(key, out var face))
                     return;
 
                 if (--face.RefCount > 0)
                     return;
 
-                activeFaces.Remove(entry.Value.Path);
+                activeFaces.Remove(key);
                 released = face;
             }
 
@@ -745,23 +743,26 @@ namespace osu.Game.EzOsuGame.Overlays
             if (store == null)
                 return;
 
-            dialogFonts?.RemoveTextureStore(store);
+            fonts.EvictGlyphCache(name => name == released.LookupId || name.StartsWith($"{released.LookupId}-", StringComparison.Ordinal));
+            releaseFaceStores(released);
+        }
 
-            foreach (var variantStore in released.VariantStores)
+        private void releaseFaceStores(FaceLease face)
+        {
+            if (face.Store != null)
             {
-                dialogFonts?.RemoveTextureStore(variantStore);
+                dialogFonts?.RemoveStore(face.Store);
+                face.Store.Dispose();
+                face.Store = null;
+            }
+
+            foreach (var variantStore in face.VariantStores.Values)
+            {
+                dialogFonts?.RemoveStore(variantStore);
                 variantStore.Dispose();
             }
 
-            foreach (var variableStore in released.VariableStores)
-            {
-                dialogFonts?.RemoveStore(variableStore);
-                variableStore.Dispose();
-            }
-
-            fonts.EvictGlyphCache(name => name == released.LookupId || name.StartsWith($"{released.LookupId}-", StringComparison.Ordinal));
-            released.Store = null;
-            store.Dispose();
+            face.VariantStores.Clear();
         }
 
         private bool tryGetRegisteredLookupId(string family, out string lookupId)
@@ -773,15 +774,19 @@ namespace osu.Game.EzOsuGame.Overlays
             if (entry == null)
                 return false;
 
+            string key = getFaceKey(entry.Value.Path, entry.Value.FaceIndex);
+
             lock (fontRegisterLock)
             {
-                if (!activeFaces.TryGetValue(entry.Value.Path, out var face) || face.Store == null)
+                if (!activeFaces.TryGetValue(key, out var face) || face.Store == null)
                     return false;
 
                 lookupId = face.LookupId;
                 return true;
             }
         }
+
+        private static string getFaceKey(string path, int faceIndex) => $"{path}\0{faceIndex}";
 
         private static void fireAndForget(Task task)
         {
@@ -799,18 +804,21 @@ namespace osu.Game.EzOsuGame.Overlays
         {
             public readonly string LookupId;
             public readonly string Path;
+            public readonly int FaceIndex;
+            public readonly string Key;
 
-            public OutlineGlyphStore? Store;
+            public EzSystemFontFaceStore? Store;
             public Task<string?>? LoadTask;
             public int RefCount;
-            public readonly HashSet<string> RegisteredVariants = new HashSet<string>(StringComparer.Ordinal);
-            public readonly List<OutlineGlyphStore> VariantStores = new List<OutlineGlyphStore>();
-            public readonly List<OutlineFontStore> VariableStores = new List<OutlineFontStore>();
+            public readonly Dictionary<string, Task> RegisteredVariants = new Dictionary<string, Task>(StringComparer.Ordinal);
+            public readonly Dictionary<string, EzSystemFontFaceStore> VariantStores = new Dictionary<string, EzSystemFontFaceStore>(StringComparer.OrdinalIgnoreCase);
 
-            public FaceLease(string lookupId, string path)
+            public FaceLease(string lookupId, string path, int faceIndex)
             {
                 LookupId = lookupId;
                 Path = path;
+                FaceIndex = faceIndex;
+                Key = getFaceKey(path, faceIndex);
             }
         }
 
@@ -985,13 +993,45 @@ namespace osu.Game.EzOsuGame.Overlays
                     return;
                 }
 
+                int id = Interlocked.Increment(ref requestId);
+
                 if (heldBold || heldItalic)
                 {
-                    owner.registerPreviewVariant(heldFamily!, lookupId, heldBold, heldItalic);
-                    applyFont(new FontUsage(lookupId, size, heldBold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular), heldItalic));
+                    bool bold = heldBold;
+                    bool italic = heldItalic;
+                    Task? loadTask = owner.registerPreviewVariant(heldFamily!, lookupId, bold, italic);
+
+                    if (loadTask != null)
+                    {
+                        fireAndForget(applyVariantWhenLoadedAsync(id, lookupId, bold, italic, loadTask));
+                        return;
+                    }
                 }
-                else
-                    applyFont(new FontUsage(lookupId, size));
+
+                applyFont(new FontUsage(lookupId, size));
+            }
+
+            private async Task applyVariantWhenLoadedAsync(int id, string lookupId, bool bold, bool italic, Task loadTask)
+            {
+                try
+                {
+                    await loadTask.ConfigureAwait(false);
+                }
+                catch
+                {
+                    bold = false;
+                    italic = false;
+                }
+
+                owner.Schedule(() =>
+                {
+                    if (Volatile.Read(ref requestId) != id)
+                        return;
+
+                    applyFont(bold || italic
+                        ? new FontUsage(lookupId, size, bold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular), italic)
+                        : new FontUsage(lookupId, size));
+                });
             }
 
             private void applyFallbackFont()
