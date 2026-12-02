@@ -11,6 +11,16 @@ namespace osu.Game.EzOsuGame.Startup
         void ScheduleSettingsPreload();
 
         /// <summary>
+        /// Temporarily pause hidden settings preparation while Song Select performs its initial load.
+        /// </summary>
+        void PauseSettingsPreload();
+
+        /// <summary>
+        /// Resume hidden settings preparation after Song Select's initial load.
+        /// </summary>
+        void ResumeSettingsPreload();
+
+        /// <summary>
         /// Emit a snapshot of preload state to the startup trace log.
         /// </summary>
         void LogStatus(string context);

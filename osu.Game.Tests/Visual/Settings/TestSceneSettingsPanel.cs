@@ -225,10 +225,11 @@ namespace osu.Game.Tests.Visual.Settings
             AddUntilStep("settings shell ready", () => settings.AreSectionsReadyForDisplay);
             AddStep("search deferred weather controls", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = "playfield");
             AddUntilStep("weather control is mounted and matched", () => settings.SectionsContainer
-                                                                              .ChildrenOfType<EzWeatherSettings>()
-                                                                              .SelectMany(weather => weather.ChildrenOfType<SettingsItemV2>())
-                                                                              .Any(item => item.IsPresent
-                                                                                            && item.FilterTerms.Any(term => term.ToString().Contains("playfield", StringComparison.OrdinalIgnoreCase))));
+                                                                                 .ChildrenOfType<EzWeatherSettings>()
+                                                                                 .SelectMany(weather => weather.ChildrenOfType<SettingsItemV2>())
+                                                                                 .Any(item => item.IsPresent
+                                                                                              && item.FilterTerms.Any(term =>
+                                                                                                  term.ToString().Contains("playfield", StringComparison.OrdinalIgnoreCase))));
         }
 
         [Test]
@@ -261,8 +262,8 @@ namespace osu.Game.Tests.Visual.Settings
                 settings.ChildrenOfType<SidebarIconButton>().Single(button => button.Section == target).TriggerClick();
             });
             AddUntilStep("audio device setting loaded", () => target.ChildrenOfType<AudioDevicesSettings>()
-                                                                  .SelectMany(section => section.ChildrenOfType<SettingsItemV2>())
-                                                                  .Any(item => item.IsLoaded));
+                                                                    .SelectMany(section => section.ChildrenOfType<SettingsItemV2>())
+                                                                    .Any(item => item.IsLoaded));
         }
 
         [Test]
@@ -376,6 +377,30 @@ namespace osu.Game.Tests.Visual.Settings
         }
 
         [Test]
+        public void TestPauseAndResumeHiddenSettingsPreload()
+        {
+            int mountedSectionsWhenPaused = 0;
+
+            AddUntilStep("settings panel is loaded before preloading", () => settings.IsLoaded);
+            AddStep("begin settings preload while hidden", () => settings.BeginLoadingSections());
+            AddStep("pause hidden settings preload", () =>
+            {
+                settings.PauseHiddenPreload();
+                mountedSectionsWhenPaused = settings.SectionsContainer.Count;
+            });
+            AddUntilStep("settings sections finish constructing while paused", () => settings.AreSectionsLoaded);
+            AddAssert("hidden settings preload remains paused without mounting more sections", () =>
+                settings.HiddenPreloadPausedForTest && settings.SectionsContainer.Count == mountedSectionsWhenPaused);
+            AddStep("resume hidden settings preload", () => settings.ResumeHiddenPreload());
+            AddUntilStep("resumed hidden settings preload completes", () => settings.AreSectionsReadyForDisplay);
+            AddAssert("resumed preload mounts one complete settings tree", settingsMenuIsComplete);
+            AddStep("reopen resumed settings", () => settings.Show());
+            AddUntilStep("reopened settings search is focused", () =>
+                settings.State.Value == Visibility.Visible
+                && settings.ChildrenOfType<SettingsSearchTextBox>().FirstOrDefault()?.HasFocus == true);
+        }
+
+        [Test]
         public void TestAllSettingsSectionsAreReachableAndVisible()
         {
             AddStep("show settings", () => settings.Show());
@@ -427,8 +452,8 @@ namespace osu.Game.Tests.Visual.Settings
             });
 
             AddUntilStep($"{name} is visible and updated", () => targetSection == null
-                                                                   || navigationUpdateFrameCount >= frameBeforeNavigation + 2
-                                                                   && sectionIsVisible(targetSection));
+                                                                 || navigationUpdateFrameCount >= frameBeforeNavigation + 2
+                                                                 && sectionIsVisible(targetSection));
         }
 
         [Test]

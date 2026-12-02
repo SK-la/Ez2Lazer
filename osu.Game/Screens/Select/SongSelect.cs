@@ -189,6 +189,9 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private EzLayoutLayer? ezLayoutLayer { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private IEzStartupContentPreloader? startupContentPreloader { get; set; }
+
         [Resolved]
         private EzDesktopPetLayer? ezDesktopPetLayer { get; set; }
 
@@ -218,6 +221,7 @@ namespace osu.Game.Screens.Select
         private bool footerButtonsCreated;
         private bool deferInitialDetailsAreaLoad;
         private bool initialDetailsAreaRevealPending;
+        private bool settingsPreloadPausedForEntry;
         private bool carouselInitialisationDeferralRequested;
         private bool initialCarouselRevealPending;
         private bool filterControlInitialisationScheduled;
@@ -239,6 +243,28 @@ namespace osu.Game.Screens.Select
         internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
         internal double MaxNextRandomForSelectionMsForTest { get; private set; }
         internal double MaxUpdateMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         internal void RequestCarouselInitialisationDeferral()
         {
@@ -1186,6 +1212,12 @@ namespace osu.Game.Screens.Select
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
+            if (EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry)
+            {
+                settingsPreloadPausedForEntry = true;
+                startupContentPreloader?.PauseSettingsPreload();
+            }
+
             onEzSongSelectEntering(e);
             base.OnEntering(e);
             setBackgroundWeatherContext(isMainMenu: false);
@@ -1220,6 +1252,8 @@ namespace osu.Game.Screens.Select
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
+            resumeSettingsPreloadForEntry();
+
             CarouselForTest.VisuallyFocusSelected = true;
 
             this.FadeOut(fade_duration, Easing.OutQuint);
@@ -1230,10 +1264,21 @@ namespace osu.Game.Screens.Select
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            resumeSettingsPreloadForEntry();
+
             this.FadeOut(fade_duration, Easing.OutQuint);
             onLeavingScreen();
 
             return base.OnExiting(e);
+        }
+
+        private void resumeSettingsPreloadForEntry()
+        {
+            if (!settingsPreloadPausedForEntry)
+                return;
+
+            settingsPreloadPausedForEntry = false;
+            startupContentPreloader?.ResumeSettingsPreload();
         }
 
         /// <summary>
