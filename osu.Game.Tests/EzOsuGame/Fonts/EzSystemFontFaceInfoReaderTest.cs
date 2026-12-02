@@ -32,6 +32,10 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
         }
 
         [Test]
+        public void TestDefaultFaceInfoIsNotVariable()
+            => Assert.That(default(EzSystemFontFaceInfo).IsVariable, Is.False);
+
+        [Test]
         public void TestVariableStyleAxes()
         {
             using var host = new TemporaryNativeStorage("ez-font-face-info-variable");
@@ -59,7 +63,8 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
         {
             const string root = "EzSys-Gameplay";
 
-            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Regular, italic: false), Is.EqualTo(root));
+            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Regular, italic: false),
+                Is.EqualTo(new FontUsage(root, 18, FontWeight.Regular.ToString()).FontName));
             Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Bold, italic: false),
                 Is.EqualTo(new FontUsage(root, 18, FontWeight.Bold.ToString()).FontName));
             Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Regular, italic: true),

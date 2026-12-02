@@ -29,7 +29,7 @@ namespace osu.Game.EzOsuGame.Fonts
         float SlantMaximum,
         IReadOnlyDictionary<string, EzSystemFontAxis> Axes)
     {
-        public bool IsVariable => Axes.Count > 0;
+        public bool IsVariable => Axes != null && Axes.Count > 0;
 
         public bool SupportsBold => IsBold || HasWeightAxis && WeightMaximum > WeightDefault;
 

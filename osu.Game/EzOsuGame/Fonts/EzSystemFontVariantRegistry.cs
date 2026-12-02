@@ -16,12 +16,7 @@ namespace osu.Game.EzOsuGame.Fonts
         private static readonly HashSet<string> registered_aliases = new HashSet<string>(StringComparer.Ordinal);
 
         public static string GetLookupId(string rootLookupId, FontWeight weight, bool italic)
-        {
-            if (weight == FontWeight.Regular && !italic)
-                return rootLookupId;
-
-            return $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
-        }
+            => $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
 
         public static EzSystemFontStyleSupport Register(OsuGameBase game, string? family, string rootLookupId)
         {
