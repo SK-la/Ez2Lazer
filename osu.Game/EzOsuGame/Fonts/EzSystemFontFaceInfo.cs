@@ -35,6 +35,10 @@ namespace osu.Game.EzOsuGame.Fonts
 
         public bool SupportsItalic => IsItalic || HasItalicAxis && ItalicMaximum > ItalicDefault || HasSlantAxis && SlantMinimum < SlantDefault;
 
+        public bool SupportsUpright => (!IsItalic || HasItalicAxis || HasSlantAxis)
+                                       && (!HasItalicAxis || ItalicMinimum <= 0 && ItalicMaximum >= 0)
+                                       && (!HasSlantAxis || SlantMinimum <= 0 && SlantMaximum >= 0);
+
         public bool SupportsBoldItalic => IsBold && IsItalic
                                           || HasWeightAxis && WeightMaximum > WeightDefault && (HasItalicAxis && ItalicMaximum > ItalicDefault || HasSlantAxis && SlantMinimum < SlantDefault);
 
@@ -48,10 +52,11 @@ namespace osu.Game.EzOsuGame.Fonts
             if (HasWeightAxis)
                 setAxis(axes, "wght", Math.Clamp(weight, WeightMinimum, WeightMaximum));
 
-            if (italic && HasItalicAxis)
-                setAxis(axes, "ital", Math.Clamp(1, ItalicMinimum, ItalicMaximum));
-            else if (italic && HasSlantAxis)
-                setAxis(axes, "slnt", Math.Clamp(-12, SlantMinimum, SlantMaximum));
+            if (HasItalicAxis)
+                setAxis(axes, "ital", Math.Clamp(italic ? 1 : 0, ItalicMinimum, ItalicMaximum));
+
+            if (HasSlantAxis)
+                setAxis(axes, "slnt", Math.Clamp(italic && !HasItalicAxis ? -12 : 0, SlantMinimum, SlantMaximum));
 
             return new FontVariation { Axes = axes };
         }

@@ -348,7 +348,7 @@ namespace osu.Game.EzOsuGame.Fonts
                 return null;
 
             var variable = faces.FirstOrDefault(face => face.Info.IsVariable
-                                                        && (!italic || face.Info.SupportsItalic)
+                                                        && (italic ? face.Info.SupportsItalic : face.Info.SupportsUpright)
                                                         && (!face.Info.HasWeightAxis || weight <= face.Info.WeightDefault || face.Info.SupportsBold)
                                                         && (!(weight >= 700 && italic) || face.Info.SupportsBoldItalic));
 
