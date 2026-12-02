@@ -267,6 +267,7 @@ namespace osu.Game.EzOsuGame.Overlays
             var titleEn = ezConfig.GetBindable<string>(Ez2Setting.UiFontTitleAlternate);
             var titleLoc = ezConfig.GetBindable<string>(Ez2Setting.UiFontTitleAlternateLocalized);
             var numeric = ezConfig.GetBindable<string>(Ez2Setting.UiFontNumeric);
+            var gameplay = ezConfig.GetBindable<string>(Ez2Setting.UiFontGameplay);
 
             if (englishUi)
             {
@@ -307,6 +308,11 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleLoc));
             }
 
+            rows.Add(new FontSlotRow(
+                this,
+                EzSettingsStrings.UI_FONT_SLOT_GAMEPLAY,
+                getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_GAMEPLAY, englishUi),
+                gameplay));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_NUMERIC,

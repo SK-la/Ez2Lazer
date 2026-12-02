@@ -6,6 +6,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -46,7 +47,7 @@ namespace osu.Game.Screens.Play.HUD.JudgementCounter
                     ResultName = new OsuSpriteText
                     {
                         Alpha = 0,
-                        Font = OsuFont.Numeric.With(size: 8),
+                        Font = EzGameplayFont.GetFont(size: 8),
                         Text = Result.DisplayName,
                     }
                 }

@@ -186,6 +186,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.UiFontTitleAlternate, string.Empty);
             SetDefault(Ez2Setting.UiFontTitleAlternateLocalized, string.Empty);
             SetDefault(Ez2Setting.UiFontNumeric, string.Empty);
+            SetDefault(Ez2Setting.UiFontGameplay, string.Empty);
             SetDefault(Ez2Setting.UiFontEmoji, string.Empty);
             SetDefault(Ez2Setting.DesktopPetEnabled, false);
             SetDefault(Ez2Setting.DesktopPetPack, "Default");
@@ -1315,6 +1316,9 @@ namespace osu.Game.EzOsuGame.Configuration
 
         /// <summary>System font family for numeric display (empty = bundled Inter outline mapped to Venera ids).</summary>
         UiFontNumeric,
+
+        /// <summary>System font family for plain-text gameplay display (empty = built-in Torus Alternate).</summary>
+        UiFontGameplay,
 
         /// <summary>System colour emoji font (empty = auto-detect platform emoji face).</summary>
         UiFontEmoji,

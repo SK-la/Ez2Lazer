@@ -94,6 +94,7 @@ namespace osu.Game.EzOsuGame.Fonts
             ArgumentNullException.ThrowIfNull(game);
             ArgumentNullException.ThrowIfNull(ezConfig);
 
+            EzGameplayFont.SetSystemFontRegistered(false);
             OsuFont.ClearFamilyOverrides();
 
             var stopwatch = Stopwatch.StartNew();
@@ -102,8 +103,9 @@ namespace osu.Game.EzOsuGame.Fonts
             if (tryApplySlot(game, Typeface.Torus, EzUiFontIds.UI_DEFAULT, ezConfig.Get<string>(Ez2Setting.UiFontDefault))) resolved++;
             if (tryApplySlot(game, Typeface.TorusAlternate, EzUiFontIds.TITLE_ALTERNATE, ezConfig.Get<string>(Ez2Setting.UiFontTitleAlternate))) resolved++;
             if (tryApplySlot(game, Typeface.Venera, EzUiFontIds.NUMERIC, ezConfig.Get<string>(Ez2Setting.UiFontNumeric))) resolved++;
+            if (tryRegisterGameplayFont(game, ezConfig.Get<string>(Ez2Setting.UiFontGameplay))) resolved++;
 
-            EzStartupTrace.LogDiagnostic($"Fonts.apply slots={resolved}/3 {stopwatch.ElapsedMilliseconds}ms");
+            EzStartupTrace.LogDiagnostic($"Fonts.apply slots={resolved}/4 {stopwatch.ElapsedMilliseconds}ms");
         }
 
         private static bool tryRegisterFallback(OsuGameBase game, string lookupId, string systemFamily)
@@ -155,6 +157,33 @@ namespace osu.Game.EzOsuGame.Fonts
             catch (Exception ex)
             {
                 Logger.Log($"Ez UI font: failed to load '{entry.Value.Path}': {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+                return false;
+            }
+        }
+
+        private static bool tryRegisterGameplayFont(OsuGameBase game, string systemFamily)
+        {
+            if (string.IsNullOrWhiteSpace(systemFamily))
+                return false;
+
+            var entry = EzSystemFontCatalog.TryResolveFamily(systemFamily);
+
+            if (entry == null)
+            {
+                Logger.Log($"Ez gameplay font: system family '{systemFamily}' not found; keeping built-in for {EzUiFontIds.GAMEPLAY}.", Ez2ConfigManager.LOGGER_NAME);
+                return false;
+            }
+
+            try
+            {
+                game.AddOutlineFontFromFile(entry.Value.Path, EzUiFontIds.GAMEPLAY, entry.Value.FaceIndex);
+                EzGameplayFont.SetSystemFontRegistered(true);
+                Logger.Log($"Ez gameplay font: {entry.Value.Family} -> {EzUiFontIds.GAMEPLAY}", Ez2ConfigManager.LOGGER_NAME);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Ez gameplay font: failed to load '{entry.Value.Path}': {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
                 return false;
             }
         }
