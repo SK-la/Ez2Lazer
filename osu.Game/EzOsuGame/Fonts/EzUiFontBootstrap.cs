@@ -123,7 +123,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             try
             {
-                game.AddOutlineFontFromFile(entry.Value.Path, lookupId, entry.Value.FaceIndex);
+                EzSystemFontVariantRegistry.Register(game, systemFamily, lookupId);
                 Logger.Log($"Ez localized font: {entry.Value.Family} -> {lookupId}", Ez2ConfigManager.LOGGER_NAME);
                 return true;
             }
@@ -149,7 +149,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             try
             {
-                game.AddOutlineFontFromFile(entry.Value.Path, lookupId, entry.Value.FaceIndex);
+                EzSystemFontVariantRegistry.Register(game, systemFamily, lookupId);
                 OsuFont.SetFamilyOverride(typeface, lookupId);
                 Logger.Log($"Ez UI font: {typeface} -> {entry.Value.Family} ({lookupId})", Ez2ConfigManager.LOGGER_NAME);
                 return true;
@@ -176,7 +176,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             try
             {
-                game.AddOutlineFontFromFile(entry.Value.Path, EzUiFontIds.GAMEPLAY, entry.Value.FaceIndex);
+                EzSystemFontVariantRegistry.Register(game, systemFamily, EzUiFontIds.GAMEPLAY);
                 EzGameplayFont.SetSystemFontRegistered(true);
                 Logger.Log($"Ez gameplay font: {entry.Value.Family} -> {EzUiFontIds.GAMEPLAY}", Ez2ConfigManager.LOGGER_NAME);
                 return true;

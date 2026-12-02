@@ -14,6 +14,7 @@ namespace osu.Game.EzOsuGame.Fonts
     public readonly record struct EzSystemFontFaceInfo(
         bool IsBold,
         bool IsItalic,
+        int WeightClass,
         bool HasWeightAxis,
         float WeightMinimum,
         float WeightDefault,
@@ -28,7 +29,7 @@ namespace osu.Game.EzOsuGame.Fonts
         float SlantMaximum,
         IReadOnlyDictionary<string, EzSystemFontAxis> Axes)
     {
-        public bool IsVariable => HasWeightAxis || HasItalicAxis || HasSlantAxis;
+        public bool IsVariable => Axes.Count > 0;
 
         public bool SupportsBold => IsBold || HasWeightAxis && WeightMaximum > WeightDefault;
 
@@ -38,11 +39,14 @@ namespace osu.Game.EzOsuGame.Fonts
                                           || HasWeightAxis && WeightMaximum > WeightDefault && (HasItalicAxis && ItalicMaximum > ItalicDefault || HasSlantAxis && SlantMinimum < SlantDefault);
 
         public FontVariation CreateVariation(bool bold, bool italic)
+            => CreateVariation(bold ? Math.Max(700, WeightDefault) : WeightDefault, italic);
+
+        public FontVariation CreateVariation(double weight, bool italic)
         {
             var axes = Axes.Select(axis => new KeyValuePair<string, double>(axis.Key, axis.Value.Default)).ToList();
 
-            if (bold && HasWeightAxis)
-                setAxis(axes, "wght", Math.Clamp(700, WeightMinimum, WeightMaximum));
+            if (HasWeightAxis)
+                setAxis(axes, "wght", Math.Clamp(weight, WeightMinimum, WeightMaximum));
 
             if (italic && HasItalicAxis)
                 setAxis(axes, "ital", Math.Clamp(1, ItalicMinimum, ItalicMaximum));
@@ -75,6 +79,7 @@ namespace osu.Game.EzOsuGame.Fonts
             long sfntOffset = getSfntOffset(reader, faceIndex);
             var tables = readTables(reader, sfntOffset);
             string subfamily = readSubfamily(reader, tables);
+            int weightClass = getWeightClass(subfamily);
             bool isBold = subfamily.Contains("bold", StringComparison.OrdinalIgnoreCase)
                           || subfamily.Contains("demi", StringComparison.OrdinalIgnoreCase)
                           || subfamily.Contains("black", StringComparison.OrdinalIgnoreCase)
@@ -142,6 +147,7 @@ namespace osu.Game.EzOsuGame.Fonts
             return new EzSystemFontFaceInfo(
                 isBold,
                 isItalic,
+                weightClass,
                 hasWeightAxis,
                 weightMinimum,
                 weightDefault,
@@ -277,5 +283,27 @@ namespace osu.Game.EzOsuGame.Fonts
                 (char)((tag >> 8) & 0xff),
                 (char)(tag & 0xff),
             });
+
+        private static int getWeightClass(string subfamily)
+        {
+            if (subfamily.Contains("thin", StringComparison.OrdinalIgnoreCase))
+                return 100;
+            if (subfamily.Contains("extralight", StringComparison.OrdinalIgnoreCase) || subfamily.Contains("ultralight", StringComparison.OrdinalIgnoreCase))
+                return 200;
+            if (subfamily.Contains("light", StringComparison.OrdinalIgnoreCase))
+                return 300;
+            if (subfamily.Contains("semibold", StringComparison.OrdinalIgnoreCase) || subfamily.Contains("demibold", StringComparison.OrdinalIgnoreCase))
+                return 600;
+            if (subfamily.Contains("extrabold", StringComparison.OrdinalIgnoreCase) || subfamily.Contains("ultrabold", StringComparison.OrdinalIgnoreCase))
+                return 800;
+            if (subfamily.Contains("black", StringComparison.OrdinalIgnoreCase) || subfamily.Contains("heavy", StringComparison.OrdinalIgnoreCase))
+                return 900;
+            if (subfamily.Contains("bold", StringComparison.OrdinalIgnoreCase))
+                return 700;
+            if (subfamily.Contains("medium", StringComparison.OrdinalIgnoreCase))
+                return 500;
+
+            return 400;
+        }
     }
 }

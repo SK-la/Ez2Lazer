@@ -111,7 +111,10 @@ namespace osu.Game.EzOsuGame.Fonts
         {
             var cache = getNameCache();
             string? bestPath = null;
+            int bestFaceIndex = 0;
             bool bestPreferred = false;
+            var styleFaces = new List<EzSystemFontStyleFace>();
+            var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string directory in enumerateFontDirectories())
             {
@@ -135,6 +138,9 @@ namespace osu.Game.EzOsuGame.Fonts
 
                 foreach (string file in files)
                 {
+                    if (!visitedPaths.Add(file))
+                        continue;
+
                     try
                     {
                         var info = new FileInfo(file);
@@ -146,15 +152,26 @@ namespace osu.Game.EzOsuGame.Fonts
                             cache?.Store(file, info.Length, info.LastWriteTimeUtc.Ticks, resolved);
                         }
 
-                        if (!string.Equals(resolved, family, StringComparison.OrdinalIgnoreCase))
-                            continue;
-
                         bool prefer = isPreferredStyleFile(file);
+                        int faceCount = isFontCollection(file) ? EzSystemFontFaceInfoReader.GetFaceCount(file) : 1;
 
-                        if (bestPath == null || (prefer && !bestPreferred))
+                        for (int faceIndex = 0; faceIndex < faceCount; faceIndex++)
                         {
-                            bestPath = file;
-                            bestPreferred = prefer;
+                            string? faceFamily = faceIndex == 0 ? resolved : OutlineFont.TryGetFamilyName(file, faceIndex);
+
+                            if (!string.Equals(faceFamily, family, StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            var entry = new EzSystemFontEntry(family, family, file, faceIndex);
+                            var faceInfo = EzSystemFontFaceInfoReader.Read(file, faceIndex);
+                            styleFaces.Add(new EzSystemFontStyleFace(entry, faceInfo));
+
+                            if (bestPath == null || (prefer && !bestPreferred))
+                            {
+                                bestPath = file;
+                                bestFaceIndex = faceIndex;
+                                bestPreferred = prefer;
+                            }
                         }
                     }
                     catch
@@ -165,8 +182,9 @@ namespace osu.Game.EzOsuGame.Fonts
             }
 
             cache?.Save();
+            resolved_style_faces[family] = styleFaces;
 
-            return bestPath == null ? null : new EzSystemFontEntry(family, family, bestPath, 0);
+            return bestPath == null ? null : new EzSystemFontEntry(family, family, bestPath, bestFaceIndex);
         }
 
         private static EzSystemFontEntry? findInOrdered(IReadOnlyList<EzSystemFontEntry> entries, string family)
@@ -188,6 +206,9 @@ namespace osu.Game.EzOsuGame.Fonts
                    || ext.Equals(".otf", StringComparison.OrdinalIgnoreCase)
                    || ext.Equals(".ttc", StringComparison.OrdinalIgnoreCase);
         }
+
+        private static bool isFontCollection(string path)
+            => Path.GetExtension(path).Equals(".ttc", StringComparison.OrdinalIgnoreCase);
 
         public static IReadOnlyList<EzSystemFontEntry> GetEntries(bool forceRefresh = false)
         {
@@ -288,6 +309,39 @@ namespace osu.Game.EzOsuGame.Fonts
             }
         }
 
+        public static EzSystemFontStyleSupport GetStyleSupport(string? family)
+        {
+            var faces = GetStyleFaces(family);
+
+            return new EzSystemFontStyleSupport(
+                faces.Any(face => face.Info.SupportsBold),
+                faces.Any(face => face.Info.SupportsItalic),
+                faces.Any(face => face.Info.SupportsBoldItalic));
+        }
+
+        public static EzSystemFontStyleFace? FindStyleFace(string? family, double weight, bool italic)
+        {
+            var faces = GetStyleFaces(family);
+
+            if (faces.Count == 0)
+                return null;
+
+            var variable = faces.FirstOrDefault(face => face.Info.IsVariable
+                                                        && (!italic || face.Info.SupportsItalic)
+                                                        && (!face.Info.HasWeightAxis || weight <= face.Info.WeightDefault || face.Info.SupportsBold)
+                                                        && (!(weight >= 700 && italic) || face.Info.SupportsBoldItalic));
+
+            if (variable.Info.IsVariable)
+                return variable;
+
+            var matchingStatic = faces.Where(face => face.Info.IsItalic == italic);
+
+            if (!matchingStatic.Any())
+                return null;
+
+            return matchingStatic.MinBy(face => Math.Abs(face.Info.WeightClass - weight));
+        }
+
         private static IReadOnlyList<EzSystemFontStyleFace> scanStyleFaces(string family)
         {
             var faces = new List<EzSystemFontStyleFace>();
@@ -330,14 +384,11 @@ namespace osu.Game.EzOsuGame.Fonts
                             cache?.Store(file, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, resolvedFamily);
                         }
 
-                        if (!string.Equals(resolvedFamily, family, StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        int faceCount = EzSystemFontFaceInfoReader.GetFaceCount(file);
+                        int faceCount = isFontCollection(file) ? EzSystemFontFaceInfoReader.GetFaceCount(file) : 1;
 
                         for (int faceIndex = 0; faceIndex < faceCount; faceIndex++)
                         {
-                            string? faceFamily = OutlineFont.TryGetFamilyName(file, faceIndex);
+                            string? faceFamily = faceIndex == 0 ? resolvedFamily : OutlineFont.TryGetFamilyName(file, faceIndex);
 
                             if (!string.Equals(faceFamily, family, StringComparison.OrdinalIgnoreCase))
                                 continue;
@@ -618,4 +669,6 @@ namespace osu.Game.EzOsuGame.Fonts
     public readonly record struct EzSystemFontEntry(string Family, string DisplayName, string Path, int FaceIndex);
 
     public readonly record struct EzSystemFontStyleFace(EzSystemFontEntry Entry, EzSystemFontFaceInfo Info);
+
+    public readonly record struct EzSystemFontStyleSupport(bool Bold, bool Italic, bool BoldItalic);
 }
