@@ -17,6 +17,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -65,7 +66,7 @@ namespace osu.Game.Screens.Play.HUD
             {
                 text = new OsuSpriteText
                 {
-                    Font = OsuFont.GetFont(weight: FontWeight.Bold),
+                    Font = EzGameplayFont.GetFont(),
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft
                 },

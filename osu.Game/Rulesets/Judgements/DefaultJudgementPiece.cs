@@ -3,7 +3,7 @@
 
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
-using osu.Game.Graphics;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
 using osuTK;
@@ -25,7 +25,7 @@ namespace osu.Game.Rulesets.Judgements
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                Font = OsuFont.Numeric.With(size: 20),
+                Font = EzGameplayFont.GetFont(size: 20),
                 Scale = new Vector2(0.85f, 1),
             };
 

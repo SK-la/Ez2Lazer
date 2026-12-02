@@ -21,6 +21,7 @@ using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input;
 using osu.Framework.Input.Handlers;
@@ -243,6 +244,8 @@ namespace osu.Game
         protected Storage Storage { get; set; }
 
         protected Ez2ConfigManager Ez2ConfigManager { get; private set; }
+
+        internal IRenderer FontRenderer => Host.Renderer;
 
         private EzCameraHost ezCameraHost;
 

@@ -94,16 +94,42 @@ namespace osu.Game.EzOsuGame.Fonts
             ArgumentNullException.ThrowIfNull(game);
             ArgumentNullException.ThrowIfNull(ezConfig);
 
+            bool gameplayBold = ezConfig.Get<bool>(Ez2Setting.UiFontGameplayBold);
+            bool gameplayItalic = ezConfig.Get<bool>(Ez2Setting.UiFontGameplayItalic);
+
+            EzGameplayFont.Configure(false, gameplayBold, italic: false);
             OsuFont.ClearFamilyOverrides();
+            OsuFont.ClearFontStyleOverrides();
 
             var stopwatch = Stopwatch.StartNew();
             int resolved = 0;
 
-            if (tryApplySlot(game, Typeface.Torus, EzUiFontIds.UI_DEFAULT, ezConfig.Get<string>(Ez2Setting.UiFontDefault))) resolved++;
-            if (tryApplySlot(game, Typeface.TorusAlternate, EzUiFontIds.TITLE_ALTERNATE, ezConfig.Get<string>(Ez2Setting.UiFontTitleAlternate))) resolved++;
-            if (tryApplySlot(game, Typeface.Venera, EzUiFontIds.NUMERIC, ezConfig.Get<string>(Ez2Setting.UiFontNumeric))) resolved++;
+            bool defaultFontResolved = tryApplySlot(game, Typeface.Torus, EzUiFontIds.UI_DEFAULT, ezConfig.Get<string>(Ez2Setting.UiFontDefault));
+            bool titleFontResolved = tryApplySlot(game, Typeface.TorusAlternate, EzUiFontIds.TITLE_ALTERNATE, ezConfig.Get<string>(Ez2Setting.UiFontTitleAlternate));
+            bool numericFontResolved = tryApplySlot(game, Typeface.Venera, EzUiFontIds.NUMERIC, ezConfig.Get<string>(Ez2Setting.UiFontNumeric));
+            if (defaultFontResolved) resolved++;
+            if (titleFontResolved) resolved++;
+            if (numericFontResolved) resolved++;
 
-            EzStartupTrace.LogDiagnostic($"Fonts.apply slots={resolved}/3 {stopwatch.ElapsedMilliseconds}ms");
+            OsuFont.SetFontStyleOverride(
+                Typeface.Torus,
+                ezConfig.Get<bool>(Ez2Setting.UiFontDefaultBold),
+                defaultFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontDefaultItalic));
+            OsuFont.SetFontStyleOverride(
+                Typeface.TorusAlternate,
+                ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateBold),
+                titleFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateItalic));
+            OsuFont.SetFontStyleOverride(
+                Typeface.Venera,
+                ezConfig.Get<bool>(Ez2Setting.UiFontNumericBold),
+                numericFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontNumericItalic));
+
+            if (tryRegisterGameplayFont(game,
+                    ezConfig.Get<string>(Ez2Setting.UiFontGameplay),
+                    gameplayBold,
+                    gameplayItalic)) resolved++;
+
+            EzStartupTrace.LogDiagnostic($"Fonts.apply slots={resolved}/4 {stopwatch.ElapsedMilliseconds}ms");
         }
 
         private static bool tryRegisterFallback(OsuGameBase game, string lookupId, string systemFamily)
@@ -121,7 +147,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             try
             {
-                game.AddOutlineFontFromFile(entry.Value.Path, lookupId, entry.Value.FaceIndex);
+                EzSystemFontVariantRegistry.Register(game, systemFamily, lookupId);
                 Logger.Log($"Ez localized font: {entry.Value.Family} -> {lookupId}", Ez2ConfigManager.LOGGER_NAME);
                 return true;
             }
@@ -147,7 +173,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
             try
             {
-                game.AddOutlineFontFromFile(entry.Value.Path, lookupId, entry.Value.FaceIndex);
+                EzSystemFontVariantRegistry.Register(game, systemFamily, lookupId);
                 OsuFont.SetFamilyOverride(typeface, lookupId);
                 Logger.Log($"Ez UI font: {typeface} -> {entry.Value.Family} ({lookupId})", Ez2ConfigManager.LOGGER_NAME);
                 return true;
@@ -155,6 +181,33 @@ namespace osu.Game.EzOsuGame.Fonts
             catch (Exception ex)
             {
                 Logger.Log($"Ez UI font: failed to load '{entry.Value.Path}': {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+                return false;
+            }
+        }
+
+        private static bool tryRegisterGameplayFont(OsuGameBase game, string systemFamily, bool bold, bool italic)
+        {
+            if (string.IsNullOrWhiteSpace(systemFamily))
+                return false;
+
+            var entry = EzSystemFontCatalog.TryResolveFamily(systemFamily);
+
+            if (entry == null)
+            {
+                Logger.Log($"Ez gameplay font: system family '{systemFamily}' not found; keeping built-in for {EzUiFontIds.GAMEPLAY}.", Ez2ConfigManager.LOGGER_NAME);
+                return false;
+            }
+
+            try
+            {
+                EzSystemFontVariantRegistry.Register(game, systemFamily, EzUiFontIds.GAMEPLAY);
+                EzGameplayFont.Configure(true, bold, italic);
+                Logger.Log($"Ez gameplay font: {entry.Value.Family} -> {EzUiFontIds.GAMEPLAY}", Ez2ConfigManager.LOGGER_NAME);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Ez gameplay font: failed to load '{entry.Value.Path}': {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
                 return false;
             }
         }

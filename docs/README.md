@@ -2,7 +2,11 @@
 
 ## 判定 / Session / 性能
 
-[`scoring/`](./scoring/) — **三份**：[`mania.md`](./scoring/mania.md) · [`session.md`](./scoring/session.md) · [`performance.md`](./scoring/performance.md)
+[`scoring/`](./scoring/) — **三份**：
+
+- [`mania.md`](./scoring/mania.md)
+- [`session.md`](./scoring/session.md)
+- [`performance.md`](./scoring/performance.md)
 
 ## Skills
 
@@ -10,13 +14,14 @@
 
 ## 其它
 
-| 文件 | 用途 |
-|------|------|
-| [`EZ_ANALYSIS_STORAGE_REDESIGN.md`](./EZ_ANALYSIS_STORAGE_REDESIGN.md) | 分析存储 |
-| [`EZ-UPSTREAM-MERGE.md`](./EZ-UPSTREAM-MERGE.md) | 上游合并 |
-| [`EzSkinSystemNotes.md`](./EzSkinSystemNotes.md) | 皮肤 |
-| [`ScriptedSkin-Security.md`](./ScriptedSkin-Security.md) | ScriptedSkin |
-| [`weather-api.md`](./weather-api.md) | 天气数据 API、天气效果和 Mod 接入设计 |
-| [`桌宠使用说明.md`](./桌宠使用说明.md) / [`Pets/`](./Pets/) | 桌宠 |
+| 文件                                                                   | 用途                                  |
+|------------------------------------------------------------------------|---------------------------------------|
+| [`font-api.md`](./font-api.md)                                         | 字体 API、调用角色与迁移约定          |
+| [`EZ_ANALYSIS_STORAGE_REDESIGN.md`](./EZ_ANALYSIS_STORAGE_REDESIGN.md) | 分析存储                              |
+| [`EZ-UPSTREAM-MERGE.md`](./EZ-UPSTREAM-MERGE.md)                       | 上游合并                              |
+| [`EzSkinSystemNotes.md`](./EzSkinSystemNotes.md)                       | 皮肤                                  |
+| [`ScriptedSkin-Security.md`](./ScriptedSkin-Security.md)               | ScriptedSkin                          |
+| [`weather-api.md`](./weather-api.md)                                   | 天气数据 API、天气效果和 Mod 接入设计 |
+| [`桌宠使用说明.md`](./桌宠使用说明.md) / [`Pets/`](./Pets/)            | 桌宠                                  |
 
 根目录 `README.md` / `CONTRIBUTING.md` 保留（上游约定）。

@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Material;
 using osu.Game.EzOsuGame.Scoring;
@@ -621,7 +622,7 @@ namespace osu.Game.EzOsuGame.HUD
                         {
                             Anchor = Anchor.TopCentre,
                             Origin = Anchor.TopCentre,
-                            Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+                            Font = EzGameplayFont.GetFont(size: 11),
                         },
                         barTrack = new Container
                         {

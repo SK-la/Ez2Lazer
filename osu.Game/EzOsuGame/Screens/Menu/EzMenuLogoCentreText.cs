@@ -28,6 +28,8 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         private Bindable<string> setting = new Bindable<string>(string.Empty);
         private Bindable<string> uiFont = new Bindable<string>(string.Empty);
         private Bindable<string> uiFontLocalized = new Bindable<string>(string.Empty);
+        private Bindable<bool> uiFontBold = null!;
+        private Bindable<bool> uiFontItalic = null!;
 
         public EzMenuLogoCentreText()
         {
@@ -45,8 +47,12 @@ namespace osu.Game.EzOsuGame.Screens.Menu
             setting = ezConfig.GetBindable<string>(Ez2Setting.MenuLogoText);
             uiFont = ezConfig.GetBindable<string>(Ez2Setting.UiFontDefault);
             uiFontLocalized = ezConfig.GetBindable<string>(Ez2Setting.UiFontDefaultLocalized);
+            uiFontBold = ezConfig.GetBindable<bool>(Ez2Setting.UiFontDefaultBold);
+            uiFontItalic = ezConfig.GetBindable<bool>(Ez2Setting.UiFontDefaultItalic);
 
             setting.BindValueChanged(_ => apply(), true);
+            uiFontBold.BindValueChanged(_ => apply());
+            uiFontItalic.BindValueChanged(_ => apply());
         }
 
         private void apply()
@@ -58,7 +64,7 @@ namespace osu.Game.EzOsuGame.Screens.Menu
                 return;
             }
 
-            Font = ResolveFont(size, uiFont.Value, uiFontLocalized.Value);
+            Font = ResolveFont(size, uiFont.Value, uiFontLocalized.Value, uiFontBold.Value, uiFontItalic.Value);
             Text = text;
             Show();
         }
@@ -67,15 +73,18 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         /// Picks the same outline family as default UI text so CJK / kaomoji are not left on Torus-Alternate + Noto.
         /// Localized slot first (covers 颜文字); then the English UI remap; otherwise built-in Torus.
         /// </summary>
-        public static FontUsage ResolveFont(float size, string? uiFontDefault, string? uiFontDefaultLocalized)
+        public static FontUsage ResolveFont(float size, string? uiFontDefault, string? uiFontDefaultLocalized, bool bold = false, bool italic = false)
         {
+            FontWeight weight = bold ? FontWeight.Bold : FontWeight.Regular;
+            string weightName = bold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular);
+
             if (!string.IsNullOrWhiteSpace(uiFontDefaultLocalized))
-                return new FontUsage(EzUiFontIds.UI_DEFAULT_LOCALIZED, size);
+                return new FontUsage(EzUiFontIds.UI_DEFAULT_LOCALIZED, size, weight: weightName, italics: italic);
 
             if (!string.IsNullOrWhiteSpace(uiFontDefault) && OsuFont.HasFamilyOverride(Typeface.Torus))
-                return new FontUsage(EzUiFontIds.UI_DEFAULT, size);
+                return new FontUsage(EzUiFontIds.UI_DEFAULT, size, weight: weightName, italics: italic);
 
-            return OsuFont.GetFont(size: size);
+            return OsuFont.GetBuiltInFont(Typeface.Torus, size, weight);
         }
 
         /// <summary>
