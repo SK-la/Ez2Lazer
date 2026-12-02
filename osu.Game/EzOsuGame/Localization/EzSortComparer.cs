@@ -99,9 +99,12 @@ namespace osu.Game.EzOsuGame.Localization
             }
         }
 
-        private sealed class CachedPinyinSortKeyComparer : IComparer<string>
+        internal sealed class CachedPinyinSortKeyComparer : IComparer<string>
         {
             private readonly Dictionary<string, SortKey> sortKeys = new Dictionary<string, SortKey>(StringComparer.Ordinal);
+
+            internal int SortKeyCount => sortKeys.Count;
+            internal long SortKeyDataBytes { get; private set; }
 
             public int Compare(string? a, string? b)
             {
@@ -123,6 +126,7 @@ namespace osu.Game.EzOsuGame.Localization
 
                 sortKey = pinyin_compare_info.GetSortKey(value, CompareOptions.IgnoreCase);
                 sortKeys.Add(value, sortKey);
+                SortKeyDataBytes += sortKey.KeyData.Length;
                 return sortKey;
             }
         }

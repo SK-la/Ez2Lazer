@@ -39,7 +39,8 @@ namespace osu.Game.Screens.Select
             var criteria = getCriteria();
             var itemList = items as List<CarouselItem> ?? items.ToList();
             int countMatching = 0;
-            List<CarouselItem> matchedItems = [with(capacity: itemList.Count)];
+            bool reuseSnapshot = items is CarouselItemSnapshot;
+            List<CarouselItem> matchedItems = reuseSnapshot ? itemList : new List<CarouselItem>(itemList.Count);
 
             bool requiresDifficultyForFiltering = criteria.StarDifficulty.HasFilter || criteria.UserStarDifficulty.HasFilter;
             bool requiresPpForFiltering = criteria.Pp.HasFilter;
@@ -65,10 +66,11 @@ namespace osu.Game.Screens.Select
             if (requiresSkillTags)
                 operationSkillTags = await getSkillTagsForOperationsAsync(getUniqueBeatmaps(), criteria, cancellationToken).ConfigureAwait(false);
 
-            foreach (var item in itemList)
+            for (int i = 0; i < itemList.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                var item = itemList[i];
                 var beatmap = (BeatmapInfo)item.Model;
 
                 if (beatmap.Hidden)
@@ -102,11 +104,24 @@ namespace osu.Game.Screens.Select
                 if (!CheckCriteriaMatch(beatmap, criteria, starDifficultyForFilter, ppForFilter, skillTags))
                     continue;
 
+                if (reuseSnapshot && countMatching < i)
+                    itemList[countMatching] = item;
+                else if (!reuseSnapshot)
+                    matchedItems.Add(item);
+
                 countMatching++;
-                matchedItems.Add(item);
             }
 
             BeatmapItemsCount = countMatching;
+
+            if (reuseSnapshot)
+            {
+                if (countMatching < itemList.Count)
+                    itemList.RemoveRange(countMatching, itemList.Count - countMatching);
+
+                matchedItems = itemList;
+            }
+
             return matchedItems;
         }
 

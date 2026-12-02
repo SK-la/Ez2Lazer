@@ -254,6 +254,23 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public async Task TestSortingPreservesInputOrderForEqualItems()
+        {
+            var beatmap = TestResources.CreateTestBeatmapSetInfo(1).Beatmaps.Single();
+            var first = new CarouselItem(beatmap);
+            var second = new CarouselItem(beatmap);
+            var third = new CarouselItem(beatmap);
+            var input = new List<CarouselItem> { first, second, third };
+            var sorter = new BeatmapCarouselFilterSorting(
+                () => new FilterCriteria { Sort = SortMode.Title },
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()));
+
+            var results = await sorter.Run(input, CancellationToken.None);
+
+            Assert.That(results, Is.EqualTo(input));
+        }
+
+        [Test]
         public async Task TestSortByDifficultyUsesProvidedSystemValues()
         {
             var beatmapSets = new List<BeatmapSetInfo>();
