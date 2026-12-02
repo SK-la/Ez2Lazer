@@ -22,6 +22,8 @@ namespace osu.Game.Screens.Select
         private Header header = null!;
         private Container contentContainer = null!;
         private bool initialContentAwaitingUpdate;
+        private bool contentLoadPending;
+        private int contentLoadSequence;
         internal bool InitialContentReadyForTest => IsLoaded && header.InitialisationReadyForTest && currentContent?.IsLoaded == true;
         internal bool EzAnalysisControlsReadyForTest => header.EzAnalysisControlsReadyForTest;
 
@@ -90,7 +92,7 @@ namespace osu.Game.Screens.Select
             initialContentAwaitingUpdate = false;
             Schedule(() =>
             {
-                if (currentContent == null)
+                if (currentContent == null && !contentLoadPending)
                     updateDisplay();
             });
         }
@@ -111,48 +113,43 @@ namespace osu.Game.Screens.Select
 
         private void updateDisplay()
         {
-            if (currentContent != null)
+            currentContent?.Hide();
+            currentContent?.Expire();
+            currentContent = null;
+            contentLoadPending = true;
+            int loadSequence = ++contentLoadSequence;
+
+            Drawable newContent = header.Type.Value switch
             {
-                currentContent.Hide();
-                currentContent.Expire();
-            }
+                Header.Selection.Ranking when !GlobalConfigStore.EzConfig.Get<bool>(Ez2Setting.FlowMode) => new BeatmapLeaderboardWedge
+                {
+                    Scope = { BindTarget = header.Scope },
+                    Sorting = { BindTarget = header.Sorting },
+                    FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
+                    ModFilter = { BindTarget = header.ModFilter },
+                },
+                Header.Selection.EzAnalysis => new BeatmapEzAnalysisWedge
+                {
+                    TargetUsername = { BindTarget = header.EzAnalysisPlayer },
+                    LeftRadarMode = { BindTarget = header.LeftRadarMode },
+                    RightRadarMode = { BindTarget = header.RightRadarMode },
+                },
+                _ => new BeatmapMetadataWedge(),
+            };
 
-            switch (header.Type.Value)
+            LoadComponentAsync(newContent, loaded =>
             {
-                default:
-                case Header.Selection.Details:
-                    currentContent = new BeatmapMetadataWedge();
-                    break;
+                if (IsDisposed || loadSequence != contentLoadSequence)
+                {
+                    loaded.Expire();
+                    return;
+                }
 
-                case Header.Selection.Ranking:
-                    if (GlobalConfigStore.EzConfig.Get<bool>(Ez2Setting.FlowMode))
-                    {
-                        currentContent = new BeatmapMetadataWedge();
-                        break;
-                    }
-
-                    currentContent = new BeatmapLeaderboardWedge
-                    {
-                        Scope = { BindTarget = header.Scope },
-                        Sorting = { BindTarget = header.Sorting },
-                        FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
-                        ModFilter = { BindTarget = header.ModFilter },
-                    };
-
-                    break;
-
-                case Header.Selection.EzAnalysis:
-                    currentContent = new BeatmapEzAnalysisWedge
-                    {
-                        TargetUsername = { BindTarget = header.EzAnalysisPlayer },
-                        LeftRadarMode = { BindTarget = header.LeftRadarMode },
-                        RightRadarMode = { BindTarget = header.RightRadarMode },
-                    };
-                    break;
-            }
-
-            contentContainer.Add(currentContent);
-            currentContent.Show();
+                contentLoadPending = false;
+                currentContent = loaded;
+                contentContainer.Add(loaded);
+                loaded.Show();
+            });
         }
 
         public void Refresh()

@@ -225,6 +225,10 @@ namespace osu.Game.Screens.Select
         private bool carouselInitialisationDeferralRequested;
         private bool initialCarouselRevealPending;
         private bool filterControlInitialisationScheduled;
+        private bool initialGlobalBeatmapValidationScheduled;
+        private bool initialGlobalBeatmapValidationDeferred;
+        private bool initialGlobalBeatmapValidationCompleted;
+        private bool noResultsGradientExpanded;
         private bool carouselSubtreeAttached;
         private bool carouselLoadStarted;
         private FilterCriteria? initialCarouselFilterCriteria;
@@ -234,9 +238,26 @@ namespace osu.Game.Screens.Select
         internal BeatmapCarousel CarouselForTest { get; private set; } = null!;
 
         internal bool CarouselInitialisationDeferred { get; private set; }
+
+        internal bool InitialGlobalBeatmapValidationCompletedForTest
+            => !initialGlobalBeatmapValidationDeferred || initialGlobalBeatmapValidationCompleted;
+
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
         internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
         internal double MaxNewItemsPresentedMsForTest { get; private set; }
+        internal double MaxCarouselReadyTraceMsForTest { get; private set; }
+        internal double MaxNoResultsPlaceholderUpdateMsForTest { get; private set; }
+        internal double MaxNoResultsVisibilityUpdateMsForTest { get; private set; }
+        internal double MaxResultGradientUpdateMsForTest { get; private set; }
+        internal double MaxFilterStatusUpdateMsForTest { get; private set; }
+        internal double MaxInitialSelectionPreparationMsForTest { get; private set; }
+        internal double MaxWedgeVisibilityUpdateMsForTest { get; private set; }
+        internal string MaxNewItemsPresentedPhaseSummaryForTest { get; private set; } = string.Empty;
+
+        internal string NewItemsPresentedPhaseSummaryForTest
+            =>
+                $"{MaxNewItemsPresentedPhaseSummaryForTest} selectionDeferred={initialGlobalBeatmapValidationDeferred}";
+
         internal double MaxEnsureGlobalBeatmapValidMsForTest { get; private set; }
         internal double MaxGetWorkingBeatmapForSelectionMsForTest { get; private set; }
         internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
@@ -695,6 +716,15 @@ namespace osu.Game.Screens.Select
                 }, EzStartupTuning.SongSelectCarouselInitialisationDelayMs);
             }
 
+            if (CarouselInitialisationDeferred
+                && CarouselForTest.InitialPanelCreationBudgetActive
+                && CarouselForTest.IsLoaded
+                && CarouselItemsPresented
+                && !IsFiltering
+                && CarouselForTest.PendingPanelCountForTest == 0
+                && detailsArea?.InitialContentReadyForTest == true)
+                CarouselForTest.EndInitialPanelCreationBudget();
+
             if (!filterControlInitialisationScheduled
                 && EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation
                 && FilterControl.FilteringControlsInitialisationPending
@@ -712,9 +742,14 @@ namespace osu.Game.Screens.Select
                         return;
                     }
 
-                    FilterControl.InitialiseFilteringControls();
+                    FilterControl.BeginFilteringControlsInitialisation();
                 }, 1);
             }
+
+            if (filterControlInitialisationScheduled
+                && FilterControl.FilteringControlsInitialisationInProgress
+                && this.IsCurrentScreen())
+                FilterControl.AdvanceFilteringControlsInitialisation();
 
             if (CarouselInitialisationDeferred && initialCarouselFilterCriteria != null && CarouselForTest.IsLoaded)
             {
@@ -903,7 +938,7 @@ namespace osu.Game.Screens.Select
                 performDebounceSelection();
         }
 
-        private void performDebounceSelection()
+        private bool performDebounceSelection()
         {
             long selectionCommitStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
 
@@ -912,7 +947,7 @@ namespace osu.Game.Screens.Select
                 BeatmapInfo? selection = debounceQueuedSelection;
 
                 if (selection == null)
-                    return;
+                    return false;
 
                 debounceQueuedSelection = null;
                 debounceElapsedTime = 0;
@@ -921,7 +956,7 @@ namespace osu.Game.Screens.Select
                     scopedSelectionRestorePending = null;
 
                 if (Beatmap.Value.BeatmapInfo.Equals(selection))
-                    return;
+                    return false;
 
                 long workingBeatmapStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
                 var workingBeatmap = beatmaps.GetWorkingBeatmap(selection);
@@ -936,13 +971,15 @@ namespace osu.Game.Screens.Select
                     MaxDebouncedSelectionValidationMsForTest = Math.Max(MaxDebouncedSelectionValidationMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
 
                 if (!isValid)
-                    return;
+                    return false;
 
                 long beatmapUpdateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
                 Beatmap.Value = workingBeatmap;
 
                 if (beatmapUpdateStart != 0)
                     MaxBeatmapValueUpdateMsForTest = Math.Max(MaxBeatmapValueUpdateMsForTest, Stopwatch.GetElapsedTime(beatmapUpdateStart).TotalMilliseconds);
+
+                return true;
             }
             finally
             {
@@ -1113,7 +1150,10 @@ namespace osu.Game.Screens.Select
 
             try
             {
-                performDebounceSelection();
+                // The queued carousel selection was already resolved and validated before updating the global beatmap.
+                // Avoid resolving the same beatmap again during the result-publication update.
+                if (performDebounceSelection())
+                    return true;
 
                 // While filtering, let's not ever attempt to change selection.
                 // Preserve a valid explicit selection so the filter can remap it when results are presented.
@@ -1694,12 +1734,47 @@ namespace osu.Game.Screens.Select
                 return;
 
             long presentationStart = Stopwatch.GetTimestamp();
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            double traceMs = 0;
+            double noResultsMs = 0;
+            double statusMs = 0;
+            double selectionMs = 0;
+            double wedgeMs = 0;
+
             CarouselItemsPresented = true;
             onEzCarouselItemsPresented();
 
-            updateNoResultsPlaceholder();
+            if (phaseStart != 0)
+            {
+                traceMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                MaxCarouselReadyTraceMsForTest = Math.Max(MaxCarouselReadyTraceMsForTest, traceMs);
+            }
 
+            phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            (double noResultsVisibilityMs, double resultGradientMs) = updateNoResultsPlaceholder();
+
+            if (phaseStart != 0)
+            {
+                noResultsMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                MaxNoResultsPlaceholderUpdateMsForTest = Math.Max(MaxNoResultsPlaceholderUpdateMsForTest, noResultsMs);
+                MaxNoResultsVisibilityUpdateMsForTest = Math.Max(MaxNoResultsVisibilityUpdateMsForTest, noResultsVisibilityMs);
+                MaxResultGradientUpdateMsForTest = Math.Max(MaxResultGradientUpdateMsForTest, resultGradientMs);
+            }
+
+            phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             FilterControl.StatusText = SongSelectStrings.MatchesCount(CarouselForTest.MatchedBeatmapsCount);
+
+            if (phaseStart != 0)
+            {
+                statusMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                MaxFilterStatusUpdateMsForTest = Math.Max(MaxFilterStatusUpdateMsForTest, statusMs);
+            }
+
+            bool deferInitialSelectionValidation = CarouselInitialisationDeferred
+                                                   && CarouselForTest.FilterCount == 1
+                                                   && !preserveGlobalBeatmapSelectionUntilFilterSettles
+                                                   && debounceQueuedSelection == null;
+            phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
 
             // If there's already a selection update in progress, let's not interrupt it.
             // Interrupting could cause the debounce interval to be reduced.
@@ -1714,6 +1789,8 @@ namespace osu.Game.Screens.Select
                 if (!CarouselForTest.IsFiltering)
                     preserveGlobalBeatmapSelectionUntilFilterSettles = false;
             }
+            else if (deferInitialSelectionValidation)
+                scheduleInitialGlobalBeatmapValidation();
             else if (debounceQueuedSelection == null)
             {
                 long validationStart = Stopwatch.GetTimestamp();
@@ -1721,13 +1798,63 @@ namespace osu.Game.Screens.Select
                 MaxEnsureGlobalBeatmapValidMsForTest = Math.Max(MaxEnsureGlobalBeatmapValidMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
             }
 
-            updateWedgeVisibility();
+            if (phaseStart != 0)
+            {
+                selectionMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                MaxInitialSelectionPreparationMsForTest = Math.Max(MaxInitialSelectionPreparationMsForTest, selectionMs);
+            }
 
-            MaxNewItemsPresentedMsForTest = Math.Max(MaxNewItemsPresentedMsForTest, Stopwatch.GetElapsedTime(presentationStart).TotalMilliseconds);
+            if (!deferInitialSelectionValidation)
+            {
+                phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                updateWedgeVisibility();
+
+                if (phaseStart != 0)
+                {
+                    wedgeMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                    MaxWedgeVisibilityUpdateMsForTest = Math.Max(MaxWedgeVisibilityUpdateMsForTest, wedgeMs);
+                }
+            }
+
+            double presentationMs = Stopwatch.GetElapsedTime(presentationStart).TotalMilliseconds;
+
+            if (presentationMs > MaxNewItemsPresentedMsForTest)
+            {
+                MaxNewItemsPresentedMsForTest = presentationMs;
+                MaxNewItemsPresentedPhaseSummaryForTest =
+                    $"trace={traceMs:F1}ms noResults={noResultsMs:F1}ms visibility={noResultsVisibilityMs:F1}ms gradient={resultGradientMs:F1}ms "
+                    + $"status={statusMs:F1}ms selection={selectionMs:F1}ms wedge={wedgeMs:F1}ms";
+            }
         }
 
-        private void updateNoResultsPlaceholder()
+        private void scheduleInitialGlobalBeatmapValidation()
         {
+            if (initialGlobalBeatmapValidationScheduled)
+                return;
+
+            initialGlobalBeatmapValidationScheduled = true;
+            initialGlobalBeatmapValidationDeferred = true;
+            Scheduler.AddDelayed(() =>
+            {
+                initialGlobalBeatmapValidationScheduled = false;
+
+                if (IsDisposed || !this.IsCurrentScreen() || !CarouselItemsPresented)
+                    return;
+
+                long validationStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                ensureGlobalBeatmapValid();
+                initialGlobalBeatmapValidationCompleted = true;
+
+                if (validationStart != 0)
+                    MaxEnsureGlobalBeatmapValidMsForTest = Math.Max(MaxEnsureGlobalBeatmapValidMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
+
+                updateWedgeVisibility();
+            }, 1);
+        }
+
+        private (double visibilityMs, double gradientMs) updateNoResultsPlaceholder()
+        {
+            long visibilityStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             int count = CarouselForTest.MatchedBeatmapsCount;
 
             if (count == 0)
@@ -1745,19 +1872,30 @@ namespace osu.Game.Screens.Select
                         DuckDuration = 250,
                         RestoreDuration = 2000,
                     });
+
+                    noResultsPlaceholder.Show();
                 }
 
-                noResultsPlaceholder.Show();
                 noResultsPlaceholder.Filter = CarouselForTest.Criteria!;
-
-                rightGradientBackground.ResizeWidthTo(3, 1000, Easing.OutPow10);
             }
-            else
+            else if (noResultsPlaceholder.State.Value != Visibility.Hidden)
             {
                 noResultsPlaceholder.Hide();
-
-                rightGradientBackground.ResizeWidthTo(1, 400, Easing.OutPow10);
             }
+
+            double visibilityMs = visibilityStart == 0 ? 0 : Stopwatch.GetElapsedTime(visibilityStart).TotalMilliseconds;
+            long gradientStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool expandGradient = count == 0;
+
+            if (noResultsGradientExpanded != expandGradient)
+            {
+                rightGradientBackground.ResizeWidthTo(expandGradient ? 3 : 1, expandGradient ? 1000 : 400, Easing.OutPow10);
+                noResultsGradientExpanded = expandGradient;
+            }
+
+            double gradientMs = gradientStart == 0 ? 0 : Stopwatch.GetElapsedTime(gradientStart).TotalMilliseconds;
+
+            return (visibilityMs, gradientMs);
         }
 
         #endregion

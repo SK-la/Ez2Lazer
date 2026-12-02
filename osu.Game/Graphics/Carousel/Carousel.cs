@@ -245,8 +245,12 @@ namespace osu.Game.Graphics.Carousel
         private Task<IEnumerable<CarouselItem>> filterAsync(bool clearExistingPanels, int? debounceDelayOverride)
         {
             FilterCount++;
+
             if (FilterCount == 1 && MaximumNewPanelsPerUpdate < int.MaxValue)
+            {
                 initialPanelCreationBudgetActive = true;
+                initialPanelCreationBudgetUpdatesRemaining = 120;
+            }
 
             if (clearExistingPanels)
                 filterReusesPanels.Invalidate();
@@ -1048,8 +1052,16 @@ namespace osu.Game.Graphics.Carousel
         private List<CarouselItem> pendingPanelsToDisplay = new List<CarouselItem>();
         private readonly List<CarouselItem> addedPanelsThisUpdate = new List<CarouselItem>();
         private bool initialPanelCreationBudgetActive;
+        private int initialPanelCreationBudgetUpdatesRemaining;
 
         internal int PendingPanelCountForTest => pendingPanelsToDisplay.Count;
+        internal bool InitialPanelCreationBudgetActive => initialPanelCreationBudgetActive;
+
+        internal void EndInitialPanelCreationBudget()
+        {
+            initialPanelCreationBudgetActive = false;
+            initialPanelCreationBudgetUpdatesRemaining = 0;
+        }
 
         private readonly CarouselItem carouselBoundsItem = new CarouselItem(new object());
 
@@ -1077,6 +1089,11 @@ namespace osu.Game.Graphics.Carousel
         {
             long updateStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
             base.Update();
+
+            if (initialPanelCreationBudgetActive
+                && initialPanelCreationBudgetUpdatesRemaining > 0
+                && --initialPanelCreationBudgetUpdatesRemaining == 0)
+                EndInitialPanelCreationBudget();
 
             if (carouselItems == null)
                 return;
@@ -1279,8 +1296,6 @@ namespace osu.Game.Graphics.Carousel
                 addedPanelsThisUpdate.Add(pendingPanelsToDisplay[i]);
 
             pendingPanelsToDisplay.RemoveRange(0, count);
-            if (pendingPanelsToDisplay.Count == 0)
-                initialPanelCreationBudgetActive = false;
 
             long panelCreationStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
 
