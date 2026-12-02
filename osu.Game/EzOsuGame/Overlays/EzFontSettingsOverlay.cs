@@ -273,13 +273,13 @@ namespace osu.Game.EzOsuGame.Overlays
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: true),
                     uiEn,
                     syncLocalized: uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: true),
                     titleEn,
                     syncLocalized: titleLoc));
             }
@@ -288,22 +288,22 @@ namespace osu.Game.EzOsuGame.Overlays
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_EN,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: true),
                     uiEn));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_LOC,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: false),
                     uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_EN,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: true),
                     titleEn));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_LOC,
-                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi),
+                    getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: false),
                     titleLoc));
             }
 
