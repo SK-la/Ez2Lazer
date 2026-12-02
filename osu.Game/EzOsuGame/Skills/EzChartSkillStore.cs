@@ -27,6 +27,11 @@ namespace osu.Game.EzOsuGame.Skills
     /// </summary>
     public sealed class EzChartSkillStore
     {
+        private static readonly HashSet<string> csi_axis_ids = EzManiaLNAxisExtensions.StructureIds
+                                                                                      .Concat(EzManiaLNAxisExtensions.SubtypeIds)
+                                                                                      .Concat(EzManiaRCAxisExtensions.AllIds)
+                                                                                      .ToHashSet(StringComparer.Ordinal);
+
         private readonly RealmAccess realmAccess;
 
         public EzChartSkillStore(RealmAccess realmAccess)
@@ -398,6 +403,10 @@ namespace osu.Game.EzOsuGame.Skills
             IReadOnlyList<EzAnalysisSystem> UpdatedSystems,
             bool ChartDanUpdated);
 
+        public readonly record struct RealtimeAnalysisBatchApplyResult(
+            IReadOnlyList<RealtimeAnalysisApplyResult> AnalysisResults,
+            IReadOnlyList<Guid> RatingChangedBeatmapIds);
+
         private sealed record RealtimeAnalysisPlan(
             RealtimeAnalysisInput Input,
             IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> Axes,
@@ -405,10 +414,10 @@ namespace osu.Game.EzOsuGame.Skills
             EzChartSkillInfo? ChartSkillInfo,
             EzPersistedChartDan? ChartDan);
 
-        public IReadOnlyList<RealtimeAnalysisApplyResult> ApplyRealtimeAnalysisBatch(IReadOnlyList<RealtimeAnalysisInput> items)
+        public RealtimeAnalysisBatchApplyResult ApplyRealtimeAnalysisBatch(IReadOnlyList<RealtimeAnalysisInput> items)
             => ApplyRealtimeAnalysisBatch(items, Array.Empty<RealtimeAnalysisFailureInput>());
 
-        public IReadOnlyList<RealtimeAnalysisApplyResult> ApplyRealtimeAnalysisBatch(
+        public RealtimeAnalysisBatchApplyResult ApplyRealtimeAnalysisBatch(
             IReadOnlyList<RealtimeAnalysisInput> items,
             IReadOnlyList<RealtimeAnalysisFailureInput> failures)
         {
@@ -416,7 +425,7 @@ namespace osu.Game.EzOsuGame.Skills
             ArgumentNullException.ThrowIfNull(failures);
 
             if (items.Count == 0 && failures.Count == 0)
-                return Array.Empty<RealtimeAnalysisApplyResult>();
+                return new RealtimeAnalysisBatchApplyResult(Array.Empty<RealtimeAnalysisApplyResult>(), Array.Empty<Guid>());
 
             var plans = items.Select(createRealtimeAnalysisPlan)
                              .Where(static plan => plan != null)
@@ -424,9 +433,10 @@ namespace osu.Game.EzOsuGame.Skills
                              .ToArray();
 
             if (plans.Length == 0 && failures.Count == 0)
-                return Array.Empty<RealtimeAnalysisApplyResult>();
+                return new RealtimeAnalysisBatchApplyResult(Array.Empty<RealtimeAnalysisApplyResult>(), Array.Empty<Guid>());
 
             var applied = new List<RealtimeAnalysisApplyResult>(plans.Length);
+            var ratingChangedBeatmapIds = new HashSet<Guid>();
             DateTimeOffset at = DateTimeOffset.UtcNow;
 
             realmAccess.Write(r =>
@@ -466,7 +476,16 @@ namespace osu.Game.EzOsuGame.Skills
                             ? points
                             : -1;
 
+                        bool ratingChanged = (rating.StarRating is double star && beatmap.EzRatingData.GetStar(system) != star)
+                                             || beatmap.EzRatingData.GetPerformance(system) != pp;
+
+                        if (system == EzAnalysisSystem.Official)
+                            ratingChanged |= beatmap.StarRating != rating.StarRating || beatmap.PerformancePoints != pp;
+
                         EzRatingWriter.Write(beatmap, system, rating.StarRating, pp);
+
+                        if (ratingChanged)
+                            ratingChangedBeatmapIds.Add(input.BeatmapId);
 
                         if (!updatedSystems.Contains(system))
                             updatedSystems.Add(system);
@@ -510,14 +529,20 @@ namespace osu.Game.EzOsuGame.Skills
                     }
 
                     if (beatmap.StarRating == -1)
+                    {
                         EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.Official);
+                        ratingChangedBeatmapIds.Add(failure.BeatmapId);
+                    }
 
                     if (beatmap.EzRatingData.SunnySR == -1 && EzSSRUnit.SupportsRuleset(failure.RulesetOnlineId))
+                    {
                         EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.SSR);
+                        ratingChangedBeatmapIds.Add(failure.BeatmapId);
+                    }
                 }
             });
 
-            return applied;
+            return new RealtimeAnalysisBatchApplyResult(applied, ratingChangedBeatmapIds.ToArray());
         }
 
         private static RealtimeAnalysisPlan? createRealtimeAnalysisPlan(RealtimeAnalysisInput input)
@@ -567,7 +592,7 @@ namespace osu.Game.EzOsuGame.Skills
                 if (analysis.ChartSkillInfo is { } chartSkillInfo
                     && !chartSkillInfo.IsUnavailable
                     && completeAxes(csiAxes, EzManiaLNAxisExtensions.StructureIds)
-                    && csiAxes.Count == EzManiaLNAxisExtensions.StructureIds.Count)
+                    && csiAxes.All(pair => csi_axis_ids.Contains(pair.Key) && double.IsFinite(pair.Value)))
                 {
                     axes[EzAnalysisSystem.CSI] = csiAxes;
                     csi = chartSkillInfo;

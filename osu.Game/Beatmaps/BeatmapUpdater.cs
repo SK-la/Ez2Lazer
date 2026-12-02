@@ -218,7 +218,11 @@ namespace osu.Game.Beatmaps
                         beatmap.Ruleset.OnlineID,
                         analysis));
                 }
-                catch (Exception e) when (e is not ObjectDisposedException)
+                catch (ObjectDisposedException)
+                {
+                    continue;
+                }
+                catch (Exception e)
                 {
                     Logger.Error(e, $"[BeatmapUpdater] Full Ez analysis bundle failed for {beatmap}; pending Official pairs and applicable Sunny SR are settled at zero until manual rebuild.");
                     failures ??= new List<EzChartSkillStore.RealtimeAnalysisFailureInput>();
@@ -233,7 +237,19 @@ namespace osu.Game.Beatmaps
             var applied = failures == null
                 ? chartSkillStore.ApplyRealtimeAnalysisBatch(updates)
                 : chartSkillStore.ApplyRealtimeAnalysisBatch(updates, failures);
-            ezAnalysisCache.InvalidatePersistedAnalysisBatch(applied);
+
+            if (applied.RatingChangedBeatmapIds.Count > 0)
+            {
+                var changedBeatmapIds = applied.RatingChangedBeatmapIds.ToHashSet();
+
+                foreach (var beatmap in snapshots)
+                {
+                    if (changedBeatmapIds.Contains(beatmap.ID))
+                        workingBeatmapCache.Invalidate(beatmap);
+                }
+            }
+
+            ezAnalysisCache.InvalidatePersistedAnalysisBatch(applied.AnalysisResults);
         }
 
         private sealed class RealtimeAnalysisBackfillRequest

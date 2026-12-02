@@ -148,10 +148,14 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                     ComputedAt = DateTimeOffset.UtcNow,
                 }));
 
+                var csi_axes = csiStructureAxes();
+                csi_axes[EzManiaLNAxis.General.ToId()] = 1.5;
+                csi_axes[EzManiaRCAxis.Delay.ToId()] = 2.5;
+
                 var axes = new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
                 {
                     [EzAnalysisSystem.Mina] = EzMinaSkillAxisExtensions.All.ToDictionary(static axis => axis.ToMetaId(), static _ => 1d, StringComparer.Ordinal),
-                    [EzAnalysisSystem.CSI] = csiStructureAxes(),
+                    [EzAnalysisSystem.CSI] = csi_axes,
                     [EzAnalysisSystem.PPP] = new Dictionary<string, double> { [EzPPPSkillCatalog.STRAIN] = 3 },
                     [EzAnalysisSystem.SSR] = EzSunnySrSkillAxisExtensions.ChartAxisIds.ToDictionary(static id => id, static _ => 2d, StringComparer.Ordinal),
                     [EzAnalysisSystem.KeyPattern] = EzKeyPatternAxisExtensions.RadarAxisIds.ToDictionary(static id => id, static _ => 4d, StringComparer.Ordinal),
@@ -175,15 +179,19 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                     new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
                 });
 
-                Assert.That(applied, Has.Count.EqualTo(1));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Mina));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.CSI));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.PPP));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.SSR));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.KeyPattern));
-                Assert.That(applied[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Official));
-                Assert.That(applied[0].ChartDanUpdated, Is.True);
+                Assert.That(applied.AnalysisResults, Has.Count.EqualTo(1));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Mina));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.CSI));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.PPP));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.SSR));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.KeyPattern));
+                Assert.That(applied.AnalysisResults[0].UpdatedSystems, Does.Contain(EzAnalysisSystem.Official));
+                Assert.That(applied.AnalysisResults[0].ChartDanUpdated, Is.True);
+                Assert.That(applied.RatingChangedBeatmapIds, Is.EquivalentTo(new[] { beatmapId }));
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.PPP, EzLocalProfileConstants.MANIA_RULESET_ID)[EzPPPSkillCatalog.STAR_RATING], Is.EqualTo(3));
+                var persistedCsiAxes = store.GetBeatmapSkills(hash, EzAnalysisSystem.CSI, EzLocalProfileConstants.MANIA_RULESET_ID);
+                Assert.That(persistedCsiAxes[EzManiaLNAxis.General.ToId()], Is.EqualTo(1.5));
+                Assert.That(persistedCsiAxes[EzManiaRCAxis.Delay.ToId()], Is.EqualTo(2.5));
                 Assert.That(realm.Run(r => r.All<EzBeatmapSkillValue>().Any(row => row.BeatmapHash == hash && row.RulesetOnlineId == 0
                                                                                                            && row.SkillId == otherRulesetSkillId && row.Value == 9)), Is.True);
                 Assert.That(store.TryGetChartSkillInfo(hash, out var storedInfo), Is.True);
@@ -199,13 +207,20 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(storedRatings.PppSR, Is.EqualTo(3));
                 Assert.That(storedRatings.PppPP, Is.EqualTo(60));
 
+                var unchangedRatings = store.ApplyRealtimeAnalysisBatch(new[]
+                {
+                    new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
+                });
+                Assert.That(unchangedRatings.RatingChangedBeatmapIds, Is.Empty);
+
                 realm.Write(r => r.Find<BeatmapInfo>(beatmapId)!.Hash = "newer-hash");
                 var stale = store.ApplyRealtimeAnalysisBatch(new[]
                 {
                     new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
                 });
 
-                Assert.That(stale, Is.Empty);
+                Assert.That(stale.AnalysisResults, Is.Empty);
+                Assert.That(stale.RatingChangedBeatmapIds, Is.Empty);
                 Assert.That(store.GetBeatmapSkills("newer-hash", EzAnalysisSystem.Mina), Is.Empty);
             });
         }
@@ -243,12 +258,46 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                     new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
                 });
 
-                Assert.That(applied, Is.Empty);
+                Assert.That(applied.AnalysisResults, Is.Empty);
+                Assert.That(applied.RatingChangedBeatmapIds, Is.Empty);
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.Mina), Is.Empty);
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.CSI), Is.Empty);
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.PPP), Is.Empty);
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.SSR), Is.Empty);
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.KeyPattern), Is.Empty);
+                Assert.That(store.TryGetChartSkillInfo(hash, out var missingInfo), Is.False);
+                Assert.That(missingInfo, Is.Null);
+            });
+        }
+
+        [Test]
+        public void Realtime_analysis_batch_rejects_unknown_csi_axes()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "unknown-csi-axis";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                var csiAxes = csiStructureAxes();
+                csiAxes["unregistered-axis"] = 1;
+                var analysis = new EzAnalysisResult(
+                    new KpsSummary(0, 0, Array.Empty<double>()),
+                    axes: new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
+                    {
+                        [EzAnalysisSystem.CSI] = csiAxes,
+                    },
+                    chartSkillInfo: new EzChartSkillInfo { KeyCount = 4 });
+
+                var applied = store.ApplyRealtimeAnalysisBatch(new[]
+                {
+                    new EzChartSkillStore.RealtimeAnalysisInput(beatmapId, hash, "mania", EzLocalProfileConstants.MANIA_RULESET_ID, analysis),
+                });
+
+                Assert.That(applied.AnalysisResults, Is.Empty);
+                Assert.That(applied.RatingChangedBeatmapIds, Is.Empty);
+                Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.CSI), Is.Empty);
                 Assert.That(store.TryGetChartSkillInfo(hash, out var missingInfo), Is.False);
                 Assert.That(missingInfo, Is.Null);
             });
@@ -275,7 +324,8 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                             EzLocalProfileConstants.MANIA_RULESET_ID),
                     });
 
-                Assert.That(applied, Is.Empty);
+                Assert.That(applied.AnalysisResults, Is.Empty);
+                Assert.That(applied.RatingChangedBeatmapIds, Is.EquivalentTo(new[] { beatmapId }));
 
                 var settled = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
                 Assert.That(settled.StarRating, Is.Zero);
@@ -299,7 +349,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
 
                 realm.Write(r => r.Find<BeatmapInfo>(beatmapId)!.PerformancePoints = 80);
 
-                store.ApplyRealtimeAnalysisBatch(
+                var failedPairResult = store.ApplyRealtimeAnalysisBatch(
                     Array.Empty<EzChartSkillStore.RealtimeAnalysisInput>(),
                     new[]
                     {
@@ -310,6 +360,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                             EzLocalProfileConstants.MANIA_RULESET_ID),
                     });
 
+                Assert.That(failedPairResult.RatingChangedBeatmapIds, Is.EquivalentTo(new[] { beatmapId }));
                 var failedPair = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
                 Assert.That(failedPair.StarRating, Is.Zero);
                 Assert.That(failedPair.PerformancePoints, Is.Zero);
@@ -339,7 +390,8 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                             EzLocalProfileConstants.MANIA_RULESET_ID),
                     });
 
-                Assert.That(validRatingsFailure, Is.Empty);
+                Assert.That(validRatingsFailure.AnalysisResults, Is.Empty);
+                Assert.That(validRatingsFailure.RatingChangedBeatmapIds, Is.Empty);
                 var preserved = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
                 Assert.That(preserved.StarRating, Is.EqualTo(5));
                 Assert.That(preserved.PerformancePoints, Is.EqualTo(80));
@@ -364,7 +416,8 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                             EzLocalProfileConstants.MANIA_RULESET_ID),
                     });
 
-                Assert.That(staleFailure, Is.Empty);
+                Assert.That(staleFailure.AnalysisResults, Is.Empty);
+                Assert.That(staleFailure.RatingChangedBeatmapIds, Is.Empty);
                 var current = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
                 Assert.That(current.StarRating, Is.EqualTo(7));
                 Assert.That(current.PerformancePoints, Is.EqualTo(90));
