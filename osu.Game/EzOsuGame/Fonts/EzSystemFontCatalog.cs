@@ -27,6 +27,8 @@ namespace osu.Game.EzOsuGame.Fonts
         public static IReadOnlyList<EzSystemFontEntry>? CachedEmoji;
 
         private static readonly Dictionary<string, EzSystemFontEntry?> resolved_families = new Dictionary<string, EzSystemFontEntry?>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, IReadOnlyList<EzSystemFontStyleFace>> resolved_style_faces =
+            new Dictionary<string, IReadOnlyList<EzSystemFontStyleFace>>(StringComparer.OrdinalIgnoreCase);
 
         private static Storage? nameCacheStorage;
         private static EzSystemFontNameCache? name_cache;
@@ -47,6 +49,7 @@ namespace osu.Game.EzOsuGame.Fonts
                 name_cache = null;
                 nameCacheLoaded = false;
                 resolved_families.Clear();
+                resolved_style_faces.Clear();
             }
         }
 
@@ -196,6 +199,7 @@ namespace osu.Game.EzOsuGame.Fonts
                 if (forceRefresh)
                 {
                     resolved_families.Clear();
+                    resolved_style_faces.Clear();
                     CachedEmoji = null;
                 }
 
@@ -268,6 +272,90 @@ namespace osu.Game.EzOsuGame.Fonts
 
                 return cached;
             }
+        }
+
+        public static IReadOnlyList<EzSystemFontStyleFace> GetStyleFaces(string? family)
+        {
+            if (string.IsNullOrWhiteSpace(family) || TryResolveFamily(family) == null)
+                return Array.Empty<EzSystemFontStyleFace>();
+
+            lock (cache_lock)
+            {
+                if (!resolved_style_faces.TryGetValue(family, out var faces))
+                    resolved_style_faces[family] = faces = scanStyleFaces(family);
+
+                return faces;
+            }
+        }
+
+        private static IReadOnlyList<EzSystemFontStyleFace> scanStyleFaces(string family)
+        {
+            var faces = new List<EzSystemFontStyleFace>();
+            var cache = getNameCache();
+            var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string directory in enumerateFontDirectories())
+            {
+                if (!Directory.Exists(directory))
+                    continue;
+
+                IEnumerable<string> files;
+
+                try
+                {
+                    var depth = RuntimeInfo.OS == RuntimeInfo.Platform.Windows
+                        ? SearchOption.TopDirectoryOnly
+                        : SearchOption.AllDirectories;
+
+                    files = Directory.EnumerateFiles(directory, "*.*", depth).Where(isFontFile);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (string file in files)
+                {
+                    if (!visitedPaths.Add(file))
+                        continue;
+
+                    try
+                    {
+                        var fileInfo = new FileInfo(file);
+                        string resolvedFamily;
+
+                        if (cache == null || !cache.TryGet(file, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, out resolvedFamily))
+                        {
+                            resolvedFamily = resolveFamilyName(file);
+                            cache?.Store(file, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, resolvedFamily);
+                        }
+
+                        if (!string.Equals(resolvedFamily, family, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        int faceCount = EzSystemFontFaceInfoReader.GetFaceCount(file);
+
+                        for (int faceIndex = 0; faceIndex < faceCount; faceIndex++)
+                        {
+                            string? faceFamily = OutlineFont.TryGetFamilyName(file, faceIndex);
+
+                            if (!string.Equals(faceFamily, family, StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            faces.Add(new EzSystemFontStyleFace(
+                                new EzSystemFontEntry(family, family, file, faceIndex),
+                                EzSystemFontFaceInfoReader.Read(file, faceIndex)));
+                        }
+                    }
+                    catch
+                    {
+                        // Skip unreadable or unsupported font faces.
+                    }
+                }
+            }
+
+            cache?.Save();
+            return faces;
         }
 
         private static string resolveFamilyName(string file)
@@ -528,4 +616,6 @@ namespace osu.Game.EzOsuGame.Fonts
     }
 
     public readonly record struct EzSystemFontEntry(string Family, string DisplayName, string Path, int FaceIndex);
+
+    public readonly record struct EzSystemFontStyleFace(EzSystemFontEntry Entry, EzSystemFontFaceInfo Info);
 }
