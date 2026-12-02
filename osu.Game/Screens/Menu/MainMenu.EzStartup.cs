@@ -15,6 +15,7 @@ namespace osu.Game.Screens.Menu
         private SoloSongSelect? preloadedSongSelect;
         internal bool SongSelectPreloadScheduled { get; private set; }
         private bool songSelectConsumed = true;
+        private bool settingsPreloadPauseHeldForSongSelect;
         private double? mainMenuEnteredAt;
         private ScheduledDelegate? songSelectUiSettleDelegate;
 
@@ -40,6 +41,8 @@ namespace osu.Game.Screens.Menu
             preloadedSongSelect?.Expire();
             preloadedSongSelect = null;
 
+            pauseSettingsPreloadForSongSelect();
+
             var screen = songSelectScreenFactory.Create();
             if (EzStartupTuning.DeferSongSelectCarouselInitialisation)
                 screen.RequestCarouselInitialisationDeferral();
@@ -51,6 +54,7 @@ namespace osu.Game.Screens.Menu
 
                 if (!successfullyLoaded || IsDisposed)
                 {
+                    resumeSettingsPreloadForSongSelect();
                     loaded.Expire();
                     return;
                 }
@@ -58,6 +62,26 @@ namespace osu.Game.Screens.Menu
                 preloadedSongSelect = loaded;
                 EzStartupTrace.Log("SongSelect.preload ready");
             }));
+        }
+
+        private void pauseSettingsPreloadForSongSelect()
+        {
+            if (!EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork
+                || settingsPreloadPauseHeldForSongSelect
+                || startupContentPreloader == null)
+                return;
+
+            startupContentPreloader.PauseSettingsPreload();
+            settingsPreloadPauseHeldForSongSelect = true;
+        }
+
+        private void resumeSettingsPreloadForSongSelect()
+        {
+            if (!settingsPreloadPauseHeldForSongSelect)
+                return;
+
+            settingsPreloadPauseHeldForSongSelect = false;
+            startupContentPreloader?.ResumeSettingsPreload();
         }
 
         public void ScheduleSongSelectPreloadAfterUiSettle()

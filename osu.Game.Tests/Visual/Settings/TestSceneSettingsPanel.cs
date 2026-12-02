@@ -401,6 +401,24 @@ namespace osu.Game.Tests.Visual.Settings
         }
 
         [Test]
+        public void TestNestedSettingsPreloadPause()
+        {
+            EzStartupContentPreloader preloader = new EzStartupContentPreloader();
+            preloader.Configure(settings);
+
+            AddStep("pause settings preload for two startup tasks", () =>
+            {
+                preloader.PauseSettingsPreload();
+                preloader.PauseSettingsPreload();
+            });
+            AddAssert("settings remain paused after one task finishes", () => preloader.SettingsPreloadPausedForTest);
+            AddStep("release the first settings preload pause", preloader.ResumeSettingsPreload);
+            AddAssert("settings remain paused until the final task finishes", () => preloader.SettingsPreloadPausedForTest);
+            AddStep("release the final settings preload pause", preloader.ResumeSettingsPreload);
+            AddAssert("settings resume after all startup tasks finish", () => !preloader.SettingsPreloadPausedForTest);
+        }
+
+        [Test]
         public void TestAllSettingsSectionsAreReachableAndVisible()
         {
             AddStep("show settings", () => settings.Show());

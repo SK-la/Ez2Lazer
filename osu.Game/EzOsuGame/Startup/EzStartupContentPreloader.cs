@@ -18,6 +18,7 @@ namespace osu.Game.EzOsuGame.Startup
 
         private bool settingsPreloadRequested;
         private bool settingsPreloadStarted;
+        private int settingsPreloadPauseCount;
 
         public EzStartupContentPreloader()
         {
@@ -48,7 +49,7 @@ namespace osu.Game.EzOsuGame.Startup
 
         public void PauseSettingsPreload()
         {
-            if (SettingsPreloadPausedForTest)
+            if (settingsPreloadPauseCount++ > 0)
                 return;
 
             SettingsPreloadPausedForTest = true;
@@ -58,7 +59,7 @@ namespace osu.Game.EzOsuGame.Startup
 
         public void ResumeSettingsPreload()
         {
-            if (!SettingsPreloadPausedForTest)
+            if (settingsPreloadPauseCount == 0 || --settingsPreloadPauseCount > 0)
                 return;
 
             SettingsPreloadPausedForTest = false;

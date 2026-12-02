@@ -234,7 +234,6 @@ namespace osu.Game.Screens.Select
         internal BeatmapCarousel CarouselForTest { get; private set; } = null!;
 
         internal bool CarouselInitialisationDeferred { get; private set; }
-
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
         internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
         internal double MaxNewItemsPresentedMsForTest { get; private set; }
@@ -1246,7 +1245,7 @@ namespace osu.Game.Screens.Select
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
-            if (EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry)
+            if (EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork)
             {
                 settingsPreloadPausedForEntry = true;
                 startupContentPreloader?.PauseSettingsPreload();
