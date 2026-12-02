@@ -2,10 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
@@ -42,7 +45,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
 
                 // The two ends of the chain: fully rated, and rated up to Mina only.
                 store.WriteBeatmapMsd(settled_chart, new EzMinaSkillAxisData(10, 1, 2, 3, 4, 5, 6, 7));
-                store.UpsertChartSkillInfo(settled_chart, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
+                writeCompleteCsi(store, settled_chart, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
                 store.WriteBeatmapMsd(waiting_on_csi_chart, new EzMinaSkillAxisData(10, 1, 2, 3, 4, 5, 6, 7));
 
                 var debt = EzChartChainDebt.Collect(new[]
@@ -85,7 +88,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 var before = EzChartChainDebt.Collect(new[] { ("alpha", waiting_on_csi_chart) }, store);
                 Assert.That(before.PlaysFor("alpha"), Is.EqualTo(1));
 
-                store.UpsertChartSkillInfo(waiting_on_csi_chart, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
+                writeCompleteCsi(store, waiting_on_csi_chart, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
 
                 var after = EzChartChainDebt.Collect(new[] { ("alpha", waiting_on_csi_chart) }, store);
                 Assert.That(after.HasDebt, Is.False);
@@ -159,6 +162,21 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             store.SetAppliedVersion(EzAnalysisSystem.SSR, EzSSRUnit.VERSION);
             EzSSRTuningSnapshot.Record();
         }
+
+        private static void writeCompleteCsi(EzChartSkillStore store, string hash, EzChartSkillInfo info, Guid beatmapId = default)
+        {
+            store.UpsertChartSkillInfo(hash, info, beatmapId);
+            store.WriteBeatmapSystemSkills(
+                hash,
+                EzAnalysisSystem.CSI,
+                csiStructureAxes(),
+                beatmapId,
+                algorithmVersion: EzCSIEngine.VERSION,
+                rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
+        }
+
+        private static Dictionary<string, double> csiStructureAxes()
+            => EzManiaLNAxisExtensions.StructureIds.ToDictionary(static id => id, static _ => 0d, StringComparer.Ordinal);
 
         private static void addChart(Realm r, string hash, RulesetInfo ruleset, float circleSize)
         {
