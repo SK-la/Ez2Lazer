@@ -85,6 +85,11 @@ namespace osu.Game.EzOsuGame.Startup
         public static double SongSelectDetailsAreaInitialisationDelayMs { get; set; } = 100;
 
         /// <summary>
+        /// Pause hidden settings-tree updates while the first Song Select list is being prepared.
+        /// </summary>
+        public static bool PauseSettingsPreloadDuringSongSelectEntry { get; set; } = true;
+
+        /// <summary>
         /// Master switch for the high-level <see cref="EzStartupTrace.Log"/> milestones in a release build.
         /// Default off; enable to trace startup on a shipped build. Fine-grained investigation lines use
         /// <see cref="EzStartupTrace.LogDiagnostic"/> and are debug-build only regardless of this flag.
