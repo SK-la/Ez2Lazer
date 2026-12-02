@@ -85,9 +85,9 @@ namespace osu.Game.EzOsuGame.Startup
         public static double SongSelectDetailsAreaInitialisationDelayMs { get; set; } = 100;
 
         /// <summary>
-        /// Pause hidden settings-tree updates while the first Song Select list is being prepared.
+        /// Pause hidden settings-tree updates while Song Select is being preloaded or first entered.
         /// </summary>
-        public static bool PauseSettingsPreloadDuringSongSelectEntry { get; set; } = true;
+        public static bool PauseSettingsPreloadDuringSongSelectWork { get; set; } = true;
 
         /// <summary>
         /// Master switch for the high-level <see cref="EzStartupTrace.Log"/> milestones in a release build.

@@ -460,6 +460,7 @@ namespace osu.Game.Screens.Menu
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            resumeSettingsPreloadForSongSelect();
             base.OnResuming(e);
             setBackgroundWeatherContext(isMainMenu: true);
 
@@ -540,6 +541,7 @@ namespace osu.Game.Screens.Menu
             }
 
             Buttons.State = ButtonSystemState.Exit;
+            resumeSettingsPreloadForSongSelect();
             OverlayActivationMode.Value = OverlayActivation.Disabled;
 
             songTicker.Hide();

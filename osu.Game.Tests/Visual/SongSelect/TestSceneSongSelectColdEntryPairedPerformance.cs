@@ -100,7 +100,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly bool originalDeferSecondaryFilterInitialisation = EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation;
         private readonly bool originalDeferCarouselInitialisation = EzStartupTuning.DeferSongSelectCarouselInitialisation;
         private readonly int originalInitialPanelCreationBudget = EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate;
-        private readonly bool originalPauseSettingsPreloadDuringSongSelectEntry = EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry;
+        private readonly bool originalPauseSettingsPreloadDuringSongSelectWork = EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork;
         private readonly bool originalUseLegacyPoolSizes = BeatmapCarousel.UseLegacyPoolSizesForTest;
         private int optimizedPanelCreationBudget;
         private readonly double originalMainMenuUiSettleDelay = EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs;
@@ -747,7 +747,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 EzStartupTuning.DeferSongSelectDetailsAreaInitialisation = optimized;
                 EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation = optimized;
                 EzStartupTuning.DeferSongSelectCarouselInitialisation = optimized;
-                EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry = optimized;
+                EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork = optimized;
                 EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = optimized
                     ? optimizedPanelCreationBudget
                     : int.MaxValue;
@@ -756,6 +756,12 @@ namespace osu.Game.Tests.Visual.SongSelect
                 if (benchmarkPath == "preloaded")
                     mainMenu.ScheduleSongSelectPreload();
             });
+
+            if (benchmarkPath == "preloaded" && optimized)
+            {
+                AddAssert("settings preload pauses during Song Select screen preparation", () =>
+                    Game.ChildrenOfType<EzStartupContentPreloader>().Single().SettingsPreloadPausedForTest);
+            }
 
             if (benchmarkPath == "preloaded")
             {
@@ -776,6 +782,10 @@ namespace osu.Game.Tests.Visual.SongSelect
                     preloadReadyFrameCount++;
                     return preloadReadyFrameCount >= 2 && preloadMetricsCaptured;
                 });
+
+                if (optimized)
+                    AddAssert("settings preload remains paused until Song Select is left", () =>
+                        Game.ChildrenOfType<EzStartupContentPreloader>().Single().SettingsPreloadPausedForTest);
             }
 
             AddStep($"pair {pair} {mode} start entry window", () =>
@@ -838,9 +848,10 @@ namespace osu.Game.Tests.Visual.SongSelect
                 return true;
             });
 
-            AddAssert($"pair {pair} {mode} used the requested settings preload coordination", () =>
-                Game.ChildrenOfType<EzStartupContentPreloader>().Single().SettingsPreloadPausedForTest
-                == EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry);
+            if (optimized)
+                AddAssert($"pair {pair} {mode} keeps settings preload paused through Song Select entry", () =>
+                    Game.ChildrenOfType<EzStartupContentPreloader>().Single().SettingsPreloadPausedForTest);
+
             AddUntilStep($"pair {pair} {mode} first user input accepted", () => interactiveVerified);
             AddUntilStep($"pair {pair} {mode} footer buttons loaded", () =>
                 Game.ChildrenOfType<ScreenFooter>().Single().ChildrenOfType<ScreenFooterButton>().Count(button => button is not ScreenBackButton) == 5);
@@ -1502,7 +1513,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation = originalDeferSecondaryFilterInitialisation;
             EzStartupTuning.DeferSongSelectCarouselInitialisation = originalDeferCarouselInitialisation;
             EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = originalInitialPanelCreationBudget;
-            EzStartupTuning.PauseSettingsPreloadDuringSongSelectEntry = originalPauseSettingsPreloadDuringSongSelectEntry;
+            EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork = originalPauseSettingsPreloadDuringSongSelectWork;
             BeatmapCarousel.UseLegacyPoolSizesForTest = originalUseLegacyPoolSizes;
             EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs = originalMainMenuUiSettleDelay;
             CarouselTestConfiguration.EnablePerformanceInstrumentation = originalCarouselPerformanceInstrumentation;

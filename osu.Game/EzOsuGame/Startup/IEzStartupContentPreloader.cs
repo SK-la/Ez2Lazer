@@ -11,12 +11,12 @@ namespace osu.Game.EzOsuGame.Startup
         void ScheduleSettingsPreload();
 
         /// <summary>
-        /// Temporarily pause hidden settings preparation while Song Select performs its initial load.
+        /// Temporarily pause hidden settings preparation. Calls may be nested and must be balanced with resumes.
         /// </summary>
         void PauseSettingsPreload();
 
         /// <summary>
-        /// Resume hidden settings preparation after Song Select's initial load.
+        /// Release a pause on hidden settings preparation.
         /// </summary>
         void ResumeSettingsPreload();
 

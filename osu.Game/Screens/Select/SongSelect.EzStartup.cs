@@ -20,7 +20,7 @@ namespace osu.Game.Screens.Select
         {
             if (e.Last is MainMenu)
             {
-                ezDeferInitialCarouselFilter = true;
+                ezDeferInitialCarouselFilter = filterDebounce == null && CarouselForTest.FilterCount == 0;
                 EzSongSelectEnterTrace.RecordSongSelectEntering();
 
                 if (EzStartupTuning.DeferSongSelectFooterInitialisation)
