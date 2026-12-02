@@ -6,9 +6,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame;
+using osu.Game.EzOsuGame.Configuration;
 using osuTK;
 
 namespace osu.Game.Rulesets.Mania.UI
@@ -40,17 +43,28 @@ namespace osu.Game.Rulesets.Mania.UI
             MaxValue = 1
         };
 
+        private readonly List<(ColumnInputReceptor defaultReceptor, ColumnInputReceptor customReceptor, int keyMode, int columnIndex)> columnReceptors
+            = new List<(ColumnInputReceptor, ColumnInputReceptor, int, int)>();
+
         private GridContainer gridContainer = null!;
+        private Bindable<string>? stageName;
+        private bool touchOverlayShown;
+
+        [Resolved]
+        private EzLocalTextureFactory factory { get; set; } = null!;
+
+        [Resolved]
+        private Ez2ConfigManager ezConfig { get; set; } = null!;
 
         public ManiaTouchInputArea(DrawableManiaRuleset drawableRuleset)
         {
             this.drawableRuleset = drawableRuleset;
 
-            Anchor = Anchor.BottomCentre;
-            Origin = Anchor.BottomCentre;
+            Anchor = Anchor.TopLeft;
+            Origin = Anchor.TopLeft;
 
             RelativeSizeAxes = Axes.Both;
-            Height = 0.5f;
+            Height = 1;
         }
 
         [BackgroundDependencyLoader]
@@ -58,37 +72,60 @@ namespace osu.Game.Rulesets.Mania.UI
         {
             List<Drawable> receptorGridContent = new List<Drawable>();
             List<Dimension> receptorGridDimensions = new List<Dimension>();
+            List<Drawable> customReceptors = new List<Drawable>();
 
             bool first = true;
 
             foreach (var stage in drawableRuleset.Playfield.Stages)
             {
-                foreach (var column in stage.Columns)
+                for (int i = 0; i < stage.Columns.Length; i++)
                 {
+                    Column column = stage.Columns[i];
+
                     if (!first)
                     {
                         receptorGridContent.Add(new Gutter { Spacing = { BindTarget = Spacing } });
                         receptorGridDimensions.Add(new Dimension(GridSizeMode.AutoSize));
                     }
 
-                    receptorGridContent.Add(new ColumnInputReceptor
+                    var defaultReceptor = new ColumnInputReceptor
                     {
                         Action = { BindTarget = column.Action },
                         Spacing = { BindTarget = Spacing },
-                    });
+                    };
+                    var customReceptor = new ColumnInputReceptor
+                    {
+                        Action = { BindTarget = column.Action },
+                        Spacing = { BindTarget = Spacing },
+                    };
+
+                    receptorGridContent.Add(defaultReceptor);
                     receptorGridDimensions.Add(new Dimension());
+                    customReceptors.Add(customReceptor);
+                    columnReceptors.Add((defaultReceptor, customReceptor, stage.Definition.Columns, i));
 
                     first = false;
                 }
             }
 
-            InternalChild = gridContainer = new GridContainer
+            gridContainer = new GridContainer
             {
+                Anchor = Anchor.BottomCentre,
+                Origin = Anchor.BottomCentre,
                 RelativeSizeAxes = Axes.Both,
+                Height = 0.5f,
                 AlwaysPresent = true,
                 Content = new[] { receptorGridContent.ToArray() },
                 ColumnDimensions = receptorGridDimensions.ToArray()
             };
+
+            var children = new List<Drawable>(customReceptors.Count + 1) { gridContainer };
+            children.AddRange(customReceptors);
+            InternalChildren = children;
+
+            stageName = ezConfig.GetBindable<string>(Ez2Setting.StageName);
+            stageName.ValueChanged += onStageNameChanged;
+            updateTouchAreas();
         }
 
         protected override void LoadComplete()
@@ -112,12 +149,64 @@ namespace osu.Game.Rulesets.Mania.UI
 
         protected override void PopIn()
         {
+            touchOverlayShown = true;
             gridContainer.FadeIn(500, Easing.OutQuint);
+
+            foreach (var (_, customReceptor, _, _) in columnReceptors)
+            {
+                if (customReceptor.IsTouchAreaActive)
+                    customReceptor.FadeIn(500, Easing.OutQuint);
+            }
         }
 
         protected override void PopOut()
         {
+            touchOverlayShown = false;
             gridContainer.FadeOut(300);
+
+            foreach (var (_, customReceptor, _, _) in columnReceptors)
+            {
+                if (customReceptor.IsTouchAreaActive)
+                    customReceptor.FadeOut(300);
+            }
+        }
+
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+        {
+            if (gridContainer.ReceivePositionalInputAt(screenSpacePos))
+                return true;
+
+            foreach (var (_, customReceptor, _, _) in columnReceptors)
+            {
+                if (customReceptor.IsTouchAreaActive && customReceptor.ReceivePositionalInputAt(screenSpacePos))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void onStageNameChanged(ValueChangedEvent<string> _)
+            => updateTouchAreas();
+
+        private void updateTouchAreas()
+        {
+            foreach (var (defaultReceptor, customReceptor, keyMode, columnIndex) in columnReceptors)
+            {
+                EzStageColumnTouchArea? touchArea = factory.GetStageColumnLayout(keyMode, columnIndex)?.TouchArea;
+                bool hasCustomTouchArea = touchArea?.IsValid == true;
+
+                defaultReceptor.SetActive(!hasCustomTouchArea);
+                defaultReceptor.Alpha = hasCustomTouchArea ? 0 : 1;
+                customReceptor.SetTouchArea(hasCustomTouchArea ? touchArea : null, touchOverlayShown);
+            }
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && stageName != null)
+                stageName.ValueChanged -= onStageNameChanged;
+
+            base.Dispose(isDisposing);
         }
 
         public partial class ColumnInputReceptor : CompositeDrawable
@@ -127,6 +216,9 @@ namespace osu.Game.Rulesets.Mania.UI
 
             private readonly Box highlightOverlay;
 
+            internal bool IsTouchAreaActive { get; private set; } = true;
+            private bool includeSpacing = true;
+
             [Resolved]
             private ManiaInputManager? inputManager { get; set; }
 
@@ -135,6 +227,7 @@ namespace osu.Game.Rulesets.Mania.UI
             public ColumnInputReceptor()
             {
                 RelativeSizeAxes = Axes.Both;
+                AlwaysPresent = true;
 
                 InternalChildren = new Drawable[]
                 {
@@ -161,12 +254,54 @@ namespace osu.Game.Rulesets.Mania.UI
                 };
             }
 
+            internal void SetActive(bool active)
+            {
+                IsTouchAreaActive = active;
+
+                if (!active && isPressed)
+                    updateButton(false);
+            }
+
+            internal void SetTouchArea(EzStageColumnTouchArea? touchArea, bool touchOverlayShown)
+            {
+                IsTouchAreaActive = touchArea?.IsValid == true;
+                includeSpacing = false;
+
+                if (touchArea == null || !touchArea.IsValid)
+                {
+                    if (isPressed)
+                        updateButton(false);
+
+                    Alpha = 0;
+                    return;
+                }
+
+                Anchor = Anchor.TopLeft;
+                Origin = Anchor.Centre;
+                RelativePositionAxes = Axes.Both;
+                Size = new Vector2(touchArea.Width, touchArea.Height);
+                Position = new Vector2(touchArea.X, touchArea.Y);
+                Alpha = touchOverlayShown ? 1 : 0;
+            }
+
             public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-                // Extend input coverage to the gaps close to this receptor.
-                => DrawRectangle.Inflate(new Vector2(Spacing.Value / 2, 0)).Contains(ToLocalSpace(screenSpacePos));
+            {
+                if (!IsTouchAreaActive)
+                    return false;
+
+                RectangleF drawRectangle = DrawRectangle;
+
+                if (includeSpacing)
+                    drawRectangle = drawRectangle.Inflate(new Vector2(Spacing.Value / 2, 0));
+
+                return drawRectangle.Contains(ToLocalSpace(screenSpacePos));
+            }
 
             protected override bool OnTouchDown(TouchDownEvent e)
             {
+                if (!IsTouchAreaActive)
+                    return false;
+
                 updateButton(true);
                 return false; // handled by parent container to show overlay.
             }
