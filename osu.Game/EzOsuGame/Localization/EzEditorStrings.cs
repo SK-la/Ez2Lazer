@@ -402,6 +402,8 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString TAB_APPEARANCE = new EzLocalizationManager.EzLocalisableString("外观", "Appearance");
 
+        public static readonly LocalisableString TAB_PANEL = new EzLocalizationManager.EzLocalisableString("面板", "Panel");
+
         public static readonly LocalisableString TAB_SIZE = new EzLocalizationManager.EzLocalisableString("尺寸", "Size");
 
         public static readonly LocalisableString TAB_COLOUR = new EzLocalizationManager.EzLocalisableString("颜色", "Colour");
@@ -426,7 +428,43 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString GROUP_TEXTURE = new EzLocalizationManager.EzLocalisableString("纹理", "Texture");
 
-        public static readonly LocalisableString GROUP_STAGE = new EzLocalizationManager.EzLocalisableString("舞台", "Stage");
+        public static readonly LocalisableString GROUP_STAGE = new EzLocalizationManager.EzLocalisableString("面板", "Stage");
+
+        public static readonly LocalisableString GROUP_STAGE_COLUMN_LAYOUT = new EzLocalizationManager.EzLocalisableString("列配置", "Column config");
+
+        public static readonly LocalisableString STAGE_COLUMN_NUMBER = new EzLocalizationManager.EzLocalisableString("列号", "Column");
+
+        public static readonly LocalisableString STAGE_COLUMN_VISIBLE = new EzLocalizationManager.EzLocalisableString("显示此列", "Show column");
+
+        public static readonly LocalisableString STAGE_COLUMN_LAYER_ORDER = new EzLocalizationManager.EzLocalisableString("图层顺序", "Layer order");
+
+        public static readonly LocalisableString STAGE_COLUMN_WIDTH_RATIO = new EzLocalizationManager.EzLocalisableString("宽度比例", "Width ratio");
+
+        public static readonly LocalisableString STAGE_COLUMN_HEIGHT_RATIO = new EzLocalizationManager.EzLocalisableString("高度比例", "Height ratio");
+
+        public static readonly LocalisableString STAGE_COLUMN_OFFSET_X = new EzLocalizationManager.EzLocalisableString("横向偏移", "Horizontal offset");
+
+        public static readonly LocalisableString STAGE_COLUMN_OFFSET_Y = new EzLocalizationManager.EzLocalisableString("纵向偏移", "Vertical offset");
+
+        public static readonly LocalisableString STAGE_COLUMN_TOUCH_AREA = new EzLocalizationManager.EzLocalisableString("自定义触控区域", "Custom touch area");
+
+        public static readonly LocalisableString STAGE_COLUMN_TOUCH_X = new EzLocalizationManager.EzLocalisableString("触控中心 X", "Touch center X");
+
+        public static readonly LocalisableString STAGE_COLUMN_TOUCH_Y = new EzLocalizationManager.EzLocalisableString("触控中心 Y", "Touch center Y");
+
+        public static readonly LocalisableString STAGE_COLUMN_TOUCH_WIDTH = new EzLocalizationManager.EzLocalisableString("触控宽度", "Touch width");
+
+        public static readonly LocalisableString STAGE_COLUMN_TOUCH_HEIGHT = new EzLocalizationManager.EzLocalisableString("触控高度", "Touch height");
+
+        public static readonly LocalisableString STAGE_COLUMN_LAYOUT_SAVE = new EzLocalizationManager.EzLocalisableString("保存面板配置", "Save panel layout");
+
+        public static readonly LocalisableString STAGE_COLUMN_LAYOUT_SAVED = new EzLocalizationManager.EzLocalisableString("面板配置已保存并刷新", "Panel layout saved and refreshed");
+
+        public static readonly EzLocalizationManager.EzLocalisableString STAGE_COLUMN_LAYOUT_SAVE_FAILED =
+            new EzLocalizationManager.EzLocalisableString("面板配置保存失败：{0}", "Failed to save panel layout: {0}");
+
+        public static readonly LocalisableString STAGE_COLUMN_LAYOUT_LOAD_FAILED =
+            new EzLocalizationManager.EzLocalisableString("舞台布局 JSON 无法读取，修复文件后再编辑。", "The stage layout JSON could not be read. Fix the file before editing.");
 
         public static readonly LocalisableString GROUP_SIZE = new EzLocalizationManager.EzLocalisableString("尺寸", "Size");
 

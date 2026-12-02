@@ -106,6 +106,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         internal float FooterReservedHeight => footerContainer.Height;
 
+        internal float ContentScrollBottomMargin => contentScroll.Margin.Bottom;
+
         internal float ContentBottomPadding => contentFlow.Padding.Bottom;
 
         [Resolved]
@@ -363,14 +365,16 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateContentPadding()
         {
-            float bottom = footerContainer.Height > 0 ? FOOTER_HEIGHT : padding;
+            float bottom = footerContainer.Height > 0 ? FOOTER_HEIGHT + padding : padding;
+
+            contentScroll.Margin = new MarginPadding { Bottom = bottom };
 
             contentFlow.Padding = new MarginPadding
             {
                 Left = padding,
                 Right = padding,
                 Top = padding,
-                Bottom = bottom,
+                Bottom = padding,
             };
         }
 

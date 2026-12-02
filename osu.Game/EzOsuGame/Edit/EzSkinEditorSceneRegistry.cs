@@ -27,6 +27,7 @@ namespace osu.Game.EzOsuGame.Edit
             new MusicPlayerSceneStrategy(),
             new GameplaySceneStrategy(),
             new AppearanceSceneStrategy(),
+            new StagePanelSceneStrategy(),
             new NoteSceneStrategy(),
             new SkinIniSceneStrategy(),
             new SkinSpecificSceneStrategy(),

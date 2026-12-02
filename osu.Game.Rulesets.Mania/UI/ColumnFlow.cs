@@ -119,6 +119,11 @@ namespace osu.Game.Rulesets.Mania.UI
             Content[column] = columns[column].Child = content;
         }
 
+        protected void SetColumnDepth(int column, float depth)
+        {
+            columns.ChangeChildDepth(columns[column], depth);
+        }
+
         private void invalidateLayout() => layout.Invalidate();
 
         private void updateColumnSize()

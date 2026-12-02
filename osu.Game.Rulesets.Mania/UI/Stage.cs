@@ -50,6 +50,8 @@ namespace osu.Game.Rulesets.Mania.UI
 
         public Column[] Columns => columnFlow.Content;
         private readonly ColumnFlow<Column> columnFlow;
+        private readonly Container columnBackgrounds;
+        private readonly Container topLevelContainer;
         private readonly Drawable[] columnBackgroundProxies;
         private readonly Drawable[] columnTopLevelProxies;
 
@@ -111,9 +113,6 @@ namespace osu.Game.Rulesets.Mania.UI
             Origin = Anchor.Centre;
             RelativeSizeAxes = Axes.Y;
             AutoSizeAxes = Axes.X;
-
-            Container columnBackgrounds;
-            Container topLevelContainer;
 
             InternalChildren = new Drawable[]
             {
@@ -253,6 +252,7 @@ namespace osu.Game.Rulesets.Mania.UI
 
             stageName = ezSkinConfig.GetBindable<string>(Ez2Setting.StageName);
             stageName.ValueChanged += onStageNameChanged;
+            ezTextureFactory.StageLayoutReloaded += updateColumnVisuals;
             updateColumnVisuals();
         }
 
@@ -265,13 +265,13 @@ namespace osu.Game.Rulesets.Mania.UI
             {
                 EzStageColumnLayout? layout = ezTextureFactory.GetStageColumnLayout(Definition.Columns, i);
                 float alpha = layout == null || layout.Visible ? 1 : 0;
-                float depth = -(float)(layout?.GetLayerOrder(i) ?? i);
+                float depth = -(float)(layout?.GetLayerOrder() ?? 0);
 
                 Columns[i].SetVisualAlpha(alpha);
                 columnBackgroundProxies[i].Alpha = alpha;
-                columnBackgroundProxies[i].Depth = depth;
+                columnBackgrounds.ChangeChildDepth(columnBackgroundProxies[i], depth);
                 columnTopLevelProxies[i].Alpha = alpha;
-                columnTopLevelProxies[i].Depth = depth;
+                topLevelContainer.ChangeChildDepth(columnTopLevelProxies[i], depth);
             }
         }
 
@@ -315,7 +315,10 @@ namespace osu.Game.Rulesets.Mania.UI
             NewResult -= OnNewResult;
 
             if (stageName.IsNotNull())
+            {
                 stageName.ValueChanged -= onStageNameChanged;
+                ezTextureFactory.StageLayoutReloaded -= updateColumnVisuals;
+            }
 
             base.Dispose(isDisposing);
 

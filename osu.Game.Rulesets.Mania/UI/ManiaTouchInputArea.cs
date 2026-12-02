@@ -125,6 +125,7 @@ namespace osu.Game.Rulesets.Mania.UI
 
             stageName = ezConfig.GetBindable<string>(Ez2Setting.StageName);
             stageName.ValueChanged += onStageNameChanged;
+            factory.StageLayoutReloaded += updateTouchAreas;
             updateTouchAreas();
         }
 
@@ -207,7 +208,10 @@ namespace osu.Game.Rulesets.Mania.UI
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing && stageName != null)
+            {
                 stageName.ValueChanged -= onStageNameChanged;
+                factory.StageLayoutReloaded -= updateTouchAreas;
+            }
 
             base.Dispose(isDisposing);
         }

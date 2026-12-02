@@ -375,9 +375,9 @@ namespace osu.Game.EzOsuGame
         public Vector2 GetOffset(Vector2 availableSize) => new Vector2(OffsetX * availableSize.X, OffsetY * availableSize.Y);
 
         /// <summary>
-        /// Gets the configured visual order, or the supplied default when no order is configured.
+        /// Gets the configured visual order, or the shared default order when none is configured.
         /// </summary>
-        public int GetLayerOrder(int defaultOrder) => LayerOrder ?? defaultOrder;
+        public int GetLayerOrder() => LayerOrder ?? 0;
 
         private static float getPositiveRatio(float ratio) => float.IsFinite(ratio) && ratio > 0 ? ratio : 1;
     }

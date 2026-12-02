@@ -4,7 +4,6 @@
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.Beatmaps;
@@ -40,6 +39,7 @@ namespace osu.Game.Rulesets.Mania.EzMania
 
             stageName = ezSkinConfig.GetBindable<string>(Ez2Setting.StageName);
             stageName.ValueChanged += onStageNameChanged;
+            factory.StageLayoutReloaded += updateColumnLayouts;
             updateColumnLayouts();
         }
 
@@ -97,10 +97,7 @@ namespace osu.Game.Rulesets.Mania.EzMania
                 if (column.Position != offset)
                     column.Position = offset;
 
-                Container<Column>? columnContainer = column.FindClosestParent<Container<Column>>();
-
-                if (columnContainer != null)
-                    columnContainer.Depth = -(float)(layout?.GetLayerOrder(i) ?? i);
+                SetColumnDepth(i, -(float)(layout?.GetLayerOrder() ?? 0));
             }
         }
 
@@ -109,7 +106,10 @@ namespace osu.Game.Rulesets.Mania.EzMania
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing && stageName != null)
+            {
                 stageName.ValueChanged -= onStageNameChanged;
+                factory.StageLayoutReloaded -= updateColumnLayouts;
+            }
 
             base.Dispose(isDisposing);
         }

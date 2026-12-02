@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
@@ -441,10 +442,149 @@ namespace osu.Game.Tests.Visual.Edit
                 !editorScreen.ChildrenOfType<EzBuiltInSkinScopedSettingsControls>().Any());
 
             selectSidebarGroup<EzSkinEditorSizeSettingsSection>();
-            AddUntilStep("size group remains visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count(g => g.SectionVisible.Value) == 5);
+            AddUntilStep("size group remains visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count(g => g.SectionVisible.Value) == 4);
 
             selectSidebarGroup<EzSkinEditorColumnColourSettingsSection>();
             AddUntilStep("all appearance groups visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count() >= 5);
+        }
+
+        [Test]
+        public void TestAppearanceStageGroupsAndSaveFooter()
+        {
+            AddStep("load screen", loadScreen);
+            waitForScreenLoaded();
+            switchScene(EzEditorSceneType.Appearance);
+
+            AddUntilStep("appearance stage groups loaded", () =>
+                editorScreen.ChildrenOfType<EzSkinEditorSidebar>().Single().PageCount >= 7
+                && editorScreen.ChildrenOfType<EzSkinEditorStageSettingsSection>().Any()
+                && editorScreen.ChildrenOfType<EzStageColumnLayoutSettingsSection>().Any());
+
+            AddAssert("stage groups appear before skin-specific settings", () =>
+            {
+                var sections = EzSkinEditorSceneRegistry.Get(EzEditorSceneType.Appearance).Sections.ToList();
+                int panelIndex = sections.FindIndex(section => section is EzSkinEditorStageSettingsSection);
+                int columnsIndex = sections.FindIndex(section => section is EzStageColumnLayoutSettingsSection);
+                int specificIndex = sections.FindIndex(section => section is EzSkinEditorSkinScopedSection);
+                return panelIndex >= 0 && panelIndex < columnsIndex && columnsIndex < specificIndex;
+            });
+
+            AddAssert("save footer is fixed and reserves scroll space", () =>
+            {
+                var sidebar = editorScreen.ChildrenOfType<EzSkinEditorSidebar>().Single();
+                return Math.Abs(sidebar.FooterReservedHeight - EzSkinEditorSidebar.FOOTER_HEIGHT) < 0.01f
+                       && sidebar.ContentScrollBottomMargin > sidebar.FooterReservedHeight
+                       && sidebar.ContentBottomPadding < sidebar.FooterReservedHeight;
+            });
+            selectSidebarGroup<EzSkinEditorStageSettingsSection>();
+            AddUntilStep("panel group is selected", () =>
+                editorScreen.ChildrenOfType<EzSkinEditorSidebar>().Single().SelectedSection is EzSkinEditorStageSettingsSection);
+            AddAssert("disabled stage save button remains opaque", () =>
+            {
+                OsuButton button = editorScreen.ChildrenOfType<OsuButton>().Single(b => b.Text.ToString() == EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVE.ToString());
+                return Math.Abs(button.Alpha - 1) < 0.01f;
+            });
+
+            selectSidebarGroup<EzStageColumnLayoutSettingsSection>();
+            AddAssert("column configuration group is selectable", () =>
+                editorScreen.ChildrenOfType<EzSkinEditorSidebar>().Single().SelectedSection is EzStageColumnLayoutSettingsSection);
+            AddUntilStep("column selector displayed", () =>
+                editorScreen.ChildrenOfType<SettingsDropdown<int>>().Any(d => d.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_NUMBER.ToString()));
+            AddUntilStep("touch-area control displayed", () =>
+                editorScreen.ChildrenOfType<SettingsCheckbox>().Any(c => c.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_TOUCH_AREA.ToString()));
+        }
+
+        [Test]
+        public void TestStageColumnLayoutEditorSavesUserOverride()
+        {
+            AddStep("load screen", loadScreen);
+            waitForScreenLoaded();
+            switchScene(EzEditorSceneType.Appearance);
+            selectSidebarGroup<EzStageColumnLayoutSettingsSection>();
+
+            string originalStage = string.Empty;
+            string testStage = $"EditorTest_{Guid.NewGuid():N}";
+            string layoutPath = $"Stage/{testStage}/Stage/layout.json";
+
+            AddStep("select isolated stage draft", () =>
+            {
+                originalStage = ezConfig.Get<string>(Ez2Setting.StageName);
+
+                using (Stream stream = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH).CreateFileSafely(layoutPath))
+                using (var writer = new StreamWriter(stream))
+                    writer.Write(@"{ ""meter"": {} }");
+
+                ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = testStage;
+            });
+
+            AddUntilStep("column fields loaded", () =>
+                editorScreen.ChildrenOfType<SettingsTextBox>().Any(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString()));
+
+            AddStep("select second column", () =>
+                editorScreen.ChildrenOfType<SettingsDropdown<int>>().Single(dropdown => dropdown.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_NUMBER.ToString()).Current.Value = 2);
+            AddAssert("second column defaults visible with shared layer order", () =>
+            {
+                bool isVisible = editorScreen.ChildrenOfType<SettingsCheckbox>()
+                                             .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_VISIBLE.ToString())
+                                             .Current.Value;
+                string layerOrder = editorScreen.ChildrenOfType<SettingsTextBox>()
+                                                .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_LAYER_ORDER.ToString())
+                                                .Current.Value;
+                return isVisible && layerOrder == "0";
+            });
+            AddStep("select first column", () =>
+                editorScreen.ChildrenOfType<SettingsDropdown<int>>().Single(dropdown => dropdown.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_NUMBER.ToString()).Current.Value = 1);
+
+            AddStep("edit first column", () =>
+            {
+                editorScreen.ChildrenOfType<SettingsTextBox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString())
+                            .Current.Value = "3.5";
+                editorScreen.ChildrenOfType<SettingsCheckbox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_VISIBLE.ToString())
+                            .Current.Value = false;
+                editorScreen.ChildrenOfType<SettingsCheckbox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_TOUCH_AREA.ToString())
+                            .Current.Value = true;
+                editorScreen.ChildrenOfType<SettingsTextBox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_TOUCH_WIDTH.ToString())
+                            .Current.Value = "0.2";
+            });
+
+            AddUntilStep("save button enabled", () =>
+                editorScreen.ChildrenOfType<OsuButton>().Single(button => button.Text.ToString() == EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVE.ToString()).Action != null);
+
+            AddStep("save column layout", () =>
+                editorScreen.ChildrenOfType<OsuButton>().Single(button => button.Text.ToString() == EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVE.ToString()).Action?.Invoke());
+            AddUntilStep("draft saved", () => !editorScreen.StageColumnLayoutSession.IsDirty);
+
+            AddStep("verify saved user JSON and restore test state", () =>
+            {
+                var stageStorage = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH);
+
+                try
+                {
+                    using Stream stream = stageStorage.GetStream(layoutPath)!;
+                    using JsonDocument document = JsonDocument.Parse(stream);
+                    JsonElement column = document.RootElement.GetProperty("columns").GetProperty("4")[0];
+
+                    Assert.That(column.GetProperty("visible").GetBoolean(), Is.False);
+                    Assert.That(column.GetProperty("widthRatio").GetDouble(), Is.EqualTo(3.5));
+                    Assert.That(column.GetProperty("touchArea").GetProperty("width").GetDouble(), Is.EqualTo(0.2));
+
+                    editorScreen.StageColumnLayoutSession.Select(testStage, 4, 0);
+                    editorScreen.StageColumnLayoutSession.SetColumnNumber("widthRatio", "5");
+                    Assert.That(editorScreen.StageColumnLayoutSession.IsDirty, Is.True);
+                    editorScreen.StageColumnLayoutSession.Discard();
+                    Assert.That(editorScreen.StageColumnLayoutSession.IsDirty, Is.False);
+                    Assert.That(editorScreen.StageColumnLayoutSession.GetColumnValue("widthRatio", "1"), Is.EqualTo("3.5"));
+                }
+                finally
+                {
+                    stageStorage.Delete(layoutPath);
+                    ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = originalStage;
+                }
+            });
         }
 
         [Test]
@@ -916,10 +1056,10 @@ namespace osu.Game.Tests.Visual.Edit
                 return sidebar.FooterReservedHeight == EzSkinEditorSidebar.FOOTER_HEIGHT;
             });
 
-            AddAssert("scroll content bottom padding applied", () =>
+            AddAssert("scroll viewport ends above footer", () =>
             {
                 var sidebar = editorScreen.ChildrenOfType<EzSkinEditorSidebar>().Single();
-                return sidebar.ContentBottomPadding == EzSkinEditorSidebar.FOOTER_HEIGHT;
+                return sidebar.ContentScrollBottomMargin > sidebar.FooterReservedHeight;
             });
         }
 

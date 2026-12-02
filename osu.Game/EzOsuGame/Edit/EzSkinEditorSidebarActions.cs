@@ -12,6 +12,8 @@ namespace osu.Game.EzOsuGame.Edit
     {
         public Action? CommitSkinIni { get; init; }
 
+        public Action? SaveStageColumnLayout { get; init; }
+
         public Action? CreateNoteSnapshot { get; init; }
 
         public Action? RestoreNoteSnapshot { get; init; }

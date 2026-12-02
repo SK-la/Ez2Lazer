@@ -34,6 +34,9 @@ namespace osu.Game.EzOsuGame.Edit.Components
         // 分组重建后先等一帧让新分组完成布局，期间不反推选中项。
         private bool syncArmed;
 
+        private int? pendingPageSelection;
+        private double pendingPageScrollTarget;
+
         public IReadOnlyList<EzSkinEditorSettingsGroup> Pages { get; private set; } = Array.Empty<EzSkinEditorSettingsGroup>();
 
         public int SelectedIndex => rail.SelectedIndex.Value;
@@ -94,7 +97,9 @@ namespace osu.Game.EzOsuGame.Edit.Components
         /// </summary>
         public void ResumeSync()
         {
-            scrollToGroup(SelectedIndex);
+            int selectedIndex = SelectedIndex;
+            scrollToGroup(selectedIndex);
+            preservePageSelection(selectedIndex);
             syncArmed = true;
         }
 
@@ -108,6 +113,16 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return;
 
             int index = groupAtScrollTarget();
+
+            if (pendingPageSelection is int pendingSelection)
+            {
+                if (index == pendingSelection)
+                    pendingPageSelection = null;
+                else if (Math.Abs(scroll.Target - pendingPageScrollTarget) <= Precision.FLOAT_EPSILON)
+                    return;
+                else
+                    pendingPageSelection = null;
+            }
 
             if (index < 0 || index == rail.SelectedIndex.Value)
                 return;
@@ -129,7 +144,17 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (scene is EzEditorSceneType currentScene)
                 rememberedIndex[currentScene] = change.NewValue;
 
+            if (suppressScrollResponse)
+                return;
+
             scrollToGroup(change.NewValue);
+            preservePageSelection(change.NewValue);
+        }
+
+        private void preservePageSelection(int index)
+        {
+            pendingPageSelection = index;
+            pendingPageScrollTarget = scroll.Target;
         }
 
         private void scrollToGroup(int index)
