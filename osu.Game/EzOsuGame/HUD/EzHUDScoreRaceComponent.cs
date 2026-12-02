@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Timing;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Graphics;
@@ -105,7 +106,7 @@ namespace osu.Game.EzOsuGame.HUD
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Text = EzHUDStrings.SCORE_RACE_LOADING_LABEL,
-                Font = OsuFont.GetFont(size: 14),
+                Font = EzGameplayFont.GetFont(size: 14),
                 Alpha = 0,
             };
 
