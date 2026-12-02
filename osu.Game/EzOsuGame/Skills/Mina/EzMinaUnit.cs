@@ -95,7 +95,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                 return new EzMinaMaintenanceSection.Unrateable();
             }
 
-            var mina = EzAnalysisComputation.ComputeMinaAxes(beatmapInfo.Ruleset.OnlineID, playable, 1);
+            var mina = tryGetCurrentMinaAxes(beatmapInfo) ?? EzAnalysisComputation.ComputeMinaAxes(beatmapInfo.Ruleset.OnlineID, playable, 1);
 
             if (mina is not { } result)
             {
@@ -124,6 +124,42 @@ namespace osu.Game.EzOsuGame.Skills.Mina
             }
 
             return new EzMinaMaintenanceSection.Vector(result.Vector, star, performancePoints);
+        }
+
+        private EzAnalysisComputation.MinaResult? tryGetCurrentMinaAxes(BeatmapInfo beatmapInfo)
+        {
+            if (string.IsNullOrEmpty(beatmapInfo.Hash))
+                return null;
+
+            var rows = skillStore.GetBeatmapSkillsForHashes(
+                new[] { beatmapInfo.Hash },
+                EzAnalysisSystem.Mina,
+                beatmapInfo.Ruleset.OnlineID,
+                EzMinaEngine.VERSION);
+
+            if (!rows.TryGetValue(beatmapInfo.Hash, out var values))
+                return null;
+
+            var vector = new EzMinaSkillAxisData(
+                read(EzMinaSkillAxis.Overall),
+                read(EzMinaSkillAxis.Stream),
+                read(EzMinaSkillAxis.Jumpstream),
+                read(EzMinaSkillAxis.Handstream),
+                read(EzMinaSkillAxis.Stamina),
+                read(EzMinaSkillAxis.JackSpeed),
+                read(EzMinaSkillAxis.Chordjack),
+                read(EzMinaSkillAxis.Technical));
+
+            foreach (EzMinaSkillAxis axis in EzMinaSkillAxisExtensions.All)
+            {
+                if (!double.IsFinite(vector.Get(axis)))
+                    return null;
+            }
+
+            return new EzAnalysisComputation.MinaResult(values, vector);
+
+            double read(EzMinaSkillAxis axis)
+                => values.TryGetValue(axis.ToMetaId(), out double value) && double.IsFinite(value) ? value : double.NaN;
         }
 
         private static Dictionary<string, double> toDictionary(EzMinaSkillAxisData vector)

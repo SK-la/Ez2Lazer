@@ -624,8 +624,7 @@ namespace osu.Game.Database
 
                     // The backfill above fills the official pair when Official is in its scope. This call covers the
                     // case where it was not (a deferred or narrower pass), and is a query-only no-op otherwise.
-                    populateOfficialBaselines();
-                    populateMissingMultiSystemBaselines();
+                    populateUpstreamAnalysis();
                     processOnlineBeatmapSetsWithNoUpdate();
                     // Note that the previous method will also update these on a fresh run.
                     processBeatmapsWithMissingObjectCounts();
@@ -754,16 +753,13 @@ namespace osu.Game.Database
 
                 if (sunnyFillFinished && !populateMissingSunnySrSkillAxes())
                     Logger.Log("Sunny SR4 skill axis pass did not finish; remaining charts are picked up next launch.");
-
-                if (sunnyFillFinished)
-                    populateMissingMultiSystemBaselines();
             }
 
             if (scope.HasFlag(EzAnalysisSystem.KeyPattern) && !populateMissingKeyPatternAxes())
                 Logger.Log("KeyPattern axis pass did not finish; remaining charts are picked up next launch.");
 
             if (scope.HasFlag(EzAnalysisSystem.Official))
-                populateOfficialBaselines();
+                populateUpstreamAnalysis();
 
             if (scope.HasFlag(EzAnalysisSystem.MetadataTags))
                 populateMissingBeatmapTagFlags();
@@ -1039,7 +1035,7 @@ namespace osu.Game.Database
                     if (b.BeatmapSet == null)
                         continue;
 
-                    if (b.EzRatingData.SunnySR >= 0)
+                    if (b.EzRatingData.SunnySR >= 0 && b.EzRatingData.SunnyPP >= 0)
                         continue;
 
                     if (!EzSSRUnit.SupportsRuleset(b.Ruleset.OnlineID))
@@ -1054,7 +1050,7 @@ namespace osu.Game.Database
             if (beatmapIds.Count == 0)
                 return (true, 0);
 
-            Logger.Log($"Found {beatmapIds.Count} beatmaps which require SunnyStarRating reprocessing.");
+            Logger.Log($"Found {beatmapIds.Count} beatmaps which require Sunny SR / PP processing.");
 
             var notification = showProgressNotification(beatmapIds.Count,
                 EzAnalysisNotificationStrings.SUNNY_RUNNING,
@@ -1192,7 +1188,7 @@ namespace osu.Game.Database
                 EzCsiMaintenanceSection? csiSection = null;
                 IBeatmap? sharedPlayable = null;
 
-                if (msd && item.Hash != null && chain.MsdOwed.Contains(item.Hash))
+                if (msd && item.Hash != null && chain.MsdWorkOwed.Contains(item.Hash))
                 {
                     mina = ezBeatmapMinaComputer.TryCompute(beatmap);
 
@@ -1262,7 +1258,7 @@ namespace osu.Game.Database
 
                 if (msd)
                 {
-                    foreach (string hash in chain.MsdOwed)
+                    foreach (string hash in chain.MsdWorkOwed)
                         yield return hash;
                 }
 
@@ -1420,7 +1416,7 @@ namespace osu.Game.Database
         /// loaded is stamped with zero (see <see cref="EzRatingWriter.MarkProcessingFailed"/>) so the next automatic
         /// pass skips it; a manual force rebuild clears back to <c>-1</c> and retries.
         /// </remarks>
-        private void populateOfficialBaselines()
+        private void populateUpstreamAnalysis()
         {
             HashSet<Guid> beatmapIds = new HashSet<Guid>();
 
@@ -1479,149 +1475,6 @@ namespace osu.Game.Database
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);
                 return true;
             }
-        }
-
-        /// <summary>
-        /// Fills Sunny pp and Mina rating columns from values that are already stored elsewhere.
-        /// </summary>
-        /// <remarks>
-        /// Only charts that are missing a column <em>and</em> already hold its source are selected: Sunny pp needs a
-        /// stored Sunny star, Mina ratings need a stored Mina overall axis. Charts with neither source are left alone
-        /// (they are not "failed" - there is simply nothing this pass can write), so they do not reappear as a full
-        /// library workload on every launch. PP+ columns are owned by the PP+ stage and are not filled here.
-        /// </remarks>
-        private void populateMissingMultiSystemBaselines()
-        {
-            var candidates = collectMultiSystemBaselineCandidates();
-
-            if (candidates.Count == 0)
-                return;
-
-            Logger.Log($"Found {candidates.Count} beatmaps which require Sunny pp / Mina baseline fill.");
-
-            var notification = showProgressNotification(candidates.Count,
-                EzAnalysisNotificationStrings.BASELINE_RUNNING,
-                EzAnalysisNotificationStrings.BASELINE_COMPLETED);
-
-            ChartBatchResult batch = runChartBatch(candidates, processBaseline, notification);
-
-            completeNotification(notification, batch.Processed, candidates.Count, batch.Failed);
-
-            bool processBaseline((Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp) candidate)
-            {
-                var beatmap = realmAccess.Run(r => r.Find<BeatmapInfo>(candidate.Id)?.Detach());
-
-                if (beatmap == null)
-                    return false;
-
-                double sunnyPp = -1;
-                double minaSr = -1;
-                double minaPp = -1;
-
-                if (candidate.NeedSunnyPp)
-                    sunnyPp = EzAnalysisComputation.ComputeBaselineSunnyPerformancePointsForRealm(beatmapManager, beatmap, CancellationToken.None);
-
-                if (candidate.NeedMinaSr || candidate.NeedMinaPp)
-                {
-                    var minaRows = skillStore.GetBeatmapSkills(candidate.Hash, EzAnalysisSystem.Mina);
-
-                    if (minaRows.TryGetValue(EzMinaSkillAxis.Overall.ToMetaId(), out double storedMina) && storedMina > 0)
-                    {
-                        minaSr = EzMinaStarRatingScale.ToStarRating(storedMina);
-
-                        double computed = EzAnalysisComputation.ComputeBaselinePerformancePointsForRating(
-                            beatmapManager,
-                            beatmap,
-                            minaSr,
-                            CancellationToken.None);
-
-                        if (double.IsFinite(computed) && computed >= 0)
-                            minaPp = computed;
-                    }
-                }
-
-                bool wrote = false;
-
-                realmAccess.Write(r =>
-                {
-                    if (r.Find<BeatmapInfo>(candidate.Id) is not BeatmapInfo liveBeatmapInfo)
-                        return;
-
-                    if (sunnyPp >= 0)
-                    {
-                        EzRatingWriter.WritePP(liveBeatmapInfo, EzAnalysisSystem.SSR, sunnyPp);
-                        wrote = true;
-                    }
-
-                    if ((candidate.NeedMinaSr || candidate.NeedMinaPp) && minaSr >= 0)
-                    {
-                        EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Mina, minaSr, minaPp);
-                        wrote = true;
-                    }
-                });
-
-                if (!wrote)
-                    return false;
-
-                ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);
-                return true;
-            }
-        }
-
-        /// <summary>
-        /// Charts that are missing a baseline column whose source is already stored.
-        /// </summary>
-        private List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)> collectMultiSystemBaselineCandidates()
-        {
-            var provisional = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)>();
-
-            realmAccess.Run(r =>
-            {
-                foreach (var b in r.All<BeatmapInfo>().Where(b => b.BeatmapSet != null))
-                {
-                    // Mina overall is resolved in bulk below; here only remember charts that still lack MinaSR.
-                    bool maybeMina = b.EzRatingData.MinaSR < 0;
-                    bool maybeMinaPp = b.EzRatingData.MinaPP < 0;
-                    bool needSunnyPp = b.EzRatingData.SunnyPP < 0 && b.EzRatingData.SunnySR > 0;
-
-                    if (!needSunnyPp && !maybeMina && !maybeMinaPp)
-                        continue;
-
-                    provisional.Add((b.ID, b.Hash, needSunnyPp, maybeMina, maybeMinaPp));
-                }
-            });
-
-            if (provisional.Count == 0)
-                return provisional;
-
-            string overallId = EzMinaSkillAxis.Overall.ToMetaId();
-            var minaSkills = skillStore.GetBeatmapSkillsForHashes(
-                provisional.Where(p => p.NeedMinaSr || p.NeedMinaPp).Select(p => p.Hash),
-                EzAnalysisSystem.Mina);
-
-            var candidates = new List<(Guid Id, string Hash, bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp)>(provisional.Count);
-
-            foreach (var p in provisional)
-            {
-                double? minaOverall = null;
-
-                if ((p.NeedMinaSr || p.NeedMinaPp)
-                    && minaSkills.TryGetValue(p.Hash, out var skills)
-                    && skills.TryGetValue(overallId, out double overall))
-                {
-                    minaOverall = overall;
-                }
-
-                bool needMinaSr = p.NeedMinaSr && minaOverall is double axis && axis > 0;
-                bool needMinaPp = p.NeedMinaPp && minaOverall is double ppAxis && ppAxis > 0;
-
-                if (!p.NeedSunnyPp && !needMinaSr && !needMinaPp)
-                    continue;
-
-                candidates.Add((p.Id, p.Hash, p.NeedSunnyPp, needMinaSr, needMinaPp));
-            }
-
-            return candidates;
         }
 
         private void processOnlineBeatmapSetsWithNoUpdate()
