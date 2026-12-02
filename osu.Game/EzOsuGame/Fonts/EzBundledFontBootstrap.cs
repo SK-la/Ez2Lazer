@@ -9,7 +9,7 @@ namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
     /// Registers bundled outline (TTF) UI fonts from <c>osu.Game.Resources</c>.
-    /// Legacy <see cref="Graphics.Typeface"/> family ids keep their BMFont-style lookup names.
+    /// Stable <see cref="Graphics.Typeface"/> family ids remain aliases for existing font call sites.
     /// </summary>
     public static class EzBundledFontBootstrap
     {
@@ -51,6 +51,7 @@ namespace osu.Game.EzOsuGame.Fonts
             addTorusFamily(upright, $"{inter_instance_prefix}-Bold", "Bold");
 
             upright.AddInstance($"{inter_instance_prefix}-Light", "Venera-Light");
+            upright.AddInstance(inter_instance_prefix, "Venera-Regular");
             upright.AddInstance($"{inter_instance_prefix}-Bold", "Venera-Bold");
             upright.AddInstance($"{inter_instance_prefix}-Black", "Venera-Black");
 

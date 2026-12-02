@@ -193,7 +193,7 @@ namespace osu.Game.Graphics
         /// </summary>
         public static string GetWeightString(string family, FontWeight weight)
         {
-            // Built-in Torus family (not remapped system fonts).
+            // Preserve Torus's existing Medium appearance with the bundled Regular outline instance.
             if ((family == @"Torus" || family == @"Torus-Alternate") && weight == FontWeight.Medium)
                 weight = FontWeight.Regular;
 

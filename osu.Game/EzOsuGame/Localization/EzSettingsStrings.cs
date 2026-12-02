@@ -373,6 +373,12 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_SLOT_EMOJI =
             new EzLocalizationManager.EzLocalisableString("系统 Emoji", "System emoji");
 
+        public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_BOLD =
+            new EzLocalizationManager.EzLocalisableString("加粗", "Bold");
+
+        public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_ITALIC =
+            new EzLocalizationManager.EzLocalisableString("倾斜", "Italic");
+
         public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_NONE =
             new EzLocalizationManager.EzLocalisableString("（未覆盖，使用内置）", "(No override — use built-in)");
 

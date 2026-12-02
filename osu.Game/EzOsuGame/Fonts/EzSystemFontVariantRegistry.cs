@@ -18,12 +18,12 @@ namespace osu.Game.EzOsuGame.Fonts
         public static string GetLookupId(string rootLookupId, FontWeight weight, bool italic)
             => $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
 
-        public static EzSystemFontStyleSupport Register(OsuGameBase game, string? family, string rootLookupId)
+        public static void Register(OsuGameBase game, string? family, string rootLookupId)
         {
             var selected = EzSystemFontCatalog.TryResolveFamily(family);
 
             if (selected == null)
-                return default;
+                return;
 
             var faces = EzSystemFontCatalog.GetStyleFaces(family);
             EzSystemFontStyleFace? regular = EzSystemFontCatalog.FindStyleFace(family, 400, italic: false);
@@ -39,8 +39,6 @@ namespace osu.Game.EzOsuGame.Fonts
                 registerVariant(game, family!, rootLookupId, regularFace, weight, italic: false);
                 registerVariant(game, family!, rootLookupId, regularFace, weight, italic: true);
             }
-
-            return EzSystemFontCatalog.GetStyleSupport(family);
         }
 
         private static void registerVariant(OsuGameBase game, string family, string rootLookupId, EzSystemFontStyleFace regularFace, FontWeight weight, bool italic)

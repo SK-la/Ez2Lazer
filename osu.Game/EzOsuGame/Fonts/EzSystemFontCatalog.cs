@@ -32,7 +32,7 @@ namespace osu.Game.EzOsuGame.Fonts
             new Dictionary<string, IReadOnlyList<EzSystemFontStyleFace>>(StringComparer.OrdinalIgnoreCase);
 
         private static Storage? nameCacheStorage;
-        private static EzSystemFontNameCache? name_cache;
+        private static EzSystemFontNameCache? nameCache;
         private static bool nameCacheLoaded;
 
         /// <summary>
@@ -47,7 +47,7 @@ namespace osu.Game.EzOsuGame.Fonts
                     return;
 
                 nameCacheStorage = storage;
-                name_cache = null;
+                nameCache = null;
                 nameCacheLoaded = false;
                 resolved_families.Clear();
                 resolved_style_faces.Clear();
@@ -62,11 +62,11 @@ namespace osu.Game.EzOsuGame.Fonts
 
             if (!nameCacheLoaded)
             {
-                name_cache = EzSystemFontNameCache.Load(nameCacheStorage);
+                nameCache = EzSystemFontNameCache.Load(nameCacheStorage);
                 nameCacheLoaded = true;
             }
 
-            return name_cache;
+            return nameCache;
         }
 
         /// <summary>Sample emoji codepoints used to verify a face is emoji-capable.</summary>
@@ -332,16 +332,6 @@ namespace osu.Game.EzOsuGame.Fonts
             }
         }
 
-        public static EzSystemFontStyleSupport GetStyleSupport(string? family)
-        {
-            var faces = GetStyleFaces(family);
-
-            return new EzSystemFontStyleSupport(
-                faces.Any(face => face.Info.SupportsBold),
-                faces.Any(face => face.Info.SupportsItalic),
-                faces.Any(face => face.Info.SupportsBoldItalic));
-        }
-
         public static EzSystemFontStyleFace? FindStyleFace(string? family, double weight, bool italic)
         {
             var faces = GetStyleFaces(family);
@@ -580,6 +570,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
                 if (entry != null && isUnsupportedBitmapColorEmoji(entry.Value.Path))
                     continue;
+
                 if (entry != null)
                     return entry;
             }
@@ -769,6 +760,4 @@ namespace osu.Game.EzOsuGame.Fonts
     public readonly record struct EzSystemFontEntry(string Family, string DisplayName, string Path, int FaceIndex);
 
     public readonly record struct EzSystemFontStyleFace(EzSystemFontEntry Entry, EzSystemFontFaceInfo Info);
-
-    public readonly record struct EzSystemFontStyleSupport(bool Bold, bool Italic, bool BoldItalic);
 }

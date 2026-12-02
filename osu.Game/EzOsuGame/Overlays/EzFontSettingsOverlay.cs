@@ -307,8 +307,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     uiEn,
                     bold: uiEnBold,
                     italic: uiEnItalic,
-                    fallbackTypeface: Typeface.Torus,
-                    additionalStyleFamily: uiLoc));
+                    fallbackTypeface: Typeface.Torus));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_LOC,
@@ -316,8 +315,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     uiLoc,
                     bold: uiEnBold,
                     italic: uiEnItalic,
-                    fallbackTypeface: Typeface.Torus,
-                    additionalStyleFamily: uiEn));
+                    fallbackTypeface: Typeface.Torus));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_EN,
@@ -325,8 +323,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleEn,
                     bold: titleEnBold,
                     italic: titleEnItalic,
-                    fallbackTypeface: Typeface.TorusAlternate,
-                    additionalStyleFamily: titleLoc));
+                    fallbackTypeface: Typeface.TorusAlternate));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_LOC,
@@ -334,8 +331,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleLoc,
                     bold: titleEnBold,
                     italic: titleEnItalic,
-                    fallbackTypeface: Typeface.TorusAlternate,
-                    additionalStyleFamily: titleEn));
+                    fallbackTypeface: Typeface.TorusAlternate));
             }
 
             rows.Add(new FontSlotRow(
@@ -598,7 +594,7 @@ namespace osu.Game.EzOsuGame.Overlays
             if (!bold && !italic)
                 return;
 
-            string weight = bold ? FontWeight.Bold.ToString() : FontWeight.Regular.ToString();
+            string weight = bold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular);
             string variantName = new FontUsage(rootLookupId, 18, weight, italic).FontName;
 
             lock (fontRegisterLock)
@@ -1004,7 +1000,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 if (heldBold || heldItalic)
                 {
                     owner.registerPreviewVariant(heldFamily!, lookupId, heldBold, heldItalic);
-                    applyFont(new FontUsage(lookupId, size, heldBold ? FontWeight.Bold.ToString() : FontWeight.Regular.ToString(), heldItalic));
+                    applyFont(new FontUsage(lookupId, size, heldBold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular), heldItalic));
                 }
                 else
                     applyFont(new FontUsage(lookupId, size));
@@ -1021,11 +1017,7 @@ namespace osu.Game.EzOsuGame.Overlays
             private readonly Bindable<string> current;
             private readonly Bindable<bool>? bold;
             private readonly Bindable<bool>? italic;
-            private readonly Bindable<string>? additionalStyleFamily;
             private readonly Bindable<string>? syncLocalized;
-            private readonly OsuCheckbox? boldControl;
-            private readonly OsuCheckbox? italicControl;
-            private bool styleCatalogReady;
 
             public bool UseEmojiCatalog { get; }
 
@@ -1038,14 +1030,12 @@ namespace osu.Game.EzOsuGame.Overlays
                 Bindable<bool>? italic = null,
                 Typeface fallbackTypeface = Typeface.Torus,
                 Bindable<string>? syncLocalized = null,
-                Bindable<string>? additionalStyleFamily = null,
                 LocalisableString? noneLabel = null,
                 bool emojiCatalog = false)
             {
                 this.current = current;
                 this.bold = bold;
                 this.italic = italic;
-                this.additionalStyleFamily = additionalStyleFamily;
                 this.syncLocalized = syncLocalized;
                 UseEmojiCatalog = emojiCatalog;
 
@@ -1078,25 +1068,14 @@ namespace osu.Game.EzOsuGame.Overlays
 
                 if (bold != null && italic != null)
                 {
-                    boldControl = new OsuCheckbox
-                    {
-                        RelativeSizeAxes = Axes.None,
-                        Width = 42,
-                        LabelText = "B",
-                        Current = { BindTarget = bold },
-                    };
-                    italicControl = new OsuCheckbox
-                    {
-                        RelativeSizeAxes = Axes.None,
-                        Width = 42,
-                        LabelText = "I",
-                        Current = { BindTarget = italic },
-                    };
+                    rowContent.Add(new FontStyleToggleButton(bold, FontAwesome.Solid.Bold, EzSettingsStrings.UI_FONT_BOLD));
+                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, IconButton.DEFAULT_BUTTON_SIZE));
 
-                    rowContent.Add(boldControl);
-                    rowContent.Add(italicControl);
-                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, 42));
-                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, 42));
+                    rowContent.Add(new Container { RelativeSizeAxes = Axes.Both });
+                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, 4));
+
+                    rowContent.Add(new FontStyleToggleButton(italic, FontAwesome.Solid.Italic, EzSettingsStrings.UI_FONT_ITALIC));
+                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, IconButton.DEFAULT_BUTTON_SIZE));
                 }
 
                 Child = new FillFlowContainer
@@ -1126,70 +1105,28 @@ namespace osu.Game.EzOsuGame.Overlays
                 current.BindValueChanged(onCurrentChanged, true);
                 bold?.BindValueChanged(onBoldChanged);
                 italic?.BindValueChanged(onItalicChanged);
-                additionalStyleFamily?.BindValueChanged(onAdditionalStyleFamilyChanged);
             }
 
             private void onCurrentChanged(ValueChangedEvent<string> value)
             {
                 syncLocalized?.Value = value.NewValue;
                 previewLease.Set(value.NewValue, bold?.Value ?? false, italic?.Value ?? false);
-                updateStyleAvailability();
             }
 
             private void onBoldChanged(ValueChangedEvent<bool> value)
             {
                 previewLease.Set(current.Value, value.NewValue, italic?.Value ?? false);
-                updateStyleAvailability();
             }
 
             private void onItalicChanged(ValueChangedEvent<bool> value)
             {
                 previewLease.Set(current.Value, bold?.Value ?? false, value.NewValue);
-                updateStyleAvailability();
             }
-
-            private void onAdditionalStyleFamilyChanged(ValueChangedEvent<string> _) => updateStyleAvailability();
 
             public void SetCatalog(IReadOnlyList<EzSystemFontEntry> entries)
             {
                 picker.SetCatalog(entries);
-                styleCatalogReady = true;
-                updateStyleAvailability();
             }
-
-            private void updateStyleAvailability()
-            {
-                if (boldControl == null || italicControl == null || bold == null || italic == null)
-                    return;
-
-                if (!styleCatalogReady
-                    && (!string.IsNullOrWhiteSpace(current.Value)
-                        || additionalStyleFamily != null && !string.IsNullOrWhiteSpace(additionalStyleFamily.Value)))
-                {
-                    boldControl.Current.Disabled = true;
-                    italicControl.Current.Disabled = true;
-                    return;
-                }
-
-                var support = getStyleSupport(current.Value);
-
-                if (additionalStyleFamily != null)
-                {
-                    var additional = getStyleSupport(additionalStyleFamily.Value);
-                    support = new EzSystemFontStyleSupport(
-                        support.Bold && additional.Bold,
-                        support.Italic && additional.Italic,
-                        support.BoldItalic && additional.BoldItalic);
-                }
-
-                boldControl.Current.Disabled = !support.Bold || italic.Value && !support.BoldItalic;
-                italicControl.Current.Disabled = !support.Italic || bold.Value && !support.BoldItalic;
-            }
-
-            private static EzSystemFontStyleSupport getStyleSupport(string? family)
-                => string.IsNullOrWhiteSpace(family)
-                    ? new EzSystemFontStyleSupport(Bold: true, Italic: false, BoldItalic: false)
-                    : EzSystemFontCatalog.GetStyleSupport(family);
 
             public void ResetDialogFonts()
             {
@@ -1217,15 +1154,90 @@ namespace osu.Game.EzOsuGame.Overlays
                     if (italic != null)
                         italic.ValueChanged -= onItalicChanged;
 
-                    if (additionalStyleFamily != null)
-                        additionalStyleFamily.ValueChanged -= onAdditionalStyleFamilyChanged;
-
                     previewLease.Dispose();
                     picker.ReleaseDialogFonts();
                 }
 
                 base.Dispose(isDisposing);
             }
+        }
+
+        private partial class FontStyleToggleButton : OsuAnimatedButton
+        {
+            private readonly Bindable<bool> current;
+            private readonly Box activeBackground;
+            private readonly SpriteIcon icon;
+
+            private Colour4 activeColour;
+            private Colour4 inactiveColour;
+
+            public override LocalisableString TooltipText { get; set; }
+
+            public FontStyleToggleButton(Bindable<bool> current, IconUsage icon, LocalisableString tooltip)
+            {
+                this.current = current;
+                TooltipText = tooltip;
+
+                Anchor = Anchor.TopLeft;
+                Origin = Anchor.TopLeft;
+                Y = 5;
+                Size = new Vector2(IconButton.DEFAULT_BUTTON_SIZE);
+
+                Content.Add(activeBackground = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Depth = 1,
+                    Alpha = 0,
+                });
+
+                Add(this.icon = new SpriteIcon
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(16),
+                    Icon = icon,
+                });
+
+                Action = () =>
+                {
+                    if (!current.Disabled)
+                        current.Value = !current.Value;
+                };
+                current.BindValueChanged(onCurrentChanged);
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(OverlayColourProvider colourProvider)
+            {
+                activeColour = colourProvider.Highlight1;
+                inactiveColour = colourProvider.Content1;
+                activeBackground.Colour = activeColour;
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                updateStyle();
+            }
+
+            private void updateStyle()
+            {
+                if (!IsLoaded)
+                    return;
+
+                activeBackground.FadeTo(current.Value ? 0.22f : 0, 150, Easing.OutQuint);
+                icon.FadeColour(current.Value ? activeColour : inactiveColour, 150, Easing.OutQuint);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (isDisposing)
+                    current.ValueChanged -= onCurrentChanged;
+
+                base.Dispose(isDisposing);
+            }
+
+            private void onCurrentChanged(ValueChangedEvent<bool> value) => updateStyle();
         }
 
         private partial class FontFamilyPicker : OsuDropdown<string>
