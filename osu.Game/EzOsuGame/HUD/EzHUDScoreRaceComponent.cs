@@ -12,7 +12,6 @@ using osu.Game.Database;
 using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Scoring;
-using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
