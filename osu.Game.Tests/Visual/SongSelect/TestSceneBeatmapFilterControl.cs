@@ -6,6 +6,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osuTK.Input;
@@ -60,6 +61,50 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void TestSearch()
         {
             AddStep("search for text", () => filterControl.Search("test search"));
+        }
+
+        [Test]
+        public void TestSkillTagSearchUsesTheActiveRadarSystem()
+        {
+            EzRadarDisplayMode previousMode = default;
+
+            AddUntilStep("filter control loaded", () => filterControl.IsLoaded);
+            AddStep("search with key-pattern radar", () =>
+            {
+                previousMode = filterControl.RightRadarMode.Value;
+                filterControl.RightRadarMode.Value = EzRadarDisplayMode.KeyPattern;
+                filterControl.Search("skill:bracket");
+            });
+            AddAssert("skill query carries the radar analysis system", () =>
+            {
+                var criteria = filterControl.CreateCriteria();
+                bool matches = criteria.SkillTagRadarMode == EzRadarDisplayMode.KeyPattern
+                               && criteria.SkillTags.Single().SearchTerm == "bracket";
+                filterControl.RightRadarMode.Value = previousMode;
+                return matches;
+            });
+        }
+
+        [Test]
+        public void TestSkillTagSearchUsesTheChartRadarSystemForActiveRuleset()
+        {
+            EzRadarDisplayMode previousMode = default;
+
+            AddUntilStep("filter control loaded", () => filterControl.IsLoaded);
+            AddStep("search with skill radar", () =>
+            {
+                previousMode = filterControl.RightRadarMode.Value;
+                filterControl.RightRadarMode.Value = EzRadarDisplayMode.MSDSkillDual;
+                filterControl.Search("skill:stream");
+            });
+            AddAssert("skill query follows the chart radar system", () =>
+            {
+                var criteria = filterControl.CreateCriteria();
+                bool matchesMode = criteria.SkillTagRadarMode == EzRadarDisplayMode.MSDSkillDual;
+
+                filterControl.RightRadarMode.Value = previousMode;
+                return matchesMode && criteria.SkillTags.Single().SearchTerm == "stream";
+            });
         }
     }
 }

@@ -334,7 +334,7 @@ namespace osu.Game.Screens.Select
                 updateKeyCount();
             }, true);
 
-            mods.BindValueChanged(_ => updateKeyCount(), true);
+            mods.BindValueChanged(onModsChanged, true);
 
             // Mania's pill follows the selection between Sunny and Mina; the other rulesets ignore it.
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
@@ -347,8 +347,13 @@ namespace osu.Game.Screens.Select
             Selected.BindValueChanged(s =>
             {
                 Expanded.Value = s.NewValue;
-                ezDisplayTag.Selected = s.NewValue;
             }, true);
+        }
+
+        private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> _)
+        {
+            updateKeyCount();
+            ezDisplayTag.RefreshSkillTags();
         }
 
         protected override void PrepareForUse()
@@ -382,6 +387,7 @@ namespace osu.Game.Screens.Select
             resetEzDisplay();
             ezDisplaySkillsDan.Beatmap = beatmap;
             ezDisplayTag.Beatmap = beatmap;
+            ezDisplayTag.PanelVisible = Item?.IsVisible == true;
 
             updateEzDisplay();
 
@@ -422,6 +428,7 @@ namespace osu.Game.Screens.Select
 
         protected override void FreeAfterUse()
         {
+            ezDisplayTag.PanelVisible = false;
             base.FreeAfterUse();
 
             scheduledBackgroundRetrieval?.Cancel();
@@ -494,6 +501,7 @@ namespace osu.Game.Screens.Select
             if (Item == null)
                 return;
 
+            ezDisplayTag.RefreshSkillTagsForAnalysis();
             updateEzDisplay();
 
             if (!EzSongSelectAnalysisDisplay.ShouldApplyPanelKpsUpdate(ezAnalysisResult, mods.Value))
@@ -567,7 +575,10 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
-            if (Item?.IsVisible != true)
+            bool panelIsVisible = Item?.IsVisible == true;
+            ezDisplayTag.PanelVisible = panelIsVisible;
+
+            if (!panelIsVisible)
             {
                 starDifficultyCancellationSource?.Cancel();
                 starDifficultyCancellationSource?.Dispose();

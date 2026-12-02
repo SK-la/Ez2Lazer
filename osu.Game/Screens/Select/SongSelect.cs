@@ -36,6 +36,7 @@ using osu.Game.Database;
 using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Edit;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Online;
 using osu.Game.EzOsuGame.Overlays;
@@ -127,6 +128,9 @@ namespace osu.Game.Screens.Select
         // TODO: Colour scheme choice should probably be customisable by the user.
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
+
+        [Cached]
+        private readonly Bindable<EzRadarDisplayMode> rightRadarModeForSkillTags = new Bindable<EzRadarDisplayMode>(EzRadarDisplayMode.MSDSkillDual);
 
         private BeatmapCarousel carousel = null!;
 
@@ -290,7 +294,10 @@ namespace osu.Game.Screens.Select
                                                                 RelativeSizeAxes = Axes.X,
                                                                 Height = 4
                                                             },
-                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea()),
+                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea
+                                                            {
+                                                                RightRadarMode = { BindTarget = rightRadarModeForSkillTags },
+                                                            }),
                                                         },
                                                     },
                                                 }

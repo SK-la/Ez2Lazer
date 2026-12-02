@@ -326,6 +326,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
 
             ezDisplaySkillsDan.Beatmap = beatmap;
             ezDisplayTag.Beatmap = beatmap;
+            ezDisplayTag.PanelVisible = beatmap != null;
             displayPP.Current.Value = row.MapPerformancePoints > 0 ? row.MapPerformancePoints : null;
 
             lastKpsAvg = row.KpsAvg;
@@ -358,6 +359,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
             rankDisplay.Rank = null;
             rankDisplay.Alpha = 0;
             beatmapBackground.Beatmap = null;
+            ezDisplayTag.PanelVisible = false;
             ezDisplaySkillsDan.Beatmap = null;
             ezDisplayTag.Beatmap = null;
         }

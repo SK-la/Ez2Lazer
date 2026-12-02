@@ -229,10 +229,38 @@ namespace osu.Game.EzOsuGame.Skills.Dan
                 static v => v.BeatmapHash,
                 static v => (EzSkillRowState)v.State == EzSkillRowState.Unrateable);
 
+            var csiInfoRows = r.All<EzBeatmapChartSkillInfo>()
+                               .AsEnumerable()
+                               .Where(v => rateableBeatmapIds.ContainsKey(v.BeatmapHash))
+                               .ToArray();
+
+            var currentCsiAxes = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            string csiSystemId = EzAnalysisSystem.CSI.ToStorageId();
+
+            foreach (var value in r.All<EzBeatmapSkillValue>()
+                                   .Where(v => v.SystemId == csiSystemId
+                                               && v.RulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID
+                                               && v.AlgorithmVersion == csiRevision
+                                               && (EzSkillRowState)v.State == EzSkillRowState.Current)
+                                   .AsEnumerable())
+            {
+                if (!rateableBeatmapIds.ContainsKey(value.BeatmapHash) || !double.IsFinite(value.Value))
+                    continue;
+
+                if (!currentCsiAxes.TryGetValue(value.BeatmapHash, out var axisIds))
+                    currentCsiAxes[value.BeatmapHash] = axisIds = new HashSet<string>(StringComparer.Ordinal);
+
+                axisIds.Add(value.SkillId);
+            }
+
+            bool hasCompleteCsiAxes(string hash)
+                => currentCsiAxes.TryGetValue(hash, out var axisIds)
+                   && EzManiaLNAxisExtensions.StructureIds.All(axisIds.Contains);
+
             var csiRows = EzRealmFacetReader.Read(
-                r.All<EzBeatmapChartSkillInfo>()
-                 .AsEnumerable()
-                 .Where(v => rateableBeatmapIds.ContainsKey(v.BeatmapHash)),
+                csiStale
+                    ? csiInfoRows
+                    : csiInfoRows.Where(v => v.KeyCount < 0 || (v.InfoVersion == csiRevision && hasCompleteCsiAxes(v.BeatmapHash))),
                 static v => v.BeatmapHash,
                 static v => v.KeyCount < 0);
 

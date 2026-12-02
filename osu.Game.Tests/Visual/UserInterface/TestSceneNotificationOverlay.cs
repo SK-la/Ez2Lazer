@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -45,7 +46,7 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             Children = new Drawable[]
             {
-                notificationOverlay = new NotificationOverlay
+                notificationOverlay = new TestNotificationOverlay
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight
@@ -116,6 +117,29 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddUntilStep("wait for dismissed", () => notification.IsInToastTray, () => Is.False);
 
             checkDisplayedCount(0);
+        }
+
+        [Test]
+        public void TestCriticalProgressNotificationProcessesWhenActivationIsDisabled()
+        {
+            SimpleNotification normal = null!;
+            ProgressNotification critical = null!;
+
+            AddStep("disable overlay activation", () => ((TestNotificationOverlay)notificationOverlay).SetActivationMode(OverlayActivation.Disabled));
+            AddStep("post normal and critical notifications", () =>
+            {
+                notificationOverlay.Post(normal = new SimpleNotification { Text = "Normal notification" });
+                notificationOverlay.Post(critical = new ProgressNotification
+                {
+                    Text = "Calculating skill tags",
+                    CompletionText = "Skill tags calculated",
+                    IsCritical = true,
+                });
+            });
+
+            AddUntilStep("critical notification is processed", () => critical.IsInToastTray);
+            AddAssert("critical notification is displayed as a toast", () => critical.IsInToastTray, () => Is.True);
+            AddAssert("normal notification remains queued", () => normal.Parent == null, () => Is.True);
         }
 
         [Test]
@@ -714,6 +738,11 @@ namespace osu.Game.Tests.Visual.UserInterface
             {
                 IsImportant = false;
             }
+        }
+
+        private partial class TestNotificationOverlay : NotificationOverlay
+        {
+            public void SetActivationMode(OverlayActivation mode) => ((Bindable<OverlayActivation>)OverlayActivationMode).Value = mode;
         }
     }
 }

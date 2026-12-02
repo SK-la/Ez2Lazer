@@ -8,6 +8,7 @@ using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.SkillTag;
+using osu.Game.EzOsuGame.Skills.SSR;
 
 namespace osu.Game.Tests.EzOsuGame.Skills
 {
@@ -93,6 +94,28 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             Assert.That(sevenKeyTags[0].Id, Is.EqualTo(EzManiaLNAxis.ReleaseSubtype.ToId()));
             Assert.That(fourKeyTags.Select(static tag => tag.Id), Does.Contain(EzManiaLNAxis.Release.ToId()));
             Assert.That(fourKeyTags.Select(static tag => tag.Id), Does.Not.Contain(EzManiaLNAxis.ReleaseSubtype.ToId()));
+        }
+
+        [Test]
+        public void Ssr_analysis_axes_match_the_persisted_radar_spokes()
+        {
+            var radar = EzRadarChartData<string>.Create(
+                new EzRadarAxisValue<string>("Bracket", 1),
+                new EzRadarAxisValue<string>("Jack", 2),
+                new EzRadarAxisValue<string>("Burst", 3),
+                new EzRadarAxisValue<string>("LN Hold", 4),
+                new EzRadarAxisValue<string>("LN Release", 5),
+                new EzRadarAxisValue<string>("Anchor", 6));
+            var analysis = new EzAnalysisResult(new KpsSummary(0, 0, System.Array.Empty<double>()), ssrPatternRadar: radar);
+
+            var values = EzSkillTagUtil.AxesFromAnalysis(EzAnalysisSystem.SSR, analysis);
+
+            Assert.That(values[EzSunnySrSkillAxis.Bracket.ToMetaId()], Is.EqualTo(1));
+            Assert.That(values[EzSunnySrSkillAxis.Jack.ToMetaId()], Is.EqualTo(2));
+            Assert.That(values[EzSunnySrSkillAxis.Burst.ToMetaId()], Is.EqualTo(3));
+            Assert.That(values[EzSunnySrSkillAxis.LnHold.ToMetaId()], Is.EqualTo(4));
+            Assert.That(values[EzSunnySrSkillAxis.LnRelease.ToMetaId()], Is.EqualTo(5));
+            Assert.That(values[EzSunnySrSkillAxis.Anchor.ToMetaId()], Is.EqualTo(6));
         }
 
         private static EzSkillTag tag(string id, double relativeStrength)

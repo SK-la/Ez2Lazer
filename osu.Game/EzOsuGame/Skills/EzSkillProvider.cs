@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Analysis;
@@ -42,6 +43,7 @@ namespace osu.Game.EzOsuGame.Skills
         private readonly EzDanUnit? chartDanUnit;
         private readonly EzLocalProfileStore? localProfileStore;
         private readonly BeatmapManager? beatmapManager;
+        private readonly EzSkillTagAxisReadBatcher skillTagAxisReadBatcher;
 
         /// <summary>Session-only CSI compute failures — keep miss in Realm so BDSP can retry next launch.</summary>
         private readonly HashSet<string> chartSkillInfoSessionMisses = new HashSet<string>(StringComparer.Ordinal);
@@ -118,6 +120,7 @@ namespace osu.Game.EzOsuGame.Skills
             this.beatmapManager = beatmapManager;
             this.liveCache = liveCache ?? new EzAnalysisLiveCache();
             PlayerSkills = new PlayerSkillMaintenance(this);
+            skillTagAxisReadBatcher = new EzSkillTagAxisReadBatcher((hashes, system, rulesetOnlineId, axisIds) => GetBeatmapSkillsForHashes(hashes, system, rulesetOnlineId, axisIds));
         }
 
         /// <summary>
@@ -152,8 +155,17 @@ namespace osu.Game.EzOsuGame.Skills
         private readonly ConcurrentDictionary<(EzAnalysisSystem System, string AxisId, int Ruleset, int Version), IReadOnlyDictionary<string, double>> skillAxisSessionCache
             = new ConcurrentDictionary<(EzAnalysisSystem, string, int, int), IReadOnlyDictionary<string, double>>();
 
-        private readonly Dictionary<(EzAnalysisSystem System, int Ruleset, int Version, string Hash), IReadOnlyDictionary<string, double>> skillAxesByHashSessionCache
-            = new Dictionary<(EzAnalysisSystem, int, int, string), IReadOnlyDictionary<string, double>>();
+        private readonly Lock skillAxisSessionLock = new Lock();
+        private int skillAxisSessionGeneration;
+
+        private sealed class CachedSkillAxes
+        {
+            public Dictionary<string, double> Values { get; } = new Dictionary<string, double>(StringComparer.Ordinal);
+            public HashSet<string> LoadedAxisIds { get; } = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        private readonly Dictionary<(EzAnalysisSystem System, int Ruleset, int Version, string Hash), CachedSkillAxes> skillAxesByHashSessionCache
+            = new Dictionary<(EzAnalysisSystem, int, int, string), CachedSkillAxes>();
 
         private readonly Lock skillAxesByHashSessionLock = new Lock();
 
@@ -168,6 +180,10 @@ namespace osu.Game.EzOsuGame.Skills
         /// panels ask for it at once, and each miss would otherwise scan the whole chart skill table again.
         /// </summary>
         private readonly Lock chartSkillTagsSessionLock = new Lock();
+
+        private readonly Lock songSelectSkillFilterNotificationLock = new Lock();
+        private int songSelectSkillFilterNotificationDeferralCount;
+        private bool songSelectSkillFilterNotificationPending;
 
         /// <summary>
         /// One bare chart skill axis for many hashes. Missing charts are omitted. The full axis table for
@@ -187,12 +203,7 @@ namespace osu.Game.EzOsuGame.Skills
 
             int version = system.CurrentVersion();
             var key = (system, axisId, rulesetOnlineId, version);
-            var table = skillAxisSessionCache.GetOrAdd(key, static (k, store) => store.GetBeatmapSkillAxisForHashes(
-                null,
-                k.System,
-                k.AxisId,
-                k.Ruleset,
-                k.Version > 0 ? k.Version : null), ChartStore);
+            var table = getSkillAxisSessionTable(key);
 
             var hashSet = beatmapHashes
                           .Where(static h => !string.IsNullOrEmpty(h))
@@ -210,6 +221,31 @@ namespace osu.Game.EzOsuGame.Skills
             }
 
             return result;
+        }
+
+        private IReadOnlyDictionary<string, double> getSkillAxisSessionTable((EzAnalysisSystem System, string AxisId, int Ruleset, int Version) key)
+        {
+            while (true)
+            {
+                int generation;
+
+                lock (skillAxisSessionLock)
+                {
+                    if (skillAxisSessionCache.TryGetValue(key, out var cached))
+                        return cached;
+
+                    generation = skillAxisSessionGeneration;
+                }
+
+                var table = ChartStore.GetBeatmapSkillAxisForHashes(null, key.System, key.AxisId, key.Ruleset, key.Version > 0 ? key.Version : null);
+
+                // An in-flight Realm read must not republish the old snapshot after a write invalidated it.
+                lock (skillAxisSessionLock)
+                {
+                    if (generation == skillAxisSessionGeneration)
+                        return skillAxisSessionCache.GetOrAdd(key, table);
+                }
+            }
         }
 
         /// <summary>
@@ -239,15 +275,20 @@ namespace osu.Game.EzOsuGame.Skills
                               .Where(static hash => !string.IsNullOrEmpty(hash))
                               .Distinct(StringComparer.Ordinal)
                               .ToArray();
+            string[] requestedAxisIds = axisIds
+                                        .Where(static axisId => !string.IsNullOrEmpty(axisId))
+                                        .Distinct(StringComparer.Ordinal)
+                                        .ToArray();
 
-            if (hashes.Length == 0)
+            if (hashes.Length == 0 || requestedAxisIds.Length == 0)
                 return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
 
             if (hashes.Length > session_memo_capacity)
-                return getBeatmapSkillsFromAxisSessionCache(hashes, system, rulesetOnlineId, axisIds);
+                return getBeatmapSkillsFromAxisSessionCache(hashes, system, rulesetOnlineId, requestedAxisIds);
 
             int version = system.CurrentVersion();
             var result = new Dictionary<string, IReadOnlyDictionary<string, double>>(hashes.Length, StringComparer.Ordinal);
+            var requestedAxisIdSet = requestedAxisIds.ToHashSet(StringComparer.Ordinal);
 
             lock (skillAxesByHashSessionLock)
             {
@@ -257,10 +298,13 @@ namespace osu.Game.EzOsuGame.Skills
                 {
                     var key = (system, rulesetOnlineId, version, hash);
 
-                    if (skillAxesByHashSessionCache.TryGetValue(key, out var cached))
+                    if (skillAxesByHashSessionCache.TryGetValue(key, out var cached)
+                        && cached.LoadedAxisIds.IsSupersetOf(requestedAxisIdSet))
                     {
-                        if (cached.Count > 0)
-                            result[hash] = cached;
+                        var selectedAxes = selectAxes(cached, requestedAxisIdSet);
+
+                        if (selectedAxes.Count > 0)
+                            result[hash] = selectedAxes;
                     }
                     else
                         missingHashes.Add(hash);
@@ -273,27 +317,64 @@ namespace osu.Game.EzOsuGame.Skills
                     missingHashes,
                     system,
                     rulesetOnlineId,
-                    version > 0 ? version : null);
+                    version > 0 ? version : null,
+                    requestedAxisIds);
 
                 foreach (string hash in missingHashes)
                 {
                     var key = (system, rulesetOnlineId, version, hash);
-                    IReadOnlyDictionary<string, double> axes = loaded.TryGetValue(hash, out var values)
-                        ? values
-                        : new Dictionary<string, double>(StringComparer.Ordinal);
 
-                    if (skillAxesByHashSessionCache.Count >= session_memo_capacity && !skillAxesByHashSessionCache.ContainsKey(key))
+                    if (!skillAxesByHashSessionCache.TryGetValue(key, out var cached))
+                        skillAxesByHashSessionCache[key] = cached = new CachedSkillAxes();
+
+                    if (loaded.TryGetValue(hash, out var values))
+                    {
+                        foreach ((string axisId, double value) in values)
+                        {
+                            if (!cached.LoadedAxisIds.Contains(axisId))
+                                cached.Values[axisId] = value;
+                        }
+                    }
+
+                    cached.LoadedAxisIds.UnionWith(requestedAxisIdSet);
+
+                    if (skillAxesByHashSessionCache.Count > session_memo_capacity)
+                    {
                         skillAxesByHashSessionCache.Clear();
+                        skillAxesByHashSessionCache[key] = cached;
+                    }
 
-                    skillAxesByHashSessionCache[key] = axes;
+                    var selectedAxes = selectAxes(cached, requestedAxisIdSet);
 
-                    if (axes.Count > 0)
-                        result[hash] = axes;
+                    if (selectedAxes.Count > 0)
+                        result[hash] = selectedAxes;
                 }
             }
 
             return result;
         }
+
+        private static IReadOnlyDictionary<string, double> selectAxes(CachedSkillAxes cached, HashSet<string> requestedAxisIds)
+        {
+            var selected = new Dictionary<string, double>(requestedAxisIds.Count, StringComparer.Ordinal);
+
+            foreach (string axisId in requestedAxisIds)
+            {
+                if (cached.Values.TryGetValue(axisId, out double value))
+                    selected[axisId] = value;
+            }
+
+            return selected;
+        }
+
+        /// <summary>Reads stored axes for panel tags, coalescing nearby requests into one multi-hash Realm read.</summary>
+        public Task<IReadOnlyDictionary<string, double>> GetBeatmapSkillAxesForTagAsync(
+            string beatmapHash,
+            EzAnalysisSystem system,
+            int rulesetOnlineId,
+            IReadOnlyList<string> axisIds,
+            CancellationToken cancellationToken = default)
+            => skillTagAxisReadBatcher.ReadAsync(beatmapHash, system, rulesetOnlineId, axisIds, cancellationToken);
 
         private IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> getBeatmapSkillsFromAxisSessionCache(
             IEnumerable<string> beatmapHashes,
@@ -373,16 +454,76 @@ namespace osu.Game.EzOsuGame.Skills
             return result;
         }
 
+        /// <summary>Raised after song-select skill-axis / CSI-tag session memos are invalidated.</summary>
+        public event Action? SongSelectSkillFiltersInvalidated;
+
         /// <summary>Drop song-select skill-axis / CSI-tag session memos (after a chart-skill rebuild).</summary>
         public void InvalidateSongSelectSkillFilters()
         {
-            skillAxisSessionCache.Clear();
+            bool notifySubscribers;
 
-            lock (skillAxesByHashSessionLock)
-                skillAxesByHashSessionCache.Clear();
+            lock (songSelectSkillFilterNotificationLock)
+            {
+                lock (skillAxisSessionLock)
+                {
+                    skillAxisSessionGeneration++;
+                    skillAxisSessionCache.Clear();
+                }
 
-            lock (chartSkillTagsSessionLock)
-                chartSkillTagsSessionCache = null;
+                lock (skillAxesByHashSessionLock)
+                    skillAxesByHashSessionCache.Clear();
+
+                lock (chartSkillTagsSessionLock)
+                    chartSkillTagsSessionCache = null;
+
+                notifySubscribers = songSelectSkillFilterNotificationDeferralCount == 0;
+                songSelectSkillFilterNotificationPending |= !notifySubscribers;
+            }
+
+            if (notifySubscribers)
+                SongSelectSkillFiltersInvalidated?.Invoke();
+        }
+
+        internal IDisposable DeferSongSelectSkillFilterNotifications()
+        {
+            lock (songSelectSkillFilterNotificationLock)
+                songSelectSkillFilterNotificationDeferralCount++;
+
+            return new SongSelectSkillFilterNotificationDeferral(this);
+        }
+
+        private void endSongSelectSkillFilterNotificationDeferral()
+        {
+            bool notifySubscribers = false;
+
+            lock (songSelectSkillFilterNotificationLock)
+            {
+                songSelectSkillFilterNotificationDeferralCount--;
+
+                if (songSelectSkillFilterNotificationDeferralCount == 0 && songSelectSkillFilterNotificationPending)
+                {
+                    songSelectSkillFilterNotificationPending = false;
+                    notifySubscribers = true;
+                }
+            }
+
+            if (notifySubscribers)
+                SongSelectSkillFiltersInvalidated?.Invoke();
+        }
+
+        private sealed class SongSelectSkillFilterNotificationDeferral : IDisposable
+        {
+            private EzSkillProvider? provider;
+
+            public SongSelectSkillFilterNotificationDeferral(EzSkillProvider provider)
+            {
+                this.provider = provider;
+            }
+
+            public void Dispose()
+            {
+                Interlocked.Exchange(ref provider, null)?.endSongSelectSkillFilterNotificationDeferral();
+            }
         }
 
         /// <summary>
@@ -422,7 +563,10 @@ namespace osu.Game.EzOsuGame.Skills
         /// when both are needed; they each open their own transaction on the same row set.
         /// </summary>
         public (IReadOnlyDictionary<string, double> Values, (int AnalyzedPlays, bool Provisional, bool Stale) Meta) GetPlayerSystemSkillSlice(
-            string username, int sliceKey, EzAnalysisSystem system, int rulesetOnlineId = -1)
+            string username,
+            int sliceKey,
+            EzAnalysisSystem system,
+            int rulesetOnlineId = -1)
         {
             if (string.IsNullOrEmpty(username) || system == EzAnalysisSystem.None)
                 return (new Dictionary<string, double>(StringComparer.Ordinal), (0, false, false));

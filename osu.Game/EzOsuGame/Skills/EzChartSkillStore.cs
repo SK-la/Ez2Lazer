@@ -114,15 +114,17 @@ namespace osu.Game.EzOsuGame.Skills
             IEnumerable<string> beatmapHashes,
             EzAnalysisSystem system,
             int rulesetOnlineId = -1,
-            int? algorithmVersion = null)
+            int? algorithmVersion = null,
+            IReadOnlyCollection<string>? skillIds = null)
         {
             ArgumentNullException.ThrowIfNull(beatmapHashes);
 
             var hashSet = beatmapHashes
                           .Where(static h => !string.IsNullOrEmpty(h))
                           .ToHashSet(StringComparer.Ordinal);
+            HashSet<string>? skillIdSet = skillIds?.ToHashSet(StringComparer.Ordinal);
 
-            if (hashSet.Count == 0)
+            if (hashSet.Count == 0 || skillIdSet is { Count: 0 })
                 return new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
 
             return realmAccess.Run(r =>
@@ -130,19 +132,45 @@ namespace osu.Game.EzOsuGame.Skills
                 var result = new Dictionary<string, IReadOnlyDictionary<string, double>>(hashSet.Count, StringComparer.Ordinal);
                 string systemId = system.ToStorageId();
 
-                var rows = r.All<EzBeatmapSkillValue>()
-                            .Where(v => v.SystemId == systemId && (EzSkillRowState)v.State == EzSkillRowState.Current)
-                            .AsEnumerable()
-                            .Where(v => hashSet.Contains(v.BeatmapHash));
+                if (hashSet.Count > 128)
+                {
+                    var rows = r.All<EzBeatmapSkillValue>()
+                                .Where(v => v.SystemId == systemId && (EzSkillRowState)v.State == EzSkillRowState.Current);
 
-                if (rulesetOnlineId >= 0)
-                    rows = rows.Where(v => v.RulesetOnlineId == rulesetOnlineId);
+                    if (rulesetOnlineId >= 0)
+                        rows = rows.Where(v => v.RulesetOnlineId == rulesetOnlineId);
 
-                if (algorithmVersion is int revision)
-                    rows = rows.Where(v => v.AlgorithmVersion == revision);
+                    if (algorithmVersion is int revision)
+                        rows = rows.Where(v => v.AlgorithmVersion == revision);
 
-                foreach (var group in rows.GroupBy(v => v.BeatmapHash, StringComparer.Ordinal))
-                    result[group.Key] = group.ToDictionary(v => v.SkillId, v => v.Value, StringComparer.Ordinal);
+                    foreach (var group in rows.AsEnumerable()
+                                              .Where(v => hashSet.Contains(v.BeatmapHash) && (skillIdSet == null || skillIdSet.Contains(v.SkillId)))
+                                              .GroupBy(v => v.BeatmapHash, StringComparer.Ordinal))
+                        result[group.Key] = group.ToDictionary(v => v.SkillId, v => v.Value, StringComparer.Ordinal);
+
+                    return result;
+                }
+
+                foreach (string hash in hashSet)
+                {
+                    var rows = r.All<EzBeatmapSkillValue>()
+                                .Where(v => v.BeatmapHash == hash
+                                            && v.SystemId == systemId
+                                            && (EzSkillRowState)v.State == EzSkillRowState.Current);
+
+                    if (rulesetOnlineId >= 0)
+                        rows = rows.Where(v => v.RulesetOnlineId == rulesetOnlineId);
+
+                    if (algorithmVersion is int revision)
+                        rows = rows.Where(v => v.AlgorithmVersion == revision);
+
+                    var values = rows.AsEnumerable()
+                                     .Where(v => skillIdSet == null || skillIdSet.Contains(v.SkillId))
+                                     .ToDictionary(v => v.SkillId, v => v.Value, StringComparer.Ordinal);
+
+                    if (values.Count > 0)
+                        result[hash] = values;
+                }
 
                 return result;
             });

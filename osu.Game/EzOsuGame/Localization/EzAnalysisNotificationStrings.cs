@@ -116,7 +116,7 @@ namespace osu.Game.EzOsuGame.Localization
                 stages.Add("MSD");
 
             if (csi)
-                stages.Add("CSI");
+                stages.Add("skill tags");
 
             if (dan)
                 stages.Add(chinese ? "段位" : "Dan");
