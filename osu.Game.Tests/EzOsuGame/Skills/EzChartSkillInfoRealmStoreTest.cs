@@ -14,7 +14,6 @@ using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.EzOsuGame.Skills.SkillTag;
-using osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern;
 using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.Rulesets;
 using osu.Game.Tests.Database;
@@ -252,6 +251,123 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(store.GetBeatmapSkills(hash, EzAnalysisSystem.KeyPattern), Is.Empty);
                 Assert.That(store.TryGetChartSkillInfo(hash, out var missingInfo), Is.False);
                 Assert.That(missingInfo, Is.Null);
+            });
+        }
+
+        [Test]
+        public void Realtime_analysis_failure_stamps_zero_for_current_chart_until_manual_clear()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                var store = new EzChartSkillStore(realm);
+                const string hash = "realtime-analysis-failure";
+                seedChart(realm, hash);
+                Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
+
+                var applied = store.ApplyRealtimeAnalysisBatch(
+                    Array.Empty<EzChartSkillStore.RealtimeAnalysisInput>(),
+                    new[]
+                    {
+                        new EzChartSkillStore.RealtimeAnalysisFailureInput(
+                            beatmapId,
+                            hash,
+                            "mania",
+                            EzLocalProfileConstants.MANIA_RULESET_ID),
+                    });
+
+                Assert.That(applied, Is.Empty);
+
+                var settled = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(settled.StarRating, Is.Zero);
+                Assert.That(settled.PerformancePoints, Is.Zero);
+                Assert.That(settled.EzRatingData.SunnySR, Is.Zero);
+                Assert.That(settled.EzRatingData.SunnyPP, Is.EqualTo(-1));
+                Assert.That(EzRatingWriter.NeedsOfficialBackfill(settled), Is.False);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(beatmapId)!;
+                    EzRatingWriter.Clear(beatmap, EzAnalysisSystem.Official);
+                    EzRatingWriter.Clear(beatmap, EzAnalysisSystem.SSR);
+                });
+
+                var manuallyCleared = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(manuallyCleared.StarRating, Is.EqualTo(-1));
+                Assert.That(manuallyCleared.PerformancePoints, Is.EqualTo(-1));
+                Assert.That(manuallyCleared.EzRatingData.SunnySR, Is.EqualTo(-1));
+                Assert.That(EzRatingWriter.NeedsOfficialBackfill(manuallyCleared), Is.True);
+
+                realm.Write(r => r.Find<BeatmapInfo>(beatmapId)!.PerformancePoints = 80);
+
+                store.ApplyRealtimeAnalysisBatch(
+                    Array.Empty<EzChartSkillStore.RealtimeAnalysisInput>(),
+                    new[]
+                    {
+                        new EzChartSkillStore.RealtimeAnalysisFailureInput(
+                            beatmapId,
+                            hash,
+                            "mania",
+                            EzLocalProfileConstants.MANIA_RULESET_ID),
+                    });
+
+                var failedPair = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(failedPair.StarRating, Is.Zero);
+                Assert.That(failedPair.PerformancePoints, Is.Zero);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(beatmapId)!;
+                    EzRatingWriter.Clear(beatmap, EzAnalysisSystem.Official);
+                    EzRatingWriter.Clear(beatmap, EzAnalysisSystem.SSR);
+                });
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(beatmapId)!;
+                    EzRatingWriter.Write(beatmap, EzAnalysisSystem.Official, 5, 80);
+                    EzRatingWriter.Write(beatmap, EzAnalysisSystem.SSR, 2, 30);
+                });
+
+                var validRatingsFailure = store.ApplyRealtimeAnalysisBatch(
+                    Array.Empty<EzChartSkillStore.RealtimeAnalysisInput>(),
+                    new[]
+                    {
+                        new EzChartSkillStore.RealtimeAnalysisFailureInput(
+                            beatmapId,
+                            hash,
+                            "mania",
+                            EzLocalProfileConstants.MANIA_RULESET_ID),
+                    });
+
+                Assert.That(validRatingsFailure, Is.Empty);
+                var preserved = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(preserved.StarRating, Is.EqualTo(5));
+                Assert.That(preserved.PerformancePoints, Is.EqualTo(80));
+                Assert.That(preserved.EzRatingData.SunnySR, Is.EqualTo(2));
+                Assert.That(preserved.EzRatingData.SunnyPP, Is.EqualTo(30));
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(beatmapId)!;
+                    beatmap.Hash = "newer-realtime-analysis-failure";
+                    EzRatingWriter.Write(beatmap, EzAnalysisSystem.Official, 7, 90);
+                });
+
+                var staleFailure = store.ApplyRealtimeAnalysisBatch(
+                    Array.Empty<EzChartSkillStore.RealtimeAnalysisInput>(),
+                    new[]
+                    {
+                        new EzChartSkillStore.RealtimeAnalysisFailureInput(
+                            beatmapId,
+                            hash,
+                            "mania",
+                            EzLocalProfileConstants.MANIA_RULESET_ID),
+                    });
+
+                Assert.That(staleFailure, Is.Empty);
+                var current = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
+                Assert.That(current.StarRating, Is.EqualTo(7));
+                Assert.That(current.PerformancePoints, Is.EqualTo(90));
             });
         }
 

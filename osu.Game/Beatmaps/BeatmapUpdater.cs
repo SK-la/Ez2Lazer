@@ -161,10 +161,7 @@ namespace osu.Game.Beatmaps
             }
             catch (ObjectDisposedException)
             {
-                lock (realtimeAnalysisLock)
-                    realtimeAnalysisRequests.Remove(beatmapSetId);
-
-                return;
+                // A newer live snapshot may have joined this request while the disposed one was being processed.
             }
             catch (Exception e)
             {
@@ -201,6 +198,7 @@ namespace osu.Game.Beatmaps
         {
             BeatmapInfo[] snapshots = beatmapSet.PerformRead(set => set.Beatmaps.Select(static beatmap => beatmap.Detach()).ToArray());
             var updates = new List<EzChartSkillStore.RealtimeAnalysisInput>(snapshots.Length);
+            List<EzChartSkillStore.RealtimeAnalysisFailureInput>? failures = null;
 
             foreach (var beatmap in snapshots)
             {
@@ -222,11 +220,19 @@ namespace osu.Game.Beatmaps
                 }
                 catch (Exception e) when (e is not ObjectDisposedException)
                 {
-                    Logger.Error(e, $"[BeatmapUpdater] Ez analysis failed for {beatmap}; startup maintenance will retry it.");
+                    Logger.Error(e, $"[BeatmapUpdater] Full Ez analysis bundle failed for {beatmap}; pending Official pairs and applicable Sunny SR are settled at zero until manual rebuild.");
+                    failures ??= new List<EzChartSkillStore.RealtimeAnalysisFailureInput>();
+                    failures.Add(new EzChartSkillStore.RealtimeAnalysisFailureInput(
+                        beatmap.ID,
+                        beatmap.Hash,
+                        beatmap.Ruleset.ShortName,
+                        beatmap.Ruleset.OnlineID));
                 }
             }
 
-            var applied = chartSkillStore.ApplyRealtimeAnalysisBatch(updates);
+            var applied = failures == null
+                ? chartSkillStore.ApplyRealtimeAnalysisBatch(updates)
+                : chartSkillStore.ApplyRealtimeAnalysisBatch(updates, failures);
             ezAnalysisCache.InvalidatePersistedAnalysisBatch(applied);
         }
 

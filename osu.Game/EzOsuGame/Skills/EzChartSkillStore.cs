@@ -390,6 +390,8 @@ namespace osu.Game.EzOsuGame.Skills
 
         public sealed record RealtimeAnalysisInput(Guid BeatmapId, string BeatmapHash, string RulesetShortName, int RulesetOnlineId, EzAnalysisResult Analysis);
 
+        public sealed record RealtimeAnalysisFailureInput(Guid BeatmapId, string BeatmapHash, string RulesetShortName, int RulesetOnlineId);
+
         public readonly record struct RealtimeAnalysisApplyResult(
             string BeatmapHash,
             int RulesetOnlineId,
@@ -404,10 +406,16 @@ namespace osu.Game.EzOsuGame.Skills
             EzPersistedChartDan? ChartDan);
 
         public IReadOnlyList<RealtimeAnalysisApplyResult> ApplyRealtimeAnalysisBatch(IReadOnlyList<RealtimeAnalysisInput> items)
+            => ApplyRealtimeAnalysisBatch(items, Array.Empty<RealtimeAnalysisFailureInput>());
+
+        public IReadOnlyList<RealtimeAnalysisApplyResult> ApplyRealtimeAnalysisBatch(
+            IReadOnlyList<RealtimeAnalysisInput> items,
+            IReadOnlyList<RealtimeAnalysisFailureInput> failures)
         {
             ArgumentNullException.ThrowIfNull(items);
+            ArgumentNullException.ThrowIfNull(failures);
 
-            if (items.Count == 0)
+            if (items.Count == 0 && failures.Count == 0)
                 return Array.Empty<RealtimeAnalysisApplyResult>();
 
             var plans = items.Select(createRealtimeAnalysisPlan)
@@ -415,7 +423,7 @@ namespace osu.Game.EzOsuGame.Skills
                              .Cast<RealtimeAnalysisPlan>()
                              .ToArray();
 
-            if (plans.Length == 0)
+            if (plans.Length == 0 && failures.Count == 0)
                 return Array.Empty<RealtimeAnalysisApplyResult>();
 
             var applied = new List<RealtimeAnalysisApplyResult>(plans.Length);
@@ -485,6 +493,27 @@ namespace osu.Game.EzOsuGame.Skills
                             updatedSystems,
                             chartDanUpdated));
                     }
+                }
+
+                foreach (var failure in failures)
+                {
+                    if (failure.BeatmapId == Guid.Empty
+                        || string.IsNullOrWhiteSpace(failure.BeatmapHash)
+                        || string.IsNullOrWhiteSpace(failure.RulesetShortName)
+                        || failure.RulesetOnlineId < 0
+                        || r.Find<BeatmapInfo>(failure.BeatmapId) is not { } beatmap
+                        || !string.Equals(beatmap.Hash, failure.BeatmapHash, StringComparison.Ordinal)
+                        || beatmap.Ruleset.OnlineID != failure.RulesetOnlineId
+                        || !string.Equals(beatmap.Ruleset.ShortName, failure.RulesetShortName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (beatmap.StarRating == -1)
+                        EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.Official);
+
+                    if (beatmap.EzRatingData.SunnySR == -1 && EzSSRUnit.SupportsRuleset(failure.RulesetOnlineId))
+                        EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.SSR);
                 }
             });
 
