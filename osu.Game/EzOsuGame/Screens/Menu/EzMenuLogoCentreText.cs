@@ -76,12 +76,13 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         public static FontUsage ResolveFont(float size, string? uiFontDefault, string? uiFontDefaultLocalized, bool bold = false, bool italic = false)
         {
             FontWeight weight = bold ? FontWeight.Bold : FontWeight.Regular;
+            string weightName = bold ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular);
 
             if (!string.IsNullOrWhiteSpace(uiFontDefaultLocalized))
-                return new FontUsage(EzSystemFontVariantRegistry.GetLookupId(EzUiFontIds.UI_DEFAULT_LOCALIZED, weight, italic), size);
+                return new FontUsage(EzUiFontIds.UI_DEFAULT_LOCALIZED, size, weight: weightName, italics: italic);
 
             if (!string.IsNullOrWhiteSpace(uiFontDefault) && OsuFont.HasFamilyOverride(Typeface.Torus))
-                return new FontUsage(EzSystemFontVariantRegistry.GetLookupId(EzUiFontIds.UI_DEFAULT, weight, italic), size);
+                return new FontUsage(EzUiFontIds.UI_DEFAULT, size, weight: weightName, italics: italic);
 
             return OsuFont.GetBuiltInFont(Typeface.Torus, size, weight);
         }
