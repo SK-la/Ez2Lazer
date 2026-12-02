@@ -442,7 +442,7 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString STAGE_COLUMN_HEIGHT_RATIO = new EzLocalizationManager.EzLocalisableString("高度比例", "Height ratio");
 
-        public static readonly LocalisableString STAGE_COLUMN_OFFSET_X = new EzLocalizationManager.EzLocalisableString("横向偏移", "Horizontal offset");
+        public static readonly LocalisableString STAGE_COLUMN_OFFSET_X = new EzLocalizationManager.EzLocalisableString("横向偏移（列宽倍数）", "Horizontal offset (column widths)");
 
         public static readonly LocalisableString STAGE_COLUMN_OFFSET_Y = new EzLocalizationManager.EzLocalisableString("纵向偏移", "Vertical offset");
 

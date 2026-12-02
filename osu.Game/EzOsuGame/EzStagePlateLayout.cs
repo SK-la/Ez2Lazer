@@ -342,7 +342,7 @@ namespace osu.Game.EzOsuGame
         public float HeightRatio { get; set; } = 1;
 
         /// <summary>
-        /// Horizontal offset as a ratio of the available stage width.
+        /// Horizontal offset as a multiple of the column's final width.
         /// </summary>
         [JsonPropertyName("offsetX")]
         public float OffsetX { get; set; }
@@ -372,7 +372,8 @@ namespace osu.Game.EzOsuGame
         /// <summary>
         /// Converts the normalized offsets to coordinates in the available stage size.
         /// </summary>
-        public Vector2 GetOffset(Vector2 availableSize) => new Vector2(OffsetX * availableSize.X, OffsetY * availableSize.Y);
+        public Vector2 GetOffset(Vector2 availableSize, float finalColumnWidth)
+            => new Vector2(OffsetX * finalColumnWidth, OffsetY * availableSize.Y);
 
         /// <summary>
         /// Gets the configured visual order, or the shared default order when none is configured.
