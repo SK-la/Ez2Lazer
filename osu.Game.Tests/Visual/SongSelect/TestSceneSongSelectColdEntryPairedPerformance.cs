@@ -1008,9 +1008,13 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Assert.That(measuredPanels.Length + measuredSetPanels.Length, Is.GreaterThan(0),
                     "At least one beatmap or set panel should be materialised for the complete list.");
                 FilterControl measuredFilterControl = requireActiveFilterControl();
+                BeatmapDetailsArea? detailsArea = measuredScreen.DetailsAreaForTest;
                 PanelBeatmap? slowestMeasuredPanel = measuredPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 PanelBeatmapSet? slowestMeasuredSetPanel = measuredSetPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 entrySlowFrames.Add($"newItemsPhases={measuredScreen.NewItemsPresentedPhaseSummaryForTest}");
+                entrySlowFrames.Add(
+                    $"titleWedgeUpdateSubtree={measuredScreen.TitleWedgeForTest.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(measuredScreen.TitleWedgeForTest.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+                    + $"detailsAreaUpdateSubtree={detailsArea?.MaxUpdateSubtreeMsForTest ?? 0:F1}ms@{elapsedSinceEntry(detailsArea?.MaxUpdateSubtreeAtTimestampForTest ?? 0):F1}ms");
                 entrySlowFrames.Add($"filterStageAllocatedBytes={measuredCarousel.FilterStageAllocationSummaryForTest}");
                 entrySlowFrames.Add($"sortingAllocations={measuredCarousel.Filters.OfType<BeatmapCarouselFilterSorting>().Single().AllocationSummaryForTest}");
 
@@ -1087,6 +1091,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredScreen.MaxGetWorkingBeatmapForSelectionMsForTest,
                     measuredScreen.MaxCheckBeatmapValidForSelectionMsForTest,
                     measuredScreen.MaxNextRandomForSelectionMsForTest,
+                    measuredScreen.MaxNextRandomSelectionContextForTest,
                     measuredScreen.MaxGlobalBeatmapPresenceCheckMsForTest,
                     measuredScreen.MaxDebouncedSelectionCommitMsForTest,
                     measuredScreen.MaxDebouncedWorkingBeatmapLookupMsForTest,
@@ -1747,6 +1752,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             double GetWorkingBeatmapForSelectionMs,
             double CheckBeatmapValidForSelectionMs,
             double NextRandomForSelectionMs,
+            string NextRandomSelectionContext,
             double GlobalBeatmapPresenceCheckMs,
             double DebouncedSelectionCommitMs,
             double DebouncedWorkingBeatmapLookupMs,
@@ -1854,7 +1860,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"carouselUpdateSubtreeMs={CarouselUpdateSubtreeMs:F1} carouselUpdateSubtreeAtMs={CarouselUpdateSubtreeAtMs:F1} "
                 + $"carouselFilterStageMs={CarouselFilterStageMs:F1} carouselFilterStage={CarouselFilterStageName} "
                 + $"newItemsPresentedMs={NewItemsPresentedMs:F1} ensureGlobalBeatmapValidMs={EnsureGlobalBeatmapValidMs:F1} "
-                + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
+                + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} nextRandomContext={NextRandomSelectionContext} "
                 + $"globalBeatmapPresenceCheckMs={GlobalBeatmapPresenceCheckMs:F1} debouncedSelectionCommitMs={DebouncedSelectionCommitMs:F1} debouncedWorkingBeatmapLookupMs={DebouncedWorkingBeatmapLookupMs:F1} debouncedSelectionValidationMs={DebouncedSelectionValidationMs:F1} beatmapValueUpdateMs={BeatmapValueUpdateMs:F1} "
                 + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
                 + $"carouselFilterSelectionRefreshMs={CarouselFilterSelectionRefreshMs:F1} carouselFilterScrollToSelectionMs={CarouselFilterScrollToSelectionMs:F1} carouselNewItemsPresentedCallbackMs={CarouselNewItemsPresentedCallbackMs:F1} "

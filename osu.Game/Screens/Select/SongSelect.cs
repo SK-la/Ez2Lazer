@@ -244,6 +244,8 @@ namespace osu.Game.Screens.Select
 
         internal bool CarouselVisibleForTest => carouselContainer.Alpha > 0;
         internal bool InitialDetailsAreaReadyForTest => detailsArea?.InitialContentReadyForTest == true;
+        internal BeatmapTitleWedge TitleWedgeForTest => titleWedge;
+        internal BeatmapDetailsArea? DetailsAreaForTest => detailsArea;
         internal double MaxNewItemsPresentedMsForTest { get; private set; }
         internal double MaxCarouselReadyTraceMsForTest { get; private set; }
         internal double MaxNoResultsPlaceholderUpdateMsForTest { get; private set; }
@@ -262,6 +264,7 @@ namespace osu.Game.Screens.Select
         internal double MaxGetWorkingBeatmapForSelectionMsForTest { get; private set; }
         internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
         internal double MaxNextRandomForSelectionMsForTest { get; private set; }
+        internal string MaxNextRandomSelectionContextForTest { get; private set; } = string.Empty;
         internal double MaxGlobalBeatmapPresenceCheckMsForTest { get; private set; }
         internal double MaxDebouncedSelectionCommitMsForTest { get; private set; }
         internal double MaxDebouncedWorkingBeatmapLookupMsForTest { get; private set; }
@@ -1184,7 +1187,7 @@ namespace osu.Game.Screens.Select
                         Beatmap.SetDefault();
                         long randomSelectionStart = Stopwatch.GetTimestamp();
                         bool picked = CarouselForTest.NextRandom();
-                        MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(randomSelectionStart).TotalMilliseconds);
+                        recordNextRandomSelection(randomSelectionStart, refetch, "missing-beatmap");
                         performDebounceSelection();
                         return picked;
                     }
@@ -1209,7 +1212,7 @@ namespace osu.Game.Screens.Select
                 {
                     long randomSelectionStart = Stopwatch.GetTimestamp();
                     validSelection = CarouselForTest.NextRandom();
-                    MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(randomSelectionStart).TotalMilliseconds);
+                    recordNextRandomSelection(randomSelectionStart, refetch, "default-beatmap");
                     performDebounceSelection();
                     return validSelection;
                 }
@@ -1235,7 +1238,7 @@ namespace osu.Game.Screens.Select
                 Beatmap.SetDefault();
                 long fallbackSelectionStart = Stopwatch.GetTimestamp();
                 validSelection = CarouselForTest.NextRandom();
-                MaxNextRandomForSelectionMsForTest = Math.Max(MaxNextRandomForSelectionMsForTest, Stopwatch.GetElapsedTime(fallbackSelectionStart).TotalMilliseconds);
+                recordNextRandomSelection(fallbackSelectionStart, refetch, "invalid-selection-fallback");
                 performDebounceSelection();
 
                 return validSelection;
@@ -1244,6 +1247,19 @@ namespace osu.Game.Screens.Select
             {
                 isEnsuringGlobalBeatmapValid = false;
             }
+        }
+
+        private void recordNextRandomSelection(long startTimestamp, bool refetch, string path)
+        {
+            double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
+            if (elapsedMs <= MaxNextRandomForSelectionMsForTest)
+                return;
+
+            MaxNextRandomForSelectionMsForTest = elapsedMs;
+            MaxNextRandomSelectionContextForTest =
+                $"path={path};refetch={refetch};carouselLoaded={CarouselForTest.IsLoaded};"
+                + $"carouselDeferred={CarouselInitialisationDeferred};filterCount={CarouselForTest.FilterCount};"
+                + $"filtering={IsFiltering};presented={CarouselItemsPresented};beatmapDefault={Beatmap.IsDefault}";
         }
 
         private void preserveGlobalBeatmapSelection()

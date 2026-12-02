@@ -77,7 +77,7 @@ namespace osu.Game.EzOsuGame.Startup
         /// <summary>
         /// Number of Song Select panels to materialise per update during the initial filter.
         /// </summary>
-        public static int SongSelectInitialPanelCreationBudgetPerUpdate { get; set; } = 4;
+        public static int SongSelectInitialPanelCreationBudgetPerUpdate { get; set; } = 2;
 
         /// <summary>
         /// Delay before the deferred Song Select details area is made present.
