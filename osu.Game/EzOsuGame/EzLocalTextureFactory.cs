@@ -53,6 +53,8 @@ namespace osu.Game.EzOsuGame
         private string? plateLayoutStage;
         private EzStagePlateLayout? plateLayout;
 
+        public event Action? StageLayoutReloaded;
+
         private readonly struct NoteSizeCacheKey : IEquatable<NoteSizeCacheKey>
         {
             public readonly int KeyMode;
@@ -782,6 +784,16 @@ namespace osu.Game.EzOsuGame
             plateLayoutStage = stageName.Value;
             plateLayout = EzStagePlateLayout.TryLoad(resource, stageName.Value);
             return plateLayout;
+        }
+
+        /// <summary>
+        /// Reloads the current stage layout after a user resource override is saved.
+        /// </summary>
+        public void ReloadStageLayout()
+        {
+            plateLayoutStage = null;
+            getPlateLayout();
+            StageLayoutReloaded?.Invoke();
         }
 
         /// <summary>

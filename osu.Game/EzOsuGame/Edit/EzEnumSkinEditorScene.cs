@@ -25,6 +25,7 @@ namespace osu.Game.EzOsuGame.Edit
         MusicPlayerHud,
         GameplayHud,
         Appearance,
+        Panel,
         Note,
         SkinIni,
         SkinSpecific,

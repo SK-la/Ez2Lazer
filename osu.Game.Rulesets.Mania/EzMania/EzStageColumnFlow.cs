@@ -4,7 +4,6 @@
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.Beatmaps;
@@ -17,6 +16,7 @@ namespace osu.Game.Rulesets.Mania.EzMania
     {
         private readonly int keyMode;
         private readonly EzStageColumnLayout?[] columnLayouts;
+        private readonly float[] lastColumnWidths;
 
         [Resolved]
         private EzLocalTextureFactory factory { get; set; } = null!;
@@ -32,6 +32,7 @@ namespace osu.Game.Rulesets.Mania.EzMania
         {
             keyMode = stageDefinition.Columns;
             columnLayouts = new EzStageColumnLayout?[Content.Length];
+            lastColumnWidths = new float[Content.Length];
         }
 
         protected override void LoadComplete()
@@ -40,6 +41,7 @@ namespace osu.Game.Rulesets.Mania.EzMania
 
             stageName = ezSkinConfig.GetBindable<string>(Ez2Setting.StageName);
             stageName.ValueChanged += onStageNameChanged;
+            factory.StageLayoutReloaded += updateColumnLayouts;
             updateColumnLayouts();
         }
 
@@ -48,8 +50,20 @@ namespace osu.Game.Rulesets.Mania.EzMania
             base.Update();
 
             Vector2 availableSize = getAvailableSize();
+            bool columnWidthChanged = false;
 
-            if (availableSize == lastAvailableSize)
+            for (int i = 0; i < Content.Length; i++)
+            {
+                float columnWidth = Content[i].DrawWidth;
+
+                if (columnWidth.Equals(lastColumnWidths[i]))
+                    continue;
+
+                lastColumnWidths[i] = columnWidth;
+                columnWidthChanged = true;
+            }
+
+            if (availableSize == lastAvailableSize && !columnWidthChanged)
                 return;
 
             lastAvailableSize = availableSize;
@@ -92,15 +106,12 @@ namespace osu.Game.Rulesets.Mania.EzMania
                 column.Width = layout?.GetWidthRatio() ?? 1;
                 column.Height = layout?.GetHeightRatio() ?? 1;
 
-                Vector2 offset = layout?.GetOffset(availableSize) ?? Vector2.Zero;
+                Vector2 offset = layout?.GetOffset(availableSize, column.DrawWidth) ?? Vector2.Zero;
 
                 if (column.Position != offset)
                     column.Position = offset;
 
-                Container<Column>? columnContainer = column.FindClosestParent<Container<Column>>();
-
-                if (columnContainer != null)
-                    columnContainer.Depth = -(float)(layout?.GetLayerOrder(i) ?? i);
+                SetColumnDepth(i, -(float)(layout?.GetLayerOrder() ?? 0));
             }
         }
 
@@ -109,7 +120,10 @@ namespace osu.Game.Rulesets.Mania.EzMania
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing && stageName != null)
+            {
                 stageName.ValueChanged -= onStageNameChanged;
+                factory.StageLayoutReloaded -= updateColumnLayouts;
+            }
 
             base.Dispose(isDisposing);
         }

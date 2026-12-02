@@ -16,16 +16,16 @@ namespace osu.Game.Tests.NonVisual.EzOsuGame
         {
             EzStagePlateLayout layout = parse(@"{ ""columns"": {
                 ""4"": [ { ""widthRatio"": 2 } ],
-                ""7"": [ { ""visible"": false, ""layerOrder"": 5, ""widthRatio"": 4, ""heightRatio"": 0.5, ""offsetX"": 0.1, ""offsetY"": -0.2 } ]
+                ""7"": [ { ""visible"": false, ""layerOrder"": 5, ""widthRatio"": 4, ""heightRatio"": 0.5, ""offsetX"": 0.1, ""offsetY"": -20 } ]
             } }");
 
             EzStageColumnLayout column = layout.GetColumnLayout(7, 0)!;
 
             Assert.That(column.Visible, Is.False);
-            Assert.That(column.GetLayerOrder(0), Is.EqualTo(5));
+            Assert.That(column.GetLayerOrder(), Is.EqualTo(5));
             Assert.That(column.GetWidthRatio(), Is.EqualTo(4));
             Assert.That(column.GetHeightRatio(), Is.EqualTo(0.5f));
-            Assert.That(column.GetOffset(new Vector2(1600, 900)), Is.EqualTo(new Vector2(160, -180)));
+            Assert.That(column.GetOffset(new Vector2(1600, 900), finalColumnWidth: 400), Is.EqualTo(new Vector2(40, -180)));
             Assert.That(layout.GetColumnLayout(4, 0)!.GetWidthRatio(), Is.EqualTo(2));
             Assert.That(layout.GetColumnLayout(7, 1), Is.Null);
             Assert.That(layout.GetColumnLayout(9, 0), Is.Null);
@@ -34,15 +34,18 @@ namespace osu.Game.Tests.NonVisual.EzOsuGame
         [Test]
         public void TestColumnDefaultsPreserveFlowLayout()
         {
-            EzStagePlateLayout layout = parse(@"{ ""columns"": { ""5"": [ {} ] } }");
-            EzStageColumnLayout column = layout.GetColumnLayout(5, 0)!;
+            EzStagePlateLayout layout = parse(@"{ ""columns"": { ""5"": [ {}, {} ] } }");
+            EzStageColumnLayout firstColumn = layout.GetColumnLayout(5, 0)!;
+            EzStageColumnLayout secondColumn = layout.GetColumnLayout(5, 1)!;
 
-            Assert.That(column.Visible, Is.True);
-            Assert.That(column.GetLayerOrder(0), Is.Zero);
-            Assert.That(column.GetWidthRatio(), Is.EqualTo(1));
-            Assert.That(column.GetHeightRatio(), Is.EqualTo(1));
-            Assert.That(column.GetOffset(new Vector2(1600, 900)), Is.EqualTo(Vector2.Zero));
-            Assert.That(column.TouchArea, Is.Null);
+            Assert.That(firstColumn.Visible, Is.True);
+            Assert.That(firstColumn.GetLayerOrder(), Is.Zero);
+            Assert.That(secondColumn.Visible, Is.True);
+            Assert.That(secondColumn.GetLayerOrder(), Is.EqualTo(firstColumn.GetLayerOrder()));
+            Assert.That(firstColumn.GetWidthRatio(), Is.EqualTo(1));
+            Assert.That(firstColumn.GetHeightRatio(), Is.EqualTo(1));
+            Assert.That(firstColumn.GetOffset(new Vector2(1600, 900), finalColumnWidth: 200), Is.EqualTo(Vector2.Zero));
+            Assert.That(firstColumn.TouchArea, Is.Null);
         }
 
         [Test]
@@ -64,7 +67,7 @@ namespace osu.Game.Tests.NonVisual.EzOsuGame
             EzStageColumnLayout column = layout.GetColumnLayout(5, 0)!;
 
             Assert.That(column.GetWidthRatio(), Is.EqualTo(4));
-            Assert.That(column.GetOffset(new Vector2(1600, 900)).X, Is.EqualTo(320));
+            Assert.That(column.GetOffset(new Vector2(1600, 900), finalColumnWidth: 200).X, Is.EqualTo(40));
             Assert.That(column.TouchArea!.IsValid, Is.True);
             Assert.That(column.TouchArea.X, Is.EqualTo(0.5f));
             Assert.That(column.TouchArea.Y, Is.EqualTo(0.8f));
