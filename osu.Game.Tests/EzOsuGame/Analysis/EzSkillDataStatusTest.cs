@@ -2,11 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
@@ -64,7 +66,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
                 store.WriteBeatmapMsdUnrateable(mania_b, Guid.NewGuid());
 
                 // CSI: a complete, b settled stub, c missing.
-                store.UpsertChartSkillInfo(mania_a, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
+                writeCompleteCsi(store, mania_a, new EzChartSkillInfo { SkillTags = new[] { "jack" }, KeyCount = 4, DanEligible = true });
                 store.WriteChartSkillInfoUnavailable(mania_b, Guid.NewGuid());
 
                 // Dan: a and b have a row, c has none.
@@ -300,6 +302,21 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
             // as a result rather than as work.
             markApplied(new EzChartSkillStore(realm), EzAnalysisSystem.Mina, EzAnalysisSystem.CSI, EzAnalysisSystem.Dan, EzAnalysisSystem.PPP);
         }
+
+        private static void writeCompleteCsi(EzChartSkillStore store, string hash, EzChartSkillInfo info, Guid beatmapId = default)
+        {
+            store.UpsertChartSkillInfo(hash, info, beatmapId);
+            store.WriteBeatmapSystemSkills(
+                hash,
+                EzAnalysisSystem.CSI,
+                csiStructureAxes(),
+                beatmapId,
+                algorithmVersion: EzCSIEngine.VERSION,
+                rulesetOnlineId: EzLocalProfileConstants.MANIA_RULESET_ID);
+        }
+
+        private static Dictionary<string, double> csiStructureAxes()
+            => EzManiaLNAxisExtensions.StructureIds.ToDictionary(static id => id, static _ => 0d, StringComparer.Ordinal);
 
         private static void addChart(Realm r, string hash, RulesetInfo ruleset, float circleSize)
         {

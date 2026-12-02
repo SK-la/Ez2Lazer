@@ -538,6 +538,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 addPppChart(ppp.Value, axes, ratings);
 
             OfficialResult? official = addOfficial(playable, analysisBeatmap, lookup, cancellationToken, ratings);
+            addMinaRating(mina, official, ratings);
             addSsr(sunnySR, official, ratings);
             addPppPerformance(lookup, analysisBeatmap, ppp, cancellationToken, ratings);
 
@@ -547,6 +548,19 @@ namespace osu.Game.EzOsuGame.Analysis
         private readonly record struct AxesResult(
             IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> Axes,
             IReadOnlyDictionary<EzAnalysisSystem, EzScalarRating> Ratings);
+
+        private static void addMinaRating(MinaResult? mina, OfficialResult? official, Dictionary<EzAnalysisSystem, EzScalarRating> ratings)
+        {
+            if (mina is not { Vector.Overall: > 0 } measured)
+                return;
+
+            double star = EzMinaStarRatingScale.ToStarRating(measured.Vector.Overall);
+            double? performance = official is { Calculator: { } calculator, Score: { } score, Attributes: { } attributes }
+                ? performanceAtRating(calculator, score, attributes, star)
+                : null;
+
+            ratings[EzAnalysisSystem.Mina] = new EzScalarRating(star, performance);
+        }
 
         private static IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> withKeyPatternAxes(
             IReadOnlyDictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>> axes,

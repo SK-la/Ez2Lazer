@@ -26,6 +26,14 @@ namespace osu.Game.Beatmaps
         void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst);
 
         /// <summary>
+        /// Update chart metadata without running the baseline rating calculators.
+        /// </summary>
+        void ProcessForRuntimeUpdate(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst);
+
+        /// <summary>Queue the pure Ez analysis result calculation and BUP-owned Realm write for an updated set.</summary>
+        void QueueRealtimeAnalysisBackfill(Live<BeatmapSetInfo> beatmapSet);
+
+        /// <summary>
         /// Runs a subset of processing focused on updating any cached beatmap object counts.
         /// </summary>
         /// <param name="beatmapInfo">The managed beatmap to update. A transaction will be opened to apply changes.</param>

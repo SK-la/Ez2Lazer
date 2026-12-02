@@ -301,6 +301,7 @@ namespace osu.Game
         private BeatmapDifficultyCache difficultyCache;
         private EzAnalysisPersistentStore ezAnalysisPersistentStore;
         private EzAnalysisCache ezAnalysisCache;
+        private EzChartSkillStore chartSkillStore;
         private IBeatmapUpdater beatmapUpdater;
         private OnlineAssetCachingStore onlineAssetStore;
 
@@ -487,7 +488,7 @@ namespace osu.Game
 
             var localProfileDatabase = new EzLocalProfileDatabase(Storage);
             var localProfileStore = new EzLocalProfileStore(localProfileDatabase);
-            var chartSkillStore = new EzChartSkillStore(realm);
+            chartSkillStore = new EzChartSkillStore(realm);
             var playerSkillStore = new EzPlayerSkillStore(localProfileDatabase);
             EzPlayerSkillStore.Configure(playerSkillStore);
             var pppEngine = new EzPPPEngine();
@@ -542,7 +543,11 @@ namespace osu.Game
 
             base.Content.Add(new BeatmapOnlineChangeIngest(beatmapUpdater, realm, metadataClient));
 
-            BeatmapManager.ProcessBeatmap = (beatmapSet, scope) => beatmapUpdater.Process(beatmapSet, scope);
+            BeatmapManager.ProcessBeatmap = (beatmapSet, scope) =>
+            {
+                beatmapUpdater.ProcessForRuntimeUpdate(beatmapSet, scope);
+                beatmapUpdater.QueueRealtimeAnalysisBackfill(beatmapSet.ToLive(realm));
+            };
 
             dependencies.Cache(userCache = new UserLookupCache());
             base.Content.Add(userCache);
@@ -903,7 +908,7 @@ namespace osu.Game
             }
         }
 
-        protected virtual IBeatmapUpdater CreateBeatmapUpdater() => new BeatmapUpdater(BeatmapManager, difficultyCache, ezAnalysisCache, API, Storage);
+        protected virtual IBeatmapUpdater CreateBeatmapUpdater() => new BeatmapUpdater(BeatmapManager, difficultyCache, ezAnalysisCache, chartSkillStore, API, Storage);
 
         protected override UserInputManager CreateUserInputManager() => new OsuUserInputManager();
 

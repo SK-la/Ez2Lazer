@@ -20,6 +20,9 @@ namespace osu.Game.EzOsuGame.Skills.Mina
     /// </remarks>
     public sealed class EzMinaUnit
     {
+        // Baseline PP binds judgements in place; keep this instance separate from the shared cache and SSR maintenance.
+        private const int binding_scope = 3001;
+
         private readonly BeatmapManager beatmapManager;
         private readonly EzChartSkillStore skillStore;
 
@@ -41,7 +44,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
 
             switch (section)
             {
-                case EzMinaMaintenanceSection.Vector(var vector, _):
+                case EzMinaMaintenanceSection.Vector(var vector, _, _):
                     skillStore.ApplyMinaSection(beatmapInfo.Hash, beatmapInfo.ID, section);
                     return toDictionary(vector);
 
@@ -76,7 +79,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                 if (!working.BeatmapInfo.Ruleset.Available)
                     working.BeatmapInfo.Ruleset.Available = true;
 
-                playable = EzPlayableBeatmapCache.GetShared(working, working.BeatmapInfo.Ruleset);
+                playable = EzPlayableBeatmapCache.GetBound(working, working.BeatmapInfo.Ruleset, null, binding_scope, static _ => { });
             }
             catch (Exception e) when (e is not ObjectDisposedException)
             {
@@ -110,7 +113,17 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                 ? EzMinaStarRatingScale.ToStarRating(result.Vector.Overall)
                 : null;
 
-            return new EzMinaMaintenanceSection.Vector(result.Vector, star);
+            double? performancePoints = null;
+
+            if (star is double minaStar)
+            {
+                double computed = EzAnalysisComputation.ComputeBaselinePerformancePointsForRating(beatmapManager, beatmapInfo, minaStar, playable);
+
+                if (double.IsFinite(computed) && computed >= 0)
+                    performancePoints = computed;
+            }
+
+            return new EzMinaMaintenanceSection.Vector(result.Vector, star, performancePoints);
         }
 
         private static Dictionary<string, double> toDictionary(EzMinaSkillAxisData vector)
