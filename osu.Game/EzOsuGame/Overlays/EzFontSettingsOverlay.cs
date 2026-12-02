@@ -268,6 +268,14 @@ namespace osu.Game.EzOsuGame.Overlays
             var titleLoc = ezConfig.GetBindable<string>(Ez2Setting.UiFontTitleAlternateLocalized);
             var numeric = ezConfig.GetBindable<string>(Ez2Setting.UiFontNumeric);
             var gameplay = ezConfig.GetBindable<string>(Ez2Setting.UiFontGameplay);
+            var uiEnBold = ezConfig.GetBindable<bool>(Ez2Setting.UiFontDefaultBold);
+            var uiEnItalic = ezConfig.GetBindable<bool>(Ez2Setting.UiFontDefaultItalic);
+            var titleEnBold = ezConfig.GetBindable<bool>(Ez2Setting.UiFontTitleAlternateBold);
+            var titleEnItalic = ezConfig.GetBindable<bool>(Ez2Setting.UiFontTitleAlternateItalic);
+            var numericBold = ezConfig.GetBindable<bool>(Ez2Setting.UiFontNumericBold);
+            var numericItalic = ezConfig.GetBindable<bool>(Ez2Setting.UiFontNumericItalic);
+            var gameplayBold = ezConfig.GetBindable<bool>(Ez2Setting.UiFontGameplayBold);
+            var gameplayItalic = ezConfig.GetBindable<bool>(Ez2Setting.UiFontGameplayItalic);
 
             if (englishUi)
             {
@@ -276,12 +284,18 @@ namespace osu.Game.EzOsuGame.Overlays
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: true),
                     uiEn,
+                    bold: uiEnBold,
+                    italic: uiEnItalic,
+                    fallbackTypeface: Typeface.Torus,
                     syncLocalized: uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: true),
                     titleEn,
+                    bold: titleEnBold,
+                    italic: titleEnItalic,
+                    fallbackTypeface: Typeface.TorusAlternate,
                     syncLocalized: titleLoc));
             }
             else
@@ -290,34 +304,56 @@ namespace osu.Game.EzOsuGame.Overlays
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_EN,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: true),
-                    uiEn));
+                    uiEn,
+                    bold: uiEnBold,
+                    italic: uiEnItalic,
+                    fallbackTypeface: Typeface.Torus,
+                    additionalStyleFamily: uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_LOC,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_DEFAULT, englishUi: false),
-                    uiLoc));
+                    uiLoc,
+                    bold: uiEnBold,
+                    italic: uiEnItalic,
+                    fallbackTypeface: Typeface.Torus,
+                    additionalStyleFamily: uiEn));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_EN,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: true),
-                    titleEn));
+                    titleEn,
+                    bold: titleEnBold,
+                    italic: titleEnItalic,
+                    fallbackTypeface: Typeface.TorusAlternate,
+                    additionalStyleFamily: titleLoc));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_LOC,
                     getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_TITLE, englishUi: false),
-                    titleLoc));
+                    titleLoc,
+                    bold: titleEnBold,
+                    italic: titleEnItalic,
+                    fallbackTypeface: Typeface.TorusAlternate,
+                    additionalStyleFamily: titleEn));
             }
 
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_GAMEPLAY,
                 getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_GAMEPLAY, englishUi),
-                gameplay));
+                gameplay,
+                bold: gameplayBold,
+                italic: gameplayItalic,
+                fallbackTypeface: Typeface.TorusAlternate));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_NUMERIC,
                 getPreviewText(EzSettingsStrings.UI_FONT_PREVIEW_NUMERIC, englishUi),
-                numeric));
+                numeric,
+                bold: numericBold,
+                italic: numericItalic,
+                fallbackTypeface: Typeface.Venera));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_EMOJI,
@@ -484,6 +520,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 {
                     var all = EzSystemFontCatalog.GetEntries();
                     var emoji = EzSystemFontCatalog.GetEmojiEntries();
+                    EzSystemFontCatalog.PreloadStyleCatalog();
                     return (all, emoji);
                 })
                 .ContinueWith(t => Schedule(() =>
@@ -554,6 +591,49 @@ namespace osu.Game.EzOsuGame.Overlays
             }
 
             return await handOverToDialog(lease, store).ConfigureAwait(false);
+        }
+
+        private void registerPreviewVariant(string family, string rootLookupId, bool bold, bool italic)
+        {
+            if (!bold && !italic)
+                return;
+
+            string weight = bold ? FontWeight.Bold.ToString() : FontWeight.Regular.ToString();
+            string variantName = new FontUsage(rootLookupId, 18, weight, italic).FontName;
+
+            lock (fontRegisterLock)
+            {
+                var entry = EzSystemFontCatalog.FindByFamily(family);
+
+                if (entry == null || !activeFaces.TryGetValue(entry.Value.Path, out var lease) || lease.Store == null)
+                    return;
+
+                if (!lease.RegisteredVariants.Add(variantName))
+                    return;
+
+                EzSystemFontStyleFace? styleFace = EzSystemFontCatalog.FindStyleFace(family, bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic);
+                styleFace ??= EzSystemFontCatalog.FindStyleFace(family, bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic: false);
+                styleFace ??= new EzSystemFontStyleFace(entry.Value, EzSystemFontFaceInfoReader.Read(entry.Value.Path, entry.Value.FaceIndex));
+
+                if (styleFace.Value.Info.IsVariable && styleFace.Value.Entry.FaceIndex == 0)
+                {
+                    var variableStore = new OutlineFontStore(
+                        renderer,
+                        new ResourceStore<byte[]>(new FileResourceStore(styleFace.Value.Entry.Path)),
+                        System.IO.Path.GetFileNameWithoutExtension(styleFace.Value.Entry.Path));
+                    variableStore.AddInstance(
+                        styleFace.Value.Info.CreateVariation(bold ? (int)FontWeight.Bold : (int)FontWeight.Regular, italic && styleFace.Value.Info.SupportsItalic),
+                        variantName);
+                    dialogFonts!.AddStore(variableStore);
+                    lease.VariableStores.Add(variableStore);
+                }
+                else
+                {
+                    var variantStore = new OutlineGlyphStore(styleFace.Value.Entry.Path, variantName, styleFace.Value.Entry.FaceIndex);
+                    dialogFonts!.AddTextureSource(variantStore);
+                    lease.VariantStores.Add(variantStore);
+                }
+            }
         }
 
         /// <summary>
@@ -670,7 +750,20 @@ namespace osu.Game.EzOsuGame.Overlays
                 return;
 
             dialogFonts?.RemoveTextureStore(store);
-            fonts.EvictGlyphCache(name => name == released.LookupId);
+
+            foreach (var variantStore in released.VariantStores)
+            {
+                dialogFonts?.RemoveTextureStore(variantStore);
+                variantStore.Dispose();
+            }
+
+            foreach (var variableStore in released.VariableStores)
+            {
+                dialogFonts?.RemoveStore(variableStore);
+                variableStore.Dispose();
+            }
+
+            fonts.EvictGlyphCache(name => name == released.LookupId || name.StartsWith($"{released.LookupId}-", StringComparison.Ordinal));
             released.Store = null;
             store.Dispose();
         }
@@ -714,6 +807,9 @@ namespace osu.Game.EzOsuGame.Overlays
             public OutlineGlyphStore? Store;
             public Task<string?>? LoadTask;
             public int RefCount;
+            public readonly HashSet<string> RegisteredVariants = new HashSet<string>(StringComparer.Ordinal);
+            public readonly List<OutlineGlyphStore> VariantStores = new List<OutlineGlyphStore>();
+            public readonly List<OutlineFontStore> VariableStores = new List<OutlineFontStore>();
 
             public FaceLease(string lookupId, string path)
             {
@@ -732,14 +828,20 @@ namespace osu.Game.EzOsuGame.Overlays
             private readonly EzFontSettingsOverlay owner;
             private readonly Action<FontUsage> applyFont;
             private readonly float size;
+            private readonly Typeface fallbackTypeface;
             private string? heldFamily;
+            private string? heldLookupId;
+            private Task<string?>? heldLoadTask;
+            private bool heldBold;
+            private bool heldItalic;
             private int requestId;
 
-            public FontLease(EzFontSettingsOverlay owner, Action<FontUsage> applyFont, float size)
+            public FontLease(EzFontSettingsOverlay owner, Action<FontUsage> applyFont, float size, Typeface fallbackTypeface = Typeface.Torus)
             {
                 this.owner = owner;
                 this.applyFont = applyFont;
                 this.size = size;
+                this.fallbackTypeface = fallbackTypeface;
 
                 owner.activeLeases.Add(this);
             }
@@ -747,17 +849,52 @@ namespace osu.Game.EzOsuGame.Overlays
             /// <summary>
             /// Leases <paramref name="family"/> and applies the resulting face. An empty family applies the fallback.
             /// </summary>
-            public void Set(string? family)
+            public void Set(string? family) => Set(family, bold: false, italic: false);
+
+            public void Set(string? family, bool bold, bool italic)
             {
                 family ??= string.Empty;
 
-                if (string.Equals(heldFamily, family, StringComparison.OrdinalIgnoreCase))
+                bool familyChanged = !string.Equals(heldFamily, family, StringComparison.OrdinalIgnoreCase);
+                heldBold = bold;
+                heldItalic = italic;
+
+                if (!familyChanged)
+                {
+                    if (string.IsNullOrEmpty(family))
+                    {
+                        applyFallbackFont();
+                        return;
+                    }
+
+                    if (heldLookupId != null)
+                    {
+                        apply(heldLookupId);
+                        return;
+                    }
+
+                    if (heldLoadTask != null)
+                    {
+                        int pendingId = Interlocked.Increment(ref requestId);
+                        applyFallbackFont();
+                        fireAndForget(applyWhenLoadedAsync(pendingId, heldLoadTask));
+                    }
+
                     return;
+                }
 
                 int id = Interlocked.Increment(ref requestId);
 
                 owner.releaseFace(heldFamily);
                 heldFamily = family;
+                heldLookupId = null;
+                heldLoadTask = null;
+
+                if (string.IsNullOrEmpty(family))
+                {
+                    applyFallbackFont();
+                    return;
+                }
 
                 Task<string?>? lease = owner.leaseFace(family);
 
@@ -767,9 +904,12 @@ namespace osu.Game.EzOsuGame.Overlays
                     return;
                 }
 
+                heldLoadTask = lease;
+
                 if (lease.IsCompletedSuccessfully)
                 {
-                    apply(lease.GetResultSafely());
+                    heldLookupId = lease.GetResultSafely();
+                    apply(heldLookupId);
                     return;
                 }
 
@@ -787,7 +927,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 Clear();
 
                 if (family != null)
-                    Set(family);
+                    Set(family, heldBold, heldItalic);
             }
 
             /// <summary>Drops the lease and goes back to the fallback face.</summary>
@@ -799,6 +939,8 @@ namespace osu.Game.EzOsuGame.Overlays
                 Interlocked.Increment(ref requestId);
                 owner.releaseFace(heldFamily);
                 heldFamily = null;
+                heldLookupId = null;
+                heldLoadTask = null;
                 applyFallbackFont();
             }
 
@@ -809,10 +951,24 @@ namespace osu.Game.EzOsuGame.Overlays
             {
                 Interlocked.Increment(ref requestId);
                 heldFamily = null;
+                heldLookupId = null;
+                heldLoadTask = null;
                 applyFallbackFont();
             }
 
-            public void Dispose() => owner.activeLeases.Remove(this);
+            public void Dispose()
+            {
+                if (heldFamily != null)
+                {
+                    Interlocked.Increment(ref requestId);
+                    owner.releaseFace(heldFamily);
+                    heldFamily = null;
+                    heldLookupId = null;
+                    heldLoadTask = null;
+                }
+
+                owner.activeLeases.Remove(this);
+            }
 
             private async Task applyWhenLoadedAsync(int id, Task<string?> lease)
             {
@@ -832,6 +988,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     if (Volatile.Read(ref requestId) != id)
                         return;
 
+                    heldLookupId = lookupId;
                     apply(lookupId);
                 });
             }
@@ -844,16 +1001,31 @@ namespace osu.Game.EzOsuGame.Overlays
                     return;
                 }
 
-                applyFont(new FontUsage(lookupId, size));
+                if (heldBold || heldItalic)
+                {
+                    owner.registerPreviewVariant(heldFamily!, lookupId, heldBold, heldItalic);
+                    applyFont(new FontUsage(lookupId, size, heldBold ? FontWeight.Bold.ToString() : FontWeight.Regular.ToString(), heldItalic));
+                }
+                else
+                    applyFont(new FontUsage(lookupId, size));
             }
 
-            private void applyFallbackFont() => applyFont(OsuFont.GetFont(size: size));
+            private void applyFallbackFont()
+                => applyFont(OsuFont.GetBuiltInFont(fallbackTypeface, size, heldBold ? FontWeight.Bold : FontWeight.Regular));
         }
 
         private partial class FontSlotRow : Container
         {
             private readonly FontLease previewLease;
             private readonly FontFamilyPicker picker;
+            private readonly Bindable<string> current;
+            private readonly Bindable<bool>? bold;
+            private readonly Bindable<bool>? italic;
+            private readonly Bindable<string>? additionalStyleFamily;
+            private readonly Bindable<string>? syncLocalized;
+            private readonly OsuCheckbox? boldControl;
+            private readonly OsuCheckbox? italicControl;
+            private bool styleCatalogReady;
 
             public bool UseEmojiCatalog { get; }
 
@@ -862,10 +1034,19 @@ namespace osu.Game.EzOsuGame.Overlays
                 LocalisableString caption,
                 string preview,
                 Bindable<string> current,
+                Bindable<bool>? bold = null,
+                Bindable<bool>? italic = null,
+                Typeface fallbackTypeface = Typeface.Torus,
                 Bindable<string>? syncLocalized = null,
+                Bindable<string>? additionalStyleFamily = null,
                 LocalisableString? noneLabel = null,
                 bool emojiCatalog = false)
             {
+                this.current = current;
+                this.bold = bold;
+                this.italic = italic;
+                this.additionalStyleFamily = additionalStyleFamily;
+                this.syncLocalized = syncLocalized;
                 UseEmojiCatalog = emojiCatalog;
 
                 RelativeSizeAxes = Axes.X;
@@ -886,7 +1067,37 @@ namespace osu.Game.EzOsuGame.Overlays
                     Margin = new MarginPadding { Left = 8 },
                 };
 
-                previewLease = new FontLease(owner, font => previewText1.Font = font, 18);
+                previewLease = new FontLease(owner, font => previewText1.Font = font, 18, fallbackTypeface);
+
+                var rowContent = new List<Drawable> { picker, previewText1 };
+                var columnDimensions = new List<Dimension>
+                {
+                    new Dimension(GridSizeMode.Relative, 0.56f),
+                    new Dimension(GridSizeMode.Relative, 0.22f),
+                };
+
+                if (bold != null && italic != null)
+                {
+                    boldControl = new OsuCheckbox
+                    {
+                        RelativeSizeAxes = Axes.None,
+                        Width = 42,
+                        LabelText = "B",
+                        Current = { BindTarget = bold },
+                    };
+                    italicControl = new OsuCheckbox
+                    {
+                        RelativeSizeAxes = Axes.None,
+                        Width = 42,
+                        LabelText = "I",
+                        Current = { BindTarget = italic },
+                    };
+
+                    rowContent.Add(boldControl);
+                    rowContent.Add(italicControl);
+                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, 42));
+                    columnDimensions.Add(new Dimension(GridSizeMode.Absolute, 42));
+                }
 
                 Child = new FillFlowContainer
                 {
@@ -905,32 +1116,80 @@ namespace osu.Game.EzOsuGame.Overlays
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            ColumnDimensions = new[]
-                            {
-                                new Dimension(GridSizeMode.Relative, 0.62f),
-                                new Dimension(),
-                            },
+                            ColumnDimensions = columnDimensions.ToArray(),
                             RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                            Content = new[]
-                            {
-                                new Drawable[]
-                                {
-                                    picker,
-                                    previewText1,
-                                }
-                            }
+                            Content = new[] { rowContent.ToArray() }
                         }
                     }
                 };
 
-                current.BindValueChanged(v =>
-                {
-                    syncLocalized?.Value = v.NewValue;
-                    previewLease.Set(v.NewValue);
-                }, true);
+                current.BindValueChanged(onCurrentChanged, true);
+                bold?.BindValueChanged(onBoldChanged);
+                italic?.BindValueChanged(onItalicChanged);
+                additionalStyleFamily?.BindValueChanged(onAdditionalStyleFamilyChanged);
             }
 
-            public void SetCatalog(IReadOnlyList<EzSystemFontEntry> entries) => picker.SetCatalog(entries);
+            private void onCurrentChanged(ValueChangedEvent<string> value)
+            {
+                syncLocalized?.Value = value.NewValue;
+                previewLease.Set(value.NewValue, bold?.Value ?? false, italic?.Value ?? false);
+                updateStyleAvailability();
+            }
+
+            private void onBoldChanged(ValueChangedEvent<bool> value)
+            {
+                previewLease.Set(current.Value, value.NewValue, italic?.Value ?? false);
+                updateStyleAvailability();
+            }
+
+            private void onItalicChanged(ValueChangedEvent<bool> value)
+            {
+                previewLease.Set(current.Value, bold?.Value ?? false, value.NewValue);
+                updateStyleAvailability();
+            }
+
+            private void onAdditionalStyleFamilyChanged(ValueChangedEvent<string> _) => updateStyleAvailability();
+
+            public void SetCatalog(IReadOnlyList<EzSystemFontEntry> entries)
+            {
+                picker.SetCatalog(entries);
+                styleCatalogReady = true;
+                updateStyleAvailability();
+            }
+
+            private void updateStyleAvailability()
+            {
+                if (boldControl == null || italicControl == null || bold == null || italic == null)
+                    return;
+
+                if (!styleCatalogReady
+                    && (!string.IsNullOrWhiteSpace(current.Value)
+                        || additionalStyleFamily != null && !string.IsNullOrWhiteSpace(additionalStyleFamily.Value)))
+                {
+                    boldControl.Current.Disabled = true;
+                    italicControl.Current.Disabled = true;
+                    return;
+                }
+
+                var support = getStyleSupport(current.Value);
+
+                if (additionalStyleFamily != null)
+                {
+                    var additional = getStyleSupport(additionalStyleFamily.Value);
+                    support = new EzSystemFontStyleSupport(
+                        support.Bold && additional.Bold,
+                        support.Italic && additional.Italic,
+                        support.BoldItalic && additional.BoldItalic);
+                }
+
+                boldControl.Current.Disabled = !support.Bold || italic.Value && !support.BoldItalic;
+                italicControl.Current.Disabled = !support.Italic || bold.Value && !support.BoldItalic;
+            }
+
+            private static EzSystemFontStyleSupport getStyleSupport(string? family)
+                => string.IsNullOrWhiteSpace(family)
+                    ? new EzSystemFontStyleSupport(Bold: true, Italic: false, BoldItalic: false)
+                    : EzSystemFontCatalog.GetStyleSupport(family);
 
             public void ResetDialogFonts()
             {
@@ -948,8 +1207,24 @@ namespace osu.Game.EzOsuGame.Overlays
 
             protected override void Dispose(bool isDisposing)
             {
+                if (isDisposing)
+                {
+                    current.ValueChanged -= onCurrentChanged;
+
+                    if (bold != null)
+                        bold.ValueChanged -= onBoldChanged;
+
+                    if (italic != null)
+                        italic.ValueChanged -= onItalicChanged;
+
+                    if (additionalStyleFamily != null)
+                        additionalStyleFamily.ValueChanged -= onAdditionalStyleFamilyChanged;
+
+                    previewLease.Dispose();
+                    picker.ReleaseDialogFonts();
+                }
+
                 base.Dispose(isDisposing);
-                previewLease.Dispose();
             }
         }
 
@@ -981,14 +1256,29 @@ namespace osu.Game.EzOsuGame.Overlays
                 AlwaysShowSearchBar = true;
 
                 Current.BindTo(selection);
-                selection.BindValueChanged(v =>
-                {
-                    if (!rebuildingItems)
-                        this.current.Value = v.NewValue;
-                });
-                this.current.BindValueChanged(v => applySelection(v.NewValue), true);
+                selection.BindValueChanged(onSelectionChanged);
+                this.current.BindValueChanged(onCurrentChanged, true);
 
                 ItemSource = families;
+            }
+
+            private void onSelectionChanged(ValueChangedEvent<string> value)
+            {
+                if (!rebuildingItems)
+                    current.Value = value.NewValue;
+            }
+
+            private void onCurrentChanged(ValueChangedEvent<string> value) => applySelection(value.NewValue);
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (isDisposing)
+                {
+                    selection.ValueChanged -= onSelectionChanged;
+                    current.ValueChanged -= onCurrentChanged;
+                }
+
+                base.Dispose(isDisposing);
             }
 
             protected override DropdownHeader CreateHeader() => new FontFamilyHeader();
@@ -1034,9 +1324,17 @@ namespace osu.Game.EzOsuGame.Overlays
                 applySelection(current.Value);
             }
 
-            public void ReleaseDialogFonts() => ((FontFamilyHeader)Header).ReleaseFace();
+            public void ReleaseDialogFonts()
+            {
+                ((FontFamilyHeader)Header).ReleaseFace();
+                ((FontFamilyMenu)Menu).ReleaseDialogFonts();
+            }
 
-            public void RestoreDialogFonts() => ((FontFamilyHeader)Header).RestoreFace();
+            public void RestoreDialogFonts()
+            {
+                ((FontFamilyHeader)Header).RestoreFace();
+                ((FontFamilyMenu)Menu).RestoreDialogFonts();
+            }
 
             public void Collapse() => Menu.State = MenuState.Closed;
 
@@ -1134,6 +1432,18 @@ namespace osu.Game.EzOsuGame.Overlays
                     selection = selectedFamily;
                 }
 
+                public void ReleaseDialogFonts()
+                {
+                    foreach (var item in Children.OfType<FontPreviewMenuItem>())
+                        item.ReleaseDialogFonts();
+                }
+
+                public void RestoreDialogFonts()
+                {
+                    foreach (var item in Children.OfType<FontPreviewMenuItem>())
+                        item.RestoreDialogFonts();
+                }
+
                 protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item)
                 {
                     var drawable = new FontPreviewMenuItem(owner!, item)
@@ -1199,6 +1509,10 @@ namespace osu.Game.EzOsuGame.Overlays
                         else
                             lease.Clear();
                     }
+
+                    public void ReleaseDialogFonts() => lease.Clear();
+
+                    public void RestoreDialogFonts() => updateLease();
 
                     private void applyFont(FontUsage font)
                     {

@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using osu.Framework.Graphics.Sprites;
@@ -16,7 +17,9 @@ namespace osu.Game.Graphics
         /// </summary>
         public const float DEFAULT_FONT_SIZE = 16;
 
+        private static readonly Typeface[] all_typefaces = Enum.GetValues<Typeface>();
         private static readonly Dictionary<Typeface, string> family_overrides = new Dictionary<Typeface, string>();
+        private static readonly Dictionary<Typeface, (bool Bold, bool Italic)> style_overrides = new Dictionary<Typeface, (bool Bold, bool Italic)>();
 
         /// <summary>
         /// Template font styles which should be preferred whenever possible for UI elements.
@@ -95,7 +98,32 @@ namespace osu.Game.Graphics
 
         public static void ClearFamilyOverrides() => family_overrides.Clear();
 
+        public static void ClearFontStyleOverrides() => style_overrides.Clear();
+
         public static bool HasFamilyOverride(Typeface typeface) => family_overrides.ContainsKey(typeface);
+
+        public static void SetFontStyleOverride(Typeface typeface, bool bold, bool italic)
+        {
+            if (bold || italic)
+                style_overrides[typeface] = (bold, italic);
+            else
+                style_overrides.Remove(typeface);
+        }
+
+        internal static bool TryGetTypeface(string family, out Typeface typeface)
+        {
+            foreach (Typeface candidate in all_typefaces)
+            {
+                if (GetFamilyString(candidate) == family)
+                {
+                    typeface = candidate;
+                    return true;
+                }
+            }
+
+            typeface = default;
+            return false;
+        }
 
         /// <summary>
         /// Retrieves a <see cref="FontUsage"/>.
@@ -104,17 +132,23 @@ namespace osu.Game.Graphics
         {
             string familyString = GetFamilyString(typeface);
 
-            // System outline fonts are registered under a single stable family id without BMFont weight suffixes.
-            string weightString = HasFamilyOverride(typeface) ? null : GetWeightString(familyString, weight);
+            if (style_overrides.TryGetValue(typeface, out var style))
+            {
+                if (style.Bold && weight < FontWeight.Bold)
+                    weight = FontWeight.Bold;
 
-            return new FontUsage(familyString, size, weightString, getItalics(italics), fixedWidth);
+                italics |= style.Italic;
+            }
+
+            string weightString = GetWeightString(familyString, weight);
+
+            return new FontUsage(familyString, size, weightString, getItalics(typeface, italics), fixedWidth);
         }
 
-        private static bool getItalics(in bool italicsRequested)
+        private static bool getItalics(Typeface typeface, bool italicsRequested)
         {
-            // right now none of our fonts support italics.
-            // should add exceptions to this rule if they come up.
-            return false;
+            return italicsRequested && (family_overrides.ContainsKey(typeface)
+                                        || style_overrides.TryGetValue(typeface, out var style) && style.Italic);
         }
 
         /// <summary>
@@ -125,6 +159,17 @@ namespace osu.Game.Graphics
             if (family_overrides.TryGetValue(typeface, out string overrideFamily))
                 return overrideFamily;
 
+            return getBuiltInFamilyString(typeface);
+        }
+
+        internal static FontUsage GetBuiltInFont(Typeface typeface, float size, FontWeight weight, bool italics = false, bool fixedWidth = false)
+        {
+            string family = getBuiltInFamilyString(typeface);
+            return new FontUsage(family, size, GetWeightString(family, weight), italics, fixedWidth);
+        }
+
+        private static string getBuiltInFamilyString(Typeface typeface)
+        {
             switch (typeface)
             {
                 case Typeface.Venera:
@@ -160,13 +205,17 @@ namespace osu.Game.Graphics
     {
         public static FontUsage With(this FontUsage usage, Typeface? typeface = null, float? size = null, FontWeight? weight = null, bool? italics = null, bool? fixedWidth = null)
         {
-            string familyString = typeface != null ? OsuFont.GetFamilyString(typeface.Value) : usage.Family;
-            string weightString = weight != null
-                ? (typeface != null && OsuFont.HasFamilyOverride(typeface.Value) ? null : OsuFont.GetWeightString(familyString, weight.Value))
-                : usage.Weight;
+            if (typeface == null && OsuFont.TryGetTypeface(usage.Family, out Typeface usageTypeface))
+                typeface = usageTypeface;
 
-            if (typeface != null && OsuFont.HasFamilyOverride(typeface.Value))
-                weightString = null;
+            if (typeface != null)
+            {
+                FontWeight effectiveWeight = weight ?? (Enum.TryParse(usage.Weight, out FontWeight parsedWeight) ? parsedWeight : FontWeight.Medium);
+                return OsuFont.GetFont(typeface.Value, size ?? usage.Size, effectiveWeight, italics ?? usage.Italics, fixedWidth ?? usage.FixedWidth);
+            }
+
+            string familyString = usage.Family;
+            string weightString = weight != null ? OsuFont.GetWeightString(familyString, weight.Value) : usage.Weight;
 
             return usage.With(familyString, size, weightString, italics, fixedWidth);
         }

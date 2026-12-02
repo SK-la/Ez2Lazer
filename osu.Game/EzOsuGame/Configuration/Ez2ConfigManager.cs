@@ -182,11 +182,19 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.MaterialGlassTintStrength, 0.25, 0.0, 1.0, 0.01);
             SetDefault(Ez2Setting.MaterialGlassEdgeSaturation, 0.5, 0.0, 1.0, 0.01);
             SetDefault(Ez2Setting.UiFontDefault, string.Empty);
+            SetDefault(Ez2Setting.UiFontDefaultBold, false);
+            SetDefault(Ez2Setting.UiFontDefaultItalic, false);
             SetDefault(Ez2Setting.UiFontDefaultLocalized, string.Empty);
             SetDefault(Ez2Setting.UiFontTitleAlternate, string.Empty);
+            SetDefault(Ez2Setting.UiFontTitleAlternateBold, false);
+            SetDefault(Ez2Setting.UiFontTitleAlternateItalic, false);
             SetDefault(Ez2Setting.UiFontTitleAlternateLocalized, string.Empty);
             SetDefault(Ez2Setting.UiFontNumeric, string.Empty);
+            SetDefault(Ez2Setting.UiFontNumericBold, false);
+            SetDefault(Ez2Setting.UiFontNumericItalic, false);
             SetDefault(Ez2Setting.UiFontGameplay, string.Empty);
+            SetDefault(Ez2Setting.UiFontGameplayBold, false);
+            SetDefault(Ez2Setting.UiFontGameplayItalic, false);
             SetDefault(Ez2Setting.UiFontEmoji, string.Empty);
             SetDefault(Ez2Setting.DesktopPetEnabled, false);
             SetDefault(Ez2Setting.DesktopPetPack, "Default");
@@ -1305,11 +1313,17 @@ namespace osu.Game.EzOsuGame.Configuration
         /// <summary>English / Latin system font for default UI (empty = bundled Inter outline).</summary>
         UiFontDefault,
 
+        UiFontDefaultBold,
+        UiFontDefaultItalic,
+
         /// <summary>Localized (CJK etc.) system font for default UI empty-name fallback (empty = bundled Noto TTF when present).</summary>
         UiFontDefaultLocalized,
 
         /// <summary>English system font for title/alternate (empty = built-in TorusAlternate).</summary>
         UiFontTitleAlternate,
+
+        UiFontTitleAlternateBold,
+        UiFontTitleAlternateItalic,
 
         /// <summary>Localized system font for title/alternate empty-name fallback.</summary>
         UiFontTitleAlternateLocalized,
@@ -1317,8 +1331,14 @@ namespace osu.Game.EzOsuGame.Configuration
         /// <summary>System font family for numeric display (empty = bundled Inter outline mapped to Venera ids).</summary>
         UiFontNumeric,
 
+        UiFontNumericBold,
+        UiFontNumericItalic,
+
         /// <summary>System font family for plain-text gameplay display (empty = built-in Torus Alternate).</summary>
         UiFontGameplay,
+
+        UiFontGameplayBold,
+        UiFontGameplayItalic,
 
         /// <summary>System colour emoji font (empty = auto-detect platform emoji face).</summary>
         UiFontEmoji,

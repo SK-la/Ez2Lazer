@@ -9,13 +9,19 @@ namespace osu.Game.EzOsuGame.Fonts
     public static class EzGameplayFont
     {
         private static bool systemFontRegistered;
+        private static bool boldOverride;
+        private static bool italicOverride;
 
         public static FontUsage GetFont(float size = OsuFont.DEFAULT_FONT_SIZE, bool fixedWidth = false)
             => systemFontRegistered
-                ? new FontUsage(EzUiFontIds.GAMEPLAY, size, fixedWidth: fixedWidth)
-                : OsuFont.GetFont(Typeface.TorusAlternate, size, FontWeight.Regular, fixedWidth: fixedWidth);
+                ? new FontUsage(EzSystemFontVariantRegistry.GetLookupId(EzUiFontIds.GAMEPLAY, boldOverride ? FontWeight.Bold : FontWeight.Regular, italicOverride), size, fixedWidth: fixedWidth)
+                : OsuFont.GetBuiltInFont(Typeface.TorusAlternate, size, boldOverride ? FontWeight.Bold : FontWeight.Regular, italicOverride, fixedWidth);
 
-        internal static void SetSystemFontRegistered(bool registered)
-            => systemFontRegistered = registered;
+        internal static void Configure(bool registered, bool bold, bool italic)
+        {
+            systemFontRegistered = registered;
+            boldOverride = bold;
+            italicOverride = italic;
+        }
     }
 }

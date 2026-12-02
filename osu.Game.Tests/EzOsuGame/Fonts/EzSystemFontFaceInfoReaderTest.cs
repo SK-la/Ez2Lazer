@@ -7,8 +7,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Fonts;
+using osu.Game.Graphics;
 
 namespace osu.Game.Tests.EzOsuGame.Fonts
 {
@@ -50,6 +52,20 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             Assert.That(axes["wght"], Is.EqualTo(700));
             Assert.That(axes["ital"], Is.EqualTo(1));
             Assert.That(axes["opsz"], Is.EqualTo(14));
+        }
+
+        [Test]
+        public void TestStyleLookupIdsMatchFontUsageNames()
+        {
+            const string root = "EzSys-Gameplay";
+
+            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Regular, italic: false), Is.EqualTo(root));
+            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Bold, italic: false),
+                Is.EqualTo(new FontUsage(root, 18, FontWeight.Bold.ToString()).FontName));
+            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Regular, italic: true),
+                Is.EqualTo(new FontUsage(root, 18, FontWeight.Regular.ToString(), italics: true).FontName));
+            Assert.That(EzSystemFontVariantRegistry.GetLookupId(root, FontWeight.Bold, italic: true),
+                Is.EqualTo(new FontUsage(root, 18, FontWeight.Bold.ToString(), italics: true).FontName));
         }
 
         private static byte[] createFont(string subfamily, params (string Tag, float Minimum, float Default, float Maximum)[] axes)

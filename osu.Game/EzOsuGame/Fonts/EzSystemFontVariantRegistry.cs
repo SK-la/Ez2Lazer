@@ -15,6 +15,14 @@ namespace osu.Game.EzOsuGame.Fonts
         private static readonly Dictionary<string, OutlineFontStore> variable_font_stores = new Dictionary<string, OutlineFontStore>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> registered_aliases = new HashSet<string>(StringComparer.Ordinal);
 
+        public static string GetLookupId(string rootLookupId, FontWeight weight, bool italic)
+        {
+            if (weight == FontWeight.Regular && !italic)
+                return rootLookupId;
+
+            return $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
+        }
+
         public static EzSystemFontStyleSupport Register(OsuGameBase game, string? family, string rootLookupId)
         {
             var selected = EzSystemFontCatalog.TryResolveFamily(family);
@@ -46,7 +54,7 @@ namespace osu.Game.EzOsuGame.Fonts
                                          ?? EzSystemFontCatalog.FindStyleFace(family, (int)weight, italic: false)
                                          ?? regularFace;
 
-            string lookupId = $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
+            string lookupId = GetLookupId(rootLookupId, weight, italic);
             registerFace(game, face, lookupId, (int)weight, italic && face.Info.SupportsItalic);
         }
 
