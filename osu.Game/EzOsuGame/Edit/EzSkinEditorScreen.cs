@@ -488,7 +488,8 @@ namespace osu.Game.EzOsuGame.Edit
                                                             {
                                                                 hudLayer,
                                                                 componentPicker = new EzSkinEditorComponentPickerWindow(ezSkinConfig.GetBindable<float>(Ez2Setting.SkinEditorComponentPickerX)),
-                                                                colouringPreviewer = new EzSkinEditorColouringPreviewerWindow(ezSkinConfig.GetBindable<float>(Ez2Setting.SkinEditorColouringPreviewerX)),
+                                                                colouringPreviewer =
+                                                                    new EzSkinEditorColouringPreviewerWindow(ezSkinConfig.GetBindable<float>(Ez2Setting.SkinEditorColouringPreviewerX)),
                                                                 sceneLoadingOverlay = new EzSkinEditorSceneLoadingOverlay(),
                                                             },
                                                         },
@@ -906,17 +907,27 @@ namespace osu.Game.EzOsuGame.Edit
 
         private void saveStageColumnLayout()
         {
+            trySaveStageColumnLayout();
+        }
+
+        private bool trySaveStageColumnLayout()
+        {
+            if (!StageColumnLayoutSession.IsDirty)
+                return true;
+
             try
             {
                 if (!StageColumnLayoutSession.Save())
-                    return;
+                    return false;
 
                 ezTextureFactory.ReloadStageLayout();
                 postNotification(EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVED);
+                return true;
             }
             catch (Exception e)
             {
                 postNotification(LocalisableString.Format(EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVE_FAILED, e.Message));
+                return false;
             }
         }
 
@@ -1442,6 +1453,9 @@ namespace osu.Game.EzOsuGame.Edit
 
         private void applyUnsavedAndContinue(Action onContinued)
         {
+            if (!trySaveStageColumnLayout())
+                return;
+
             applySettings();
             commitDirtySkinJson();
             onContinued();
@@ -1478,6 +1492,7 @@ namespace osu.Game.EzOsuGame.Edit
             bool client = hudLayer.HasPendingClientLayoutSave;
             bool json = SkinJsonSession is { IsSupported: true, HasFile: true } && SkinJsonSession.IsDirty(ezSkinConfig);
             bool ini = SkinIniSession.IsDirty;
+            bool columnLayout = StageColumnLayoutSession.IsDirty;
             bool hudUndo = hudLayer.ChangeHandler?.CanUndo.Value ?? false;
 
             if (hudUndo && !skinHud && !theme && !client)
@@ -1505,6 +1520,8 @@ namespace osu.Game.EzOsuGame.Edit
                 layers.Add(EzEditorStrings.LAYER_SKIN_JSON);
             if (ini)
                 layers.Add(EzEditorStrings.LAYER_SKIN_INI);
+            if (columnLayout)
+                layers.Add(EzEditorStrings.GROUP_STAGE_COLUMN_LAYOUT);
 
             return layers;
         }

@@ -601,6 +601,133 @@ namespace osu.Game.Tests.Visual.Edit
         }
 
         [Test]
+        public void TestExitDialogStageColumnLayoutApplySaves()
+        {
+            AddStep("load screen", loadScreen);
+            waitForScreenLoaded();
+            switchScene(EzEditorSceneType.Appearance);
+            selectSidebarGroup<EzStageColumnLayoutSettingsSection>();
+
+            string originalStage = string.Empty;
+            string testStage = $"EditorExit_{Guid.NewGuid():N}";
+            string layoutPath = $"Stage/{testStage}/Stage/layout.json";
+
+            AddUntilStep("column fields loaded", () =>
+                editorScreen.ChildrenOfType<SettingsTextBox>().Any(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString()));
+
+            AddStep("select isolated stage draft", () =>
+            {
+                originalStage = ezConfig.Get<string>(Ez2Setting.StageName);
+
+                using (Stream stream = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH).CreateFileSafely(layoutPath))
+                using (var writer = new StreamWriter(stream))
+                    writer.Write(@"{ ""meter"": {} }");
+
+                ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = testStage;
+            });
+
+            AddAssert("isolated stage selected", () => ezConfig.Get<string>(Ez2Setting.StageName), () => Is.EqualTo(testStage));
+            AddAssert("isolated layout loaded", () => editorScreen.StageColumnLayoutSession.LoadError, () => Is.Null);
+
+            AddStep("edit column layout", () =>
+                editorScreen.ChildrenOfType<SettingsTextBox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString())
+                            .Current.Value = "2");
+            AddUntilStep("column layout dirty", () => editorScreen.StageColumnLayoutSession.IsDirty);
+
+            AddStep("show exit dialog", () => editorScreen.ShowExitDialog());
+            AddUntilStep("dialog visible", () => DialogOverlay.CurrentDialog is ConfirmDialog);
+            AddAssert("exit prompt names column config", () =>
+                DialogOverlay.CurrentDialog!.BodyText.ToString().Contains(EzEditorStrings.GROUP_STAGE_COLUMN_LAYOUT.ToString(), StringComparison.Ordinal));
+
+            AddStep("apply via confirm", () =>
+            {
+                InputManager.MoveMouseTo(DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogButton>().First());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("workspace closed", () => !editorScreen.IsAlive);
+
+            AddStep("verify saved layout and restore test state", () =>
+            {
+                var stageStorage = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH);
+
+                try
+                {
+                    using Stream stream = stageStorage.GetStream(layoutPath)!;
+                    using JsonDocument document = JsonDocument.Parse(stream);
+                    Assert.That(document.RootElement.GetProperty("columns").GetProperty("4")[0].GetProperty("widthRatio").GetDouble(), Is.EqualTo(2));
+                }
+                finally
+                {
+                    stageStorage.Delete(layoutPath);
+                    ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = originalStage;
+                }
+            });
+        }
+
+        [Test]
+        public void TestStageColumnLayoutEditorRetriesFailedLoad()
+        {
+            AddStep("load screen", loadScreen);
+            waitForScreenLoaded();
+            switchScene(EzEditorSceneType.Appearance);
+            selectSidebarGroup<EzStageColumnLayoutSettingsSection>();
+
+            string originalStage = string.Empty;
+            string testStage = $"EditorRetry_{Guid.NewGuid():N}";
+            string layoutPath = $"Stage/{testStage}/Stage/layout.json";
+            var stageStorage = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH);
+
+            AddUntilStep("column fields loaded", () =>
+                editorScreen.ChildrenOfType<SettingsTextBox>().Any(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString()));
+
+            AddStep("create invalid layout and select stage", () =>
+            {
+                originalStage = ezConfig.Get<string>(Ez2Setting.StageName);
+
+                using (Stream stream = stageStorage.CreateFileSafely(layoutPath))
+                using (var writer = new StreamWriter(stream))
+                    writer.Write("{");
+
+                ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = testStage;
+            });
+
+            AddUntilStep("layout load error shown", () => editorScreen.StageColumnLayoutSession.LoadError != null);
+            AddStep("repair file and reselect column", () =>
+            {
+                using (Stream stream = stageStorage.CreateFileSafely(layoutPath))
+                using (var writer = new StreamWriter(stream))
+                    writer.Write(@"{ ""meter"": {} }");
+
+                editorScreen.StageColumnLayoutSession.Select(testStage, 4, 0);
+
+                SettingsDropdown<int> columnDropdown = editorScreen.ChildrenOfType<SettingsDropdown<int>>()
+                                                                   .Single(dropdown => dropdown.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_NUMBER.ToString());
+                columnDropdown.Current.Value = 2;
+                columnDropdown.Current.Value = 1;
+            });
+            AddAssert("layout reload succeeds", () => editorScreen.StageColumnLayoutSession.LoadError, () => Is.Null);
+            AddStep("verify column controls can now edit", () =>
+                editorScreen.ChildrenOfType<SettingsTextBox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString())
+                            .Current.Value = "2");
+            AddAssert("reloaded layout is editable", () => editorScreen.StageColumnLayoutSession.IsDirty);
+
+            AddStep("discard draft and restore test state", () =>
+            {
+                try
+                {
+                    editorScreen.StageColumnLayoutSession.Discard();
+                    stageStorage.Delete(layoutPath);
+                }
+                finally
+                {
+                    ezConfig.GetBindable<string>(Ez2Setting.StageName).Value = originalStage;
+                }
+            });
+        }
+
+        [Test]
         public void TestHudInteractionFollowsSceneAndLayer()
         {
             AddStep("load screen", loadScreen);

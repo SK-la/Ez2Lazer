@@ -51,10 +51,10 @@ namespace osu.Game.EzOsuGame.Edit
                 return;
             }
 
-            if (!documents.TryGetValue(stageName!, out StageDocument? document))
+            if (!documents.TryGetValue(stageName!, out StageDocument? document) || document.LoadError != null)
             {
                 document = loadDocument(stageName!);
-                documents.Add(stageName!, document);
+                documents[stageName!] = document;
             }
 
             current = document;
@@ -144,7 +144,7 @@ namespace osu.Game.EzOsuGame.Edit
         {
             if (propertyName is not ("x" or "y" or "width" or "height")
                 || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                                   || !double.IsFinite(number))
+                || !double.IsFinite(number))
                 return;
 
             JsonObject? touchArea = getColumn(create: true)?["touchArea"] as JsonObject;
