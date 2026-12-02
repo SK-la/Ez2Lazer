@@ -186,6 +186,15 @@ namespace osu.Game.Tests.Visual.SongSelect
         private TimeSpan gcPauseAtEntryStart;
         private TimeSpan previousGcPause;
         private long lastGcInfoIndex;
+        private int lastObservedGcGen0Collections;
+        private int lastObservedGcGen1Collections;
+        private int lastObservedGcGen2Collections;
+        private int preloadMaximumSingleGcGeneration = -1;
+        private int entryMaximumSingleGcGeneration = -1;
+        private long preloadMaximumSingleGcHeapSizeBytes;
+        private long entryMaximumSingleGcHeapSizeBytes;
+        private long preloadMaximumSingleGcCommittedBytes;
+        private long entryMaximumSingleGcCommittedBytes;
         private int gen0AtPreloadStart;
         private int gen1AtPreloadStart;
         private int gen2AtPreloadStart;
@@ -1008,9 +1017,16 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Assert.That(measuredPanels.Length + measuredSetPanels.Length, Is.GreaterThan(0),
                     "At least one beatmap or set panel should be materialised for the complete list.");
                 FilterControl measuredFilterControl = requireActiveFilterControl();
+                BeatmapDetailsArea? detailsArea = measuredScreen.DetailsAreaForTest;
                 PanelBeatmap? slowestMeasuredPanel = measuredPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 PanelBeatmapSet? slowestMeasuredSetPanel = measuredSetPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 entrySlowFrames.Add($"newItemsPhases={measuredScreen.NewItemsPresentedPhaseSummaryForTest}");
+                entrySlowFrames.Add(
+                    $"titleWedgeUpdateSubtree={measuredScreen.TitleWedgeForTest.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(measuredScreen.TitleWedgeForTest.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+                    + $"detailsAreaUpdateSubtree={detailsArea?.MaxUpdateSubtreeMsForTest ?? 0:F1}ms@{elapsedSinceEntry(detailsArea?.MaxUpdateSubtreeAtTimestampForTest ?? 0):F1}ms");
+                entrySlowFrames.Add(
+                    $"gcPauseContext=preload:gen{preloadMaximumSingleGcGeneration},heap={preloadMaximumSingleGcHeapSizeBytes},committed={preloadMaximumSingleGcCommittedBytes} "
+                    + $"entry:gen{entryMaximumSingleGcGeneration},heap={entryMaximumSingleGcHeapSizeBytes},committed={entryMaximumSingleGcCommittedBytes}");
                 entrySlowFrames.Add($"filterStageAllocatedBytes={measuredCarousel.FilterStageAllocationSummaryForTest}");
                 entrySlowFrames.Add($"sortingAllocations={measuredCarousel.Filters.OfType<BeatmapCarouselFilterSorting>().Single().AllocationSummaryForTest}");
 
@@ -1087,6 +1103,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredScreen.MaxGetWorkingBeatmapForSelectionMsForTest,
                     measuredScreen.MaxCheckBeatmapValidForSelectionMsForTest,
                     measuredScreen.MaxNextRandomForSelectionMsForTest,
+                    measuredScreen.MaxNextRandomSelectionContextForTest,
                     measuredScreen.MaxGlobalBeatmapPresenceCheckMsForTest,
                     measuredScreen.MaxDebouncedSelectionCommitMsForTest,
                     measuredScreen.MaxDebouncedWorkingBeatmapLookupMsForTest,
@@ -1436,9 +1453,18 @@ namespace osu.Game.Tests.Visual.SongSelect
             maximumSingleGcPauseMs = 0;
             preloadMaximumSingleGcPauseMs = 0;
             entryMaximumSingleGcPauseMs = 0;
+            preloadMaximumSingleGcGeneration = -1;
+            entryMaximumSingleGcGeneration = -1;
+            preloadMaximumSingleGcHeapSizeBytes = 0;
+            entryMaximumSingleGcHeapSizeBytes = 0;
+            preloadMaximumSingleGcCommittedBytes = 0;
+            entryMaximumSingleGcCommittedBytes = 0;
             entryMaximumSingleGcPausePhase = string.Empty;
             entryMaximumSingleGcPauseAtMs = 0;
             lastGcInfoIndex = GC.GetGCMemoryInfo().Index;
+            lastObservedGcGen0Collections = GC.CollectionCount(0);
+            lastObservedGcGen1Collections = GC.CollectionCount(1);
+            lastObservedGcGen2Collections = GC.CollectionCount(2);
             maximumUpdateGapMs = 0;
             preloadMaximumUpdateGapMs = 0;
             entryMaximumUpdateGapMs = 0;
@@ -1511,6 +1537,17 @@ namespace osu.Game.Tests.Visual.SongSelect
                 return;
 
             lastGcInfoIndex = gcInfo.Index;
+            int currentGen0Collections = GC.CollectionCount(0);
+            int currentGen1Collections = GC.CollectionCount(1);
+            int currentGen2Collections = GC.CollectionCount(2);
+            int generation = currentGen2Collections > lastObservedGcGen2Collections
+                ? 2
+                : currentGen1Collections > lastObservedGcGen1Collections
+                    ? 1
+                    : 0;
+            lastObservedGcGen0Collections = currentGen0Collections;
+            lastObservedGcGen1Collections = currentGen1Collections;
+            lastObservedGcGen2Collections = currentGen2Collections;
 
             foreach (TimeSpan pause in gcInfo.PauseDurations)
             {
@@ -1518,10 +1555,22 @@ namespace osu.Game.Tests.Visual.SongSelect
                 maximumSingleGcPauseMs = Math.Max(maximumSingleGcPauseMs, pauseMs);
 
                 if (entryStartTimestamp == 0)
+                {
+                    if (pauseMs > preloadMaximumSingleGcPauseMs)
+                    {
+                        preloadMaximumSingleGcGeneration = generation;
+                        preloadMaximumSingleGcHeapSizeBytes = gcInfo.HeapSizeBytes;
+                        preloadMaximumSingleGcCommittedBytes = gcInfo.TotalCommittedBytes;
+                    }
+
                     preloadMaximumSingleGcPauseMs = Math.Max(preloadMaximumSingleGcPauseMs, pauseMs);
+                }
                 else if (pauseMs > entryMaximumSingleGcPauseMs)
                 {
                     entryMaximumSingleGcPauseMs = pauseMs;
+                    entryMaximumSingleGcGeneration = generation;
+                    entryMaximumSingleGcHeapSizeBytes = gcInfo.HeapSizeBytes;
+                    entryMaximumSingleGcCommittedBytes = gcInfo.TotalCommittedBytes;
                     entryMaximumSingleGcPausePhase = getEntryPhase();
                     entryMaximumSingleGcPauseAtMs = Stopwatch.GetElapsedTime(entryStartTimestamp).TotalMilliseconds;
                 }
@@ -1747,6 +1796,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             double GetWorkingBeatmapForSelectionMs,
             double CheckBeatmapValidForSelectionMs,
             double NextRandomForSelectionMs,
+            string NextRandomSelectionContext,
             double GlobalBeatmapPresenceCheckMs,
             double DebouncedSelectionCommitMs,
             double DebouncedWorkingBeatmapLookupMs,
@@ -1854,7 +1904,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"carouselUpdateSubtreeMs={CarouselUpdateSubtreeMs:F1} carouselUpdateSubtreeAtMs={CarouselUpdateSubtreeAtMs:F1} "
                 + $"carouselFilterStageMs={CarouselFilterStageMs:F1} carouselFilterStage={CarouselFilterStageName} "
                 + $"newItemsPresentedMs={NewItemsPresentedMs:F1} ensureGlobalBeatmapValidMs={EnsureGlobalBeatmapValidMs:F1} "
-                + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
+                + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} nextRandomContext={NextRandomSelectionContext} "
                 + $"globalBeatmapPresenceCheckMs={GlobalBeatmapPresenceCheckMs:F1} debouncedSelectionCommitMs={DebouncedSelectionCommitMs:F1} debouncedWorkingBeatmapLookupMs={DebouncedWorkingBeatmapLookupMs:F1} debouncedSelectionValidationMs={DebouncedSelectionValidationMs:F1} beatmapValueUpdateMs={BeatmapValueUpdateMs:F1} "
                 + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
                 + $"carouselFilterSelectionRefreshMs={CarouselFilterSelectionRefreshMs:F1} carouselFilterScrollToSelectionMs={CarouselFilterScrollToSelectionMs:F1} carouselNewItemsPresentedCallbackMs={CarouselNewItemsPresentedCallbackMs:F1} "

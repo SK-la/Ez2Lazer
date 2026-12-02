@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -8,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Overlays;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 
 namespace osu.Game.Screens.Select
@@ -26,6 +28,8 @@ namespace osu.Game.Screens.Select
         private int contentLoadSequence;
         internal bool InitialContentReadyForTest => IsLoaded && header.InitialisationReadyForTest && currentContent?.IsLoaded == true;
         internal bool EzAnalysisControlsReadyForTest => header.EzAnalysisControlsReadyForTest;
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
         /// <summary>
         /// Shared with <see cref="FilterControl"/> before <see cref="Header"/> exists; <see cref="Header.RightRadarMode"/> mirrors this in <see cref="load"/>.
@@ -95,6 +99,26 @@ namespace osu.Game.Screens.Select
                 if (currentContent == null && !contentLoadPending)
                     updateDisplay();
             });
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
         }
 
         protected override void PopIn()
