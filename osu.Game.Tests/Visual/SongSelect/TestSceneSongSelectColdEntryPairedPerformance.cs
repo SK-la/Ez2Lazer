@@ -1011,6 +1011,8 @@ namespace osu.Game.Tests.Visual.SongSelect
                 PanelBeatmap? slowestMeasuredPanel = measuredPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 PanelBeatmapSet? slowestMeasuredSetPanel = measuredSetPanels.MaxBy(panel => panel.MaxUpdateSubtreeMsForTest);
                 entrySlowFrames.Add($"newItemsPhases={measuredScreen.NewItemsPresentedPhaseSummaryForTest}");
+                entrySlowFrames.Add($"filterStageAllocatedBytes={measuredCarousel.FilterStageAllocationSummaryForTest}");
+                entrySlowFrames.Add($"sortingAllocations={measuredCarousel.Filters.OfType<BeatmapCarouselFilterSorting>().Single().AllocationSummaryForTest}");
 
                 measurements.Add(new EntryMeasurement(
                     pair,

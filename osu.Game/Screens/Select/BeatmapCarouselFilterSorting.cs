@@ -18,6 +18,15 @@ namespace osu.Game.Screens.Select
     public class BeatmapCarouselFilterSorting : ICarouselFilter
     {
         public int BeatmapItemsCount { get; private set; }
+        internal long LastIndexBufferAllocatedBytesForTest { get; private set; }
+        internal long LastArraySortAllocatedBytesForTest { get; private set; }
+        internal long LastOutputListAllocatedBytesForTest { get; private set; }
+        internal int LastSortKeyCountForTest { get; private set; }
+        internal long LastSortKeyDataBytesForTest { get; private set; }
+
+        internal string AllocationSummaryForTest
+            =>
+                $"index={LastIndexBufferAllocatedBytesForTest}B,arraySort={LastArraySortAllocatedBytesForTest}B,output={LastOutputListAllocatedBytesForTest}B,pinyinKeys={LastSortKeyCountForTest}/{LastSortKeyDataBytesForTest}B";
 
         private readonly Func<FilterCriteria> getCriteria;
         private readonly Func<IEnumerable<BeatmapInfo>, CancellationToken, Task<IReadOnlyDictionary<BeatmapInfo, double>>> getDifficultiesForOperationsAsync;
@@ -107,18 +116,29 @@ namespace osu.Game.Screens.Select
 
             BeatmapItemsCount = itemList.Count;
 
+            bool measureAllocations = CarouselTestConfiguration.EnablePerformanceInstrumentation;
+            LastIndexBufferAllocatedBytesForTest = 0;
+            LastArraySortAllocatedBytesForTest = 0;
+            LastOutputListAllocatedBytesForTest = 0;
+            LastSortKeyCountForTest = 0;
+            LastSortKeyDataBytesForTest = 0;
+
             var stringComparer = EzSortComparer.CreateCurrentUiCultureComparer();
             Func<BeatmapInfo, double> sortValueSelector = getSortValue;
+            long indexBufferStart = measureAllocations ? GC.GetAllocatedBytesForCurrentThread() : 0;
             var indexedItems = new IndexedCarouselItem[itemList.Count];
 
             for (int i = 0; i < itemList.Count; i++)
                 indexedItems[i] = new IndexedCarouselItem(itemList[i], i);
 
+            if (measureAllocations)
+                LastIndexBufferAllocatedBytesForTest = GC.GetAllocatedBytesForCurrentThread() - indexBufferStart;
+
+            long arraySortStart = measureAllocations ? GC.GetAllocatedBytesForCurrentThread() : 0;
             Array.Sort(indexedItems, Comparer<IndexedCarouselItem>.Create((a, b) =>
             {
                 var ab = (BeatmapInfo)a.Item.Model;
                 var bb = (BeatmapInfo)b.Item.Model;
-
                 int comparison;
 
                 if (groupedSets)
@@ -137,9 +157,24 @@ namespace osu.Game.Screens.Select
                 return comparison != 0 ? comparison : a.Index.CompareTo(b.Index);
             }));
 
+            if (measureAllocations)
+            {
+                LastArraySortAllocatedBytesForTest = GC.GetAllocatedBytesForCurrentThread() - arraySortStart;
+
+                if (stringComparer is EzSortComparer.CachedPinyinSortKeyComparer cachedComparer)
+                {
+                    LastSortKeyCountForTest = cachedComparer.SortKeyCount;
+                    LastSortKeyDataBytesForTest = cachedComparer.SortKeyDataBytes;
+                }
+            }
+
+            long outputListStart = measureAllocations ? GC.GetAllocatedBytesForCurrentThread() : 0;
             var sortedItems = new List<CarouselItem>(indexedItems.Length);
             foreach (var indexedItem in indexedItems)
                 sortedItems.Add(indexedItem.Item);
+
+            if (measureAllocations)
+                LastOutputListAllocatedBytesForTest = GC.GetAllocatedBytesForCurrentThread() - outputListStart;
 
             return sortedItems;
         }

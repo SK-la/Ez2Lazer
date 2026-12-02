@@ -396,6 +396,11 @@ namespace osu.Game.Graphics.Carousel
         internal double MaxFilterWorkerLayoutMs { get; private set; }
         internal double MaxFilterStageMsForTest { get; private set; }
         internal string MaxFilterStageNameForTest { get; private set; } = string.Empty;
+        internal long[] LastFilterStageAllocatedBytesForTest { get; private set; } = Array.Empty<long>();
+
+        internal string FilterStageAllocationSummaryForTest
+            => string.Join(",", Filters.Select((filter, index) => $"{filter.GetType().Name}={LastFilterStageAllocatedBytesForTest[index]}B"));
+
         internal double MaxFilterCompletionMs { get; private set; }
         internal double MaxHandleFilterCompletedMs { get; private set; }
         internal double MaxFilterSelectionRefreshMsForTest { get; private set; }
@@ -436,16 +441,24 @@ namespace osu.Game.Graphics.Carousel
             // Could potentially be optimised in the future if it becomes an issue.
             Debug.Assert(ThreadSafety.IsUpdateThread);
             List<CarouselItem> items = new CarouselItemSnapshot(Items.Select(m => new CarouselItem(m)));
+            bool measureFilterAllocations = CarouselTestConfiguration.EnablePerformanceInstrumentation;
+            LastFilterStageAllocatedBytesForTest = measureFilterAllocations ? new long[Filters.Count()] : Array.Empty<long>();
 
             await Task.Run(async () =>
             {
                 try
                 {
+                    int filterIndex = 0;
+
                     foreach (var filter in Filters)
                     {
                         long filterStageStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
+                        long allocatedBytesStart = measureFilterAllocations ? GC.GetTotalAllocatedBytes(false) : 0;
                         log($"Performing {filter.GetType().ReadableName()}");
                         items = await filter.Run(items, cts.Token).ConfigureAwait(false);
+
+                        if (measureFilterAllocations)
+                            LastFilterStageAllocatedBytesForTest[filterIndex] = GC.GetTotalAllocatedBytes(false) - allocatedBytesStart;
 
                         if (filterStageStart != 0)
                         {
@@ -457,6 +470,8 @@ namespace osu.Game.Graphics.Carousel
                                 MaxFilterStageNameForTest = filter.GetType().Name;
                             }
                         }
+
+                        filterIndex++;
                     }
 
                     long layoutStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
