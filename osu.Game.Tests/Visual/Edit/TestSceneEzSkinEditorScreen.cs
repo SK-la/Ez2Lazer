@@ -540,6 +540,9 @@ namespace osu.Game.Tests.Visual.Edit
                 editorScreen.ChildrenOfType<SettingsTextBox>()
                             .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_WIDTH_RATIO.ToString())
                             .Current.Value = "3.5";
+                editorScreen.ChildrenOfType<SettingsTextBox>()
+                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_OFFSET_Y.ToString())
+                            .Current.Value = "1";
                 editorScreen.ChildrenOfType<SettingsCheckbox>()
                             .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_VISIBLE.ToString())
                             .Current.Value = false;
@@ -558,18 +561,28 @@ namespace osu.Game.Tests.Visual.Edit
                 editorScreen.ChildrenOfType<OsuButton>().Single(button => button.Text.ToString() == EzEditorStrings.STAGE_COLUMN_LAYOUT_SAVE.ToString()).Action?.Invoke());
             AddUntilStep("draft saved", () => !editorScreen.StageColumnLayoutSession.IsDirty);
 
-            AddStep("verify saved user JSON and restore test state", () =>
+            AddStep("verify percent offset and saved user JSON", () =>
             {
                 var stageStorage = storage.GetStorageForDirectory(EzModifyPath.RESOURCES_PATH);
 
                 try
                 {
+                    SettingsDropdown<int> columnDropdown = editorScreen.ChildrenOfType<SettingsDropdown<int>>()
+                                                                       .Single(dropdown => dropdown.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_NUMBER.ToString());
+                    columnDropdown.Current.Value = 2;
+                    columnDropdown.Current.Value = 1;
+
+                    Assert.That(editorScreen.ChildrenOfType<SettingsTextBox>()
+                                            .Single(field => field.LabelText.ToString() == EzEditorStrings.STAGE_COLUMN_OFFSET_Y.ToString())
+                                            .Current.Value, Is.EqualTo("1"));
+
                     using Stream stream = stageStorage.GetStream(layoutPath)!;
                     using JsonDocument document = JsonDocument.Parse(stream);
                     JsonElement column = document.RootElement.GetProperty("columns").GetProperty("4")[0];
 
                     Assert.That(column.GetProperty("visible").GetBoolean(), Is.False);
                     Assert.That(column.GetProperty("widthRatio").GetDouble(), Is.EqualTo(3.5));
+                    Assert.That(column.GetProperty("offsetY").GetDouble(), Is.EqualTo(1));
                     Assert.That(column.GetProperty("touchArea").GetProperty("width").GetDouble(), Is.EqualTo(0.2));
 
                     editorScreen.StageColumnLayoutSession.Select(testStage, 4, 0);

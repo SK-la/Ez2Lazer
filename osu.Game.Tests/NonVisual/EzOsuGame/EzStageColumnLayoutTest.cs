@@ -16,7 +16,7 @@ namespace osu.Game.Tests.NonVisual.EzOsuGame
         {
             EzStagePlateLayout layout = parse(@"{ ""columns"": {
                 ""4"": [ { ""widthRatio"": 2 } ],
-                ""7"": [ { ""visible"": false, ""layerOrder"": 5, ""widthRatio"": 4, ""heightRatio"": 0.5, ""offsetX"": 0.1, ""offsetY"": -0.2 } ]
+                ""7"": [ { ""visible"": false, ""layerOrder"": 5, ""widthRatio"": 4, ""heightRatio"": 0.5, ""offsetX"": 0.1, ""offsetY"": -20 } ]
             } }");
 
             EzStageColumnLayout column = layout.GetColumnLayout(7, 0)!;

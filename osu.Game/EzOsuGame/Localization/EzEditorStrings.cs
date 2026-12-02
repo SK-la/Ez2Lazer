@@ -444,7 +444,7 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString STAGE_COLUMN_OFFSET_X = new EzLocalizationManager.EzLocalisableString("横向偏移（列宽倍数）", "Horizontal offset (column widths)");
 
-        public static readonly LocalisableString STAGE_COLUMN_OFFSET_Y = new EzLocalizationManager.EzLocalisableString("纵向偏移", "Vertical offset");
+        public static readonly LocalisableString STAGE_COLUMN_OFFSET_Y = new EzLocalizationManager.EzLocalisableString("纵向偏移（高度百分比）", "Vertical offset (height %)");
 
         public static readonly LocalisableString STAGE_COLUMN_TOUCH_AREA = new EzLocalizationManager.EzLocalisableString("自定义触控区域", "Custom touch area");
 

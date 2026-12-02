@@ -186,7 +186,10 @@ namespace osu.Game.EzOsuGame.Edit.Settings.Sections
             customTouchArea.Value = session.HasTouchArea;
 
             foreach (var (property, bindable) in columnValues)
-                bindable.Value = session.GetColumnValue(property, property.EndsWith("Ratio", StringComparison.Ordinal) ? "1" : "0");
+            {
+                string value = session.GetColumnValue(property, property.EndsWith("Ratio", StringComparison.Ordinal) ? "1" : "0");
+                bindable.Value = value;
+            }
 
             foreach (var (property, bindable) in touchValues)
                 bindable.Value = session.GetTouchAreaValue(property, getTouchAreaDefault(property));
