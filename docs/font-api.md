@@ -29,7 +29,8 @@ gameplayLabel.Font = EzGameplayFont.GetFont(size: 18);
 ## 标准文本
 
 `OsuFont.GetFont()` 是标准文本的主要构造 API。它接收语义 `Typeface`、字号、`FontWeight`、斜体和等宽选项，并应用启动时配置的
-family/style override。`OsuFont.Style.*` 和 `OsuFont.Default` 是常用预设；`.With()` 用于在保留原字体 family 的前提下派生变化。
+family/style override。未显式指定字重时使用 `Regular`，需要 `Medium` 等字重时显式传入。`OsuFont.Style.*` 和
+`OsuFont.Default` 是常用预设；`.With()` 用于在保留原字体 family 的前提下派生变化。
 
 ```csharp
 Font = OsuFont.Style.Body;
