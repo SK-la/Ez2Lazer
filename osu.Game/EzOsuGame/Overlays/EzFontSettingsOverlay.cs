@@ -479,7 +479,7 @@ namespace osu.Game.EzOsuGame.Overlays
             foreach (var child in rows)
             {
                 if (child is FontSlotRow row)
-                    row.RestoreDialogFonts();
+                    row.RestorePreviewFont();
             }
         }
 
@@ -882,7 +882,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 int id = Interlocked.Increment(ref requestId);
 
                 owner.releaseFace(heldFamily);
-                heldFamily = family;
+                heldFamily = null;
                 heldLookupId = null;
                 heldLoadTask = null;
 
@@ -900,6 +900,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     return;
                 }
 
+                heldFamily = family;
                 heldLoadTask = lease;
 
                 if (lease.IsCompletedSuccessfully)
@@ -913,20 +914,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 fireAndForget(applyWhenLoadedAsync(id, lease));
             }
 
-            /// <summary>
-            /// Re-leases the held family. Used when the dialog font store was released and rebuilt underneath a target
-            /// whose family never changed.
-            /// </summary>
-            public void Reapply()
-            {
-                string? family = heldFamily;
-                Clear();
-
-                if (family != null)
-                    Set(family, heldBold, heldItalic);
-            }
-
-            /// <summary>Drops the lease and goes back to the fallback face.</summary>
+            /// <summary>Releases the active face and shows the fallback.</summary>
             public void Clear()
             {
                 if (heldFamily == null)
@@ -941,7 +929,7 @@ namespace osu.Game.EzOsuGame.Overlays
             }
 
             /// <summary>
-            /// Drops the held family without releasing it, for when the dialog store has already been torn down.
+            /// Drops the active face without releasing it, for when the dialog store has already been torn down.
             /// </summary>
             public void Invalidate()
             {
@@ -1007,7 +995,7 @@ namespace osu.Game.EzOsuGame.Overlays
             }
 
             private void applyFallbackFont()
-                => applyFont(OsuFont.GetBuiltInFont(fallbackTypeface, size, heldBold ? FontWeight.Bold : FontWeight.Regular));
+                => applyFont(OsuFont.GetBuiltInFont(fallbackTypeface, size, heldBold ? FontWeight.Bold : FontWeight.Regular, heldItalic));
         }
 
         private partial class FontSlotRow : Container
@@ -1134,10 +1122,9 @@ namespace osu.Game.EzOsuGame.Overlays
                 picker.ReleaseDialogFonts();
             }
 
-            public void RestoreDialogFonts()
+            public void RestorePreviewFont()
             {
-                previewLease.Reapply();
-                picker.RestoreDialogFonts();
+                previewLease.Set(current.Value, bold?.Value ?? false, italic?.Value ?? false);
             }
 
             public void CollapsePicker() => picker.Collapse();
@@ -1262,7 +1249,6 @@ namespace osu.Game.EzOsuGame.Overlays
 
                 RelativeSizeAxes = Axes.X;
 
-                ((FontFamilyHeader)Header).Initialise(owner, selection);
                 ((FontFamilyMenu)Menu).Initialise(owner, selection);
 
                 AlwaysShowSearchBar = true;
@@ -1292,8 +1278,6 @@ namespace osu.Game.EzOsuGame.Overlays
 
                 base.Dispose(isDisposing);
             }
-
-            protected override DropdownHeader CreateHeader() => new FontFamilyHeader();
 
             protected override DropdownMenu CreateMenu() => new FontFamilyMenu();
 
@@ -1338,14 +1322,7 @@ namespace osu.Game.EzOsuGame.Overlays
 
             public void ReleaseDialogFonts()
             {
-                ((FontFamilyHeader)Header).ReleaseFace();
                 ((FontFamilyMenu)Menu).ReleaseDialogFonts();
-            }
-
-            public void RestoreDialogFonts()
-            {
-                ((FontFamilyHeader)Header).RestoreFace();
-                ((FontFamilyMenu)Menu).RestoreDialogFonts();
             }
 
             public void Collapse() => Menu.State = MenuState.Closed;
@@ -1376,27 +1353,6 @@ namespace osu.Game.EzOsuGame.Overlays
 
                 if (!string.Equals(selection.Value, family, StringComparison.OrdinalIgnoreCase))
                     selection.Value = family;
-            }
-
-            public partial class FontFamilyHeader : OsuDropdownHeader
-            {
-                private FontLease? lease;
-
-                public void Initialise(EzFontSettingsOverlay owner, Bindable<string> family)
-                {
-                    lease = new FontLease(owner, font => Text.Font = font, 16);
-                    family.BindValueChanged(v => lease.Set(v.NewValue), true);
-                }
-
-                public void ReleaseFace() => lease?.Clear();
-
-                public void RestoreFace() => lease?.Reapply();
-
-                protected override void Dispose(bool isDisposing)
-                {
-                    base.Dispose(isDisposing);
-                    lease?.Dispose();
-                }
             }
 
             public partial class FontFamilyMenu : OsuDropdownMenu
@@ -1448,12 +1404,6 @@ namespace osu.Game.EzOsuGame.Overlays
                 {
                     foreach (var item in Children.OfType<FontPreviewMenuItem>())
                         item.ReleaseDialogFonts();
-                }
-
-                public void RestoreDialogFonts()
-                {
-                    foreach (var item in Children.OfType<FontPreviewMenuItem>())
-                        item.RestoreDialogFonts();
                 }
 
                 protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item)
@@ -1523,8 +1473,6 @@ namespace osu.Game.EzOsuGame.Overlays
                     }
 
                     public void ReleaseDialogFonts() => lease.Clear();
-
-                    public void RestoreDialogFonts() => updateLease();
 
                     private void applyFont(FontUsage font)
                     {
