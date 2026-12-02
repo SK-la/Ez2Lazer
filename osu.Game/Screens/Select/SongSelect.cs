@@ -242,6 +242,11 @@ namespace osu.Game.Screens.Select
         internal double MaxGetWorkingBeatmapForSelectionMsForTest { get; private set; }
         internal double MaxCheckBeatmapValidForSelectionMsForTest { get; private set; }
         internal double MaxNextRandomForSelectionMsForTest { get; private set; }
+        internal double MaxGlobalBeatmapPresenceCheckMsForTest { get; private set; }
+        internal double MaxDebouncedSelectionCommitMsForTest { get; private set; }
+        internal double MaxDebouncedWorkingBeatmapLookupMsForTest { get; private set; }
+        internal double MaxDebouncedSelectionValidationMsForTest { get; private set; }
+        internal double MaxBeatmapValueUpdateMsForTest { get; private set; }
         internal double MaxUpdateMsForTest { get; private set; }
         internal double MaxUpdateSubtreeMsForTest { get; private set; }
         internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
@@ -901,25 +906,50 @@ namespace osu.Game.Screens.Select
 
         private void performDebounceSelection()
         {
-            BeatmapInfo? selection = debounceQueuedSelection;
+            long selectionCommitStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
 
-            if (selection == null)
-                return;
+            try
+            {
+                BeatmapInfo? selection = debounceQueuedSelection;
 
-            debounceQueuedSelection = null;
-            debounceElapsedTime = 0;
+                if (selection == null)
+                    return;
 
-            if (scopedSelectionRestorePending?.Equals(selection) == true)
-                scopedSelectionRestorePending = null;
+                debounceQueuedSelection = null;
+                debounceElapsedTime = 0;
 
-            if (Beatmap.Value.BeatmapInfo.Equals(selection))
-                return;
+                if (scopedSelectionRestorePending?.Equals(selection) == true)
+                    scopedSelectionRestorePending = null;
 
-            var workingBeatmap = beatmaps.GetWorkingBeatmap(selection);
-            if (!checkBeatmapValidForSelection(workingBeatmap.BeatmapInfo))
-                return;
+                if (Beatmap.Value.BeatmapInfo.Equals(selection))
+                    return;
 
-            Beatmap.Value = workingBeatmap;
+                long workingBeatmapStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                var workingBeatmap = beatmaps.GetWorkingBeatmap(selection);
+
+                if (workingBeatmapStart != 0)
+                    MaxDebouncedWorkingBeatmapLookupMsForTest = Math.Max(MaxDebouncedWorkingBeatmapLookupMsForTest, Stopwatch.GetElapsedTime(workingBeatmapStart).TotalMilliseconds);
+
+                long validationStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                bool isValid = checkBeatmapValidForSelection(workingBeatmap.BeatmapInfo);
+
+                if (validationStart != 0)
+                    MaxDebouncedSelectionValidationMsForTest = Math.Max(MaxDebouncedSelectionValidationMsForTest, Stopwatch.GetElapsedTime(validationStart).TotalMilliseconds);
+
+                if (!isValid)
+                    return;
+
+                long beatmapUpdateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                Beatmap.Value = workingBeatmap;
+
+                if (beatmapUpdateStart != 0)
+                    MaxBeatmapValueUpdateMsForTest = Math.Max(MaxBeatmapValueUpdateMsForTest, Stopwatch.GetElapsedTime(beatmapUpdateStart).TotalMilliseconds);
+            }
+            finally
+            {
+                if (selectionCommitStart != 0)
+                    MaxDebouncedSelectionCommitMsForTest = Math.Max(MaxDebouncedSelectionCommitMsForTest, Stopwatch.GetElapsedTime(selectionCommitStart).TotalMilliseconds);
+            }
         }
 
         private void cancelDebounceSelection()
@@ -1100,11 +1130,15 @@ namespace osu.Game.Screens.Select
                 {
                     var id = Beatmap.Value.BeatmapInfo.ID;
 
+                    long presenceCheckStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
                     bool stillPresent = realm.Run(r =>
                     {
                         var found = r.Find<BeatmapInfo>(id);
                         return found?.BeatmapSet is { DeletePending: false };
                     });
+
+                    if (presenceCheckStart != 0)
+                        MaxGlobalBeatmapPresenceCheckMsForTest = Math.Max(MaxGlobalBeatmapPresenceCheckMsForTest, Stopwatch.GetElapsedTime(presenceCheckStart).TotalMilliseconds);
 
                     if (!stillPresent)
                     {

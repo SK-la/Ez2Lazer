@@ -394,9 +394,16 @@ namespace osu.Game.Graphics.Carousel
         internal string MaxFilterStageNameForTest { get; private set; } = string.Empty;
         internal double MaxFilterCompletionMs { get; private set; }
         internal double MaxHandleFilterCompletedMs { get; private set; }
+        internal double MaxFilterSelectionRefreshMsForTest { get; private set; }
+        internal double MaxFilterScrollToSelectionMsForTest { get; private set; }
+        internal double MaxNewItemsPresentedCallbackMsForTest { get; private set; }
         internal double MaxSelectionRefreshMs { get; private set; }
         internal int SelectionRefreshCount { get; private set; }
         internal double MaxDisplayRangeUpdateMs { get; private set; }
+        internal double MaxDisplayedRangeCollectionMsForTest { get; private set; }
+        internal double MaxDisplayedRangeReconciliationMsForTest { get; private set; }
+        internal double MaxPendingPanelCreationMsForTest { get; private set; }
+        internal double MaxPendingPanelOrderingMsForTest { get; private set; }
         internal double MaxUpdateBodyMs { get; private set; }
 
         /// <summary>
@@ -483,11 +490,26 @@ namespace osu.Game.Graphics.Carousel
                 if (completionStart != 0)
                     MaxHandleFilterCompletedMs = Math.Max(MaxHandleFilterCompletedMs, Stopwatch.GetElapsedTime(completionStart).TotalMilliseconds);
 
+                long selectionRefreshStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                 refreshAfterSelection();
+
+                if (selectionRefreshStart != 0)
+                    MaxFilterSelectionRefreshMsForTest = Math.Max(MaxFilterSelectionRefreshMsForTest, Stopwatch.GetElapsedTime(selectionRefreshStart).TotalMilliseconds);
+
                 if (!Scroll.UserScrolling)
+                {
+                    long scrollToSelectionStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                     ScrollToSelection(immediate: true);
 
+                    if (scrollToSelectionStart != 0)
+                        MaxFilterScrollToSelectionMsForTest = Math.Max(MaxFilterScrollToSelectionMsForTest, Stopwatch.GetElapsedTime(scrollToSelectionStart).TotalMilliseconds);
+                }
+
+                long itemsPresentedStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
                 NewItemsPresented?.Invoke(carouselItems);
+
+                if (itemsPresentedStart != 0)
+                    MaxNewItemsPresentedCallbackMsForTest = Math.Max(MaxNewItemsPresentedCallbackMsForTest, Stopwatch.GetElapsedTime(itemsPresentedStart).TotalMilliseconds);
 
                 if (completionStart != 0)
                     MaxFilterCompletionMs = Math.Max(MaxFilterCompletionMs, Stopwatch.GetElapsedTime(completionStart).TotalMilliseconds);
@@ -1187,6 +1209,7 @@ namespace osu.Game.Graphics.Carousel
         {
             Debug.Assert(carouselItems != null);
             pendingPanelsToDisplay.Clear();
+            long collectionStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
 
             List<CarouselItem> toDisplay;
 
@@ -1204,6 +1227,11 @@ namespace osu.Game.Graphics.Carousel
                         toDisplay.Add(item);
                 }
             }
+
+            if (collectionStart != 0)
+                MaxDisplayedRangeCollectionMsForTest = Math.Max(MaxDisplayedRangeCollectionMsForTest, Stopwatch.GetElapsedTime(collectionStart).TotalMilliseconds);
+
+            long reconciliationStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
 
             // Iterate over all panels which are already displayed and figure which need to be displayed / removed.
             foreach (var panel in Scroll.Panels)
@@ -1229,6 +1257,9 @@ namespace osu.Game.Graphics.Carousel
                 expirePanel(panel);
             }
 
+            if (reconciliationStart != 0)
+                MaxDisplayedRangeReconciliationMsForTest = Math.Max(MaxDisplayedRangeReconciliationMsForTest, Stopwatch.GetElapsedTime(reconciliationStart).TotalMilliseconds);
+
             pendingPanelsToDisplay = toDisplay;
             addPendingPanels();
         }
@@ -1251,6 +1282,8 @@ namespace osu.Game.Graphics.Carousel
             if (pendingPanelsToDisplay.Count == 0)
                 initialPanelCreationBudgetActive = false;
 
+            long panelCreationStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
+
             foreach (var item in addedPanelsThisUpdate)
             {
                 var drawable = GetDrawableForDisplay(item);
@@ -1264,8 +1297,13 @@ namespace osu.Game.Graphics.Carousel
                 Scroll.Add(drawable);
             }
 
+            if (panelCreationStart != 0)
+                MaxPendingPanelCreationMsForTest = Math.Max(MaxPendingPanelCreationMsForTest, Stopwatch.GetElapsedTime(panelCreationStart).TotalMilliseconds);
+
             if (addedPanelsThisUpdate.Count > 0)
             {
+                long panelOrderingStart = shouldMeasurePerformance ? Stopwatch.GetTimestamp() : 0;
+
                 // To make transitions of items appearing in the flow look good, do a pass and make sure newly added items spawn from
                 // just beneath the *current interpolated position* of the previous panel.
                 var orderedPanels = Scroll.Panels
@@ -1287,6 +1325,9 @@ namespace osu.Game.Graphics.Carousel
                             panel.DrawYPosition = orderedPanels[i - 1].DrawYPosition;
                     }
                 }
+
+                if (panelOrderingStart != 0)
+                    MaxPendingPanelOrderingMsForTest = Math.Max(MaxPendingPanelOrderingMsForTest, Stopwatch.GetElapsedTime(panelOrderingStart).TotalMilliseconds);
             }
         }
 
