@@ -979,6 +979,11 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredScreen.MaxGetWorkingBeatmapForSelectionMsForTest,
                     measuredScreen.MaxCheckBeatmapValidForSelectionMsForTest,
                     measuredScreen.MaxNextRandomForSelectionMsForTest,
+                    measuredScreen.MaxGlobalBeatmapPresenceCheckMsForTest,
+                    measuredScreen.MaxDebouncedSelectionCommitMsForTest,
+                    measuredScreen.MaxDebouncedWorkingBeatmapLookupMsForTest,
+                    measuredScreen.MaxDebouncedSelectionValidationMsForTest,
+                    measuredScreen.MaxBeatmapValueUpdateMsForTest,
                     measuredScreen.MaxUpdateSubtreeMsForTest,
                     elapsedSinceEntry(measuredScreen.MaxUpdateSubtreeAtTimestampForTest),
                     mainMenu.MaxUpdateSubtreeMsForTest,
@@ -1006,9 +1011,16 @@ namespace osu.Game.Tests.Visual.SongSelect
                     measuredCarousel.MaxFilterWorkerLayoutMs,
                     measuredCarousel.MaxFilterCompletionMs,
                     measuredCarousel.MaxHandleFilterCompletedMs,
+                    measuredCarousel.MaxFilterSelectionRefreshMsForTest,
+                    measuredCarousel.MaxFilterScrollToSelectionMsForTest,
+                    measuredCarousel.MaxNewItemsPresentedCallbackMsForTest,
                     measuredCarousel.MaxSelectionRefreshMs,
                     measuredCarousel.SelectionRefreshCount,
                     measuredCarousel.MaxDisplayRangeUpdateMs,
+                    measuredCarousel.MaxDisplayedRangeCollectionMsForTest,
+                    measuredCarousel.MaxDisplayedRangeReconciliationMsForTest,
+                    measuredCarousel.MaxPendingPanelCreationMsForTest,
+                    measuredCarousel.MaxPendingPanelOrderingMsForTest,
                     measuredCarousel.MaxUpdateBodyMs,
                     measuredCarousel.MaxUpdateSubtreeMsForTest,
                     elapsedSinceEntry(measuredCarousel.MaxUpdateSubtreeAtTimestampForTest),
@@ -1570,6 +1582,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             double GetWorkingBeatmapForSelectionMs,
             double CheckBeatmapValidForSelectionMs,
             double NextRandomForSelectionMs,
+            double GlobalBeatmapPresenceCheckMs,
+            double DebouncedSelectionCommitMs,
+            double DebouncedWorkingBeatmapLookupMs,
+            double DebouncedSelectionValidationMs,
+            double BeatmapValueUpdateMs,
             double SongSelectUpdateSubtreeMs,
             double SongSelectUpdateSubtreeAtMs,
             double MainMenuUpdateSubtreeMs,
@@ -1597,9 +1614,16 @@ namespace osu.Game.Tests.Visual.SongSelect
             double CarouselFilterWorkerLayoutMs,
             double CarouselFilterCompletionMs,
             double CarouselHandleFilterCompletedMs,
+            double CarouselFilterSelectionRefreshMs,
+            double CarouselFilterScrollToSelectionMs,
+            double CarouselNewItemsPresentedCallbackMs,
             double CarouselSelectionRefreshMs,
             int CarouselSelectionRefreshCount,
             double CarouselDisplayRangeUpdateMs,
+            double CarouselDisplayedRangeCollectionMs,
+            double CarouselDisplayedRangeReconciliationMs,
+            double CarouselPendingPanelCreationMs,
+            double CarouselPendingPanelOrderingMs,
             double CarouselUpdateBodyMs,
             double CarouselUpdateSubtreeMs,
             double CarouselUpdateSubtreeAtMs,
@@ -1666,8 +1690,10 @@ namespace osu.Game.Tests.Visual.SongSelect
                 + $"carouselFilterStageMs={CarouselFilterStageMs:F1} carouselFilterStage={CarouselFilterStageName} "
                 + $"newItemsPresentedMs={NewItemsPresentedMs:F1} ensureGlobalBeatmapValidMs={EnsureGlobalBeatmapValidMs:F1} "
                 + $"getWorkingBeatmapForSelectionMs={GetWorkingBeatmapForSelectionMs:F1} checkBeatmapValidForSelectionMs={CheckBeatmapValidForSelectionMs:F1} nextRandomForSelectionMs={NextRandomForSelectionMs:F1} "
+                + $"globalBeatmapPresenceCheckMs={GlobalBeatmapPresenceCheckMs:F1} debouncedSelectionCommitMs={DebouncedSelectionCommitMs:F1} debouncedWorkingBeatmapLookupMs={DebouncedWorkingBeatmapLookupMs:F1} debouncedSelectionValidationMs={DebouncedSelectionValidationMs:F1} beatmapValueUpdateMs={BeatmapValueUpdateMs:F1} "
                 + $"carouselWorkerLayoutMs={CarouselFilterWorkerLayoutMs:F1} carouselFilterCompletionMs={CarouselFilterCompletionMs:F1} carouselHandleFilterCompletedMs={CarouselHandleFilterCompletedMs:F1} "
-                + $"carouselSelectionRefreshMs={CarouselSelectionRefreshMs:F1} carouselSelectionRefreshCount={CarouselSelectionRefreshCount} carouselDisplayRangeUpdateMs={CarouselDisplayRangeUpdateMs:F1} carouselUpdateBodyMs={CarouselUpdateBodyMs:F1} carouselUpdateSubtreeMs={CarouselUpdateSubtreeMs:F1} carouselUpdateSubtreeAtMs={CarouselUpdateSubtreeAtMs:F1} "
+                + $"carouselFilterSelectionRefreshMs={CarouselFilterSelectionRefreshMs:F1} carouselFilterScrollToSelectionMs={CarouselFilterScrollToSelectionMs:F1} carouselNewItemsPresentedCallbackMs={CarouselNewItemsPresentedCallbackMs:F1} "
+                + $"carouselSelectionRefreshMs={CarouselSelectionRefreshMs:F1} carouselSelectionRefreshCount={CarouselSelectionRefreshCount} carouselDisplayRangeUpdateMs={CarouselDisplayRangeUpdateMs:F1} carouselDisplayedRangeCollectionMs={CarouselDisplayedRangeCollectionMs:F1} carouselDisplayedRangeReconciliationMs={CarouselDisplayedRangeReconciliationMs:F1} carouselPendingPanelCreationMs={CarouselPendingPanelCreationMs:F1} carouselPendingPanelOrderingMs={CarouselPendingPanelOrderingMs:F1} carouselUpdateBodyMs={CarouselUpdateBodyMs:F1} carouselUpdateSubtreeMs={CarouselUpdateSubtreeMs:F1} carouselUpdateSubtreeAtMs={CarouselUpdateSubtreeAtMs:F1} "
                 + $"carouselDependencyLoaderMs={CarouselDependencyLoaderMs:F1} carouselPoolRegistrationMs={CarouselPoolRegistrationMs:F1} carouselBeatmapSnapshotMs={CarouselBeatmapSnapshotMs:F1} carouselSampleLoadMs={CarouselSampleLoadMs:F1} carouselConfigurationBindingMs={CarouselConfigurationBindingMs:F1} carouselLoadCompleteMs={CarouselLoadCompleteMs:F1} "
                 + $"panelLoadCompleteMs={PanelLoadCompleteMs:F1} panelPrepareForUseMs={PanelPrepareForUseMs:F1} panelUpdateMs={PanelUpdateMs:F1} panelUpdateSubtreeMs={PanelUpdateSubtreeMs:F1} panelUpdateSubtreeAtMs={PanelUpdateSubtreeAtMs:F1} "
                 + $"songSelectUpdateMs={SongSelectUpdateMs:F1} setPanelLoadCompleteMs={SetPanelLoadCompleteMs:F1} setPanelPrepareForUseMs={SetPanelPrepareForUseMs:F1} setPanelBackgroundRetrievalMs={SetPanelBackgroundRetrievalMs:F1} setPanelUpdateMs={SetPanelUpdateMs:F1} setPanelUpdateSubtreeMs={SetPanelUpdateSubtreeMs:F1} setPanelUpdateSubtreeAtMs={SetPanelUpdateSubtreeAtMs:F1} "
