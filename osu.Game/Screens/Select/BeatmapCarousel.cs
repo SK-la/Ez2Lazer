@@ -84,6 +84,28 @@ namespace osu.Game.Screens.Select
         internal double MaxSampleLoadMsForTest { get; private set; }
         internal double MaxConfigurationBindingMsForTest { get; private set; }
         internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.

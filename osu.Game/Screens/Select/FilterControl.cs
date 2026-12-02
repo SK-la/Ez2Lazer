@@ -84,6 +84,32 @@ namespace osu.Game.Screens.Select
         internal double MaxDependencyLoaderMsForTest { get; private set; }
         internal double MaxLoadCompleteMsForTest { get; private set; }
         internal double MaxFilteringControlsInitialisationMsForTest { get; private set; }
+        internal double MaxFilteringControlBindingsMsForTest { get; private set; }
+        internal double MaxFilteringControlEventBindingsMsForTest { get; private set; }
+        internal double MaxFilteringControlRefreshMsForTest { get; private set; }
+        internal double MaxFilteringControlInitialCriteriaMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         /// <summary>
         /// Relay for wedge right-radar mode. <see cref="SongSelect"/> sets <see cref="Bindable{T}.BindTarget"/> to <see cref="BeatmapDetailsArea.RightRadarMode"/>.
@@ -392,6 +418,7 @@ namespace osu.Game.Screens.Select
 
             long initialisationStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             filteringControlsInitialised = true;
+            long phaseStart = initialisationStart;
             difficultyRangeSlider.LowerBound = config.GetBindable<double>(OsuSetting.DisplayStarsMinimum);
             difficultyRangeSlider.UpperBound = config.GetBindable<double>(OsuSetting.DisplayStarsMaximum);
             config.BindWith(OsuSetting.ShowConvertedBeatmaps, showConvertedBeatmapsButton.Active);
@@ -403,6 +430,12 @@ namespace osu.Game.Screens.Select
             configSkillSortAxis = ezConfig.GetBindable<string>(Ez2Setting.SongSelectSkillSortAxis);
             configSkillGroupAxis = ezConfig.GetBindable<string>(Ez2Setting.SongSelectSkillGroupAxis);
             sortDirection.ValueChanged += onSortDirectionChanged;
+
+            if (phaseStart != 0)
+            {
+                MaxFilteringControlBindingsMsForTest = Math.Max(MaxFilteringControlBindingsMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
+                phaseStart = Stopwatch.GetTimestamp();
+            }
 
             ruleset.BindValueChanged(_ =>
             {
@@ -500,10 +533,26 @@ namespace osu.Game.Screens.Select
             csSelector.Current.BindValueChanged(_ => updateCriteria());
             ezAnalysisFilterButton.Active.BindValueChanged(_ => updateCriteria());
 
+            if (phaseStart != 0)
+            {
+                MaxFilteringControlEventBindingsMsForTest = Math.Max(MaxFilteringControlEventBindingsMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             refreshSkillAxisDropdowns();
             updateEzControlVisibility();
             updateVisibleResultsActionAvailability();
+
+            if (phaseStart != 0)
+            {
+                MaxFilteringControlRefreshMsForTest = Math.Max(MaxFilteringControlRefreshMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             updateCriteria();
+
+            if (phaseStart != 0)
+                MaxFilteringControlInitialCriteriaMsForTest = Math.Max(MaxFilteringControlInitialCriteriaMsForTest, Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds);
 
             if (initialisationStart != 0)
                 MaxFilteringControlsInitialisationMsForTest = Stopwatch.GetElapsedTime(initialisationStart).TotalMilliseconds;

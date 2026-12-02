@@ -111,6 +111,83 @@ namespace osu.Game
     [Cached(typeof(OsuGame))]
     public partial class OsuGame : OsuGameBase, IKeyBindingHandler<GlobalAction>, ILocalUserPlayInfo, IPerformFromScreenRunner, IOverlayManager, ILinkHandler
     {
+        internal bool MeasureUpdateSubtreeForTest
+        {
+            get => measureUpdateSubtreeForTest;
+            set
+            {
+                measureUpdateSubtreeForTest = value;
+
+                if (volume != null)
+                    volume.MeasureUpdateSubtreeForTest = value;
+
+                if (Settings != null)
+                    Settings.MeasureUpdateSubtreeForTest = value;
+            }
+        }
+
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        private TestMeasuredContainer screenOffsetContainerForTest;
+        private TestMeasuredContainer overlayOffsetContainerForTest;
+        private TestMeasuredContainer overlayContentForTest;
+        private TestMeasuredContainer leftFloatingOverlayContentForTest;
+        private TestMeasuredContainer rightFloatingOverlayContentForTest;
+        private TestMeasuredContainer topMostOverlayContentForTest;
+
+        private bool measureUpdateSubtreeForTest;
+
+        internal double ScreenOffsetUpdateSubtreeMsForTest => screenOffsetContainerForTest.MaxUpdateSubtreeMs;
+        internal long ScreenOffsetUpdateSubtreeAtTimestampForTest => screenOffsetContainerForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double OverlayOffsetUpdateSubtreeMsForTest => overlayOffsetContainerForTest.MaxUpdateSubtreeMs;
+        internal long OverlayOffsetUpdateSubtreeAtTimestampForTest => overlayOffsetContainerForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double OverlayContentUpdateSubtreeMsForTest => overlayContentForTest.MaxUpdateSubtreeMs;
+        internal long OverlayContentUpdateSubtreeAtTimestampForTest => overlayContentForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double LeftFloatingOverlayUpdateSubtreeMsForTest => leftFloatingOverlayContentForTest.MaxUpdateSubtreeMs;
+        internal long LeftFloatingOverlayUpdateSubtreeAtTimestampForTest => leftFloatingOverlayContentForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double RightFloatingOverlayUpdateSubtreeMsForTest => rightFloatingOverlayContentForTest.MaxUpdateSubtreeMs;
+        internal long RightFloatingOverlayUpdateSubtreeAtTimestampForTest => rightFloatingOverlayContentForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double TopMostOverlayUpdateSubtreeMsForTest => topMostOverlayContentForTest.MaxUpdateSubtreeMs;
+        internal long TopMostOverlayUpdateSubtreeAtTimestampForTest => topMostOverlayContentForTest.MaxUpdateSubtreeAtTimestamp;
+        internal double VolumeOverlayUpdateSubtreeMsForTest => volume.MaxUpdateSubtreeMsForTest;
+        internal long VolumeOverlayUpdateSubtreeAtTimestampForTest => volume.MaxUpdateSubtreeAtTimestampForTest;
+        internal double SettingsOverlayUpdateSubtreeMsForTest => Settings.MaxUpdateSubtreeMsForTest;
+        internal long SettingsOverlayUpdateSubtreeAtTimestampForTest => Settings.MaxUpdateSubtreeAtTimestampForTest;
+        internal RealmDetachedBeatmapStore DetachedBeatmapStore { get; private set; }
+
+        internal void ResetUpdateSubtreeMeasurementForTest()
+        {
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+            screenOffsetContainerForTest.ResetMeasurement();
+            overlayOffsetContainerForTest.ResetMeasurement();
+            overlayContentForTest.ResetMeasurement();
+            leftFloatingOverlayContentForTest.ResetMeasurement();
+            rightFloatingOverlayContentForTest.ResetMeasurement();
+            topMostOverlayContentForTest.ResetMeasurement();
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = MeasureUpdateSubtreeForTest ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
+
         public override bool SubmitErrorsToSentry => true;
 
 #if DEBUG
@@ -263,8 +340,6 @@ namespace osu.Game
         private Bindable<UserActivity> configUserActivity;
 
         private Bindable<string> configSkin;
-
-        private RealmDetachedBeatmapStore detachedBeatmapStore;
 
         private ScreenStackFooter screenStackFooter;
 
@@ -1073,7 +1148,7 @@ namespace osu.Game
         {
             // Without this, tests may deadlock due to cancellation token not becoming cancelled before disposal.
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
-            detachedBeatmapStore?.Dispose();
+            DetachedBeatmapStore?.Dispose();
 
             // 必须在配置管理器落盘前还原，否则压制值会被当成用户设置持久化。
             turboMode?.Dispose();
@@ -1167,7 +1242,7 @@ namespace osu.Game
 
             AddRange(new Drawable[]
             {
-                ScreenOffsetContainer = new Container
+                ScreenOffsetContainer = screenOffsetContainerForTest = new TestMeasuredContainer(this)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
@@ -1218,17 +1293,17 @@ namespace osu.Game
                         },
                     }
                 },
-                overlayOffsetContainer = new Container
+                overlayOffsetContainer = overlayOffsetContainerForTest = new TestMeasuredContainer(this)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        overlayContent = new Container { RelativeSizeAxes = Axes.Both },
-                        leftFloatingOverlayContent = new Container { RelativeSizeAxes = Axes.Both },
-                        rightFloatingOverlayContent = new Container { RelativeSizeAxes = Axes.Both },
+                        overlayContent = overlayContentForTest = new TestMeasuredContainer(this) { RelativeSizeAxes = Axes.Both },
+                        leftFloatingOverlayContent = leftFloatingOverlayContentForTest = new TestMeasuredContainer(this) { RelativeSizeAxes = Axes.Both },
+                        rightFloatingOverlayContent = rightFloatingOverlayContentForTest = new TestMeasuredContainer(this) { RelativeSizeAxes = Axes.Both },
                     }
                 },
-                topMostOverlayContent = new Container { RelativeSizeAxes = Axes.Both },
+                topMostOverlayContent = topMostOverlayContentForTest = new TestMeasuredContainer(this) { RelativeSizeAxes = Axes.Both },
                 idleTracker,
                 new ConfineMouseTracker(),
             });
@@ -1348,7 +1423,7 @@ namespace osu.Game
             // 缓存供 realm重算 使用，必须在 BackgroundDataStoreProcessor 之前注册。
             loadComponentSingleFile(new BackgroundDataStoreProcessor(), Add, true);
             cacheDetachedBeatmapStoreSyncPolicy();
-            loadComponentSingleFile<BeatmapStore>(detachedBeatmapStore = new RealmDetachedBeatmapStore(), Add, true);
+            loadComponentSingleFile<BeatmapStore>(DetachedBeatmapStore = new RealmDetachedBeatmapStore(), Add, true);
             loadComponentSingleFile(new QueueController(), Add, true);
 
             if (Ez2ConfigManager.Get<bool>(Ez2Setting.EzAnalysisSqliteEnabled))
@@ -2021,6 +2096,45 @@ namespace osu.Game
 
             if (newScreen == null)
                 Exit();
+        }
+
+        private sealed partial class TestMeasuredContainer : Container
+        {
+            private readonly OsuGame owner;
+
+            public double MaxUpdateSubtreeMs { get; private set; }
+            public long MaxUpdateSubtreeAtTimestamp { get; private set; }
+
+            public TestMeasuredContainer(OsuGame owner)
+            {
+                this.owner = owner;
+            }
+
+            public void ResetMeasurement()
+            {
+                MaxUpdateSubtreeMs = 0;
+                MaxUpdateSubtreeAtTimestamp = 0;
+            }
+
+            public override bool UpdateSubTree()
+            {
+                long updateStart = owner.MeasureUpdateSubtreeForTest ? Stopwatch.GetTimestamp() : 0;
+                bool updated = base.UpdateSubTree();
+
+                if (updateStart == 0)
+                    return updated;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxUpdateSubtreeMs)
+                {
+                    MaxUpdateSubtreeMs = updateMs;
+                    MaxUpdateSubtreeAtTimestamp = updateEnd;
+                }
+
+                return updated;
+            }
         }
     }
 }
