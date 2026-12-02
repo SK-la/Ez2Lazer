@@ -267,9 +267,7 @@ namespace osu.Game.Rulesets.Mania.UI
                 float alpha = layout == null || layout.Visible ? 1 : 0;
                 float depth = -(float)(layout?.GetLayerOrder(i) ?? i);
 
-                Columns[i].Alpha = alpha;
-                Columns[i].BackgroundContainer.Alpha = alpha;
-                Columns[i].TopLevelContainer.Alpha = alpha;
+                Columns[i].SetVisualAlpha(alpha);
                 columnBackgroundProxies[i].Alpha = alpha;
                 columnBackgroundProxies[i].Depth = depth;
                 columnTopLevelProxies[i].Alpha = alpha;

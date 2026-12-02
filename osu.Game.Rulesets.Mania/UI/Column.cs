@@ -59,6 +59,8 @@ namespace osu.Game.Rulesets.Mania.UI
         internal readonly Container BackgroundContainer = new Container { RelativeSizeAxes = Axes.Both };
 
         internal readonly Container TopLevelContainer = new Container { RelativeSizeAxes = Axes.Both };
+        private SkinnableDrawable? keyArea;
+        private float visualAlpha = 1;
 
         private DrawablePool<PoolableHitExplosion> hitExplosionPool = null!;
         private OrderedHitPolicyHelper hitPolicyHelper = null!;
@@ -231,8 +233,6 @@ namespace osu.Game.Rulesets.Mania.UI
                 beatLineNoteTint.Changed += onBeatLineNoteTintChangedHandler;
             }
 
-            SkinnableDrawable keyArea;
-
             skin.SourceChanged += onSourceChanged;
             onSourceChanged();
 
@@ -244,6 +244,7 @@ namespace osu.Game.Rulesets.Mania.UI
                 keyArea = new SkinnableDrawable(new ManiaSkinComponentLookup(ManiaSkinComponents.KeyArea), _ => new DefaultKeyArea())
                 {
                     RelativeSizeAxes = Axes.Both,
+                    Alpha = visualAlpha,
                 },
                 // For input purposes, the background is added at the highest depth, but is then proxied back below all other elements externally
                 // (see `Stage.columnBackgrounds`).
@@ -273,6 +274,18 @@ namespace osu.Game.Rulesets.Mania.UI
                 touchOverlay = rulesetConfig.GetBindable<bool>(ManiaRulesetSetting.TouchOverlay);
 
             keySoundPreviewMode = ezConfig.Get<KeySoundPreviewMode>(Ez2Setting.KeySoundPreviewMode);
+        }
+
+        internal void SetVisualAlpha(float alpha)
+        {
+            visualAlpha = alpha;
+            HitObjectArea.Alpha = alpha;
+
+            if (keyArea != null)
+                keyArea.Alpha = alpha;
+
+            BackgroundContainer.Alpha = alpha;
+            TopLevelContainer.Alpha = alpha;
         }
 
         private void syncNoteDisplayColourCache()
