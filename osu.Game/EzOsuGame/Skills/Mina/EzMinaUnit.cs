@@ -20,6 +20,9 @@ namespace osu.Game.EzOsuGame.Skills.Mina
     /// </remarks>
     public sealed class EzMinaUnit
     {
+        // Baseline PP binds judgements in place; keep this instance separate from the shared cache and SSR maintenance.
+        private const int binding_scope = 3001;
+
         private readonly BeatmapManager beatmapManager;
         private readonly EzChartSkillStore skillStore;
 
@@ -76,7 +79,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                 if (!working.BeatmapInfo.Ruleset.Available)
                     working.BeatmapInfo.Ruleset.Available = true;
 
-                playable = EzPlayableBeatmapCache.GetShared(working, working.BeatmapInfo.Ruleset);
+                playable = EzPlayableBeatmapCache.GetBound(working, working.BeatmapInfo.Ruleset, null, binding_scope, static _ => { });
             }
             catch (Exception e) when (e is not ObjectDisposedException)
             {

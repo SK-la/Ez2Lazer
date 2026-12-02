@@ -1605,7 +1605,7 @@ namespace osu.Game.Database
             {
                 double? minaOverall = null;
 
-                if (p.NeedMinaSr
+                if ((p.NeedMinaSr || p.NeedMinaPp)
                     && minaSkills.TryGetValue(p.Hash, out var skills)
                     && skills.TryGetValue(overallId, out double overall))
                 {

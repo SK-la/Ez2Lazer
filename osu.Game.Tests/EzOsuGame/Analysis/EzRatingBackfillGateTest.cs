@@ -120,6 +120,15 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
+        public void Multi_system_baseline_owes_mina_pp_when_only_pp_is_missing()
+        {
+            var debt = EzRatingWriter.MultiSystemBaselineDebt(sunnySr: 0, sunnyPp: 0, minaSr: 4, minaPp: -1, minaOverall: 18);
+
+            Assert.That(debt.NeedMinaSr, Is.False);
+            Assert.That(debt.NeedMinaPp, Is.True);
+        }
+
+        [Test]
         public void Multi_system_baseline_ignores_charts_with_neither_source()
         {
             var debt = EzRatingWriter.MultiSystemBaselineDebt(sunnySr: -1, sunnyPp: -1, minaSr: -1, minaPp: -1, minaOverall: null);
