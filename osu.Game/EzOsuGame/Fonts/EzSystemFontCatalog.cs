@@ -265,21 +265,29 @@ namespace osu.Game.EzOsuGame.Fonts
                         {
                             var info = new FileInfo(file);
 
-                            // Face 0 only for v1 (collections may expose more later).
-                            string family;
+                            string defaultFamily;
 
                             if (cache != null && cache.TryGet(file, info.Length, info.LastWriteTimeUtc.Ticks, out string cachedFamily))
-                                family = cachedFamily;
+                                defaultFamily = cachedFamily;
                             else
                             {
-                                family = resolveFamilyName(file);
-                                cache?.Store(file, info.Length, info.LastWriteTimeUtc.Ticks, family);
+                                defaultFamily = resolveFamilyName(file);
+                                cache?.Store(file, info.Length, info.LastWriteTimeUtc.Ticks, defaultFamily);
                             }
 
                             bool prefer = isPreferredStyleFile(file);
+                            int faceCount = isFontCollection(file) ? EzSystemFontFaceInfoReader.GetFaceCount(file) : 1;
 
-                            if (!byFamily.TryGetValue(family, out var existing) || (prefer && !isPreferredStyleFile(existing.Path)))
-                                byFamily[family] = new EzSystemFontEntry(family, family, file, 0);
+                            for (int faceIndex = 0; faceIndex < faceCount; faceIndex++)
+                            {
+                                string? family = faceIndex == 0 ? defaultFamily : OutlineFont.TryGetFamilyName(file, faceIndex);
+
+                                if (string.IsNullOrWhiteSpace(family) || isPlaceholderFamilyName(family))
+                                    continue;
+
+                                if (!byFamily.TryGetValue(family, out var existing) || prefer && !isPreferredStyleFile(existing.Path))
+                                    byFamily[family] = new EzSystemFontEntry(family, family, file, faceIndex);
+                            }
                         }
                         catch
                         {

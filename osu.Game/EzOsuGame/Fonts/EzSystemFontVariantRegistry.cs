@@ -5,14 +5,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
+using osu.Framework.Text;
 using osu.Game.Graphics;
 
 namespace osu.Game.EzOsuGame.Fonts
 {
     public static class EzSystemFontVariantRegistry
     {
-        private static readonly Dictionary<string, OutlineFontStore> variable_font_stores = new Dictionary<string, OutlineFontStore>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, EzSystemFontFaceStore> face_stores = new Dictionary<string, EzSystemFontFaceStore>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> registered_aliases = new HashSet<string>(StringComparer.Ordinal);
 
         public static string GetLookupId(string rootLookupId, FontWeight weight, bool italic)
@@ -58,23 +62,66 @@ namespace osu.Game.EzOsuGame.Fonts
             if (!registered_aliases.Add(aliasKey))
                 return;
 
-            if (face.Info.IsVariable)
-            {
-                var store = getVariableStore(game, face.Entry.Path);
-                store.AddInstance(face.Info.CreateVariation(weight, italic), lookupId);
-            }
-            else
-                game.AddOutlineFontFromFile(face.Entry.Path, lookupId, face.Entry.FaceIndex);
+            FontVariation? variation = face.Info.IsVariable ? face.Info.CreateVariation(weight, italic) : null;
+            getFaceStore(game, face.Entry.Path, face.Entry.FaceIndex).AddInstance(variation, lookupId);
         }
 
-        private static OutlineFontStore getVariableStore(OsuGameBase game, string path)
+        private static EzSystemFontFaceStore getFaceStore(OsuGameBase game, string path, int faceIndex)
         {
-            if (variable_font_stores.TryGetValue(path, out var store))
+            string key = $"{path}\0{faceIndex}";
+
+            if (face_stores.TryGetValue(key, out var store))
                 return store;
 
-            store = game.AddVariableFont(new ResourceStore<byte[]>(new FileResourceStore(path)), Path.GetFileNameWithoutExtension(path));
-            variable_font_stores.Add(path, store);
+            store = new EzSystemFontFaceStore(game.FontRenderer, path, faceIndex);
+            game.Fonts.AddStore(store);
+            face_stores.Add(key, store);
             return store;
+        }
+    }
+
+    internal sealed class EzSystemFontFaceStore : FontStore
+    {
+        private readonly OutlineFont font;
+
+        public EzSystemFontFaceStore(IRenderer renderer, string path, int faceIndex)
+            : base(renderer, null, 100, TextureFilteringMode.Linear)
+        {
+            font = new OutlineFont(
+                new ResourceStore<byte[]>(new FileResourceStore(path)),
+                Path.GetFileNameWithoutExtension(path),
+                faceIndex)
+            {
+                Resolution = 100
+            };
+        }
+
+        public void AddInstance(FontVariation? variation, string name)
+        {
+            addInstance(variation, name);
+        }
+
+        public Task AddInstanceAsync(FontVariation? variation, string name)
+            => addInstance(variation, name).LoadFontAsync();
+
+        private OutlineGlyphStore addInstance(FontVariation? variation, string name)
+        {
+            var glyphStore = new OutlineGlyphStore(font, variation, name);
+            AddTextureSource(glyphStore);
+            return glyphStore;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            try
+            {
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                if (disposing)
+                    font.Dispose();
+            }
         }
     }
 }
