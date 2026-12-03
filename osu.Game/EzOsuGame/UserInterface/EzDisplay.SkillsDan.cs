@@ -2,11 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
-using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Game.Beatmaps;
-using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.Graphics;
@@ -19,7 +16,6 @@ namespace osu.Game.EzOsuGame.UserInterface
     /// Composite skill + dan tag: e.g. <c>技 7++ (20.5)</c>.
     /// Optional secondary (player) dan + value for AB overlays.
     /// Supports <see cref="LayoutDirection"/> horizontal (default) or vertical (skill → dan → value).
-        /// Song-select panel binding is L1 via <see cref="EzAnalysisCache"/> — no live Mina pass.
     /// </summary>
     public partial class EzDisplaySkillsDan : FillFlowContainer
     {
@@ -30,8 +26,6 @@ namespace osu.Game.EzOsuGame.UserInterface
         private readonly OsuSpriteText playerValueText;
 
         private FillDirection layoutDirection = FillDirection.Horizontal;
-        private BeatmapInfo? beatmap;
-        private bool beatmapBound;
 
         public bool ShowValue { get; set; } = true;
 
@@ -60,41 +54,6 @@ namespace osu.Game.EzOsuGame.UserInterface
                 applyLayout();
             }
         }
-
-        /// <summary>
-        /// When set, loads chart dan via <see cref="EzAnalysisCache"/> (L1 only).
-        /// Manual <see cref="Set(EzMinaSkillAxis, string?, double?, string?, double?, int, EzDanSide)"/> / <see cref="SetFrom"/> / <see cref="SetSkillset"/> still work without this.
-        /// </summary>
-        public BeatmapInfo? Beatmap
-        {
-            get => beatmap;
-            set
-            {
-                if (beatmap != null && beatmap.Equals(value))
-                    return;
-
-                beatmap = value;
-
-                if (value != null)
-                {
-                    beatmapBound = true;
-                    scheduleBeatmapUpdate();
-                    return;
-                }
-
-                // Clearing an active Beatmap binding (panel FreeAfterUse). Manual Set chips stay untouched.
-                if (beatmapBound)
-                {
-                    Clear();
-                    Hide();
-                    BypassAutoSizeAxes = Axes.Both;
-                    beatmapBound = false;
-                }
-            }
-        }
-
-        [Resolved(canBeNull: true)]
-        private EzAnalysisCache? analysisCache { get; set; }
 
         public EzDisplaySkillsDan()
         {
@@ -133,26 +92,6 @@ namespace osu.Game.EzOsuGame.UserInterface
             applyLayout();
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-
-            // Only refresh when Beatmap binding is in use — wedge chips use Set/SetSkillset only.
-            if (beatmap != null)
-                scheduleBeatmapUpdate();
-        }
-
-        protected override void Dispose(bool isDisposing)
-        {
-            base.Dispose(isDisposing);
-
-            if (isDisposing)
-            {
-                beatmap = null;
-                beatmapBound = false;
-            }
-        }
-
         public new void Clear()
         {
             Alpha = 0;
@@ -162,6 +101,20 @@ namespace osu.Game.EzOsuGame.UserInterface
         {
             // Aggregate chart verdict keeps its RC/LN side for badge art.
             Set(verdict.DominantAxis, verdict.Label, verdict.OverallMsd, null, null, verdict.KeyCount, verdict.Side);
+        }
+
+        public void ApplyChartDan(EzChartDanVerdict? verdict)
+        {
+            if (verdict == null)
+            {
+                Clear();
+                Hide();
+                BypassAutoSizeAxes = Axes.Both;
+                return;
+            }
+
+            SetFrom(verdict);
+            Show();
         }
 
         public void Set(EzMinaSkillAxis axis, string danLabel, double? overallMsd, int keyCount, EzDanSide side)
@@ -287,44 +240,6 @@ namespace osu.Game.EzOsuGame.UserInterface
                 child.Anchor = childAnchor;
                 child.Origin = childAnchor;
             }
-        }
-
-        private void scheduleBeatmapUpdate()
-        {
-            if (!IsLoaded)
-                return;
-
-            updateFromBeatmap();
-        }
-
-        private void updateFromBeatmap()
-        {
-            if (beatmap == null)
-                return;
-
-            if (analysisCache != null
-                && analysisCache.TryGetChartDanForUi(beatmap, out var persisted, allowMemoryCompute: false)
-                && persisted != null)
-            {
-                var verdict = persisted.ToPresentationVerdict(beatmap);
-
-                if (verdict != null)
-                {
-                    showFromVerdict(verdict);
-                    return;
-                }
-            }
-
-            Clear();
-            Hide();
-            BypassAutoSizeAxes = Axes.Both;
-        }
-
-        private void showFromVerdict(EzChartDanVerdict verdict)
-        {
-            BypassAutoSizeAxes = Axes.None;
-            SetFrom(verdict);
-            Show();
         }
 
         private void setValueText(OsuSpriteText text, double? value)
