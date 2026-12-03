@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -15,6 +16,8 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Skills;
+using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -104,9 +107,15 @@ namespace osu.Game.EzOsuGame.LocalProfile
         private double lastKpsAvg;
         private double lastKpsMax;
         private EzManiaSummary lastManiaSummary = EzManiaSummary.EMPTY;
+        private CancellationTokenSource? readoutCancellation;
+        private IBindable<EzChartDanVerdict?>? chartDanBindable;
+        private IBindable<EzSkillTag[]>? skillTagBindable;
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
+
+        [Resolved]
+        private EzAnalysisCache ezAnalysisCache { get; set; } = null!;
 
         public EzLocalProfileScoreBeatmapCard()
         {
@@ -324,9 +333,12 @@ namespace osu.Game.EzOsuGame.LocalProfile
                 displaySR.Hide();
             }
 
-            ezDisplaySkillsDan.Beatmap = beatmap;
-            ezDisplayTag.Beatmap = beatmap;
-            ezDisplayTag.PanelVisible = beatmap != null;
+            ezDisplayTag.SetBeatmapMetadata(beatmap);
+            ezDisplaySkillsDan.ApplyChartDan(null);
+            ezDisplayTag.SetSkillTags([]);
+
+            if (beatmap != null)
+                requestBeatmapReadouts(beatmap);
             displayPP.Current.Value = row.MapPerformancePoints > 0 ? row.MapPerformancePoints : null;
 
             lastKpsAvg = row.KpsAvg;
@@ -358,10 +370,34 @@ namespace osu.Game.EzOsuGame.LocalProfile
         {
             rankDisplay.Rank = null;
             rankDisplay.Alpha = 0;
+            readoutCancellation?.Cancel();
+            readoutCancellation?.Dispose();
+            readoutCancellation = null;
+            chartDanBindable?.UnbindAll();
+            chartDanBindable = null;
+            skillTagBindable?.UnbindAll();
+            skillTagBindable = null;
             beatmapBackground.Beatmap = null;
-            ezDisplayTag.PanelVisible = false;
-            ezDisplaySkillsDan.Beatmap = null;
-            ezDisplayTag.Beatmap = null;
+            ezDisplaySkillsDan.ApplyChartDan(null);
+            ezDisplayTag.SetBeatmapMetadata(null);
+            ezDisplayTag.SetSkillTags([]);
+        }
+
+        private void requestBeatmapReadouts(BeatmapInfo beatmap)
+        {
+            readoutCancellation?.Cancel();
+            readoutCancellation?.Dispose();
+            readoutCancellation = new CancellationTokenSource();
+            var token = readoutCancellation.Token;
+
+            chartDanBindable?.UnbindAll();
+            skillTagBindable?.UnbindAll();
+
+            chartDanBindable = ezAnalysisCache.GetBindableChartDan(beatmap, token);
+            chartDanBindable.BindValueChanged(verdict => ezDisplaySkillsDan.ApplyChartDan(verdict.NewValue), true);
+
+            skillTagBindable = ezAnalysisCache.GetBindableSkillTags(beatmap, token);
+            skillTagBindable.BindValueChanged(tags => ezDisplayTag.SetSkillTags(tags.NewValue), true);
         }
 
         private void applyPanelKps(in EzSongSelectAnalysisDisplay.PanelMetrics metrics)

@@ -19,6 +19,8 @@ using osu.Game.Beatmaps.Drawables;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Skills;
+using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
@@ -78,6 +80,8 @@ namespace osu.Game.Screens.Select
         private EzDisplaySkillsDan ezDisplaySkillsDan = null!;
 
         private IBindable<EzAnalysisResult>? ezAnalysisBindable;
+        private IBindable<EzChartDanVerdict?>? chartDanBindable;
+        private IBindable<EzSkillTag[]>? skillTagBindable;
         private CancellationTokenSource? ezAnalysisCancellationSource;
         private Bindable<string>? analysisSystemSelection;
 
@@ -353,7 +357,6 @@ namespace osu.Game.Screens.Select
         private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> _)
         {
             updateKeyCount();
-            ezDisplayTag.RefreshSkillTags();
         }
 
         protected override void PrepareForUse()
@@ -385,9 +388,7 @@ namespace osu.Game.Screens.Select
             updateKeyCount();
 
             resetEzDisplay();
-            ezDisplaySkillsDan.Beatmap = beatmap;
-            ezDisplayTag.Beatmap = beatmap;
-            ezDisplayTag.PanelVisible = Item?.IsVisible == true;
+            ezDisplayTag.SetBeatmapMetadata(beatmap);
 
             updateEzDisplay();
 
@@ -428,7 +429,6 @@ namespace osu.Game.Screens.Select
 
         protected override void FreeAfterUse()
         {
-            ezDisplayTag.PanelVisible = false;
             base.FreeAfterUse();
 
             scheduledBackgroundRetrieval?.Cancel();
@@ -462,11 +462,17 @@ namespace osu.Game.Screens.Select
             ezAnalysisCancellationSource?.Dispose();
             ezAnalysisCancellationSource = null;
 
+            chartDanBindable?.UnbindAll();
+            chartDanBindable = null;
+            skillTagBindable?.UnbindAll();
+            skillTagBindable = null;
+
             if (!resetDisplay)
                 return;
 
-            ezDisplaySkillsDan.Beatmap = null;
-            ezDisplayTag.Beatmap = null;
+            ezDisplaySkillsDan.ApplyChartDan(null);
+            ezDisplayTag.SetBeatmapMetadata(null);
+            ezDisplayTag.SetSkillTags([]);
             scratchText = null;
 
             displaySR.Current.Value = null;
@@ -498,10 +504,9 @@ namespace osu.Game.Screens.Select
 
         private void updateKPS(EzAnalysisResult ezAnalysisResult)
         {
-            if (Item == null)
+            if (Item == null || Item.IsVisible != true)
                 return;
 
-            ezDisplayTag.RefreshSkillTagsForAnalysis();
             updateEzDisplay();
 
             if (!EzSongSelectAnalysisDisplay.ShouldApplyPanelKpsUpdate(ezAnalysisResult, mods.Value))
@@ -539,6 +544,20 @@ namespace osu.Game.Screens.Select
 
             ezAnalysisBindable = ezAnalysisCache.GetBindableAnalysis(beatmap, ezAnalysisCancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
             ezAnalysisBindable.BindValueChanged(result => updateKPS(result.NewValue), true);
+
+            chartDanBindable = ezAnalysisCache.GetBindableChartDan(beatmap, ezAnalysisCancellationSource.Token);
+            chartDanBindable.BindValueChanged(verdict =>
+            {
+                if (Item?.IsVisible == true)
+                    ezDisplaySkillsDan.ApplyChartDan(verdict.NewValue);
+            }, true);
+
+            skillTagBindable = ezAnalysisCache.GetBindableSkillTags(beatmap, ezAnalysisCancellationSource.Token);
+            skillTagBindable.BindValueChanged(tags =>
+            {
+                if (Item?.IsVisible == true)
+                    ezDisplayTag.SetSkillTags(tags.NewValue);
+            }, true);
         }
 
         private void computeStarRating()
@@ -575,10 +594,7 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
-            bool panelIsVisible = Item?.IsVisible == true;
-            ezDisplayTag.PanelVisible = panelIsVisible;
-
-            if (!panelIsVisible)
+            if (Item?.IsVisible != true)
             {
                 starDifficultyCancellationSource?.Cancel();
                 starDifficultyCancellationSource?.Dispose();
