@@ -83,6 +83,7 @@ namespace osu.Game.Screens.Select
         private IBindable<EzChartDanVerdict?>? chartDanBindable;
         private IBindable<EzSkillTag[]>? skillTagBindable;
         private CancellationTokenSource? ezAnalysisCancellationSource;
+        private bool readoutsWereVisible;
         private Bindable<string>? analysisSystemSelection;
 
         private string? scratchText;
@@ -533,7 +534,7 @@ namespace osu.Game.Screens.Select
             updateKeyCount();
         }
 
-        private void computeEzAnalysis(bool paintInitialReadout = true)
+        private void computeEzAnalysis()
         {
             if (Item == null)
                 return;
@@ -550,17 +551,17 @@ namespace osu.Game.Screens.Select
             {
                 if (Item?.IsVisible == true)
                     ezDisplaySkillsDan.ApplyChartDan(verdict.NewValue);
-            }, paintInitialReadout);
+            }, true);
 
             skillTagBindable = ezAnalysisCache.GetBindableSkillTags(beatmap, ezAnalysisCancellationSource.Token);
             skillTagBindable.BindValueChanged(tags =>
             {
                 if (Item?.IsVisible == true)
                     ezDisplayTag.SetSkillTags(tags.NewValue);
-            }, paintInitialReadout);
+            }, true);
         }
 
-        private void computeStarRating(bool paintInitial = true)
+        private void computeStarRating()
         {
             starDifficultyBindable?.UnbindAll();
             starDifficultyBindable = null;
@@ -579,7 +580,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 applyPanelDifficulty(starDifficulty.NewValue);
-            }, paintInitial);
+            }, true);
         }
 
         private void applyPanelDifficulty(in StarDifficulty starDifficulty)
@@ -590,29 +591,31 @@ namespace osu.Game.Screens.Select
             updateEzDisplay();
         }
 
+        private void applyHeldReadouts()
+        {
+            if (starDifficultyBindable != null)
+                applyPanelDifficulty(starDifficultyBindable.Value);
+
+            if (ezAnalysisBindable != null)
+                updateKPS(ezAnalysisBindable.Value);
+
+            if (chartDanBindable != null)
+                ezDisplaySkillsDan.ApplyChartDan(chartDanBindable.Value);
+
+            if (skillTagBindable != null)
+                ezDisplayTag.SetSkillTags(skillTagBindable.Value);
+        }
+
         protected override void Update()
         {
             base.Update();
 
-            if (Item?.IsVisible != true)
-            {
-                starDifficultyCancellationSource?.Cancel();
-                starDifficultyCancellationSource?.Dispose();
-                starDifficultyCancellationSource = null;
+            bool visible = Item?.IsVisible == true;
 
-                ezAnalysisCancellationSource?.Cancel();
-                ezAnalysisCancellationSource?.Dispose();
-                ezAnalysisCancellationSource = null;
-            }
-            else
-            {
-                // The same panel can become visible again without being recycled. Keep what is already shown until the new result arrives.
-                if (starDifficultyCancellationSource == null)
-                    computeStarRating(paintInitial: false);
+            if (visible && !readoutsWereVisible)
+                applyHeldReadouts();
 
-                if (ezAnalysisCancellationSource == null)
-                    computeEzAnalysis(paintInitialReadout: false);
-            }
+            readoutsWereVisible = visible;
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
