@@ -533,7 +533,7 @@ namespace osu.Game.Screens.Select
             updateKeyCount();
         }
 
-        private void computeEzAnalysis()
+        private void computeEzAnalysis(bool paintInitialReadout = true)
         {
             if (Item == null)
                 return;
@@ -550,14 +550,14 @@ namespace osu.Game.Screens.Select
             {
                 if (Item?.IsVisible == true)
                     ezDisplaySkillsDan.ApplyChartDan(verdict.NewValue);
-            }, true);
+            }, paintInitialReadout);
 
             skillTagBindable = ezAnalysisCache.GetBindableSkillTags(beatmap, ezAnalysisCancellationSource.Token);
             skillTagBindable.BindValueChanged(tags =>
             {
                 if (Item?.IsVisible == true)
                     ezDisplayTag.SetSkillTags(tags.NewValue);
-            }, true);
+            }, paintInitialReadout);
         }
 
         private void computeStarRating()
@@ -606,8 +606,8 @@ namespace osu.Game.Screens.Select
             }
             else if (ezAnalysisCancellationSource == null)
             {
-                // The same panel can become visible again without being recycled.
-                computeEzAnalysis();
+                // The same panel can become visible again without being recycled. Keep the chips already shown until the new result arrives.
+                computeEzAnalysis(paintInitialReadout: false);
             }
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
