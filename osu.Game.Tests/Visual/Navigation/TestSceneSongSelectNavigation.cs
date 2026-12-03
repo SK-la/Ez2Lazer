@@ -36,6 +36,7 @@ using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Beatmaps.IO;
 using osu.Game.Tests.Resources;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Navigation
@@ -48,8 +49,7 @@ namespace osu.Game.Tests.Visual.Navigation
             Player? player = null;
             Track? gameplayTrack = null;
             MasterGameplayClockContainer? gameplayClock = null;
-            SongProgress? songProgress = null;
-            SongProgressBar? songProgressBar = null;
+            SongProgressBar songProgressBar = null!;
             BeatmapSetInfo? importedSet = null;
             BeatmapInfo? selectedBeatmap = null;
             bool scoreWasCompleteAtTrackEnd = true;
@@ -117,25 +117,64 @@ namespace osu.Game.Tests.Visual.Navigation
                 Assert.That(gameplayTrack!.Length, Is.EqualTo(163082).Within(1000));
                 Assert.That(player!.LoadedBeatmapSuccessfully, Is.True);
                 gameplayClock = player.ChildrenOfType<MasterGameplayClockContainer>().Single();
-                songProgress = player.ChildrenOfType<SongProgress>().Single();
-                songProgressBar = player.ChildrenOfType<SongProgressBar>().Single();
-                Assert.That(songProgress.Interactive.Value, Is.False);
-                Assert.That(songProgress.HandlePositionalInput, Is.False);
-                Assert.That(songProgressBar.Interactive, Is.False);
                 var gameplayObjects = player.ChildrenOfType<DrawableRuleset>().Single().Objects.ToArray();
                 Slider finalSlider = gameplayObjects.OfType<Slider>().Last();
                 Assert.That(finalSlider.EndTime, Is.EqualTo(int.MinValue));
             });
+            AddStep("show the gameplay HUD", () => player!.ChildrenOfType<HUDOverlay>().Single().ShowHud.Value = true);
+            addWaitStep("wait for one interactive progress bar spanning the audio track", () =>
+            {
+                var progressComponents = player!.ChildrenOfType<SongProgress>()
+                                                .Where(progress => progress.IsPresent && progress.Interactive.Value)
+                                                .ToArray();
+
+                if (progressComponents.Length != 1)
+                    return false;
+
+                SongProgress progress = progressComponents[0];
+                songProgressBar = progress.ChildrenOfType<SongProgressBar>().Single();
+                if (!progress.HandlePositionalInput)
+                    return false;
+
+                return songProgressBar.IsLoaded && songProgressBar.Interactive && songProgressBar.StartTime == 0 && songProgressBar.EndTime == gameplayTrack!.Length;
+            }, TimeSpan.FromSeconds(30), describeProgressComponents);
             addWaitStep("wait for gameplay clock to start", () => gameplayClock?.IsRunning == true, TimeSpan.FromSeconds(30));
             AddStep("verify 19ZZ pre-roll state", () =>
             {
                 Assert.That(gameplayClock!.CurrentTime, Is.LessThan(0));
                 Assert.That(gameplayTrack!.IsRunning, Is.False);
-                Assert.That(songProgressBar!.ProgressOverride, Is.EqualTo(0));
             });
             addWaitStep("wait for gameplay track to run", () => gameplayTrack?.IsRunning == true, TimeSpan.FromSeconds(180),
                 () => $"Gameplay clock: {gameplayClock?.CurrentTime}ms (running: {gameplayClock?.IsRunning}); track: {gameplayTrack?.CurrentTime}ms (completed: {gameplayTrack?.HasCompleted}).");
             addWaitStep("wait for gameplay track time to advance", () => gameplayTrack?.CurrentTime > 2000, TimeSpan.FromSeconds(30));
+
+            const float clickPosition = 0.25f;
+            const float dragPosition = 0.03125f;
+
+            AddStep("click one quarter of the audio track", () =>
+            {
+                moveToProgress(clickPosition);
+                InputManager.Click(MouseButton.Left);
+            });
+            addWaitStep("audio and gameplay seek to the click", () => clocksAt(clickPosition), TimeSpan.FromSeconds(8), describeClocks);
+
+            AddStep("hold the progress bar", () => InputManager.PressButton(MouseButton.Left));
+            AddStep("drag towards the beginning", () => moveToProgress(0.125f));
+            addWaitStep("audio and gameplay follow the start of the drag", () => clocksAt(0.125f), TimeSpan.FromSeconds(4), describeClocks);
+            AddStep("continue dragging to five seconds", () => moveToProgress(dragPosition));
+            addWaitStep("audio and gameplay rewind while dragging", () => clocksAt(dragPosition), TimeSpan.FromSeconds(3), describeClocks);
+
+            double trackTimeOnRelease = 0;
+            double clockTimeOnRelease = 0;
+            AddStep("release the progress bar", () =>
+            {
+                InputManager.ReleaseButton(MouseButton.Left);
+                trackTimeOnRelease = gameplayTrack!.CurrentTime;
+                clockTimeOnRelease = gameplayClock!.CurrentTime;
+            });
+            addWaitStep("both clocks advance after the drag", () =>
+                gameplayTrack!.IsRunning && gameplayClock!.IsRunning && gameplayTrack.CurrentTime > trackTimeOnRelease + 1000 && gameplayClock.CurrentTime > clockTimeOnRelease + 1000,
+                TimeSpan.FromSeconds(8), describeClocks);
             addWaitStep("wait for natural audio end", () => gameplayTrack?.HasCompleted == true, TimeSpan.FromSeconds(180),
                 () => $"Track stopped at {gameplayTrack?.CurrentTime}ms of {gameplayTrack?.Length}ms.");
 
@@ -154,6 +193,19 @@ namespace osu.Game.Tests.Visual.Navigation
                 Assert.That(trackTimeAtNaturalEnd, Is.GreaterThan(gameplayTrack!.Length - 1000));
                 Assert.That(Game.ScreenStack.CurrentScreen, Is.InstanceOf<ResultsScreen>());
             });
+
+            void moveToProgress(float fraction) => InputManager.MoveMouseTo(songProgressBar.ToScreenSpace(new Vector2(songProgressBar.DrawWidth * fraction, songProgressBar.DrawHeight / 2)));
+
+            bool clocksAt(float fraction)
+            {
+                double target = gameplayTrack!.Length * fraction;
+                return Math.Abs(gameplayTrack.CurrentTime - target) < 1000 && Math.Abs(gameplayClock!.CurrentTime - target) < 1000;
+            }
+
+            string describeClocks() => $"Audio at {gameplayTrack?.CurrentTime:F0}ms, gameplay at {gameplayClock?.CurrentTime:F0}ms.";
+
+            string describeProgressComponents() => string.Join("; ", player!.ChildrenOfType<SongProgress>().Select(progress =>
+                $"{progress.GetType().Name}: present={progress.IsPresent}, interactive={progress.Interactive.Value}, input={progress.HandlePositionalInput}, bars={string.Join(",", progress.ChildrenOfType<SongProgressBar>().Select(bar => $"{bar.StartTime}..{bar.EndTime}:{bar.Interactive}:{bar.IsLoaded}"))}"));
         }
 
         [Test]

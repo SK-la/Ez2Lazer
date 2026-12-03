@@ -2,17 +2,17 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
-using osu.Game.Screens.Play.HUD;
+using osu.Game.Rulesets.Osu.Mods;
 
-namespace osu.Game.Tests.Beatmaps
+namespace osu.Game.Rulesets.Osu.Tests
 {
     [TestFixture]
-    public class ClassicGameplayProgressTest
+    public class AspireGameplayProgressTest
     {
         [Test]
         public void TestOverflowingObjectRangeClampsToEmptyProgress()
         {
-            double progress = SongProgress.CalculateClassicGameplayProgress(
+            float progress = AspireGameplayProgress.Calculate(
                 currentTime: -167714,
                 firstHitTime: -2147481848,
                 lastHitTime: 2147483647,
@@ -24,7 +24,7 @@ namespace osu.Game.Tests.Beatmaps
         [Test]
         public void TestRegularObjectRangeProgress()
         {
-            double progress = SongProgress.CalculateClassicGameplayProgress(
+            float progress = AspireGameplayProgress.Calculate(
                 currentTime: 1600,
                 firstHitTime: 100,
                 lastHitTime: 2350,
@@ -36,13 +36,21 @@ namespace osu.Game.Tests.Beatmaps
         [Test]
         public void TestProgressIsBoundedAfterTheLastObject()
         {
-            double progress = SongProgress.CalculateClassicGameplayProgress(
+            float progress = AspireGameplayProgress.Calculate(
                 currentTime: 3000,
                 firstHitTime: 100,
                 lastHitTime: 2000,
                 gameplayStartTime: 0);
 
             Assert.That(progress, Is.EqualTo(1));
+        }
+
+        [TestCase(-100, 5000, 0)]
+        [TestCase(2500, 5000, 2500)]
+        [TestCase(6000, 5000, 5000)]
+        public void TestSeekTimeStaysInsideTheAudioTrack(double requestedTime, double trackLength, double expected)
+        {
+            Assert.That(AspireGameplayProgress.ClampSeekTime(requestedTime, trackLength), Is.EqualTo(expected));
         }
     }
 }

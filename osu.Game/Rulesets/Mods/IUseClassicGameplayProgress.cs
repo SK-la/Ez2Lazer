@@ -4,7 +4,7 @@
 namespace osu.Game.Rulesets.Mods
 {
     /// <summary>
-    /// Uses the classic gameplay progress calculation and presentation.
+    /// Requests the classic gameplay progress presentation for a modded play session.
     /// </summary>
     public interface IUseClassicGameplayProgress
     {

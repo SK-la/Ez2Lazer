@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -101,14 +100,8 @@ namespace osu.Game.Screens.Play.HUD
 
             Interactive.BindValueChanged(_ => bar.Interactive = Interactive.Value, true);
             ShowGraph.BindValueChanged(_ => updateGraphVisibility(), true);
-            ShowTime.BindValueChanged(_ => info.FadeTo(ShowTime.Value && !UsesClassicGameplayProgress ? 1 : 0, 200, Easing.In), true);
+            ShowTime.BindValueChanged(_ => info.FadeTo(ShowTime.Value ? 1 : 0, 200, Easing.In), true);
             AccentColour.BindValueChanged(_ => Colour = AccentColour.Value, true);
-
-            if (UsesClassicGameplayProgress)
-            {
-                info.Hide();
-                graphContainer.Hide();
-            }
 
             // see comment in ArgonHealthDisplay.cs regarding RelativeSizeAxes
             float previousWidth = Width;
@@ -126,21 +119,19 @@ namespace osu.Game.Screens.Play.HUD
 
         private void updateGraphVisibility()
         {
-            graph.FadeTo(ShowGraph.Value && !UsesClassicGameplayProgress ? 1 : 0, 200, Easing.In);
+            graph.FadeTo(ShowGraph.Value ? 1 : 0, 200, Easing.In);
         }
 
         protected override void Update()
         {
             base.Update();
-            content.Height = UsesClassicGameplayProgress ? bar.Height : bar.Height + bar_height + info.Height;
+            content.Height = bar.Height + bar_height + info.Height;
             graphContainer.Height = bar.Height;
         }
 
         protected override void UpdateProgress(double progress, bool isIntro)
         {
-            double visualProgress = UsesClassicGameplayProgress ? Math.Clamp(progress, 0, 1) : progress;
-            bar.ProgressOverride = UsesClassicGameplayProgress ? visualProgress : null;
-            bar.Progress = isIntro ? 0 : visualProgress;
+            bar.Progress = isIntro ? 0 : progress;
         }
     }
 }

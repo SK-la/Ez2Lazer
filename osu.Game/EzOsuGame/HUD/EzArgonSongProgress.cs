@@ -153,7 +153,7 @@ namespace osu.Game.EzOsuGame.HUD
             }, true);
 
             ShowGraph.BindValueChanged(_ => updateGraphVisibility(), true);
-            ShowTime.BindValueChanged(_ => info.FadeTo(ShowTime.Value && !UsesClassicGameplayProgress ? 1 : 0, 200, Easing.In), true);
+            ShowTime.BindValueChanged(_ => info.FadeTo(ShowTime.Value ? 1 : 0, 200, Easing.In), true);
             AccentColour.BindValueChanged(c =>
             {
                 // 不要把 Accent 乘到 miss / 休息着色层。
@@ -166,15 +166,6 @@ namespace osu.Game.EzOsuGame.HUD
             missOverlay.ShowMissMarkers.BindTo(ShowMissMarkers);
             restOverlay.ShowRestMarkers.BindTo(ShowRestMarkers);
             ShowMissMarkers.BindValueChanged(_ => onReplayOrMissSettingChanged());
-
-            if (UsesClassicGameplayProgress)
-            {
-                info.Hide();
-                graphContainer.Hide();
-                restOverlay.Hide();
-                missOverlay.Hide();
-                markers.Hide();
-            }
 
             if (gameplayState != null)
                 restOverlay.SetBreaks(gameplayState.Beatmap.Breaks);
@@ -194,7 +185,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         private void updateGraphVisibility()
         {
-            graph.FadeTo(ShowGraph.Value && !UsesClassicGameplayProgress ? 1 : 0, 200, Easing.In);
+            graph.FadeTo(ShowGraph.Value ? 1 : 0, 200, Easing.In);
         }
 
         private void onReplayOrMissSettingChanged()
@@ -299,16 +290,6 @@ namespace osu.Game.EzOsuGame.HUD
         {
             base.Update();
 
-            if (UsesClassicGameplayProgress)
-            {
-                content.Height = bar.Height;
-                graphContainer.Height = 0;
-                restOverlay.Height = 0;
-                missOverlay.Height = 0;
-                markers.Height = 0;
-                return;
-            }
-
             float markerSpace = Interactive.Value ? EzSongProgressMarkerLayer.AREA_HEIGHT : 0;
             content.Height = bar.Height + markerSpace + info.Height;
             graphContainer.Height = bar.Height;
@@ -322,9 +303,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         protected override void UpdateProgress(double progress, bool isIntro)
         {
-            double visualProgress = UsesClassicGameplayProgress ? Math.Clamp(progress, 0, 1) : progress;
-            bar.ProgressOverride = UsesClassicGameplayProgress ? visualProgress : null;
-            bar.Progress = isIntro ? 0 : visualProgress;
+            bar.Progress = isIntro ? 0 : progress;
         }
     }
 }

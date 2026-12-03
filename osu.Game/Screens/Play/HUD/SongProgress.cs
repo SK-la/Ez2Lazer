@@ -3,14 +3,12 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
-using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.UI;
 using osu.Game.Skinning;
@@ -56,19 +54,7 @@ namespace osu.Game.Screens.Play.HUD
             {
                 objects = value;
 
-                if (UsesClassicGameplayProgress)
-                {
-                    HitObject[] hitObjects = objects.ToArray();
-                    objects = hitObjects;
-
-                    (FirstHitTime, LastHitTime) = hitObjects.Length == 0
-                        ? (0, 0)
-                        : (hitObjects[0].StartTime, hitObjects.Max(hitObject => hitObject.GetEndTime()));
-                }
-                else
-                {
-                    (FirstHitTime, LastHitTime) = BeatmapExtensions.CalculatePlayableBounds(objects);
-                }
+                (FirstHitTime, LastHitTime) = BeatmapExtensions.CalculatePlayableBounds(objects);
 
                 UpdateObjects(objects);
             }
@@ -85,8 +71,6 @@ namespace osu.Game.Screens.Play.HUD
 
         protected double LastHitTime { get; private set; }
 
-        protected bool UsesClassicGameplayProgress { get; private set; }
-
         /// <summary>
         /// Called every update frame with current progress information.
         /// </summary>
@@ -101,14 +85,7 @@ namespace osu.Game.Screens.Play.HUD
         {
             if (drawableRuleset != null)
             {
-                UsesClassicGameplayProgress = drawableRuleset.Mods.Any(mod => mod is IUseClassicGameplayProgress);
-
-                if (UsesClassicGameplayProgress)
-                {
-                    Interactive.Value = false;
-                    Interactive.Disabled = true;
-                }
-                else if (player?.Configuration.AllowUserInteraction == true)
+                if (player?.Configuration.AllowUserInteraction == true)
                     ((IBindable<bool>)Interactive).BindTo(drawableRuleset.HasReplayLoaded);
 
                 Objects = drawableRuleset.Objects;
@@ -125,12 +102,6 @@ namespace osu.Game.Screens.Play.HUD
 
             if (objects == null)
                 return;
-
-            if (UsesClassicGameplayProgress)
-            {
-                UpdateProgress(CalculateClassicGameplayProgress(FrameStableClock.CurrentTime, FirstHitTime, LastHitTime, GameplayClock.StartTime), false);
-                return;
-            }
 
             double currentTime = Math.Min(FrameStableClock.CurrentTime, LastHitTime);
 
@@ -155,23 +126,6 @@ namespace osu.Game.Screens.Play.HUD
                 else
                     UpdateProgress(objectOffsetCurrent / objectDuration, false);
             }
-        }
-
-        internal static double CalculateClassicGameplayProgress(double currentTime, double firstHitTime, double lastHitTime, double gameplayStartTime)
-        {
-            int first = unchecked((int)firstHitTime);
-            int last = unchecked((int)lastHitTime);
-            int leadInTime = Math.Max(0, unchecked((int)-gameplayStartTime));
-            int introDuration = unchecked(leadInTime + first);
-            int objectDuration = unchecked(last - first);
-
-            int time = unchecked((int)currentTime);
-
-            float progress = time <= first
-                ? -1 + ((float)time + leadInTime) / introDuration
-                : ((float)time - first) / objectDuration;
-
-            return Math.Clamp(progress, -2, 1);
         }
     }
 }

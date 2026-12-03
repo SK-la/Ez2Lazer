@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -101,15 +100,6 @@ namespace osu.Game.Screens.Play.HUD
             ShowTime.BindValueChanged(_ => updateTimeVisibility(), true);
             AccentColour.BindValueChanged(_ => Colour = AccentColour.Value, true);
 
-            if (UsesClassicGameplayProgress)
-            {
-                info.Hide();
-                graph.Hide();
-                graph.Height = 0;
-                bar.Height = bottom_bar_height;
-                content.Height = bottom_bar_height;
-            }
-
             base.LoadComplete();
         }
 
@@ -125,19 +115,12 @@ namespace osu.Game.Screens.Play.HUD
 
         protected override void UpdateProgress(double progress, bool isIntro)
         {
-            bar.ProgressOverride = UsesClassicGameplayProgress ? Math.Clamp(progress, 0, 1) : null;
-            graph.Progress = isIntro || UsesClassicGameplayProgress ? 0 : (int)(graph.ColumnCount * progress);
+            graph.Progress = isIntro ? 0 : (int)(graph.ColumnCount * progress);
         }
 
         protected override void Update()
         {
             base.Update();
-
-            if (UsesClassicGameplayProgress)
-            {
-                content.Height = bottom_bar_height;
-                return;
-            }
 
             // to prevent unnecessary invalidations of the song progress graph due to changes in size, apply tolerance when updating the height.
             float newHeight = bottom_bar_height + graph_height + handle_size.Y + info.Height - graph.Y;
@@ -155,27 +138,24 @@ namespace osu.Game.Screens.Play.HUD
 
         private void updateGraphVisibility()
         {
-            bool showGraph = ShowGraph.Value && !UsesClassicGameplayProgress;
-            float barHeight = bottom_bar_height + (UsesClassicGameplayProgress ? 0 : handle_size.Y);
+            float barHeight = bottom_bar_height + handle_size.Y;
 
-            bar.ResizeHeightTo(showGraph ? barHeight + graph_height : barHeight, transition_duration, Easing.In);
-            graph.FadeTo(showGraph ? 1 : 0, transition_duration, Easing.In);
+            bar.ResizeHeightTo(ShowGraph.Value ? barHeight + graph_height : barHeight, transition_duration, Easing.In);
+            graph.FadeTo(ShowGraph.Value ? 1 : 0, transition_duration, Easing.In);
 
             updateInfoMargin();
         }
 
         private void updateTimeVisibility()
         {
-            info.FadeTo(ShowTime.Value && !UsesClassicGameplayProgress ? 1 : 0, transition_duration, Easing.In);
+            info.FadeTo(ShowTime.Value ? 1 : 0, transition_duration, Easing.In);
 
             updateInfoMargin();
         }
 
         private void updateInfoMargin()
         {
-            float finalMargin = UsesClassicGameplayProgress
-                ? 0
-                : bottom_bar_height + (Interactive.Value ? handle_size.Y : 0) + (ShowGraph.Value ? graph_height : 0);
+            float finalMargin = bottom_bar_height + (Interactive.Value ? handle_size.Y : 0) + (ShowGraph.Value ? graph_height : 0);
             info.TransformTo(nameof(info.Margin), new MarginPadding { Bottom = finalMargin }, transition_duration, Easing.In);
         }
     }

@@ -21,6 +21,7 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Resources;
@@ -33,7 +34,7 @@ namespace osu.Game.Tests
     [TestFixture]
     [Platform("Win")]
     [NonParallelizable]
-    public class Aspire19ZzGraphicsTest
+    public partial class Aspire19ZzGraphicsTest
     {
         [Test]
         [Explicit("Requires a Windows D3D11 device.")]
@@ -63,17 +64,19 @@ namespace osu.Game.Tests
             Assert.That(deviceDescription, Does.Contain("Direct3D11"));
             Assert.That(game.CompletedGameplayRender, Is.True, game.Failure?.ToString());
             Assert.That(game.GameplayTrackStarted, Is.True);
+            Assert.That(game.AspireProgressConfigured, Is.True);
             Assert.That(game.RenderedGameplayFrames > 3, Is.True);
-            Assert.That(game.MaximumGameplayUpdateFrameTime, Is.LessThan(250), $"Maximum gameplay update frame: {game.MaximumGameplayUpdateFrameTime:F1}ms.");
-            Assert.That(game.MaximumGameplayDrawFrameTime, Is.LessThan(250), $"Maximum gameplay draw frame: {game.MaximumGameplayDrawFrameTime:F1}ms.");
+            Assert.That(game.MaximumGameplayUpdateFrameTime, Is.LessThan(250), $"Maximum gameplay update frame: {game.MaximumGameplayUpdateFrameTime:F1}ms. Slow frames: {game.SlowGameplayFrames}");
+            Assert.That(game.MaximumGameplayDrawFrameTime, Is.LessThan(250), $"Maximum gameplay draw frame: {game.MaximumGameplayDrawFrameTime:F1}ms. Slow frames: {game.SlowGameplayFrames}");
         }
 
-        private sealed class AspireGraphicsGame : OsuGameTestScene.TestOsuGame
+        private sealed partial class AspireGraphicsGame : OsuGameTestScene.TestOsuGame
         {
             private static readonly TimeSpan run_timeout = TimeSpan.FromMinutes(10);
 
             private readonly System.Diagnostics.Stopwatch elapsed = System.Diagnostics.Stopwatch.StartNew();
             private readonly string rendererStatePath;
+            private readonly StringBuilder slowGameplayFrames = new StringBuilder();
 
             private TestSoloSongSelect? songSelect;
             private Task<IEnumerable<Live<BeatmapSetInfo>>>? importTask;
@@ -100,7 +103,11 @@ namespace osu.Game.Tests
 
             public double MaximumGameplayDrawFrameTime => maximumGameplayDrawFrameTime;
 
+            public string SlowGameplayFrames => slowGameplayFrames.ToString();
+
             public bool GameplayTrackStarted { get; private set; }
+
+            public bool AspireProgressConfigured { get; private set; }
 
             public AspireGraphicsGame(Storage storage, string rendererStatePath)
                 : base(storage, new DummyAPIAccess())
@@ -202,10 +209,20 @@ namespace osu.Game.Tests
                             if (player?.IsLoaded != true)
                                 return;
 
+                            configureAspireProgress();
+
                             Interlocked.Increment(ref gameplayFrames);
-                            maximumGameplayUpdateFrameTime = Math.Max(maximumGameplayUpdateFrameTime, Host.UpdateThread.Clock.ElapsedFrameTime);
-                            maximumGameplayDrawFrameTime = Math.Max(maximumGameplayDrawFrameTime, Host.DrawThread.Clock.ElapsedFrameTime);
-                            Volatile.Write(ref lastGameplayTrackTime, gameplayTrack?.CurrentTime ?? 0);
+                            double trackTime = gameplayTrack?.CurrentTime ?? 0;
+                            double updateFrameTime = Host.UpdateThread.Clock.ElapsedFrameTime;
+                            double drawFrameTime = Host.DrawThread.Clock.ElapsedFrameTime;
+
+                            maximumGameplayUpdateFrameTime = Math.Max(maximumGameplayUpdateFrameTime, updateFrameTime);
+                            maximumGameplayDrawFrameTime = Math.Max(maximumGameplayDrawFrameTime, drawFrameTime);
+
+                            if (updateFrameTime > 100 || drawFrameTime > 100)
+                                slowGameplayFrames.AppendLine($"{trackTime:F0}ms: update={updateFrameTime:F1}ms, draw={drawFrameTime:F1}ms");
+
+                            Volatile.Write(ref lastGameplayTrackTime, trackTime);
                             GameplayTrackStarted |= gameplayTrack?.IsRunning == true;
                             currentPhase = GameplayTrackStarted
                                 ? "playing 19ZZ to the natural track end"
@@ -232,6 +249,35 @@ namespace osu.Game.Tests
             {
                 Interlocked.CompareExchange(ref failure, exception, null);
                 Exit();
+            }
+
+            private void configureAspireProgress()
+            {
+                if (AspireProgressConfigured)
+                    return;
+
+                SongProgress[] progressComponents = player!.ChildrenOfType<SongProgress>().Where(progress => progress.IsPresent).ToArray();
+
+                if (progressComponents.Length == 0)
+                    return;
+
+                if (progressComponents.Length != 1)
+                    throw new InvalidOperationException($"Expected one gameplay progress component, found {progressComponents.Length}.");
+
+                SongProgress progress = progressComponents[0];
+
+                SongProgressBar bar = progress.ChildrenOfType<SongProgressBar>().Single();
+
+                if (!progress.Interactive.Value)
+                    throw new InvalidOperationException("The Aspire progress bar did not allow replay seeking.");
+
+                if (!progress.HandlePositionalInput)
+                    throw new InvalidOperationException("The Aspire progress component did not receive positional input.");
+
+                if (bar.StartTime != 0 || bar.EndTime != gameplayTrack!.Length)
+                    throw new InvalidOperationException($"The Aspire seek range was {bar.StartTime}..{bar.EndTime}, expected 0..{gameplayTrack!.Length}.");
+
+                AspireProgressConfigured = true;
             }
 
             public bool HandleHostException(Exception exception)
@@ -421,7 +467,7 @@ namespace osu.Game.Tests
             }
         }
 
-        private sealed class TestSoloSongSelect : SoloSongSelect
+        private sealed partial class TestSoloSongSelect : SoloSongSelect
         {
             public void StartGameplay() => OnStart();
         }

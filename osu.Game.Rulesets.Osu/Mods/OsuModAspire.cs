@@ -3,9 +3,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
@@ -13,6 +15,9 @@ using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Beatmaps;
 using osu.Game.Rulesets.Osu.EzOsu.StableClassic;
 using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
+using osu.Game.Skinning;
 using osuTK;
 
 namespace osu.Game.Rulesets.Osu.Mods
@@ -31,7 +36,7 @@ namespace osu.Game.Rulesets.Osu.Mods
     /// 谱面行为与改动前完全一致。
     /// </para>
     /// </remarks>
-    public class OsuModAspire : Mod, IApplicableAfterBeatmapConversion, IEzApplyOrder, ICreateReplayData, IConditionalReplayGeneration, IIncompatibleWithAdaptiveSpeed, ICompleteGameplayOnTrackEnd, IUseClassicGameplayStartTime, IUseClassicGameplayProgress, IUseClassicBeatmapLength
+    public class OsuModAspire : Mod, IApplicableAfterBeatmapConversion, IEzApplyOrder, ICreateReplayData, IConditionalReplayGeneration, IIncompatibleWithAdaptiveSpeed, ICompleteGameplayOnTrackEnd, IUseClassicGameplayStartTime, IUseClassicGameplayProgress, IUseClassicBeatmapLength, IApplicableToHUD
     {
         public override string Name => "Aspire";
 
@@ -114,5 +119,30 @@ namespace osu.Game.Rulesets.Osu.Mods
 
         public ModReplayData CreateReplayData(IBeatmap beatmap, IReadOnlyList<Mod> mods)
             => new ModReplayData(new OsuAspireAutoGenerator(beatmap, mods).Generate(), new ModCreatedUser { Username = "Aspire" });
+
+        public void ApplyToHUD(HUDOverlay overlay)
+        {
+            SkinnableContainer[] hudContainers = overlay.ChildrenOfType<SkinnableContainer>()
+                                                       .Where(container => container.Lookup.Lookup == GlobalSkinnableContainers.MainHUDComponents)
+                                                       .ToArray();
+
+            overlay.Add(new AspireSongProgress());
+
+            foreach (SkinnableContainer container in hudContainers)
+            {
+                container.OnComponentsLoaded += _ => hideProgressComponents(overlay);
+            }
+
+            hideProgressComponents(overlay);
+        }
+
+        private static void hideProgressComponents(HUDOverlay overlay)
+        {
+            foreach (SongProgress component in overlay.ChildrenOfType<SongProgress>())
+            {
+                if (component is not AspireSongProgress)
+                    component.Hide();
+            }
+        }
     }
 }
