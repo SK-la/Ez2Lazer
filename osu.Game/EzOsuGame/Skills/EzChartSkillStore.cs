@@ -1264,7 +1264,8 @@ namespace osu.Game.EzOsuGame.Skills
 
                 if (!result.RequiresStore)
                 {
-                    if (r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live && live.EzRatingData.SunnySR < 0)
+                    if (r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live
+                        && (live.EzRatingData.SunnySR < 0 || live.EzRatingData.SunnyPP < 0))
                         EzRatingWriter.MarkProcessingFailed(live, EzAnalysisSystem.SSR);
 
                     return SunnyMaintenanceApplyOutcome.Processed;

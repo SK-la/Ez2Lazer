@@ -91,8 +91,8 @@ namespace osu.Game.EzOsuGame.Analysis
         /// Marks a chart as tried-and-failed so automatic backfill skips it until a manual rebuild clears the stamp.
         /// </summary>
         /// <remarks>
-        /// Writes <c>0</c> (not <c>-1</c>): the pass selects on <c>&lt; 0</c>, so zero is settled. Both halves are
-        /// stamped together so a failed calculation does not leave a missing PP retry behind.
+        /// Writes <c>0</c> (not <c>-1</c>) to missing columns: the pass selects on <c>&lt; 0</c>, so zero is settled.
+        /// Sunny preserves a stored half when only the other half failed to compute.
         /// </remarks>
         public static void MarkProcessingFailed(BeatmapInfo beatmap, EzAnalysisSystem system)
         {
@@ -105,7 +105,12 @@ namespace osu.Game.EzOsuGame.Analysis
                     break;
 
                 case EzAnalysisSystem.SSR:
-                    Write(beatmap, system, 0, 0);
+                    if (beatmap.EzRatingData.SunnySR < 0)
+                        WriteSR(beatmap, system, 0);
+
+                    if (beatmap.EzRatingData.SunnyPP < 0)
+                        WritePP(beatmap, system, 0);
+
                     break;
             }
         }
