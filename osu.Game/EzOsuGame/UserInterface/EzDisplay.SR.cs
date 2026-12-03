@@ -14,9 +14,10 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Utils;
 using osuTK;
-#if DEBUG
-using osu.Framework.Extensions.LocalisationExtensions;
-#endif
+
+// #if DEBUG
+// using osu.Framework.Extensions.LocalisationExtensions;
+// #endif
 
 namespace osu.Game.EzOsuGame.UserInterface
 {
@@ -172,11 +173,11 @@ namespace osu.Game.EzOsuGame.UserInterface
             }
             else
             {
-#if DEBUG
-                srText.Text = sr.Value.FloorToDecimalDigits(4).ToLocalisableString("0.0000");
-#else
-                srText.Text = sr.Value.FormatStarRating();
-#endif
+// #if DEBUG
+//                 srText.Text = sr.Value.FloorToDecimalDigits(4).ToLocalisableString("0.0000");
+// #else
+srText.Text = sr.Value.FormatStarRating();
+// #endif
             }
 
             background.Colour = colours.ForStarDifficulty(sr.Value);

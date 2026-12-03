@@ -3,16 +3,17 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.UserInterface
 {
@@ -33,9 +34,9 @@ namespace osu.Game.EzOsuGame.UserInterface
             set => current.Current = value;
         }
 
-        private readonly Box background;
-        private readonly SpriteIcon icon;
-        private readonly OsuSpriteText text;
+        // private readonly SpriteIcon icon;
+        private readonly OsuSpriteText ppText;
+        private readonly OsuSpriteText valueText;
 
         public EzDisplayPP(StarRatingDisplaySize size = StarRatingDisplaySize.Regular)
         {
@@ -54,9 +55,10 @@ namespace osu.Game.EzOsuGame.UserInterface
                 AutoSizeAxes = Axes.Both,
                 Children = new Drawable[]
                 {
-                    background = new Box
+                    new Box
                     {
                         RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex("303d47"),
                     },
                     new GridContainer
                     {
@@ -75,21 +77,31 @@ namespace osu.Game.EzOsuGame.UserInterface
                         {
                             new[]
                             {
-                                icon = new SpriteIcon
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    Icon = FontAwesome.Solid.Bolt,
-                                    Size = new Vector2(8f),
-                                },
-                                Empty(),
-                                text = new OsuSpriteText
+                                // icon = new SpriteIcon
+                                // {
+                                //     Anchor = Anchor.Centre,
+                                //     Origin = Anchor.Centre,
+                                //     Icon = FontAwesome.Solid.Bolt,
+                                //     Size = new Vector2(8f),
+                                // },
+                                ppText = new OsuSpriteText
                                 {
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
                                     Margin = new MarginPadding { Bottom = 1.5f },
                                     Spacing = new Vector2(-1.4f),
                                     Font = OsuFont.Torus.With(size: 14.4f, weight: FontWeight.Bold, fixedWidth: true),
+                                    Text = "PP",
+                                },
+                                Empty(),
+                                valueText = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    Margin = new MarginPadding { Bottom = 1.5f },
+                                    Spacing = new Vector2(-1.4f),
+                                    Font = OsuFont.Torus.With(size: 14.4f, weight: FontWeight.Bold, fixedWidth: true),
+                                    Colour = Color4.LightSteelBlue,
                                     Shadow = false,
                                 },
                             }
@@ -102,9 +114,9 @@ namespace osu.Game.EzOsuGame.UserInterface
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
         {
-            background.Colour = colours.BlueDarker;
-            icon.Colour = colours.YellowLight;
-            text.Colour = colours.YellowLight;
+            // background.Colour = colours.BlueDarker;
+            ppText.Colour = colours.PurpleLightAlternative;
+            // valueText.Colour = colours.YellowLight;
         }
 
         protected override void LoadComplete()
@@ -117,11 +129,11 @@ namespace osu.Game.EzOsuGame.UserInterface
         {
             if (value == null || !double.IsFinite(value.Value) || value.Value < 0)
             {
-                text.Text = "-";
+                valueText.Text = "-";
                 return;
             }
 
-            text.Text = value.Value.ToLocalisableString("N0");
+            valueText.Text = value.Value.ToLocalisableString("N0");
         }
     }
 }
