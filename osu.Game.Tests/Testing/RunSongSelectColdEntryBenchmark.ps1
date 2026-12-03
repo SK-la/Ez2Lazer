@@ -214,7 +214,7 @@ try
 
             $expectedPoolInitialSize = if ($mode -eq 'optimized')
             {
-                '8,8,8,8,11,9,8'
+                '8,1,8,1,11,9,8'
             }
             else
             {
