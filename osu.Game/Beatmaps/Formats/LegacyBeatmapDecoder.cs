@@ -42,6 +42,8 @@ namespace osu.Game.Beatmaps.Formats
         /// </summary>
         public const int MAX_MANIA_KEY_COUNT = 18;
 
+        private static readonly NumberFormatInfo legacyNumberFormat = CultureInfo.GetCultureInfo("en-US").NumberFormat;
+
         internal static RulesetStore? RulesetStore;
 
         private Beatmap beatmap = null!;
@@ -504,7 +506,15 @@ namespace osu.Game.Beatmaps.Formats
 
             try
             {
-                beatLength = Parsing.ParseDouble(split[1].Trim(), parseLimit: double.MaxValue, allowNaN: true);
+                string beatLengthString = split[1].Trim();
+
+                // Preserve the infinity symbol accepted by legacy timing files.
+                if (beatLengthString == legacyNumberFormat.PositiveInfinitySymbol)
+                    beatLength = double.PositiveInfinity;
+                else if (beatLengthString == legacyNumberFormat.NegativeInfinitySymbol)
+                    beatLength = double.NegativeInfinity;
+                else
+                    beatLength = Parsing.ParseDouble(beatLengthString, parseLimit: double.MaxValue, allowNaN: true);
             }
             catch (FormatException)
             {

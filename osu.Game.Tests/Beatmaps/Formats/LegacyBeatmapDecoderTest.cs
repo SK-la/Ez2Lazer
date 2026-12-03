@@ -1283,11 +1283,13 @@ SliderTickRate:1
 
             var decoded = decode(contents);
             var nanTimingPoint = decoded.ControlPointInfo.TimingPoints.Single(point => point.Time == -65053);
+            var infiniteTimingPoint = decoded.ControlPointInfo.TimingPoints.Single(point => point.Time == 100);
 
             Assert.That(double.IsNaN(nanTimingPoint.ParsedBeatLength!.Value), Is.True);
+            Assert.That(infiniteTimingPoint.ParsedBeatLength, Is.EqualTo(double.PositiveInfinity));
             Assert.That(decoded.ControlPointInfo.BPMMaximum, Is.EqualTo(120));
             Assert.That(decoded.ControlPointInfo.BPMMinimum, Is.EqualTo(120));
-            Assert.That(decoded.ControlPointInfo.TimingPoints.Any(point => point.Time == 100), Is.False);
+            Assert.That(infiniteTimingPoint.BeatLength, Is.EqualTo(infiniteTimingPoint.BeatLengthBindable.MaxValue));
             Assert.That(decoded.HitObjects, Has.Count.EqualTo(1));
         }
 
