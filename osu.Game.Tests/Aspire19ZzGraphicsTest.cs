@@ -64,6 +64,8 @@ namespace osu.Game.Tests
             Assert.That(game.CompletedGameplayRender, Is.True, game.Failure?.ToString());
             Assert.That(game.GameplayTrackStarted, Is.True);
             Assert.That(game.RenderedGameplayFrames > 3, Is.True);
+            Assert.That(game.MaximumGameplayUpdateFrameTime, Is.LessThan(250), $"Maximum gameplay update frame: {game.MaximumGameplayUpdateFrameTime:F1}ms.");
+            Assert.That(game.MaximumGameplayDrawFrameTime, Is.LessThan(250), $"Maximum gameplay draw frame: {game.MaximumGameplayDrawFrameTime:F1}ms.");
         }
 
         private sealed class AspireGraphicsGame : OsuGameTestScene.TestOsuGame
@@ -81,6 +83,8 @@ namespace osu.Game.Tests
             private Player? player;
             private Track? gameplayTrack;
             private int gameplayFrames;
+            private double maximumGameplayUpdateFrameTime;
+            private double maximumGameplayDrawFrameTime;
             private int state;
             private Exception? failure;
             private string currentPhase = "game startup";
@@ -91,6 +95,10 @@ namespace osu.Game.Tests
             public Exception? Failure => Volatile.Read(ref failure);
 
             public int RenderedGameplayFrames => Volatile.Read(ref gameplayFrames);
+
+            public double MaximumGameplayUpdateFrameTime => maximumGameplayUpdateFrameTime;
+
+            public double MaximumGameplayDrawFrameTime => maximumGameplayDrawFrameTime;
 
             public bool GameplayTrackStarted { get; private set; }
 
@@ -195,6 +203,8 @@ namespace osu.Game.Tests
                                 return;
 
                             Interlocked.Increment(ref gameplayFrames);
+                            maximumGameplayUpdateFrameTime = Math.Max(maximumGameplayUpdateFrameTime, Host.UpdateThread.Clock.ElapsedFrameTime);
+                            maximumGameplayDrawFrameTime = Math.Max(maximumGameplayDrawFrameTime, Host.DrawThread.Clock.ElapsedFrameTime);
                             Volatile.Write(ref lastGameplayTrackTime, gameplayTrack?.CurrentTime ?? 0);
                             GameplayTrackStarted |= gameplayTrack?.IsRunning == true;
                             currentPhase = GameplayTrackStarted
