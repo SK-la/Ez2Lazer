@@ -35,6 +35,7 @@ namespace osu.Game.Graphics.Carousel
     internal static class CarouselTestConfiguration
     {
         internal static bool EnablePerformanceInstrumentation { get; set; }
+        internal static bool TrackContentReadinessForTest { get; set; }
     }
 
     /// <summary>
@@ -350,6 +351,9 @@ namespace osu.Game.Graphics.Carousel
         #region Initialisation
 
         protected readonly ScrollContainer Scroll;
+        internal double MaxPanelContainerUpdateSubtreeMsForTest => Scroll.MaxPanelContainerUpdateSubtreeMsForTest;
+        internal long MaxPanelContainerUpdateSubtreeAtTimestampForTest => Scroll.MaxPanelContainerUpdateSubtreeAtTimestampForTest;
+        internal void ResetPanelContainerUpdateSubtreeMeasurementForTest() => Scroll.ResetPanelContainerUpdateSubtreeMeasurementForTest();
 
         protected Carousel()
         {
@@ -397,8 +401,24 @@ namespace osu.Game.Graphics.Carousel
         internal double MaxFilterStageMsForTest { get; private set; }
         internal string MaxFilterStageNameForTest { get; private set; } = string.Empty;
         internal long[] LastFilterStageAllocatedBytesForTest { get; private set; } = Array.Empty<long>();
+
         internal string FilterStageAllocationSummaryForTest
-            => string.Join(",", Filters.Select((filter, index) => $"{filter.GetType().Name}={LastFilterStageAllocatedBytesForTest[index]}B"));
+        {
+            get
+            {
+                ICarouselFilter[] filters = Filters.ToArray();
+                long[] allocations = LastFilterStageAllocatedBytesForTest;
+
+                if (allocations.Length == 0)
+                    return filters.Length == 0 ? "none" : "disabled";
+
+                if (filters.Length != allocations.Length)
+                    return "unavailable";
+
+                return string.Join(",", filters.Select((filter, index) => $"{filter.GetType().Name}={allocations[index]}B"));
+            }
+        }
+
         internal double MaxFilterCompletionMs { get; private set; }
         internal double MaxHandleFilterCompletedMs { get; private set; }
         internal double MaxFilterSelectionRefreshMsForTest { get; private set; }

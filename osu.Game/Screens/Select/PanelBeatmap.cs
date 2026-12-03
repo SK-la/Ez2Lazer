@@ -398,6 +398,15 @@ namespace osu.Game.Screens.Select
                 MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
         }
 
+        internal override void ResetPerformanceMeasurementsForTest()
+        {
+            base.ResetPerformanceMeasurementsForTest();
+            MaxLoadCompleteMsForTest = 0;
+            MaxPrepareForUseMsForTest = 0;
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+        }
+
         /// <summary>
         /// Paints the Ez star and pp pills: the selected system's values, resolved by the analysis cache.
         /// </summary>

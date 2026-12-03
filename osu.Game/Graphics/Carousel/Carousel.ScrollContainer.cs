@@ -39,7 +39,11 @@ namespace osu.Game.Graphics.Carousel
             public Action? OnListStart { get; init; }
             public Action? OnListEnd { get; init; }
 
+            private readonly MeasuredPanelContainer measuredPanels;
             public readonly Container Panels;
+            internal double MaxPanelContainerUpdateSubtreeMsForTest => measuredPanels.MaxUpdateSubtreeMsForTest;
+            internal long MaxPanelContainerUpdateSubtreeAtTimestampForTest => measuredPanels.MaxUpdateSubtreeAtTimestampForTest;
+            internal void ResetPanelContainerUpdateSubtreeMeasurementForTest() => measuredPanels.ResetMeasurementForTest();
 
             public void SetLayoutHeight(float height) => Panels.Height = height;
 
@@ -54,11 +58,44 @@ namespace osu.Game.Graphics.Carousel
             {
                 // Managing our own custom layout within ScrollContent causes feedback with public ScrollContainer calculations,
                 // so we must maintain one level of separation from ScrollContent.
-                base.Add(Panels = new Container
+                measuredPanels = new MeasuredPanelContainer
                 {
                     Name = "Layout content",
                     RelativeSizeAxes = Axes.X,
-                });
+                };
+                base.Add(Panels = measuredPanels);
+            }
+
+            private sealed partial class MeasuredPanelContainer : Container
+            {
+                internal double MaxUpdateSubtreeMsForTest { get; private set; }
+                internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+                internal void ResetMeasurementForTest()
+                {
+                    MaxUpdateSubtreeMsForTest = 0;
+                    MaxUpdateSubtreeAtTimestampForTest = 0;
+                }
+
+                public override bool UpdateSubTree()
+                {
+                    long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                    bool updated = base.UpdateSubTree();
+
+                    if (updateStart == 0)
+                        return updated;
+
+                    long updateEnd = Stopwatch.GetTimestamp();
+                    double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                    if (updateMs > MaxUpdateSubtreeMsForTest)
+                    {
+                        MaxUpdateSubtreeMsForTest = updateMs;
+                        MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                    }
+
+                    return updated;
+                }
             }
 
             public override void OffsetScrollPosition(double offset)

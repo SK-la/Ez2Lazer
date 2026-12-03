@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
@@ -36,6 +37,9 @@ namespace osu.Game.Screens.Select
 
         protected const float DURATION = 400;
 
+        internal double MaxAnyPanelUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxAnyPanelUpdateSubtreeAtTimestampForTest { get; private set; }
+
         protected float PanelXOffset { get; init; }
 
         private Container backgroundContainer = null!;
@@ -63,6 +67,32 @@ namespace osu.Game.Screens.Select
         public Drawable Background
         {
             set => backgroundContainer.Child = value;
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxAnyPanelUpdateSubtreeMsForTest)
+            {
+                MaxAnyPanelUpdateSubtreeMsForTest = updateMs;
+                MaxAnyPanelUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
+
+        internal virtual void ResetPerformanceMeasurementsForTest()
+        {
+            MaxAnyPanelUpdateSubtreeMsForTest = 0;
+            MaxAnyPanelUpdateSubtreeAtTimestampForTest = 0;
         }
 
         public Drawable Icon
@@ -367,6 +397,9 @@ namespace osu.Game.Screens.Select
 
         protected override void PrepareForUse()
         {
+            if (CarouselTestConfiguration.EnablePerformanceInstrumentation)
+                ResetPerformanceMeasurementsForTest();
+
             base.PrepareForUse();
 
             // Slightly offset the flash animation based on the panel depth.

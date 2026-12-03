@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
@@ -71,7 +73,8 @@ namespace osu.Game.Screens.Select
             private EzDisplayKpc ezDisplayKpc = null!;
             private SpreadDisplay spreadDisplay = null!;
 
-            private GridContainer ratingAndNameContainer = null!;
+            private MeasuredGridContainer ratingAndNameContainer = null!;
+            private MeasuredGridContainer difficultyStatisticsContainer = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
 
@@ -81,6 +84,25 @@ namespace osu.Game.Screens.Select
             private readonly Bindable<StarDifficulty> liveDifficulty = new Bindable<StarDifficulty>();
             private CancellationTokenSource? difficultyStatisticsCancellationSource;
             private int difficultyStatisticsGeneration;
+
+            internal double MaxUpdateSubtreeMsForTest { get; private set; }
+            internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+            internal double MaxUpdateDisplayMsForTest { get; private set; }
+            internal long MaxUpdateDisplayAtTimestampForTest { get; private set; }
+
+            internal string GetInnerUpdateSubtreeSummaryForTest(Func<long, double> elapsedSinceEntry)
+                => $"rating={ratingAndNameContainer.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(ratingAndNameContainer.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+                   + $"statistics={difficultyStatisticsContainer.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(difficultyStatisticsContainer.MaxUpdateSubtreeAtTimestampForTest):F1}ms";
+
+            internal void ResetPerformanceMeasurementsForTest()
+            {
+                MaxUpdateSubtreeMsForTest = 0;
+                MaxUpdateSubtreeAtTimestampForTest = 0;
+                MaxUpdateDisplayMsForTest = 0;
+                MaxUpdateDisplayAtTimestampForTest = 0;
+                ratingAndNameContainer.ResetMeasurementForTest();
+                difficultyStatisticsContainer.ResetMeasurementForTest();
+            }
 
             protected override void Dispose(bool isDisposing)
             {
@@ -97,6 +119,26 @@ namespace osu.Game.Screens.Select
             {
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
+            }
+
+            public override bool UpdateSubTree()
+            {
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                bool updated = base.UpdateSubTree();
+
+                if (updateStart == 0)
+                    return updated;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxUpdateSubtreeMsForTest)
+                {
+                    MaxUpdateSubtreeMsForTest = updateMs;
+                    MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                }
+
+                return updated;
             }
 
             [BackgroundDependencyLoader]
@@ -116,7 +158,7 @@ namespace osu.Game.Screens.Select
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            new ShearAligningWrapper(ratingAndNameContainer = new GridContainer
+                            new ShearAligningWrapper(ratingAndNameContainer = new MeasuredGridContainer
                             {
                                 Shear = -OsuGame.SHEAR,
                                 AlwaysPresent = true,
@@ -215,7 +257,7 @@ namespace osu.Game.Screens.Select
                                             RelativeSizeAxes = Axes.Both,
                                             Colour = colourProvider.Background5.Opacity(0.8f),
                                         },
-                                        new GridContainer
+                                        difficultyStatisticsContainer = new MeasuredGridContainer
                                         {
                                             RelativeSizeAxes = Axes.X,
                                             AutoSizeAxes = Axes.Y,
@@ -295,6 +337,7 @@ namespace osu.Game.Screens.Select
 
             private void updateDisplay()
             {
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
                 cancellationSource?.Cancel();
                 cancellationSource = new CancellationTokenSource();
 
@@ -335,6 +378,18 @@ namespace osu.Game.Screens.Select
 
                 updateCountStatistics(cancellationSource.Token);
                 updateDifficultyStatistics();
+
+                if (updateStart != 0)
+                {
+                    long updateEnd = Stopwatch.GetTimestamp();
+                    double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                    if (updateMs > MaxUpdateDisplayMsForTest)
+                    {
+                        MaxUpdateDisplayMsForTest = updateMs;
+                        MaxUpdateDisplayAtTimestampForTest = updateEnd;
+                    }
+                }
             }
 
             private void applyOfficialPerformance(StarDifficulty starDifficulty)
@@ -346,6 +401,38 @@ namespace osu.Game.Screens.Select
                 }
 
                 applyVariantPerformance(beatmap.Value.BeatmapInfo, starDifficulty);
+            }
+
+            private sealed partial class MeasuredGridContainer : GridContainer
+            {
+                internal double MaxUpdateSubtreeMsForTest { get; private set; }
+                internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+                internal void ResetMeasurementForTest()
+                {
+                    MaxUpdateSubtreeMsForTest = 0;
+                    MaxUpdateSubtreeAtTimestampForTest = 0;
+                }
+
+                public override bool UpdateSubTree()
+                {
+                    long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                    bool updated = base.UpdateSubTree();
+
+                    if (updateStart == 0)
+                        return updated;
+
+                    long updateEnd = Stopwatch.GetTimestamp();
+                    double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                    if (updateMs > MaxUpdateSubtreeMsForTest)
+                    {
+                        MaxUpdateSubtreeMsForTest = updateMs;
+                        MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                    }
+
+                    return updated;
+                }
             }
 
             public void ApplyKpcMetrics(in EzSongSelectAnalysisDisplay.PanelMetrics metrics, double? skillStar)
