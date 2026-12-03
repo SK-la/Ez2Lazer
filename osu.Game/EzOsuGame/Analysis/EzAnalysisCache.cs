@@ -203,6 +203,27 @@ namespace osu.Game.EzOsuGame.Analysis
                     trackedBindablesRefreshRequired = true;
                 }
 
+                if (newBeatmap is BeatmapInfo replacement)
+                {
+                    foreach (var bindable in trackedChartDanBindables)
+                    {
+                        if (!bindable.Beatmap.Equals(oldBeatmap))
+                            continue;
+
+                        bindable.Beatmap = replacement;
+                        trackedBindablesRefreshRequired = true;
+                    }
+
+                    foreach (var bindable in trackedSkillTagBindables)
+                    {
+                        if (!bindable.Beatmap.Equals(oldBeatmap))
+                            continue;
+
+                        bindable.Beatmap = replacement;
+                        trackedBindablesRefreshRequired = true;
+                    }
+                }
+
                 if (trackedBindablesRefreshRequired)
                     Scheduler.AddOnce(updateTrackedBindables);
             }
@@ -1158,7 +1179,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
         private sealed class BindableBeatmapChartDan : Bindable<EzChartDanVerdict?>
         {
-            public readonly BeatmapInfo Beatmap;
+            public BeatmapInfo Beatmap;
             public readonly CancellationToken CancellationToken;
             public int Generation;
 
@@ -1171,7 +1192,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
         private sealed class BindableBeatmapSkillTags : Bindable<EzSkillTag[]>
         {
-            public readonly BeatmapInfo Beatmap;
+            public BeatmapInfo Beatmap;
             public readonly CancellationToken CancellationToken;
             public int Generation;
 

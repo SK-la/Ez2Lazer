@@ -369,6 +369,12 @@ namespace osu.Game.EzOsuGame.LocalProfile
             applyPanelKps(new EzSongSelectAnalysisDisplay.PanelMetrics(lastKpsAvg, lastKpsMax, kpsList.ToArray(), lastManiaSummary));
         }
 
+        protected override void Dispose(bool isDisposing)
+        {
+            clearBeatmapReadouts();
+            base.Dispose(isDisposing);
+        }
+
         public void Clear()
         {
             rankDisplay.Rank = null;

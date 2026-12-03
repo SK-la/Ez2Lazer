@@ -604,6 +604,11 @@ namespace osu.Game.Screens.Select
                 ezAnalysisCancellationSource?.Dispose();
                 ezAnalysisCancellationSource = null;
             }
+            else if (ezAnalysisCancellationSource == null)
+            {
+                // The same panel can become visible again without being recycled.
+                computeEzAnalysis();
+            }
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
