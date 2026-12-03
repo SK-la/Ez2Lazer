@@ -7,10 +7,13 @@ param(
     [int]$Charts = 14752,
     [ValidateRange(1, 16)]
     [int]$OptimizedPanelBudget = 4,
+    [ValidateRange(0, 400)]
+    [int]$OptimizedFilterDelayMs = 0,
     [ValidateRange(60, 600)]
     [int]$VSTestConnectionTimeoutSeconds = 180,
     [switch]$EnablePerformanceDiagnostics,
     [switch]$EnableProgressDiagnostics,
+    [switch]$DisableComponentInstrumentation,
     [switch]$ForceFixtureCompactingGc,
     [switch]$SkipBuild
 )
@@ -68,7 +71,9 @@ $oldRunId = $env:EZ2OSU_SONG_SELECT_BENCHMARK_RUN_ID
 $oldPath = $env:EZ2OSU_SONG_SELECT_BENCHMARK_PATH
 $oldChartCount = $env:EZ2OSU_SONG_SELECT_BENCHMARK_CHART_COUNT
 $oldPanelBudget = $env:EZ2OSU_SONG_SELECT_BENCHMARK_PANEL_BUDGET
+$oldOptimizedFilterDelay = $env:EZ2OSU_SONG_SELECT_BENCHMARK_OPTIMIZED_FILTER_DELAY_MS
 $oldThreadCpuSampling = $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING
+$oldComponentInstrumentation = $env:EZ2OSU_SONG_SELECT_COMPONENT_PERF
 $oldPerformanceDiagnostics = $env:EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS
 $oldProgressDiagnostics = $env:EZ2OSU_SONG_SELECT_PROGRESS_DIAGNOSTICS
 $oldForceFixtureCompactingGc = $env:EZ2OSU_SONG_SELECT_BENCHMARK_FORCE_FIXTURE_GC
@@ -106,6 +111,11 @@ function ConvertTo-ReportValues([string]$Line)
 
 try
 {
+    if ($Pairs -lt 5)
+    {
+        throw 'At least five paired samples are required for performance acceptance.'
+    }
+
     for ($pair = 1; $pair -le $Pairs; $pair++) {
         $modes = if ($pair % 2 -eq 1)
         {
@@ -124,7 +134,23 @@ try
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_PATH = $EntryPath
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_CHART_COUNT = [string]$Charts
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_PANEL_BUDGET = [string]$OptimizedPanelBudget
-            $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING = '1'
+            $env:EZ2OSU_SONG_SELECT_BENCHMARK_OPTIMIZED_FILTER_DELAY_MS = [string]$OptimizedFilterDelayMs
+            $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING = if ($EnablePerformanceDiagnostics)
+            {
+                '1'
+            }
+            else
+            {
+                '0'
+            }
+            if ($DisableComponentInstrumentation)
+            {
+                $env:EZ2OSU_SONG_SELECT_COMPONENT_PERF = '0'
+            }
+            else
+            {
+                Remove-Item Env:EZ2OSU_SONG_SELECT_COMPONENT_PERF -ErrorAction SilentlyContinue
+            }
             if ($EnablePerformanceDiagnostics)
             {
                 $env:EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS = '1'
@@ -195,6 +221,19 @@ try
                 throw "Sample workload does not match -Charts $Charts (sets=$( $workloadValues['sets'] ), difficultiesPerSet=$( $workloadValues['difficultiesPerSet'] ), beatmaps=$( $workloadValues['expectedBeatmaps'] ), carouselItems=$( $workloadValues['carouselItems'] )): $( $sampleFile.FullName )"
             }
 
+            $expectedPanelBudget = if ($mode -in @('optimized', 'control', 'candidate'))
+            {
+                $OptimizedPanelBudget
+            }
+            else
+            {
+                [int]::MaxValue
+            }
+            if ([int]$workloadValues['panelBudget'] -ne $expectedPanelBudget)
+            {
+                throw "Sample panel budget $( $workloadValues['panelBudget'] ) does not match expected $expectedPanelBudget for $mode`: $( $sampleFile.FullName )"
+            }
+
             if (($values['mode'] -ne $mode) -or
                     ([int]$values['pair'] -ne $pair) -or
                     ($values['path'] -ne $EntryPath) -or
@@ -206,13 +245,26 @@ try
                 throw "Sample metadata does not match requested pair/mode/path/workload or fixed zh-CN culture: $( $sampleFile.FullName )"
             }
 
+            $expectedFilterDelay = if ($mode -eq 'optimized')
+            {
+                $OptimizedFilterDelayMs
+            }
+            else
+            {
+                400
+            }
+            if ([double]::Parse($values['filterDelayMs'], [Globalization.CultureInfo]::InvariantCulture) -ne $expectedFilterDelay)
+            {
+                throw "Sample filter delay $( $values['filterDelayMs'] ) does not match expected $expectedFilterDelay for $mode`: $( $sampleFile.FullName )"
+            }
+
             $fixtureCompactingGcPerformed = [bool]::Parse($workloadValues['fixtureCompactingGc'])
             if ($fixtureCompactingGcPerformed -ne [bool]$ForceFixtureCompactingGc)
             {
                 throw "Sample fixture GC mode does not match -ForceFixtureCompactingGc: $( $sampleFile.FullName )"
             }
 
-            $expectedPoolInitialSize = if ($mode -eq 'optimized')
+            $expectedPoolInitialSize = if ($mode -in @('optimized', 'control', 'candidate'))
             {
                 '8,1,8,1,11,9,8'
             }
@@ -229,6 +281,8 @@ try
                 Pair = [int]$values['pair']
                 Mode = $values['mode']
                 Path = $values['path']
+                FilterDelayMs = [double]::Parse($values['filterDelayMs'], [Globalization.CultureInfo]::InvariantCulture)
+                FilterDebounceDelayMs = [int]$values['filterDebounceDelayMs']
                 ProcessId = [int]$values['pid']
                 ProcessStartTimeUtcTicks = [long]$values['processStartTimeUtcTicks']
                 Charts = [int]$workloadValues['expectedBeatmaps']
@@ -264,6 +318,10 @@ try
                 PreloadAllocatedBytes = [long]$values['preloadAllocatedBytes']
                 EntryAllocatedBytes = [long]$values['entryAllocatedBytes']
                 InteractiveAllocatedBytes = [long]$values['interactiveAllocatedBytes']
+                FilterStartAllocatedBytes = [long]$values['filterStartAllocatedBytes']
+                ListReadyAllocatedBytes = [long]$values['listReadyAllocatedBytes']
+                FirstVisiblePanelAllocatedBytes = [long]$values['firstVisiblePanelAllocatedBytes']
+                VisualReadyAllocatedBytes = [long]$values['visualReadyAllocatedBytes']
                 PreloadGen0 = [int]$values['preloadGen0']
                 PreloadGen1 = [int]$values['preloadGen1']
                 PreloadGen2 = [int]$values['preloadGen2']
@@ -274,6 +332,8 @@ try
                 TotalGen0 = [int]$values['totalGen0']
                 TotalGen1 = [int]$values['totalGen1']
                 TotalGen2 = [int]$values['totalGen2']
+                EntryGen0 = [int]$values['entryGen0']
+                EntryGen1 = [int]$values['entryGen1']
                 EntryGen2 = [int]$values['entryGen2']
                 EntryGcPauseMs = [double]::Parse($values['entryGcPauseMs'], [Globalization.CultureInfo]::InvariantCulture)
                 EntryMaxPauseIntervalMs = [double]::Parse($values['entryMaxPauseIntervalMs'], [Globalization.CultureInfo]::InvariantCulture)
@@ -373,7 +433,7 @@ try
                 FilteringAtEntry = [bool]::Parse($values['filteringAtEntry'])
                 Report = $sampleFile.FullName
             })
-            Write-Host "pair=$pair mode=$mode poolInitialSizes=$( $values['poolInitialSizes'] ) pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms selectionCommit=$( $values['debouncedSelectionCommitMs'] )ms beatmapPresence=$( $values['globalBeatmapPresenceCheckMs'] )ms valueUpdate=$( $values['beatmapValueUpdateMs'] )ms filterControlLoad=$( $values['filterControlDependencyLoaderMs'] )ms filterControlsInit=$( $values['filterControlsInitialisationMs'] )ms filterControlTree=$( $values['filterControlUpdateSubtreeMs'] )ms songSelectTree=$( $values['songSelectUpdateSubtreeMs'] )ms carouselTree=$( $values['carouselUpdateSubtreeMs'] )ms filterStage=$( $values['carouselFilterStage'] ):$( $values['carouselFilterStageMs'] )ms carouselLoad=$( $values['carouselDependencyLoaderMs'] )ms snapshot=$( $values['carouselBeatmapSnapshotMs'] )ms loadComplete=$( $values['carouselLoadCompleteMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms createPanels=$( $values['carouselPendingPanelCreationMs'] )ms orderPanels=$( $values['carouselPendingPanelOrderingMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms"
+            Write-Host "pair=$pair mode=$mode filterDelay=$( $values['filterDelayMs'] )ms poolInitialSizes=$( $values['poolInitialSizes'] ) pid=$( $values['pid'] ) push=$( $values['playActionMs'] )ms shell=$( $values['shellReadyMs'] )ms interactive=$( $values['interactiveMs'] )ms listReady=$( $values['listReadyMs'] )ms visualReady=$( $values['visualReadyMs'] )ms selectionCommit=$( $values['debouncedSelectionCommitMs'] )ms beatmapPresence=$( $values['globalBeatmapPresenceCheckMs'] )ms valueUpdate=$( $values['beatmapValueUpdateMs'] )ms filterControlLoad=$( $values['filterControlDependencyLoaderMs'] )ms filterControlsInit=$( $values['filterControlsInitialisationMs'] )ms filterControlTree=$( $values['filterControlUpdateSubtreeMs'] )ms songSelectTree=$( $values['songSelectUpdateSubtreeMs'] )ms carouselTree=$( $values['carouselUpdateSubtreeMs'] )ms filterStage=$( $values['carouselFilterStage'] ):$( $values['carouselFilterStageMs'] )ms carouselLoad=$( $values['carouselDependencyLoaderMs'] )ms snapshot=$( $values['carouselBeatmapSnapshotMs'] )ms loadComplete=$( $values['carouselLoadCompleteMs'] )ms displayRange=$( $values['carouselDisplayRangeUpdateMs'] )ms createPanels=$( $values['carouselPendingPanelCreationMs'] )ms orderPanels=$( $values['carouselPendingPanelOrderingMs'] )ms updateBody=$( $values['carouselUpdateBodyMs'] )ms"
         }
     }
 }
@@ -385,7 +445,9 @@ finally
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_PATH = $oldPath
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_CHART_COUNT = $oldChartCount
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_PANEL_BUDGET = $oldPanelBudget
+    $env:EZ2OSU_SONG_SELECT_BENCHMARK_OPTIMIZED_FILTER_DELAY_MS = $oldOptimizedFilterDelay
     $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING = $oldThreadCpuSampling
+    $env:EZ2OSU_SONG_SELECT_COMPONENT_PERF = $oldComponentInstrumentation
     $env:EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS = $oldPerformanceDiagnostics
     $env:EZ2OSU_SONG_SELECT_PROGRESS_DIAGNOSTICS = $oldProgressDiagnostics
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_FORCE_FIXTURE_GC = $oldForceFixtureCompactingGc
@@ -395,11 +457,14 @@ finally
 }
 
 $samples | Export-Csv -LiteralPath (Join-Path $runDirectory 'samples.csv') -NoTypeInformation
-$baseline = @($samples | Where-Object Mode -eq 'baseline')
-$optimized = @($samples | Where-Object Mode -eq 'optimized')
+$controlMode = 'baseline'
+$candidateMode = 'optimized'
+$baseline = @($samples | Where-Object Mode -eq $controlMode)
+$optimized = @($samples | Where-Object Mode -eq $candidateMode)
 $summary = [System.Collections.Generic.List[string]]::new()
 $independentProcessCount = @($samples | ForEach-Object { "$( $_.ProcessId )-$( $_.ProcessStartTimeUtcTicks )" } | Select-Object -Unique).Count
-$summary.Add("runId=$runId path=$EntryPath charts=$Charts sets=$( $Charts / 8 ) difficultiesPerSet=8 optimizedPanelBudget=$OptimizedPanelBudget pairs=$Pairs successfulSamples=$( $samples.Count ) independentProcesses=$independentProcessCount")
+$comparison = 'baseline-vs-optimized'
+$summary.Add("runId=$runId comparison=$comparison path=$EntryPath charts=$Charts sets=$( $Charts / 8 ) difficultiesPerSet=8 optimizedPanelBudget=$OptimizedPanelBudget optimizedFilterDelayMs=$OptimizedFilterDelayMs pairs=$Pairs successfulSamples=$( $samples.Count ) independentProcesses=$independentProcessCount")
 
 if ($samples.Count -gt 0)
 {
@@ -414,6 +479,7 @@ if ($baseline.Count -gt 0)
     $summary.Add("baseline median push=$((Get-Median ([double[]]$baseline.PlayActionMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms shell=$((Get-Median ([double[]]$baseline.ShellReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms interactive=$((Get-Median ([double[]]$baseline.InteractiveMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms listReady=$((Get-Median ([double[]]$baseline.ListReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms allocated=$((Get-Median ([double[]]$baseline.AllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B entryAllocated=$((Get-Median ([double[]]$baseline.EntryAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B interactiveAllocated=$((Get-Median ([double[]]$baseline.InteractiveAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B")
     $summary.Add("baseline medians carouselLoaded=$((Get-Median ([double[]]$baseline.CarouselLoadedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms filterStarted=$((Get-Median ([double[]]$baseline.FilterStartedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms firstPanel=$((Get-Median ([double[]]$baseline.FirstPanelMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pendingDrained=$((Get-Median ([double[]]$baseline.PendingPanelsDrainedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms detailsReady=$((Get-Median ([double[]]$baseline.DetailsReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms visualReady=$((Get-Median ([double[]]$baseline.VisualReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("baseline median inputAccepted=$((Get-Median ([double[]]$baseline.InputAcceptedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms responseAfterShell=$((Get-Median ([double[]]@($baseline | ForEach-Object { $_.InputAcceptedMs - $_.ShellReadyMs }))).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms inputAfterKeyboardReady=$((Get-Median ([double[]]@($baseline | ForEach-Object { $_.InputAcceptedMs - $_.InteractiveMs }))).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("baseline entry allocation checkpoint medians interactive=$((Get-Median ([double[]]$baseline.InteractiveAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B filterStart=$((Get-Median ([double[]]$baseline.FilterStartAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B listReady=$((Get-Median ([double[]]$baseline.ListReadyAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B firstPanel=$((Get-Median ([double[]]$baseline.FirstVisiblePanelAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B visualReady=$((Get-Median ([double[]]$baseline.VisualReadyAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B")
     $summary.Add("baseline median preloadReady=$((Get-Median ([double[]]$baseline.PreloadReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms preloadAllocated=$((Get-Median ([double[]]$baseline.PreloadAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B preloadGC=$((Get-Median ([double[]]$baseline.PreloadGen0)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$baseline.PreloadGen1)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$baseline.PreloadGen2)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) preloadPause=$((Get-Median ([double[]]$baseline.PreloadGcPauseMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("baseline entry medianGC=$((Get-Median ([double[]]$baseline.EntryGen0)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$baseline.EntryGen1)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$baseline.EntryGen2)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) pause=$((Get-Median ([double[]]$baseline.EntryGcPauseMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms maxUpdateGap=$(([double[]]$baseline.EntryMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
 }
@@ -423,6 +489,7 @@ if ($optimized.Count -gt 0)
     $summary.Add("optimized median push=$((Get-Median ([double[]]$optimized.PlayActionMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms shell=$((Get-Median ([double[]]$optimized.ShellReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms interactive=$((Get-Median ([double[]]$optimized.InteractiveMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms listReady=$((Get-Median ([double[]]$optimized.ListReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms allocated=$((Get-Median ([double[]]$optimized.AllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B entryAllocated=$((Get-Median ([double[]]$optimized.EntryAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B interactiveAllocated=$((Get-Median ([double[]]$optimized.InteractiveAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B")
     $summary.Add("optimized medians carouselLoaded=$((Get-Median ([double[]]$optimized.CarouselLoadedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms filterStarted=$((Get-Median ([double[]]$optimized.FilterStartedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms firstPanel=$((Get-Median ([double[]]$optimized.FirstPanelMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pendingDrained=$((Get-Median ([double[]]$optimized.PendingPanelsDrainedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms detailsReady=$((Get-Median ([double[]]$optimized.DetailsReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms visualReady=$((Get-Median ([double[]]$optimized.VisualReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("optimized median inputAccepted=$((Get-Median ([double[]]$optimized.InputAcceptedMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms responseAfterShell=$((Get-Median ([double[]]@($optimized | ForEach-Object { $_.InputAcceptedMs - $_.ShellReadyMs }))).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms inputAfterKeyboardReady=$((Get-Median ([double[]]@($optimized | ForEach-Object { $_.InputAcceptedMs - $_.InteractiveMs }))).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
+    $summary.Add("optimized entry allocation checkpoint medians interactive=$((Get-Median ([double[]]$optimized.InteractiveAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B filterStart=$((Get-Median ([double[]]$optimized.FilterStartAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B listReady=$((Get-Median ([double[]]$optimized.ListReadyAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B firstPanel=$((Get-Median ([double[]]$optimized.FirstVisiblePanelAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B visualReady=$((Get-Median ([double[]]$optimized.VisualReadyAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B")
     $summary.Add("optimized median preloadReady=$((Get-Median ([double[]]$optimized.PreloadReadyMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms preloadAllocated=$((Get-Median ([double[]]$optimized.PreloadAllocatedBytes)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )B preloadGC=$((Get-Median ([double[]]$optimized.PreloadGen0)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$optimized.PreloadGen1)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$optimized.PreloadGen2)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) preloadPause=$((Get-Median ([double[]]$optimized.PreloadGcPauseMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("optimized entry medianGC=$((Get-Median ([double[]]$optimized.EntryGen0)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$optimized.EntryGen1)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )/$((Get-Median ([double[]]$optimized.EntryGen2)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) pause=$((Get-Median ([double[]]$optimized.EntryGcPauseMs)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms maxUpdateGap=$(([double[]]$optimized.EntryMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
 }
@@ -438,11 +505,15 @@ if ($baseline.Count -eq $Pairs -and $optimized.Count -eq $Pairs)
     $pairedInputAcceptedDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
         ($optimized | Where-Object Pair -eq $pair).InputAcceptedMs - ($baseline | Where-Object Pair -eq $pair).InputAcceptedMs
     }
+    $pairedVisualReadyDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
+        ($optimized | Where-Object Pair -eq $pair).VisualReadyMs - ($baseline | Where-Object Pair -eq $pair).VisualReadyMs
+    }
     $pairedShellDeltas = for ($pair = 1; $pair -le $Pairs; $pair++) {
         ($optimized | Where-Object Pair -eq $pair).ShellReadyMs - ($baseline | Where-Object Pair -eq $pair).ShellReadyMs
     }
     $summary.Add("paired median delta shell=$((Get-Median ([double[]]$pairedShellDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms interactive=$((Get-Median ([double[]]$pairedInteractiveDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms listReady=$((Get-Median ([double[]]$pairedListReadyDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms fasterInteractivePairs=$( @($pairedInteractiveDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs fasterListPairs=$( @($pairedListReadyDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs")
     $summary.Add("paired median delta inputAccepted=$((Get-Median ([double[]]$pairedInputAcceptedDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms fasterInputAcceptedPairs=$( @($pairedInputAcceptedDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs")
+    $summary.Add("paired median delta visualReady=$((Get-Median ([double[]]$pairedVisualReadyDeltas)).ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms fasterVisualReadyPairs=$( @($pairedVisualReadyDeltas | Where-Object { $_ -lt 0 }).Count )/$Pairs")
     $summary.Add("optimized preload maxima pauseInterval=$(([double[]]$optimized.PreloadMaxPauseIntervalMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$(([double[]]$optimized.PreloadMaxGcEventMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$(([double[]]$optimized.PreloadMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms")
     $summary.Add("optimized entry initial-state prePresented=$( @($optimized | Where-Object CarouselPresentedAtEntry).Count )/$Pairs preFiltering=$( @($optimized | Where-Object FilteringAtEntry).Count )/$Pairs medianFilterCountAtEntry=$((Get-Median ([double[]]$optimized.FilterCountAtEntry)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) ) medianFilterCountAtListReady=$((Get-Median ([double[]]$optimized.FilterCountAtListReady)).ToString('F0', [Globalization.CultureInfo]::InvariantCulture) )")
     $summary.Add("optimized maxima interactive=$(([double[]]$optimized.InteractiveMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms inputAccepted=$(([double[]]$optimized.InputAcceptedMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms listReady=$(([double[]]$optimized.ListReadyMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms firstPanel=$(([double[]]$optimized.FirstPanelMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pendingDrained=$(([double[]]$optimized.PendingPanelsDrainedMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms visualReady=$(([double[]]$optimized.VisualReadyMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms pauseInterval=$(([double[]]$optimized.EntryMaxPauseIntervalMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms gcEvent=$(([double[]]$optimized.EntryMaxGcEventMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms updateGap=$(([double[]]$optimized.EntryMaxUpdateGapMs | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) )ms entryGen2Samples=$( (@($optimized | Where-Object { $_.EntryGen2 -gt 0 }).Count) )/$Pairs preloadGen2Samples=$( (@($optimized | Where-Object { $_.PreloadGen2 -gt 0 }).Count) )/$Pairs panelBudget=$( @($optimized.PanelBudget | Select-Object -Unique) -join ',' )")
@@ -490,7 +561,7 @@ $summary | ForEach-Object { Write-Host $_ }
 
 if ($failures.Count -gt 0 -or $baseline.Count -ne $Pairs -or $optimized.Count -ne $Pairs)
 {
-    throw "Benchmark did not produce all $Pairs independent baseline/optimized pairs. See $summaryPath"
+    throw "Benchmark did not produce all $Pairs independent $controlMode/$candidateMode pairs. See $summaryPath"
 }
 
 $distinctProcessCount = @($samples | ForEach-Object { "$( $_.ProcessId )-$( $_.ProcessStartTimeUtcTicks )" } | Select-Object -Unique).Count
@@ -502,15 +573,17 @@ if ($distinctProcessCount -ne $Pairs * 2)
 $pairedInteractiveMedian = Get-Median ([double[]]$pairedInteractiveDeltas)
 $pairedListReadyMedian = Get-Median ([double[]]$pairedListReadyDeltas)
 $pairedInputAcceptedMedian = Get-Median ([double[]]$pairedInputAcceptedDeltas)
-if ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedListReadyMedian -ge 0)
+$pairedVisualReadyMedian = Get-Median ([double[]]$pairedVisualReadyDeltas)
+if ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedListReadyMedian -ge 0 -or $pairedVisualReadyMedian -ge 0)
 {
-    throw "Optimized interactive/input/list-ready did not beat baseline by paired median ($pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian ms). See $summaryPath"
+    throw "Optimized interactive/input/list-ready/visual-ready did not beat baseline by paired median ($pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian / $pairedVisualReadyMedian ms). See $summaryPath"
 }
 
 $gates = @(
     @{ Name = 'UI-interactive-median'; Value = Get-Median ([double[]]$optimized.InteractiveMs); Limit = 200 },
     @{ Name = 'input-accepted-median'; Value = Get-Median ([double[]]$optimized.InputAcceptedMs); Limit = 200 },
     @{ Name = 'complete-list-median'; Value = Get-Median ([double[]]$optimized.ListReadyMs); Limit = 1000 },
+    @{ Name = 'complete-visible-content-median'; Value = Get-Median ([double[]]$optimized.VisualReadyMs); Limit = 1000 },
     @{ Name = 'GC-pause-interval'; Value = ($optimized | Measure-Object EntryMaxPauseIntervalMs -Maximum).Maximum; Limit = 20 },
     @{ Name = 'GC-single-event'; Value = ($optimized | Measure-Object EntryMaxGcEventMs -Maximum).Maximum; Limit = 20 },
     @{ Name = 'Update-gap'; Value = ($optimized | Measure-Object EntryMaxUpdateGapMs -Maximum).Maximum; Limit = 50 },
