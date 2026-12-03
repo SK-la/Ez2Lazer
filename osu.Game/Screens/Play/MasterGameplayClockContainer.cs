@@ -60,6 +60,8 @@ namespace osu.Game.Screens.Play
 
         private Track track;
 
+        public bool CanSkipIntro { get; }
+
         [Resolved]
         private MusicController musicController { get; set; } = null!;
 
@@ -78,6 +80,20 @@ namespace osu.Game.Screens.Play
             StartTime = useClassicGameplayStartTime
                 ? findClassicStartTime(beatmap, working.Storyboard, firstObjectTimePreempt)
                 : findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
+
+            CanSkipIntro = !useClassicGameplayStartTime
+                           || beatmap.HitObjects.FirstOrDefault() is HitObject first
+                           && IsClassicIntroSkipAvailable(unchecked((int)first.StartTime), unchecked((int)-StartTime), unchecked((int)(firstObjectTimePreempt ?? 0)));
+        }
+
+        internal static bool IsClassicIntroSkipAvailable(int firstObjectStartTime, int leadInTime, int firstObjectPreempt, int audioStartTime = 0)
+        {
+            int skipBoundary = unchecked(firstObjectStartTime - 2000);
+            int earliestStart = Math.Min(audioStartTime, unchecked(-leadInTime));
+            int availableTime = unchecked(skipBoundary - earliestStart);
+            int requiredTime = unchecked(1200 + firstObjectPreempt);
+
+            return availableTime > requiredTime;
         }
 
         private static double findClassicStartTime(IBeatmap beatmap, Storyboard storyboard, double? firstObjectTimePreempt)

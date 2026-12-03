@@ -669,6 +669,9 @@ namespace osu.Game.Screens.Play
                 },
             };
 
+            if (GameplayClockContainer is MasterGameplayClockContainer { CanSkipIntro: false })
+                SkipIntroOverlay.Expire();
+
             if (!Configuration.AllowSkipping || !DrawableRuleset.AllowGameplayOverlays)
             {
                 SkipIntroOverlay.Expire();
