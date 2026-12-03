@@ -92,13 +92,31 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
-        public void TestOutOfRangeEndTimeIsAlreadyOver()
+        public void TestOutOfRangeEndTimeUsesClassicIntegerConversion()
         {
             Slider slider = loadSlider("0,0,66175,2,0,L|1000000000:0,1,2000000000");
 
-            Assert.That(slider.StableRevealEndTime, Is.EqualTo(int.MinValue));
+            Assert.That(slider.EndTime, Is.EqualTo(expectedClassicEndTime(slider)));
+            Assert.That(slider.StableRevealEndTime, Is.EqualTo(slider.EndTime));
             Assert.That(slider.RevealEndTimeWrapsUnderStableRules, Is.True);
-            Assert.That(slider.EndTime, Is.GreaterThan(slider.StartTime));
+            Assert.That(slider.EndTime, Is.LessThan(slider.StartTime));
+        }
+
+        [Test]
+        public void TestPositiveInfiniteBeatLengthUsesClassicSliderTiming()
+        {
+            const string timingPoints = "1000,∞,4,2,0,60,1,0";
+            const string hitObject = "0,0,1000,2,0,L|10:0,1,10";
+
+            Slider ordinary = loadSlider(hitObject, timingPoints, applyAspire: false);
+            Slider classic = loadSlider(hitObject, timingPoints, applyAspire: true);
+
+            Assert.That(ordinary.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
+            Assert.That(classic.Velocity, Is.Zero);
+            Assert.That(classic.EndTime, Is.EqualTo(expectedClassicEndTime(classic)));
+            Assert.That(double.IsFinite(classic.EndTime), Is.True);
+            Assert.That(classic.NestedHitObjects.All(nested => double.IsFinite(nested.StartTime)), Is.True);
+            Assert.That(classic.TailCircle!.StartTime, Is.EqualTo(classic.EndTime));
         }
 
         [Test]
@@ -298,6 +316,23 @@ SliderTickRate:1
             }
 
             return max - min;
+        }
+
+        private static int expectedClassicEndTime(Slider slider)
+        {
+            double accumulatedEndTime = slider.StartTime;
+            IReadOnlyList<Vector2> path = slider.Path.CalculatedPath;
+
+            for (int span = 0; span < slider.SpanCount(); span++)
+            {
+                for (int i = 1; i < path.Count; i++)
+                {
+                    float segmentLength = Vector2.Distance(path[i - 1], path[i]);
+                    accumulatedEndTime += (double)(1000f * segmentLength) / slider.Velocity;
+                }
+            }
+
+            return unchecked((int)accumulatedEndTime);
         }
 
         private static string? findArtifact()

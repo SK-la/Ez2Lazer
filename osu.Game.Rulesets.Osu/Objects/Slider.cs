@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.Osu.Objects
 {
     public class Slider : OsuHitObject, IHasPathWithRepeats, IHasSliderVelocity, IHasGenerateTicks, IExcludeEndTimeFromPlayableLength
     {
-        public double EndTime => StartTime + getTotalDuration();
+        public double EndTime => limitDurationToGeometry ? getClassicEndTime() : StartTime + getTotalDuration();
 
         [JsonIgnore]
         public double Duration
@@ -38,6 +38,7 @@ namespace osu.Game.Rulesets.Osu.Objects
         public override IList<HitSampleInfo> AuxiliarySamples => CreateSlidingSamples().Concat(TailSamples ?? Enumerable.Empty<HitSampleInfo>()).ToArray();
 
         private readonly Cached<Vector2> endPositionCache = new Cached<Vector2>();
+        private readonly Cached<int> classicEndTimeCache = new Cached<int>();
 
         public override Vector2 EndPosition => endPositionCache.IsValid
             ? endPositionCache.Value
@@ -118,6 +119,7 @@ namespace osu.Game.Rulesets.Osu.Objects
             set
             {
                 repeatCount = value;
+                classicEndTimeCache.Invalidate();
                 updateNestedPositions();
             }
         }
@@ -160,27 +162,10 @@ namespace osu.Game.Rulesets.Osu.Objects
         /// osu!stable 揭示该滑条身的窗口结束时刻。
         /// </summary>
         /// <remarks>
-        /// stable 把累计结束时间存成 int（<c>EndTime = (int)accumulated</c>）。超出 int 范围的 double 变成
-        /// <see cref="int.MinValue"/>，窗口已关闭，身永不显示。若只保留低 32 位可能落到未来并让身一直存活。
-        /// 计分仍用 <see cref="EndTime"/> 与真实路径长度；只改此窗口。
+        /// 与 classic 结束时间保持一致，包含逐段 float 距离累计和最终整数转换。
         /// </remarks>
         public double StableRevealEndTime
-        {
-            get
-            {
-                if (!limitDurationToGeometry || Velocity <= 0)
-                    return EndTime;
-
-                double accumulatedEnd = StartTime + Duration;
-
-                // 仍能装下的值向零截断并留在真实结束时间。
-                // 达到或超过 2^31 的变成 int.MinValue，与 (int)double 越界行为一致。
-                if (accumulatedEnd < (double)int.MaxValue + 1)
-                    return EndTime;
-
-                return int.MinValue;
-            }
-        }
+            => EndTime;
 
         /// <summary>
         /// stable 的 int 截断是否在身窗打开前就把它关掉。
@@ -209,6 +194,7 @@ namespace osu.Game.Rulesets.Osu.Objects
                     return;
 
                 limitDurationToGeometry = value;
+                classicEndTimeCache.Invalidate();
                 endPositionCache.Invalidate();
                 updateNestedPositions();
             }
@@ -241,10 +227,31 @@ namespace osu.Game.Rulesets.Osu.Objects
         {
             int spanCount = this.SpanCount();
 
-            if (!limitDurationToGeometry || Velocity <= 0)
+            if (!limitDurationToGeometry)
                 return spanCount * Path.Distance / Velocity;
 
-            return spanCount * getEffectiveDistance() / Velocity;
+            return getClassicEndTime() - StartTime;
+        }
+
+        private int getClassicEndTime()
+        {
+            if (classicEndTimeCache.IsValid)
+                return classicEndTimeCache.Value;
+
+            double accumulatedEndTime = StartTime;
+            IReadOnlyList<Vector2> path = Path.CalculatedPath;
+
+            for (int span = 0; span < this.SpanCount(); span++)
+            {
+                for (int i = 1; i < path.Count; i++)
+                {
+                    float segmentLength = Vector2.Distance(path[i - 1], path[i]);
+                    accumulatedEndTime += (double)(1000f * segmentLength) / Velocity;
+                }
+            }
+
+            classicEndTimeCache.Value = unchecked((int)accumulatedEndTime);
+            return classicEndTimeCache.Value;
         }
 
         /// <summary>
@@ -317,7 +324,12 @@ namespace osu.Game.Rulesets.Osu.Objects
         public Slider()
         {
             SamplesBindable.CollectionChanged += (_, _) => UpdateNestedSamples();
-            Path.Version.ValueChanged += _ => updateNestedPositions();
+            Path.Version.ValueChanged += _ =>
+            {
+                classicEndTimeCache.Invalidate();
+                updateNestedPositions();
+            };
+            StartTimeBindable.ValueChanged += _ => classicEndTimeCache.Invalidate();
         }
 
         protected override void ApplyDefaultsToSelf(ControlPointInfo controlPointInfo, IBeatmapDifficultyInfo difficulty)
@@ -326,9 +338,12 @@ namespace osu.Game.Rulesets.Osu.Objects
 
             TimingControlPoint timingPoint = controlPointInfo.TimingPointAt(StartTime);
 
-            Velocity = timingPoint.ParsedBeatLength is double beatLength && !double.IsFinite(beatLength)
+            Velocity = limitDurationToGeometry && timingPoint.ParsedBeatLength == double.PositiveInfinity
+                ? 0
+                : timingPoint.ParsedBeatLength is double beatLength && !double.IsFinite(beatLength)
                 ? BASE_SCORING_DISTANCE * difficulty.SliderMultiplier
                 : BASE_SCORING_DISTANCE * difficulty.SliderMultiplier / LegacyRulesetExtensions.GetPrecisionAdjustedBeatLength(this, timingPoint, OsuRuleset.SHORT_NAME);
+            classicEndTimeCache.Invalidate();
 
             // WARNING: this is intentionally not computed as `BASE_SCORING_DISTANCE * difficulty.SliderMultiplier`
             // for backwards compatibility reasons (intentionally introducing floating point errors to match stable).
@@ -355,7 +370,9 @@ namespace osu.Game.Rulesets.Osu.Objects
             // stable 跳过与任一端重叠的评分点绘制；整条滑条都那么小时整条跳过。仅在按 stable 规则游玩时应用。
             double radiusSquared = Radius * Radius;
             Vector2 headPosition = Position;
-            Vector2 tailPosition = spanDuration > 0 ? EndPosition : Position;
+            Vector2 tailPosition = limitDurationToGeometry
+                ? Position + Path.PositionAt(this.SpanCount() % 2)
+                : spanDuration > 0 ? EndPosition : Position;
 
             bool overlapsEnds(Vector2 point) => HideOverlappingScoringPoints
                                                 && (Vector2.DistanceSquared(point, headPosition) < radiusSquared
@@ -395,8 +412,9 @@ namespace osu.Game.Rulesets.Osu.Objects
                         {
                             RepeatIndex = e.SpanIndex,
                             StartTime = e.Time,
-                            // 读 EndPosition 会近似整条路径，因此塌缩滑条留在起点。
-                            Position = spanDuration > 0 ? EndPosition : Position,
+                            Position = limitDurationToGeometry
+                                ? Position + Path.PositionAt(e.PathProgress)
+                                : spanDuration > 0 ? EndPosition : Position,
                             StackHeight = StackHeight,
                             ClassicSliderBehaviour = ClassicSliderBehaviour,
                         });
@@ -406,7 +424,7 @@ namespace osu.Game.Rulesets.Osu.Objects
                         lastScoredNested = new SliderRepeat(this)
                         {
                             RepeatIndex = e.SpanIndex,
-                            StartTime = StartTime + (e.SpanIndex + 1) * spanDuration,
+                            StartTime = e.Time,
                             Position = Position + Path.PositionAt(e.PathProgress),
                             StackHeight = StackHeight,
                             PathProgress = e.PathProgress,
@@ -424,7 +442,7 @@ namespace osu.Game.Rulesets.Osu.Objects
         }
 
         /// <summary>
-        /// 塌缩滑条仅产生的事件：头与尾，都在滑条开始时刻。
+        /// 无有效跨度时间时生成头、折返和尾事件。
         /// </summary>
         protected IEnumerable<SliderEventDescriptor> CreateDegenerateEvents()
         {
@@ -435,12 +453,30 @@ namespace osu.Game.Rulesets.Osu.Objects
                 SpanStartTime = StartTime,
             };
 
+            double spanStartTime = StartTime;
+            int spanCount = this.SpanCount();
+
+            for (int span = 0; span < spanCount - 1; span++)
+            {
+                yield return new SliderEventDescriptor
+                {
+                    Type = SliderEventType.Repeat,
+                    Time = EndTime,
+                    SpanStartTime = spanStartTime,
+                    SpanIndex = span,
+                    PathProgress = (span + 1) % 2,
+                };
+
+                spanStartTime = EndTime;
+            }
+
             yield return new SliderEventDescriptor
             {
                 Type = SliderEventType.Tail,
-                Time = StartTime,
-                SpanStartTime = StartTime,
-                SpanIndex = this.SpanCount() - 1,
+                Time = EndTime,
+                SpanStartTime = spanStartTime,
+                SpanIndex = spanCount - 1,
+                PathProgress = spanCount % 2,
             };
         }
 
@@ -457,7 +493,9 @@ namespace osu.Game.Rulesets.Osu.Objects
                         break;
 
                     case SliderTailCircle tailCircle:
-                        tailCircle.Position = EndPosition;
+                        tailCircle.Position = limitDurationToGeometry
+                            ? Position + Path.PositionAt((tailCircle.RepeatIndex + 1) % 2)
+                            : EndPosition;
                         break;
 
                     case SliderRepeat repeat:
