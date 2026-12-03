@@ -30,7 +30,7 @@ namespace osu.Game.EzOsuGame.Startup
         public static double MainMenuUiSettleBeforeHeavyWorkMs { get; set; } = 600;
 
         /// <summary>
-        /// First carousel filter after entering song select from main menu; zero runs filtering alongside the screen transition.
+        /// Delay before the first carousel filter after entering song select. Default 0 starts it immediately.
         /// </summary>
         public static double SongSelectEnterFilterDelayMs { get; set; } = 0;
 
