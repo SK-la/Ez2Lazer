@@ -16,6 +16,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.UI;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
@@ -34,10 +35,18 @@ namespace osu.Game.Screens.Select
         private CancellationTokenSource? loadCancellation;
 
         private double timeSinceUnpool;
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
         private Bindable<EzMaterialUiMode> materialUiMode = null!;
         private Box gradientBackground = null!;
         private FillFlowContainer darkOverlays = null!;
+
+        internal void ResetPerformanceMeasurementsForTest()
+        {
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+        }
 
         public WorkingBeatmap? Beatmap
         {
@@ -83,6 +92,26 @@ namespace osu.Game.Screens.Select
 
             // Add some level of smoothness around the rounded edges to give more visual polish (make it anti-aliased).
             MaskingSmoothness = 2f;
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+            double updateMs = System.Diagnostics.Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
         }
 
         protected override void Update()

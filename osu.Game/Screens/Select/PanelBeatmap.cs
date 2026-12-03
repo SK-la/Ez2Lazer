@@ -482,6 +482,16 @@ namespace osu.Game.Screens.Select
                 MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
         }
 
+        internal override void ResetPerformanceMeasurementsForTest()
+        {
+            base.ResetPerformanceMeasurementsForTest();
+            MaxLoadCompleteMsForTest = 0;
+            MaxPrepareForUseMsForTest = 0;
+            MaxUpdateMsForTest = 0;
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+        }
+
         private void updateEzDisplay()
         {
             var values = ezAnalysisCache.ReadVariantValues(beatmap, mods.Value, EzReadoutValues.Live(lastStarDifficulty));

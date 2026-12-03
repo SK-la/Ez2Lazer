@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -15,6 +16,7 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets;
@@ -26,6 +28,17 @@ namespace osu.Game.Screens.Select
     {
         public partial class SpreadDisplay : OsuAnimatedButton
         {
+            internal double MaxUpdateSubtreeMsForTest { get; private set; }
+            internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+            internal double MaxBeatmapSetUpdateMsForTest { get; private set; }
+            internal long MaxBeatmapSetUpdateAtTimestampForTest { get; private set; }
+            internal double MaxSpreadFlowUpdateSubtreeMsForTest => flow.MaxUpdateSubtreeMsForTest;
+            internal long MaxSpreadFlowUpdateSubtreeAtTimestampForTest => flow.MaxUpdateSubtreeAtTimestampForTest;
+
+            internal bool InitialContentReadyForTest
+                => initialContentReadyForTest
+                   && flow.Count == initialContentDrawableCountForTest;
+
             public Bindable<BeatmapSetInfo?> BeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
             public IBindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
@@ -51,14 +64,57 @@ namespace osu.Game.Screens.Select
             [Resolved]
             private RulesetStore rulesets { get; set; } = null!;
 
-            private FillFlowContainer flow = null!;
+            private MeasuredFlowContainer flow = null!;
             private SpriteIcon icon = null!;
+            private bool initialContentAwaitingUpdate;
+            private bool initialContentReadyForTest;
+            private int initialContentDrawableCountForTest;
 
             public SpreadDisplay()
             {
                 AutoSizeAxes = Axes.X;
                 Height = 14;
                 Content.CornerRadius = CORNER_RADIUS / 2;
+            }
+
+            internal void ResetPerformanceMeasurementsForTest()
+            {
+                MaxUpdateSubtreeMsForTest = 0;
+                MaxUpdateSubtreeAtTimestampForTest = 0;
+                MaxBeatmapSetUpdateMsForTest = 0;
+                MaxBeatmapSetUpdateAtTimestampForTest = 0;
+                flow.ResetMeasurementForTest();
+            }
+
+            public override bool UpdateSubTree()
+            {
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                bool updated = base.UpdateSubTree();
+
+                if (CarouselTestConfiguration.TrackContentReadinessForTest
+                    && updated
+                    && initialContentAwaitingUpdate
+                    && flow.Count > 0
+                    && flow.All(drawable => drawable.IsLoaded))
+                {
+                    initialContentAwaitingUpdate = false;
+                    initialContentDrawableCountForTest = flow.Count;
+                    initialContentReadyForTest = true;
+                }
+
+                if (updateStart == 0)
+                    return updated;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxUpdateSubtreeMsForTest)
+                {
+                    MaxUpdateSubtreeMsForTest = updateMs;
+                    MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                }
+
+                return updated;
             }
 
             [BackgroundDependencyLoader]
@@ -75,7 +131,7 @@ namespace osu.Game.Screens.Select
                     Padding = new MarginPadding { Horizontal = 5 },
                     Children = new Drawable[]
                     {
-                        flow = new FillFlowContainer
+                        flow = new MeasuredFlowContainer
                         {
                             AutoSizeAxes = Axes.X,
                             RelativeSizeAxes = Axes.Y,
@@ -117,10 +173,39 @@ namespace osu.Game.Screens.Select
             {
                 if (BeatmapSet.Value == null)
                 {
+                    initialContentReadyForTest = false;
+                    updateBeatmapSetContent();
+                    return;
+                }
+
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                updateBeatmapSetContent();
+
+                if (updateStart == 0)
+                    return;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxBeatmapSetUpdateMsForTest)
+                {
+                    MaxBeatmapSetUpdateMsForTest = updateMs;
+                    MaxBeatmapSetUpdateAtTimestampForTest = updateEnd;
+                }
+            }
+
+            private void updateBeatmapSetContent()
+            {
+                if (BeatmapSet.Value == null)
+                {
+                    initialContentReadyForTest = false;
+                    initialContentAwaitingUpdate = false;
                     this.FadeOut(transition_duration, Easing.OutQuint);
                     return;
                 }
 
+                initialContentReadyForTest = false;
+                initialContentAwaitingUpdate = true;
                 flow.Clear();
 
                 const int max_difficulties_before_collapsing = 12;
@@ -212,6 +297,38 @@ namespace osu.Game.Screens.Select
             private void updateEnabled()
             {
                 Enabled.Value = Expanded.Value && !scopedBeatmapSet.Disabled && scopedBeatmapSet.Value == null;
+            }
+
+            private sealed partial class MeasuredFlowContainer : FillFlowContainer
+            {
+                internal double MaxUpdateSubtreeMsForTest { get; private set; }
+                internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+                internal void ResetMeasurementForTest()
+                {
+                    MaxUpdateSubtreeMsForTest = 0;
+                    MaxUpdateSubtreeAtTimestampForTest = 0;
+                }
+
+                public override bool UpdateSubTree()
+                {
+                    long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                    bool updated = base.UpdateSubTree();
+
+                    if (updateStart == 0)
+                        return updated;
+
+                    long updateEnd = Stopwatch.GetTimestamp();
+                    double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                    if (updateMs > MaxUpdateSubtreeMsForTest)
+                    {
+                        MaxUpdateSubtreeMsForTest = updateMs;
+                        MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                    }
+
+                    return updated;
+                }
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)

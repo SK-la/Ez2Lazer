@@ -52,6 +52,8 @@ namespace osu.Game.Screens.Select
         private PanelUpdateBeatmapButton updateButton = null!;
         private BeatmapSetOnlineStatusPill statusPill = null!;
         private SpreadDisplay spreadDisplay = null!;
+        private MeasuredFlowContainer metadataFlow = null!;
+        private MeasuredFlowContainer statusFlow = null!;
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -85,6 +87,12 @@ namespace osu.Game.Screens.Select
         internal double MaxUpdateMsForTest { get; private set; }
         internal double MaxUpdateSubtreeMsForTest { get; private set; }
         internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+        internal SpreadDisplay SpreadDisplayForTest => spreadDisplay;
+        internal PanelSetBackground SetBackgroundForTest => setBackground;
+        internal double MaxMetadataFlowUpdateSubtreeMsForTest => metadataFlow.MaxUpdateSubtreeMsForTest;
+        internal long MaxMetadataFlowUpdateSubtreeAtTimestampForTest => metadataFlow.MaxUpdateSubtreeAtTimestampForTest;
+        internal double MaxStatusFlowUpdateSubtreeMsForTest => statusFlow.MaxUpdateSubtreeMsForTest;
+        internal long MaxStatusFlowUpdateSubtreeAtTimestampForTest => statusFlow.MaxUpdateSubtreeAtTimestampForTest;
 
         private GroupedBeatmapSet groupedBeatmapSet
         {
@@ -131,7 +139,7 @@ namespace osu.Game.Screens.Select
             Content.Children = new Drawable[]
             {
                 setBackground = new PanelSetBackground(),
-                new FillFlowContainer
+                metadataFlow = new MeasuredFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
@@ -148,7 +156,7 @@ namespace osu.Game.Screens.Select
                         {
                             Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
                         },
-                        new FillFlowContainer
+                        statusFlow = new MeasuredFlowContainer
                         {
                             Direction = FillDirection.Horizontal,
                             AutoSizeAxes = Axes.Both,
@@ -302,6 +310,21 @@ namespace osu.Game.Screens.Select
                 MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
         }
 
+        internal override void ResetPerformanceMeasurementsForTest()
+        {
+            base.ResetPerformanceMeasurementsForTest();
+            MaxLoadCompleteMsForTest = 0;
+            MaxPrepareForUseMsForTest = 0;
+            MaxBackgroundRetrievalMsForTest = 0;
+            MaxUpdateMsForTest = 0;
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+            metadataFlow.ResetMeasurementForTest();
+            statusFlow.ResetMeasurementForTest();
+            spreadDisplay.ResetPerformanceMeasurementsForTest();
+            setBackground.ResetPerformanceMeasurementsForTest();
+        }
+
         protected override void FreeAfterUse()
         {
             base.FreeAfterUse();
@@ -419,6 +442,38 @@ namespace osu.Game.Screens.Select
             {
                 State = { Value = state }
             };
+        }
+
+        private sealed partial class MeasuredFlowContainer : FillFlowContainer
+        {
+            internal double MaxUpdateSubtreeMsForTest { get; private set; }
+            internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+            internal void ResetMeasurementForTest()
+            {
+                MaxUpdateSubtreeMsForTest = 0;
+                MaxUpdateSubtreeAtTimestampForTest = 0;
+            }
+
+            public override bool UpdateSubTree()
+            {
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                bool updated = base.UpdateSubTree();
+
+                if (updateStart == 0)
+                    return updated;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxUpdateSubtreeMsForTest)
+                {
+                    MaxUpdateSubtreeMsForTest = updateMs;
+                    MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                }
+
+                return updated;
+            }
         }
     }
 }
