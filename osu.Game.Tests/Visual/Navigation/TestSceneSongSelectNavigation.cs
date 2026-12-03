@@ -93,7 +93,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("enable default Aspire settings", () => Game.SelectedMods.Value = new Mod[] { new OsuModAspire() });
             AddStep("verify default Aspire autoplay", () => Assert.That(Game.SelectedMods.Value.OfType<OsuModAspire>().Single().Autoplay.Value, Is.True));
             AddUntilStep("display chart length from the final object timestamp",
-                () => Game.ChildrenOfType<BeatmapTitleWedge.Statistic>().Any(statistic => statistic.Text?.ToString() == "13:07:50:00"),
+                () => Game.ChildrenOfType<BeatmapTitleWedge.Statistic>().Any(statistic => statistic.Text?.ToString() == "19190:00"),
                 () => Is.True);
 
             pushEnter();
