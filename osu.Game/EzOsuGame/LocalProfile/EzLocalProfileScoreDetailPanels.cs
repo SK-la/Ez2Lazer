@@ -333,6 +333,9 @@ namespace osu.Game.EzOsuGame.LocalProfile
                 displaySR.Hide();
             }
 
+            if (beatmap == null)
+                clearBeatmapReadouts();
+
             ezDisplayTag.SetBeatmapMetadata(beatmap);
             ezDisplaySkillsDan.ApplyChartDan(null);
             ezDisplayTag.SetSkillTags([]);
@@ -370,6 +373,15 @@ namespace osu.Game.EzOsuGame.LocalProfile
         {
             rankDisplay.Rank = null;
             rankDisplay.Alpha = 0;
+            clearBeatmapReadouts();
+            beatmapBackground.Beatmap = null;
+            ezDisplaySkillsDan.ApplyChartDan(null);
+            ezDisplayTag.SetBeatmapMetadata(null);
+            ezDisplayTag.SetSkillTags([]);
+        }
+
+        private void clearBeatmapReadouts()
+        {
             readoutCancellation?.Cancel();
             readoutCancellation?.Dispose();
             readoutCancellation = null;
@@ -377,10 +389,6 @@ namespace osu.Game.EzOsuGame.LocalProfile
             chartDanBindable = null;
             skillTagBindable?.UnbindAll();
             skillTagBindable = null;
-            beatmapBackground.Beatmap = null;
-            ezDisplaySkillsDan.ApplyChartDan(null);
-            ezDisplayTag.SetBeatmapMetadata(null);
-            ezDisplayTag.SetSkillTags([]);
         }
 
         private void requestBeatmapReadouts(BeatmapInfo beatmap)

@@ -255,7 +255,7 @@ namespace osu.Game.EzOsuGame.Analysis
             lock (bindableUpdateLock)
                 trackedChartDanBindables.Add(bindable);
 
-            updateChartDanBindable(bindable, cancellationToken);
+            updateChartDanBindable(bindable, cancellationToken, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
             return bindable;
         }
 
@@ -266,7 +266,7 @@ namespace osu.Game.EzOsuGame.Analysis
             lock (bindableUpdateLock)
                 trackedSkillTagBindables.Add(bindable);
 
-            updateSkillTagBindable(bindable, cancellationToken);
+            updateSkillTagBindable(bindable, cancellationToken, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
             return bindable;
         }
 
@@ -979,7 +979,9 @@ namespace osu.Game.EzOsuGame.Analysis
                         if (analysis != null)
                         {
                             bindable.Value = analysis.Value;
-                            refreshTrackedSkillTags();
+
+                            if (mods is IReadOnlyList<Mod> modList && hasHighDifferenceConversionMods(modList))
+                                refreshSkillTagsForBeatmap(beatmapInfo);
                         }
                     });
                 }, cancellationToken);
@@ -999,11 +1001,33 @@ namespace osu.Game.EzOsuGame.Analysis
             }
         }
 
-        private void updateChartDanBindable(BindableBeatmapChartDan bindable, CancellationToken cancellationToken)
+        private void refreshSkillTagsForBeatmap(BeatmapInfo beatmap)
+        {
+            lock (bindableUpdateLock)
+            {
+                foreach (var bindable in trackedSkillTagBindables)
+                {
+                    if (bindable.CancellationToken.IsCancellationRequested || !sameBeatmap(bindable.Beatmap, beatmap))
+                        continue;
+
+                    updateSkillTagBindable(bindable, bindable.CancellationToken);
+                }
+            }
+        }
+
+        private static bool sameBeatmap(BeatmapInfo candidate, BeatmapInfo completed)
+        {
+            if (candidate.ID != Guid.Empty && candidate.ID == completed.ID)
+                return true;
+
+            return !string.IsNullOrEmpty(candidate.Hash) && candidate.Hash == completed.Hash;
+        }
+
+        private void updateChartDanBindable(BindableBeatmapChartDan bindable, CancellationToken cancellationToken, int computationDelay = 0)
         {
             int generation = ++bindable.Generation;
 
-            GetChartDanPresentationAsync(bindable.Beatmap, cancellationToken).ContinueWith(task =>
+            chartDanAfterDelay(bindable.Beatmap, cancellationToken, computationDelay).ContinueWith(task =>
             {
                 Schedule(() =>
                 {
@@ -1018,12 +1042,20 @@ namespace osu.Game.EzOsuGame.Analysis
             }, CancellationToken.None);
         }
 
-        private void updateSkillTagBindable(BindableBeatmapSkillTags bindable, CancellationToken cancellationToken)
+        private async Task<EzChartDanVerdict?> chartDanAfterDelay(BeatmapInfo beatmap, CancellationToken cancellationToken, int computationDelay)
+        {
+            if (computationDelay > 0)
+                await Task.Delay(computationDelay, cancellationToken).ConfigureAwait(false);
+
+            return await GetChartDanPresentationAsync(beatmap, cancellationToken).ConfigureAwait(false);
+        }
+
+        private void updateSkillTagBindable(BindableBeatmapSkillTags bindable, CancellationToken cancellationToken, int computationDelay = 0)
         {
             int generation = ++bindable.Generation;
             var mods = currentMods.Value;
 
-            GetSkillTagsAsync(bindable.Beatmap, mods, cancellationToken).ContinueWith(task =>
+            skillTagsAfterDelay(bindable.Beatmap, mods, cancellationToken, computationDelay).ContinueWith(task =>
             {
                 Schedule(() =>
                 {
@@ -1033,9 +1065,17 @@ namespace osu.Game.EzOsuGame.Analysis
                     if (task.IsCanceled || task.IsFaulted)
                         return;
 
-                    bindable.Value = task.GetResultSafely() ?? [];
+                    bindable.Value = task.GetResultSafely();
                 });
             }, CancellationToken.None);
+        }
+
+        private async Task<EzSkillTag[]> skillTagsAfterDelay(BeatmapInfo beatmap, IReadOnlyList<Mod> mods, CancellationToken cancellationToken, int computationDelay)
+        {
+            if (computationDelay > 0)
+                await Task.Delay(computationDelay, cancellationToken).ConfigureAwait(false);
+
+            return await GetSkillTagsAsync(beatmap, mods, cancellationToken).ConfigureAwait(false);
         }
 
         private EzAnalysisResult? computeAnalysis(in EzAnalysisLookupCache lookup, CancellationToken cancellationToken = default)
