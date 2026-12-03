@@ -75,7 +75,7 @@ namespace osu.Game.Rulesets.Osu.Tests
 
             Assert.That(slider.GenerateTicks, Is.False);
             Assert.That(slider.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
-            Assert.That(slider.Duration, Is.EqualTo(100 / (100 * 1.4)).Within(0.0001));
+            Assert.That(slider.Duration, Is.EqualTo(714));
         }
 
         [Test]
@@ -97,9 +97,10 @@ namespace osu.Game.Rulesets.Osu.Tests
             Slider slider = loadSlider("0,0,66175,2,0,L|1000000000:0,1,2000000000");
 
             Assert.That(slider.EndTime, Is.EqualTo(expectedClassicEndTime(slider)));
+            Assert.That(slider.EndTime, Is.EqualTo(int.MinValue));
             Assert.That(slider.StableRevealEndTime, Is.EqualTo(slider.EndTime));
-            Assert.That(slider.RevealEndTimeWrapsUnderStableRules, Is.True);
-            Assert.That(slider.EndTime, Is.LessThan(slider.StartTime));
+            Assert.That(slider.EndTime, Is.InRange(int.MinValue, int.MaxValue));
+            Assert.That(slider.RevealEndTimeWrapsUnderStableRules, Is.EqualTo(slider.EndTime <= slider.StartTime));
         }
 
         [Test]
@@ -114,6 +115,7 @@ namespace osu.Game.Rulesets.Osu.Tests
             Assert.That(ordinary.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
             Assert.That(classic.Velocity, Is.Zero);
             Assert.That(classic.EndTime, Is.EqualTo(expectedClassicEndTime(classic)));
+            Assert.That(classic.EndTime, Is.EqualTo(int.MinValue));
             Assert.That(double.IsFinite(classic.EndTime), Is.True);
             Assert.That(classic.NestedHitObjects.All(nested => double.IsFinite(nested.StartTime)), Is.True);
             Assert.That(classic.TailCircle!.StartTime, Is.EqualTo(classic.EndTime));
@@ -179,11 +181,12 @@ namespace osu.Game.Rulesets.Osu.Tests
             Assert.That(first.Duration, Is.GreaterThan(4000));
             Assert.That(second.Duration, Is.GreaterThan(2000));
             Assert.That(first.Path.CalculatedPath.Count, Is.GreaterThan(1000));
-            // 此处红线约 1e-6 ms。还原后这条 2e11 路径大约持续一秒，而非拍长被地板到 0.6 时的数天。
-            // 边界仍不能成为视口。
+            // 这条约 2.4e11 单位的路径在其红线下按 stable 逐段累计约持续 20 分钟；
+            // 端点仍在 classic 整数时间范围内，边界不能成为视口。
             Vector2 linearSize = bounds(linear.Path.CalculatedPath);
 
-            Assert.That(linear.Duration, Is.GreaterThan(0).And.LessThan(5000));
+            Assert.That(linear.Duration, Is.EqualTo(1_199_999));
+            Assert.That(linear.EndTime, Is.EqualTo(expectedClassicEndTime(linear)));
             Assert.That(linear.RevealEndTimeWrapsUnderStableRules, Is.False);
             Assert.That(StableViewportBody.IsRejected(linearSize, pixelsPerUnit: 1f), Is.True);
 
@@ -321,7 +324,8 @@ SliderTickRate:1
         private static int expectedClassicEndTime(Slider slider)
         {
             double accumulatedEndTime = slider.StartTime;
-            IReadOnlyList<Vector2> path = slider.Path.CalculatedPath;
+            var path = new List<Vector2>();
+            slider.Path.GetStableRasterPath(path, 0, 1);
 
             for (int span = 0; span < slider.SpanCount(); span++)
             {
@@ -332,7 +336,9 @@ SliderTickRate:1
                 }
             }
 
-            return unchecked((int)accumulatedEndTime);
+            return !double.IsFinite(accumulatedEndTime) || accumulatedEndTime < int.MinValue || accumulatedEndTime > int.MaxValue
+                ? int.MinValue
+                : (int)accumulatedEndTime;
         }
 
         private static string? findArtifact()

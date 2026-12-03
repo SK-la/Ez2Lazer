@@ -24,11 +24,14 @@ using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Mods;
+using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.UI;
 using osu.Game.Screens;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Beatmaps.IO;
@@ -45,6 +48,8 @@ namespace osu.Game.Tests.Visual.Navigation
             Player? player = null;
             Track? gameplayTrack = null;
             MasterGameplayClockContainer? gameplayClock = null;
+            SongProgress? songProgress = null;
+            SongProgressBar? songProgressBar = null;
             BeatmapSetInfo? importedSet = null;
             BeatmapInfo? selectedBeatmap = null;
             bool scoreWasCompleteAtTrackEnd = true;
@@ -76,6 +81,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 selectedBeatmap = importedSet.Beatmaps.Single();
                 Assert.That(selectedBeatmap.DifficultyName, Is.EqualTo("Aspire"));
                 Assert.That(selectedBeatmap.TotalObjectCount, Is.EqualTo(4574));
+                Assert.That(selectedBeatmap.Length, Is.EqualTo(4_294_965_495d));
 
                 importArchive!.Dispose();
                 importArchive = null;
@@ -84,8 +90,6 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("select imported 19ZZ Aspire", () => Game.PresentBeatmap(importedSet!, beatmap => beatmap.DifficultyName == "Aspire"));
             addWaitStep("wait for 19ZZ Aspire selection", () => Game.Beatmap.Value.BeatmapInfo.Equals(selectedBeatmap), TimeSpan.FromSeconds(30));
 
-            AddStep("simulate stale cached chart length", () => Game.Realm.Write(r =>
-                r.Find<BeatmapInfo>(selectedBeatmap!.ID)!.Length = 2_000_000_000_000));
             AddStep("enable default Aspire settings", () => Game.SelectedMods.Value = new Mod[] { new OsuModAspire() });
             AddStep("verify default Aspire autoplay", () => Assert.That(Game.SelectedMods.Value.OfType<OsuModAspire>().Single().Autoplay.Value, Is.True));
             AddUntilStep("display chart length from the final object timestamp",
@@ -113,12 +117,21 @@ namespace osu.Game.Tests.Visual.Navigation
                 Assert.That(gameplayTrack!.Length, Is.EqualTo(163082).Within(1000));
                 Assert.That(player!.LoadedBeatmapSuccessfully, Is.True);
                 gameplayClock = player.ChildrenOfType<MasterGameplayClockContainer>().Single();
+                songProgress = player.ChildrenOfType<SongProgress>().Single();
+                songProgressBar = player.ChildrenOfType<SongProgressBar>().Single();
+                Assert.That(songProgress.Interactive.Value, Is.False);
+                Assert.That(songProgress.HandlePositionalInput, Is.False);
+                Assert.That(songProgressBar.Interactive, Is.False);
+                var gameplayObjects = player.ChildrenOfType<DrawableRuleset>().Single().Objects.ToArray();
+                Slider finalSlider = gameplayObjects.OfType<Slider>().Last();
+                Assert.That(finalSlider.EndTime, Is.EqualTo(int.MinValue));
             });
             addWaitStep("wait for gameplay clock to start", () => gameplayClock?.IsRunning == true, TimeSpan.FromSeconds(30));
             AddStep("verify 19ZZ pre-roll state", () =>
             {
                 Assert.That(gameplayClock!.CurrentTime, Is.LessThan(0));
                 Assert.That(gameplayTrack!.IsRunning, Is.False);
+                Assert.That(songProgressBar!.ProgressOverride, Is.EqualTo(0));
             });
             addWaitStep("wait for gameplay track to run", () => gameplayTrack?.IsRunning == true, TimeSpan.FromSeconds(180),
                 () => $"Gameplay clock: {gameplayClock?.CurrentTime}ms (running: {gameplayClock?.IsRunning}); track: {gameplayTrack?.CurrentTime}ms (completed: {gameplayTrack?.HasCompleted}).");

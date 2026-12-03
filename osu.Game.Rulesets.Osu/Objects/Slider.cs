@@ -239,19 +239,40 @@ namespace osu.Game.Rulesets.Osu.Objects
                 return classicEndTimeCache.Value;
 
             double accumulatedEndTime = StartTime;
-            IReadOnlyList<Vector2> path = Path.CalculatedPath;
+            var path = new List<Vector2>();
+            Path.GetStableRasterPath(path, 0, 1);
 
             for (int span = 0; span < this.SpanCount(); span++)
             {
-                for (int i = 1; i < path.Count; i++)
+                if (span % 2 == 0)
                 {
-                    float segmentLength = Vector2.Distance(path[i - 1], path[i]);
-                    accumulatedEndTime += (double)(1000f * segmentLength) / Velocity;
+                    for (int i = 1; i < path.Count; i++)
+                    {
+                        float segmentLength = Vector2.Distance(path[i - 1], path[i]);
+                        accumulatedEndTime += (double)(1000f * segmentLength) / Velocity;
+                    }
+                }
+                else
+                {
+                    for (int i = path.Count - 1; i > 0; i--)
+                    {
+                        float segmentLength = Vector2.Distance(path[i], path[i - 1]);
+                        accumulatedEndTime += (double)(1000f * segmentLength) / Velocity;
+                    }
                 }
             }
 
-            classicEndTimeCache.Value = unchecked((int)accumulatedEndTime);
+            classicEndTimeCache.Value = convertClassicTime(accumulatedEndTime);
             return classicEndTimeCache.Value;
+        }
+
+        private static int convertClassicTime(double time)
+        {
+            // The classic runtime maps non-finite and out-of-range double-to-int conversions to int.MinValue.
+            if (!double.IsFinite(time) || time < int.MinValue || time > int.MaxValue)
+                return int.MinValue;
+
+            return (int)time;
         }
 
         /// <summary>
@@ -424,7 +445,7 @@ namespace osu.Game.Rulesets.Osu.Objects
                         lastScoredNested = new SliderRepeat(this)
                         {
                             RepeatIndex = e.SpanIndex,
-                            StartTime = e.Time,
+                            StartTime = limitDurationToGeometry ? e.Time : StartTime + (e.SpanIndex + 1) * spanDuration,
                             Position = Position + Path.PositionAt(e.PathProgress),
                             StackHeight = StackHeight,
                             PathProgress = e.PathProgress,
@@ -456,7 +477,7 @@ namespace osu.Game.Rulesets.Osu.Objects
             double spanStartTime = StartTime;
             int spanCount = this.SpanCount();
 
-            for (int span = 0; span < spanCount - 1; span++)
+            for (int span = 0; limitDurationToGeometry && span < spanCount - 1; span++)
             {
                 yield return new SliderEventDescriptor
                 {
@@ -476,7 +497,7 @@ namespace osu.Game.Rulesets.Osu.Objects
                 Time = EndTime,
                 SpanStartTime = spanStartTime,
                 SpanIndex = spanCount - 1,
-                PathProgress = spanCount % 2,
+                PathProgress = limitDurationToGeometry ? spanCount % 2 : 0,
             };
         }
 

@@ -31,7 +31,7 @@ namespace osu.Game.Rulesets.Osu.Mods
     /// 谱面行为与改动前完全一致。
     /// </para>
     /// </remarks>
-    public class OsuModAspire : Mod, IApplicableAfterBeatmapConversion, IEzApplyOrder, ICreateReplayData, IConditionalReplayGeneration, IIncompatibleWithAdaptiveSpeed, ICompleteGameplayOnTrackEnd, IUseClassicGameplayStartTime
+    public class OsuModAspire : Mod, IApplicableAfterBeatmapConversion, IEzApplyOrder, ICreateReplayData, IConditionalReplayGeneration, IIncompatibleWithAdaptiveSpeed, ICompleteGameplayOnTrackEnd, IUseClassicGameplayStartTime, IUseClassicGameplayProgress
     {
         public override string Name => "Aspire";
 

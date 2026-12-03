@@ -16,7 +16,9 @@ namespace osu.Game.Screens.Play.HUD
         /// The current seek position of the audio, on a (0..1) range.
         /// This is generally the seek target, which will eventually match the gameplay clock when it catches up.
         /// </summary>
-        protected double AudioProgress => length == 0 ? 1 : AudioTime / length;
+        protected double AudioProgress => ProgressOverride ?? (length == 0 ? 1 : AudioTime / length);
+
+        internal double? ProgressOverride { get; set; }
 
         /// <summary>
         /// The current (non-frame-stable) audio time.
