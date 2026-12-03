@@ -195,6 +195,8 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(chain.CompleteChartDan, Does.Not.Contain(hash), "the dan row is retired");
                 Assert.That(chain.ChartDanOwed, Does.Contain(hash));
                 Assert.That(chain.MsdOwed, Does.Not.Contain(hash), "Mina is upstream of CSI and keeps its row");
+                Assert.That(chain.MinaRatingOwed, Does.Contain(hash), "the Mina axes exist but its Realm rating scalars are missing");
+                Assert.That(chain.MsdWorkOwed, Does.Contain(hash), "Mina maintenance owns rating-scalar repair");
 
                 Assert.That(store.IsExpired(EzAnalysisSystem.CSI), Is.False);
                 Assert.That(store.IsExpired(EzAnalysisSystem.Dan), Is.False);

@@ -73,7 +73,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
-        public void Sunny_failure_stamp_leaves_missing_set()
+        public void Sunny_failure_stamp_settles_both_rating_columns()
         {
             RunTestWithRealm((realm, _) =>
             {
@@ -87,6 +87,27 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
                     EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.SSR);
 
                     Assert.That(beatmap.EzRatingData.SunnySR, Is.EqualTo(0));
+                    Assert.That(beatmap.EzRatingData.SunnyPP, Is.EqualTo(0));
+                });
+            });
+        }
+
+        [Test]
+        public void Sunny_failure_stamp_preserves_existing_star_when_only_pp_is_missing()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                Guid id = seedBeatmap(realm, starRating: -1);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(id)!;
+                    beatmap.EzRatingData.SunnySR = 5.5;
+
+                    EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.SSR);
+
+                    Assert.That(beatmap.EzRatingData.SunnySR, Is.EqualTo(5.5));
+                    Assert.That(beatmap.EzRatingData.SunnyPP, Is.EqualTo(0));
                 });
             });
         }

@@ -31,12 +31,6 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString OFFICIAL_RUNNING = new EzLocalizationManager.EzLocalisableString("补算原版 SR / PP", "Filling original SR / PP");
         public static readonly LocalisableString OFFICIAL_COMPLETED = new EzLocalizationManager.EzLocalisableString("原版 SR / PP 已更新", "beatmaps' original SR / PP updated");
 
-        public static readonly LocalisableString BASELINE_RUNNING = new EzLocalizationManager.EzLocalisableString(
-            "补算 Sunny PP、Mina SR", "Filling Sunny PP and Mina SR");
-
-        public static readonly LocalisableString BASELINE_COMPLETED = new EzLocalizationManager.EzLocalisableString(
-            "Sunny PP / Mina SR 已更新", "beatmaps' Sunny PP / Mina SR updated");
-
         public static readonly LocalisableString TAGS_RUNNING = new EzLocalizationManager.EzLocalisableString("补算谱面标签（Tag）", "Filling chart tags");
         public static readonly LocalisableString TAGS_COMPLETED = new EzLocalizationManager.EzLocalisableString("谱面标签（Tag）已更新", "beatmaps' tags updated");
 

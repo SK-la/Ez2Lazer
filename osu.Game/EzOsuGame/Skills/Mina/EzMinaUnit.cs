@@ -70,6 +70,36 @@ namespace osu.Game.EzOsuGame.Skills.Mina
             if (!beatmapInfo.Ruleset.Available)
                 beatmapInfo.Ruleset.Available = true;
 
+            var storedMina = tryGetCurrentMinaAxes(beatmapInfo);
+
+            if (storedMina is { HasRating: true } cached)
+            {
+                double? storedStar = cached.Vector.Overall > 0 ? EzMinaStarRatingScale.ToStarRating(cached.Vector.Overall) : null;
+
+                if (beatmapInfo.EzRatingData.MinaPP >= 0)
+                    return new EzMinaMaintenanceSection.Vector(cached.Vector, storedStar, beatmapInfo.EzRatingData.MinaPP);
+
+                try
+                {
+                    var working = beatmapManager.GetWorkingBeatmap(beatmapInfo);
+
+                    if (!working.BeatmapInfo.Ruleset.Available)
+                        working.BeatmapInfo.Ruleset.Available = true;
+
+                    IBeatmap ratingPlayable = EzPlayableBeatmapCache.GetBound(working, working.BeatmapInfo.Ruleset, null, binding_scope, static _ => { });
+                    double pp = storedStar is double cachedStar
+                        ? EzAnalysisComputation.ComputeBaselinePerformancePointsForRating(beatmapManager, beatmapInfo, cachedStar, ratingPlayable)
+                        : 0;
+
+                    return new EzMinaMaintenanceSection.Vector(cached.Vector, storedStar, double.IsFinite(pp) && pp >= 0 ? pp : 0);
+                }
+                catch (Exception e) when (e is not ObjectDisposedException)
+                {
+                    Logger.Log($"[EzSkills] Mina rating repair cannot load {beatmapInfo} ({e.Message}); settling missing PP.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+                    return new EzMinaMaintenanceSection.Vector(cached.Vector, storedStar, 0);
+                }
+            }
+
             IBeatmap playable;
 
             try
@@ -123,7 +153,43 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                     performancePoints = computed;
             }
 
-            return new EzMinaMaintenanceSection.Vector(result.Vector, star, performancePoints);
+            return new EzMinaMaintenanceSection.Vector(result.Vector, star, star.HasValue ? performancePoints ?? 0 : null);
+        }
+
+        private EzAnalysisComputation.MinaResult? tryGetCurrentMinaAxes(BeatmapInfo beatmapInfo)
+        {
+            if (string.IsNullOrEmpty(beatmapInfo.Hash))
+                return null;
+
+            var rows = skillStore.GetBeatmapSkillsForHashes(
+                new[] { beatmapInfo.Hash },
+                EzAnalysisSystem.Mina,
+                beatmapInfo.Ruleset.OnlineID,
+                EzMinaEngine.VERSION);
+
+            if (!rows.TryGetValue(beatmapInfo.Hash, out var values))
+                return null;
+
+            var vector = new EzMinaSkillAxisData(
+                read(EzMinaSkillAxis.Overall),
+                read(EzMinaSkillAxis.Stream),
+                read(EzMinaSkillAxis.Jumpstream),
+                read(EzMinaSkillAxis.Handstream),
+                read(EzMinaSkillAxis.Stamina),
+                read(EzMinaSkillAxis.JackSpeed),
+                read(EzMinaSkillAxis.Chordjack),
+                read(EzMinaSkillAxis.Technical));
+
+            foreach (EzMinaSkillAxis axis in EzMinaSkillAxisExtensions.All)
+            {
+                if (!double.IsFinite(vector.Get(axis)))
+                    return null;
+            }
+
+            return new EzAnalysisComputation.MinaResult(values, vector);
+
+            double read(EzMinaSkillAxis axis)
+                => values.TryGetValue(axis.ToMetaId(), out double value) && double.IsFinite(value) ? value : double.NaN;
         }
 
         private static Dictionary<string, double> toDictionary(EzMinaSkillAxisData vector)
