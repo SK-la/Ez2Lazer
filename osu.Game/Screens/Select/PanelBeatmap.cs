@@ -604,6 +604,18 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
+            // Item is cleared as soon as the carousel releases the panel, before the fade returns it to the pool.
+            if (Item == null)
+            {
+                starDifficultyCancellationSource?.Cancel();
+                starDifficultyCancellationSource?.Dispose();
+                starDifficultyCancellationSource = null;
+
+                ezAnalysisCancellationSource?.Cancel();
+                ezAnalysisCancellationSource?.Dispose();
+                ezAnalysisCancellationSource = null;
+            }
+
             bool visible = Item?.IsVisible == true;
 
             if (visible && !readoutsWereVisible)
