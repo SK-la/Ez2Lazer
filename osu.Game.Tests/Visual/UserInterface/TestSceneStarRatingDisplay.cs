@@ -7,9 +7,13 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.EzOsuGame.UserInterface;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Utils;
 using osuTK;
 
 namespace osu.Game.Tests.Visual.UserInterface
@@ -69,6 +73,23 @@ namespace osu.Game.Tests.Visual.UserInterface
             });
 
             AddStep("set absurdly high value", () => starRating.Current.Value = new StarDifficulty(1000, 1));
+        }
+
+        [Test]
+        public void TestEzStarRatingAnimationSettlesAfterLargeChange()
+        {
+            EzDisplaySR display = null;
+
+            AddStep("load animated non-official star display", () => Child = display = new EzDisplaySR(0, animated: true)
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+            });
+
+            AddStep("set large star rating", () => display!.Current.Value = 1000);
+            AddWaitStep("wait for star animation", 70);
+            AddAssert("display reaches its target", () => display!.ChildrenOfType<OsuSpriteText>().Single().Text.ToString(),
+                () => Is.EqualTo(1000d.FormatStarRating().ToString()));
         }
     }
 }
