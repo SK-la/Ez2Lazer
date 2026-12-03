@@ -539,7 +539,7 @@ namespace osu.Game.Overlays.SkinEditor
                 {
                     Children = new Drawable[]
                     {
-                        new SettingsDropdown<GlobalSkinnableContainerLookup?>
+                        new WorkingLayerDropdown
                         {
                             Items = AvailableTargets.Select(t => t.Lookup).Distinct(),
                             Current = SelectedTarget,
@@ -996,6 +996,22 @@ namespace osu.Game.Overlays.SkinEditor
                 HeaderText = CommonStrings.RevertToDefault;
                 BodyText = SkinEditorStrings.RevertToDefaultDescription;
                 DangerousAction = revert;
+            }
+        }
+
+        public partial class WorkingLayerDropdown : SettingsDropdown<GlobalSkinnableContainerLookup?>
+        {
+            protected override OsuDropdown<GlobalSkinnableContainerLookup?> CreateDropdown() => new LocalisedDropdownControl();
+
+            protected partial class LocalisedDropdownControl : DropdownControl
+            {
+                protected override LocalisableString GenerateItemText(GlobalSkinnableContainerLookup? item)
+                {
+                    if (item == null)
+                        return base.GenerateItemText(item);
+
+                    return item.GetWorkingLayerDescription();
+                }
             }
         }
 
