@@ -73,7 +73,7 @@ namespace osu.Game.Screens.Select
         private FillFlowContainer panelMetaFlow = null!;
         private EzDisplayKpsGraph ezDisplayKpsGraph = null!;
         private EzDisplayKps ezDisplayKps = null!;
-        private EzDisplayKpc ezDisplayKpc = null!;
+        // private EzDisplayKpc ezDisplayKpc = null!;
         private EzDisplaySR displaySR = null!;
         private EzDisplayPP displayPP = null!;
         private EzDisplayTag ezDisplayTag = null!;
@@ -305,12 +305,12 @@ namespace osu.Game.Screens.Select
                                             Origin = Anchor.BottomLeft,
                                             Scale = new Vector2(0.875f),
                                         },
-                                        ezDisplayKpc = new EzDisplayKpc
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Margin = new MarginPadding(0f),
-                                        },
+                                        // ezDisplayKpc = new EzDisplayKpc
+                                        // {
+                                        //     Anchor = Anchor.CentreLeft,
+                                        //     Origin = Anchor.CentreLeft,
+                                        //     Margin = new MarginPadding(0f),
+                                        // },
                                     },
                                 },
                                 ezDisplayTag = new EzDisplayTag
@@ -424,8 +424,8 @@ namespace osu.Game.Screens.Select
 
             updateEzDisplay();
 
-            ezDisplayKpc.ManiaSummary = null;
-            ezDisplayKpc.Hide();
+            // ezDisplayKpc.ManiaSummary = null;
+            // ezDisplayKpc.Hide();
         }
 
         protected override void FreeAfterUse()
@@ -477,8 +477,8 @@ namespace osu.Game.Screens.Select
             scratchText = null;
 
             displaySR.Current.Value = null;
-            ezDisplayKpc.ManiaSummary = null;
-            ezDisplayKpc.Hide();
+            // ezDisplayKpc.ManiaSummary = null;
+            // ezDisplayKpc.Hide();
             applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
             displayPP.Current.Value = null;
         }
@@ -489,19 +489,19 @@ namespace osu.Game.Screens.Select
             ezDisplayKps.SetKpsMetrics(metrics);
         }
 
-        private void applyPanelKpc(EzManiaSummary? maniaSummary)
-        {
-            if (maniaSummary?.ColumnCounts.Count > 0)
-            {
-                ezDisplayKpc.ManiaSummary = maniaSummary;
-                ezDisplayKpc.Show();
-            }
-            else
-            {
-                ezDisplayKpc.ManiaSummary = null;
-                ezDisplayKpc.Hide();
-            }
-        }
+        // private void applyPanelKpc(EzManiaSummary? maniaSummary)
+        // {
+        //     if (maniaSummary?.ColumnCounts.Count > 0)
+        //     {
+        //         ezDisplayKpc.ManiaSummary = maniaSummary;
+        //         ezDisplayKpc.Show();
+        //     }
+        //     else
+        //     {
+        //         ezDisplayKpc.ManiaSummary = null;
+        //         ezDisplayKpc.Hide();
+        //     }
+        // }
 
         private void updateKPS(EzAnalysisResult ezAnalysisResult)
         {
@@ -524,7 +524,7 @@ namespace osu.Game.Screens.Select
             var maniaSummary = metrics.ManiaSummary;
             var columnCounts = maniaSummary?.ColumnCounts;
 
-            applyPanelKpc(maniaSummary);
+            // applyPanelKpc(maniaSummary);
 
             string? scratch = EzBeatmapCalculator.GetScratchFromPrecomputed(columnCounts, metrics.MaxKps);
 
