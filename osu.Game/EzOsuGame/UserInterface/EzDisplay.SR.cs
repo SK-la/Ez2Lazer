@@ -138,7 +138,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                 if (animated)
                 {
                     double diff = sr - previous;
-                    this.TransformBindableTo(displayedStars, sr, 100 + 80 * Math.Abs(diff), Easing.OutQuint);
+                    this.TransformBindableTo(displayedStars, sr, Math.Min(1000, 100 + 80 * Math.Abs(diff)), Easing.OutQuint);
                 }
                 else
                     displayedStars.Value = sr;
