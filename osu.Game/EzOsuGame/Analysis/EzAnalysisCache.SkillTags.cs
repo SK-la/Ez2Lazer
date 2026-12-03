@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Scoring;
@@ -28,7 +29,8 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var detached = beatmap.Detach();
             int rulesetOnlineId = detached.Ruleset.OnlineID;
-            EzAnalysisSystem skillAxisSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+            EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+            EzAnalysisSystem skillAxisSystem = skillTagRadarMode.SkillAxisSystemForSkillTag(rulesetOnlineId, readoutSystem);
 
             if (skillAxisSystem == EzAnalysisSystem.None || string.IsNullOrEmpty(detached.Hash))
                 return Task.FromResult(Array.Empty<EzSkillTag>());

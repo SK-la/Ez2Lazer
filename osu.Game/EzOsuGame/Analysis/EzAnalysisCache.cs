@@ -94,6 +94,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
         private readonly IBindable<bool> runtimeAnalysisEnabled = new Bindable<bool>();
         private IBindable<string>? analysisSystemSelection;
+        private EzRadarDisplayMode? skillTagRadarMode;
 
         /// <summary>
         /// The two SunnySR coefficients. Session results are dropped when either changes, because an entry computed
@@ -267,6 +268,15 @@ namespace osu.Game.EzOsuGame.Analysis
 
             updateSkillTagBindable(bindable, cancellationToken);
             return bindable;
+        }
+
+        internal void SetSkillTagRadarMode(EzRadarDisplayMode? mode)
+        {
+            if (skillTagRadarMode == mode)
+                return;
+
+            skillTagRadarMode = mode;
+            Scheduler.AddOnce(refreshTrackedSkillTags);
         }
 
         internal int GetTrackedBindableCount()
