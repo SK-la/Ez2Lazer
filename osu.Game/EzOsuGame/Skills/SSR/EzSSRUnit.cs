@@ -129,15 +129,15 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             double? officialPp = beatmapInfo.PerformancePoints < 0 && official.Pp >= 0 ? official.Pp : null;
 
             IReadOnlyDictionary<string, double>? keyPatternSkills = string.IsNullOrEmpty(beatmapInfo.Hash)
-                || ssr.Chart is not { } chart
-                || ssr.KeyPatternRadar is not { } relative
-                    ? null
-                    : EzKeyPatternUnit.BuildSkillsForPersistence(chart, relative, star);
+                                                                    || ssr.Chart is not { } chart
+                                                                    || ssr.KeyPatternRadar is not { } relative
+                ? null
+                : EzKeyPatternUnit.BuildSkillsForPersistence(chart, relative, star);
 
             return new EzSunnyMaintenanceResult(
                 RequiresStore: true,
                 Star: star,
-                SunnyPp: sunnyPp,
+                SunnyPp: sunnyPp ?? 0,
                 OfficialStar: officialStar,
                 OfficialPp: officialPp,
                 BeatmapHash: beatmapInfo.Hash,

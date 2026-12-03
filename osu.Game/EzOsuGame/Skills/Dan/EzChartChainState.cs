@@ -289,7 +289,10 @@ namespace osu.Game.EzOsuGame.Skills.Dan
             var unrateableMsd = msdRows.Where(static kv => kv.Value.CurrentStub).Select(static kv => kv.Key).ToHashSet(StringComparer.Ordinal);
             var completeMsdSkills = readCompleteMsdSkills(msdRows, msdSkillsAtRevision);
             var completeMsd = completeMsdSkills.Keys.ToHashSet(StringComparer.Ordinal);
-            var minaRatingOwed = completeMsd.Where(hash => rateableChartMeta[hash].MissingMinaRating)
+            string overallId = EzMinaSkillAxis.Overall.ToMetaId();
+            var minaRatingOwed = completeMsd.Where(hash => rateableChartMeta[hash].MissingMinaRating
+                                                           && completeMsdSkills[hash].TryGetValue(overallId, out double overall)
+                                                           && overall > 0)
                                             .ToHashSet(StringComparer.Ordinal);
 
             var settledMsd = minaStale

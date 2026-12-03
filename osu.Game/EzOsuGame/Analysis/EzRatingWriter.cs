@@ -91,8 +91,8 @@ namespace osu.Game.EzOsuGame.Analysis
         /// Marks a chart as tried-and-failed so automatic backfill skips it until a manual rebuild clears the stamp.
         /// </summary>
         /// <remarks>
-        /// Writes <c>0</c> (not <c>-1</c>): the pass selects on <c>&lt; 0</c>, so zero is settled. Official covers both
-        /// halves; Sunny only needs the star column to leave the missing set.
+        /// Writes <c>0</c> (not <c>-1</c>): the pass selects on <c>&lt; 0</c>, so zero is settled. Both halves are
+        /// stamped together so a failed calculation does not leave a missing PP retry behind.
         /// </remarks>
         public static void MarkProcessingFailed(BeatmapInfo beatmap, EzAnalysisSystem system)
         {
@@ -105,7 +105,7 @@ namespace osu.Game.EzOsuGame.Analysis
                     break;
 
                 case EzAnalysisSystem.SSR:
-                    WriteSR(beatmap, system, 0);
+                    Write(beatmap, system, 0, 0);
                     break;
             }
         }
@@ -119,7 +119,11 @@ namespace osu.Game.EzOsuGame.Analysis
         /// launch for columns it can never fill.
         /// </remarks>
         public static (bool NeedSunnyPp, bool NeedMinaSr, bool NeedMinaPp) MultiSystemBaselineDebt(
-            double sunnySr, double sunnyPp, double minaSr, double minaPp, double? minaOverall)
+            double sunnySr,
+            double sunnyPp,
+            double minaSr,
+            double minaPp,
+            double? minaOverall)
         {
             bool needSunnyPp = sunnyPp < 0 && sunnySr > 0;
             bool needMinaSr = minaSr < 0 && minaOverall is double overall && overall > 0;

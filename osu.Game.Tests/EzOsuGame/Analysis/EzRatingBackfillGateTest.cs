@@ -73,7 +73,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
-        public void Sunny_failure_stamp_leaves_missing_set()
+        public void Sunny_failure_stamp_settles_both_rating_columns()
         {
             RunTestWithRealm((realm, _) =>
             {
@@ -87,6 +87,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
                     EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.SSR);
 
                     Assert.That(beatmap.EzRatingData.SunnySR, Is.EqualTo(0));
+                    Assert.That(beatmap.EzRatingData.SunnyPP, Is.EqualTo(0));
                 });
             });
         }
