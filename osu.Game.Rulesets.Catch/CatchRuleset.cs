@@ -17,6 +17,7 @@ using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Graphics;
 using osu.Game.Localisation;
 using osu.Game.Localisation.Catch;
+using osu.Game.Online.Placeholders;
 using osu.Game.Rulesets.Catch.Beatmaps;
 using osu.Game.Rulesets.Catch.Difficulty;
 using osu.Game.Rulesets.Catch.Edit;
@@ -41,6 +42,7 @@ using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Screens.Edit.Setup;
 using osu.Game.Screens.Ranking.Statistics;
+using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
@@ -178,6 +180,7 @@ namespace osu.Game.Rulesets.Catch
                         new CatchModDifficultyAdjust(),
                         new CatchModClassic(),
                         new CatchModMirror(),
+                        new CatchModRottenFruits(),
                     };
 
                 case ModType.Automation:
@@ -318,6 +321,28 @@ namespace osu.Game.Rulesets.Catch
                     AutoSizeAxes = Axes.Y
                 }),
             };
+        }
+
+        public override ExtendedRankingRulesetContent CreateStatisticsForResults(IScoreInfo score, IBeatmap playableBeatmap)
+        {
+            IEnumerable<Drawable> rightColumn()
+            {
+                if (score is not IScoreWithReplayData scoreWithReplayData || scoreWithReplayData.HitEvents.Count == 0)
+                {
+                    yield return new MessagePlaceholder(ResultsScreenStrings.NoReplayDataPlaceholder);
+
+                    yield break;
+                }
+
+                yield return new HealthGraphPanel(scoreWithReplayData);
+            }
+
+            return new ExtendedRankingRulesetContent(
+                LeftColumn: () =>
+                [
+                    // TODO: performance breakdown
+                ],
+                RightColumn: rightColumn);
         }
 
         /// <seealso cref="CatchHitObject.ApplyDefaultsToSelf"/>
