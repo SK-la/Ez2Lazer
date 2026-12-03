@@ -553,7 +553,7 @@ namespace osu.Game.Screens.Select
             }, paintInitialReadout);
         }
 
-        private void computeStarRating()
+        private void computeStarRating(bool paintInitial = true)
         {
             starDifficultyBindable?.UnbindAll();
             starDifficultyBindable = null;
@@ -572,7 +572,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 applyPanelDifficulty(starDifficulty.NewValue);
-            }, true);
+            }, paintInitial);
         }
 
         private void applyPanelDifficulty(in StarDifficulty starDifficulty)
@@ -598,10 +598,14 @@ namespace osu.Game.Screens.Select
                 ezAnalysisCancellationSource?.Dispose();
                 ezAnalysisCancellationSource = null;
             }
-            else if (ezAnalysisCancellationSource == null)
+            else
             {
-                // The same panel can become visible again without being recycled. Keep the chips already shown until the new result arrives.
-                computeEzAnalysis(paintInitialReadout: false);
+                // The same panel can become visible again without being recycled. Keep what is already shown until the new result arrives.
+                if (starDifficultyCancellationSource == null)
+                    computeStarRating(paintInitial: false);
+
+                if (ezAnalysisCancellationSource == null)
+                    computeEzAnalysis(paintInitialReadout: false);
             }
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.

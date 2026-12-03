@@ -110,6 +110,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
         private CancellationTokenSource? readoutCancellation;
         private IBindable<EzChartDanVerdict?>? chartDanBindable;
         private IBindable<EzSkillTag[]>? skillTagBindable;
+        private BeatmapInfo? readoutBeatmap;
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
@@ -333,15 +334,18 @@ namespace osu.Game.EzOsuGame.LocalProfile
                 displaySR.Hide();
             }
 
-            if (beatmap == null)
-                clearBeatmapReadouts();
+            if (!sameReadoutBeatmap(readoutBeatmap, beatmap))
+            {
+                if (beatmap == null)
+                    clearBeatmapReadouts();
 
-            ezDisplayTag.SetBeatmapMetadata(beatmap);
-            ezDisplaySkillsDan.ApplyChartDan(null);
-            ezDisplayTag.SetSkillTags([]);
+                ezDisplayTag.SetBeatmapMetadata(beatmap);
+                ezDisplaySkillsDan.ApplyChartDan(null);
+                ezDisplayTag.SetSkillTags([]);
 
-            if (beatmap != null)
-                requestBeatmapReadouts(beatmap);
+                if (beatmap != null)
+                    requestBeatmapReadouts(beatmap);
+            }
             displayPP.Current.Value = row.MapPerformancePoints > 0 ? row.MapPerformancePoints : null;
 
             lastKpsAvg = row.KpsAvg;
@@ -395,10 +399,12 @@ namespace osu.Game.EzOsuGame.LocalProfile
             chartDanBindable = null;
             skillTagBindable?.UnbindAll();
             skillTagBindable = null;
+            readoutBeatmap = null;
         }
 
         private void requestBeatmapReadouts(BeatmapInfo beatmap)
         {
+            readoutBeatmap = beatmap;
             readoutCancellation?.Cancel();
             readoutCancellation?.Dispose();
             readoutCancellation = new CancellationTokenSource();
@@ -412,6 +418,17 @@ namespace osu.Game.EzOsuGame.LocalProfile
 
             skillTagBindable = ezAnalysisCache.GetBindableSkillTags(beatmap, token);
             skillTagBindable.BindValueChanged(tags => ezDisplayTag.SetSkillTags(tags.NewValue), true);
+        }
+
+        private static bool sameReadoutBeatmap(BeatmapInfo? current, BeatmapInfo? next)
+        {
+            if (current == null || next == null)
+                return current == null && next == null;
+
+            if (current.ID != Guid.Empty && current.ID == next.ID)
+                return true;
+
+            return !string.IsNullOrEmpty(current.Hash) && current.Hash == next.Hash;
         }
 
         private void applyPanelKps(in EzSongSelectAnalysisDisplay.PanelMetrics metrics)
