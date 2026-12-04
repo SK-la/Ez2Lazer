@@ -72,6 +72,8 @@ namespace osu.Game.Screens.Select
                 }
             }
 
+            Dictionary<int, EzReadout?> selectedReadouts = new Dictionary<int, EzReadout?>();
+
             double getSortValue(BeatmapInfo beatmap)
             {
                 if (operationSortValues != null && operationSortValues.TryGetValue(beatmap, out double sortValue))
@@ -80,37 +82,67 @@ namespace osu.Game.Screens.Select
                 if (criteria.Sort == SortMode.SkillAxis)
                     return double.NegativeInfinity;
 
-                // Difficulty and PP are read from the analysis system this beatmap's ruleset is set to. The pair is
-                // read once so a beatmap cannot be sorted by one system's star next to another's pp.
-                var values = EzRulesetReadout.SelectedValues(beatmap);
+                int rulesetOnlineId = beatmap.Ruleset.OnlineID;
+
+                if (!selectedReadouts.TryGetValue(rulesetOnlineId, out var selectedReadout))
+                {
+                    selectedReadout = EzRulesetReadout.Selected(rulesetOnlineId);
+                    selectedReadouts.Add(rulesetOnlineId, selectedReadout);
+                }
 
                 if (criteria.Sort == SortMode.PP)
-                    return values.PerformancePoints ?? (beatmap.PerformancePoints >= 0 ? beatmap.PerformancePoints : -1);
+                {
+                    double? pp = selectedReadout is { } readout
+                        ? EzReadoutValues.Positive(EzRulesetReadout.StoredPerformance(beatmap, readout.Rating))
+                        : null;
+                    return pp ?? (beatmap.PerformancePoints >= 0 ? beatmap.PerformancePoints : -1);
+                }
 
-                return values.Star ?? beatmap.StarRating;
+                double? star = selectedReadout is { } selected
+                    ? EzReadoutValues.Positive(EzRulesetReadout.StoredStar(beatmap, selected.Rating))
+                    : null;
+                return star ?? beatmap.StarRating;
             }
 
             BeatmapItemsCount = itemList.Count;
 
             var stringComparer = EzSortComparer.ForCurrentUiCulture;
+            Func<BeatmapInfo, double> sortValueSelector = getSortValue;
+            var indexedItems = new IndexedCarouselItem[itemList.Count];
 
-            return itemList.Order(Comparer<CarouselItem>.Create((a, b) =>
+            for (int i = 0; i < itemList.Count; i++)
+                indexedItems[i] = new IndexedCarouselItem(itemList[i], i);
+
+            Array.Sort(indexedItems, Comparer<IndexedCarouselItem>.Create((a, b) =>
             {
-                var ab = (BeatmapInfo)a.Model;
-                var bb = (BeatmapInfo)b.Model;
+                var ab = (BeatmapInfo)a.Item.Model;
+                var bb = (BeatmapInfo)b.Item.Model;
 
+                int comparison;
                 if (groupedSets)
                 {
                     if (ab.BeatmapSet!.Equals(bb.BeatmapSet))
-                        return compareDifficulty(ab, bb, criteria.Sort, getSortValue);
-
-                    // If we're grouping by sets, all fallback sorts need to be aggregates for the set.
-                    return compare(ab, bb, criteria.Sort, criteria.SortDirection, aggregate: true, getSortValue, stringComparer);
+                        comparison = compareDifficulty(ab, bb, criteria.Sort, sortValueSelector);
+                    else
+                    {
+                        // If we're grouping by sets, all fallback sorts need to be aggregates for the set.
+                        comparison = compare(ab, bb, criteria.Sort, criteria.SortDirection, aggregate: true, sortValueSelector, stringComparer);
+                    }
                 }
+                else
+                    comparison = compare(ab, bb, criteria.Sort, criteria.SortDirection, aggregate: false, sortValueSelector, stringComparer);
 
-                return compare(ab, bb, criteria.Sort, criteria.SortDirection, aggregate: false, getSortValue, stringComparer);
-            })).ToList();
+                return comparison != 0 ? comparison : a.Index.CompareTo(b.Index);
+            }));
+
+            var sortedItems = new List<CarouselItem>(indexedItems.Length);
+            foreach (var indexedItem in indexedItems)
+                sortedItems.Add(indexedItem.Item);
+
+            return sortedItems;
         }
+
+        private readonly record struct IndexedCarouselItem(CarouselItem Item, int Index);
 
         private static int compare(BeatmapInfo a, BeatmapInfo b, SortMode sort, SortDirection direction, bool aggregate, Func<BeatmapInfo, double> getSortValue, IComparer<string> stringComparer)
         {
