@@ -29,6 +29,54 @@ namespace osu.Game.Tests.Visual.SongSelect
     public class BeatmapCarouselFilterMatchingTest : RealmTest
     {
         [Test]
+        public async Task TestMatchingDoesNotReuseCallerOwnedList()
+        {
+            var inRange = createBeatmap(ssr: 1.0, starRating: 5.0);
+            var outOfRange = createBeatmap(ssr: 9.0, starRating: 1.0);
+            var input = new List<CarouselItem>
+            {
+                new CarouselItem(inRange),
+                new CarouselItem(outOfRange),
+            };
+
+            var matcher = new BeatmapCarouselFilterMatching(
+                () => criteriaFor(SortMode.Difficulty),
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()),
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()));
+
+            var results = await matcher.Run(input, CancellationToken.None);
+
+            Assert.That(results, Is.Not.SameAs(input));
+            Assert.That(input, Has.Count.EqualTo(2));
+            Assert.That(results.Select(item => item.Model), Is.EqualTo(new object[] { inRange }));
+        }
+
+        [Test]
+        public async Task TestMatchingCompactsCarouselOwnedSnapshotInPlace()
+        {
+            var inRange = createBeatmap(ssr: 1.0, starRating: 5.0);
+            var outOfRange = createBeatmap(ssr: 9.0, starRating: 1.0);
+            var secondInRange = createBeatmap(ssr: 1.0, starRating: 6.0);
+            var snapshot = new CarouselItemSnapshot(new[]
+            {
+                new CarouselItem(inRange),
+                new CarouselItem(outOfRange),
+                new CarouselItem(secondInRange),
+            });
+
+            var matcher = new BeatmapCarouselFilterMatching(
+                () => criteriaFor(SortMode.Difficulty),
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()),
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()));
+
+            var results = await matcher.Run(snapshot, CancellationToken.None);
+
+            Assert.That(results, Is.SameAs(snapshot));
+            Assert.That(results.Select(item => item.Model), Is.EqualTo(new object[] { inRange, secondInRange }));
+            Assert.That(matcher.BeatmapItemsCount, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task TestStarFilterUsesTheOfficialBaselineByDefault()
         {
             var inRange = createBeatmap(ssr: 1.0, starRating: 5.0);

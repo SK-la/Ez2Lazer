@@ -379,7 +379,7 @@ namespace osu.Game.Graphics.Carousel
             // Copy must be performed on update thread for now (see ConfigureAwait above).
             // Could potentially be optimised in the future if it becomes an issue.
             Debug.Assert(ThreadSafety.IsUpdateThread);
-            List<CarouselItem> items = new List<CarouselItem>(Items.Select(m => new CarouselItem(m)));
+            List<CarouselItem> items = new CarouselItemSnapshot(Items.Select(m => new CarouselItem(m)));
 
             await Task.Run(async () =>
             {
