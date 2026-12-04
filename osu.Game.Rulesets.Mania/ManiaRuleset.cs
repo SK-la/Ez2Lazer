@@ -567,7 +567,7 @@ namespace osu.Game.Rulesets.Mania
                 if (score is IScoreWithReplayData scoreWithReplayData)
                     yield return new TimingStatisticsPanel(scoreWithReplayData);
 
-                // TODO: performance breakdown
+                yield return new PerformanceBreakdownChartV2(score);
             }
 
             IEnumerable<Drawable> rightColumn()
@@ -579,7 +579,7 @@ namespace osu.Game.Rulesets.Mania
                     yield break;
                 }
 
-                yield return new StatisticItemPanel("Timing Distribution")
+                yield return new StatisticItemPanel(ResultsScreenStrings.TimingDistributionGraphPanelHeader)
                 {
                     Child = new HitEventTimingDistributionGraph(scoreWithReplayData.HitEvents)
                     {

@@ -420,7 +420,7 @@ namespace osu.Game.Rulesets.Osu
                 if (score is IScoreWithReplayData scoreWithReplayData)
                     yield return new TimingStatisticsPanel(scoreWithReplayData);
 
-                // TODO: performance breakdown
+                yield return new PerformanceBreakdownChartV2(score);
             }
 
             IEnumerable<Drawable> rightColumn()
