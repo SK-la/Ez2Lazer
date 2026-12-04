@@ -147,6 +147,11 @@ namespace osu.Game.EzOsuGame.Localization
                 "暂无 Track 技能。请到设置重新计算成绩分析（All 与各玩家名会一并写入）。",
                 "No Track skills yet. Recompute Score Analysis in Settings (All and each name are stored together).");
 
+        public static readonly EzLocalizationManager.EzLocalisableString LOCAL_PROFILE_TRACK_COMPUTE_HINT =
+            new EzLocalizationManager.EzLocalisableString(
+                "暂无 Track 数据。请到 设置 → Ez → 实验性功能 点击「计算成绩分析」生成数据。",
+                "No Track data yet. Open Settings → Ez → Experimental and run “Compute Score Analysis” to generate it.");
+
         public static readonly EzLocalizationManager.EzLocalisableString LOCAL_PROFILE_TRACK_NEEDS_PLAYER =
             new EzLocalizationManager.EzLocalisableString(
                 "暂无 Track 技能。请到设置重新计算成绩分析。",

@@ -49,7 +49,7 @@ namespace osu.Game.EzOsuGame.Overlays
         {
             EzDataRebuildSettingsSection.AddTo(this, backgroundDataStoreProcessor, skillStore, playerSkillStore, localProfileService?.Store, rebuildDialog);
 
-            Add(new SettingsButtonV2
+            Add(new EzLocalProfileComputeButton
             {
                 Text = EzSettingsProfile.LOCAL_PROFILE_COMPUTE,
                 TooltipText = EzSettingsProfile.LOCAL_PROFILE_COMPUTE_TOOLTIP,
@@ -539,5 +539,9 @@ namespace osu.Game.EzOsuGame.Overlays
             "BatchAllEvents: block PlayerLoader until ghost timelines are prebuilt (default)."
             + "\nStreamByClock: do not block entering play; HUD interpolates once timelines arrive."
             + "\nOnly applies when the score-race service is enabled.");
+    }
+
+    internal partial class EzLocalProfileComputeButton : SettingsButtonV2
+    {
     }
 }

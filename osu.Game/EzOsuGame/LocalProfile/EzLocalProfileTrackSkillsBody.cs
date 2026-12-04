@@ -14,6 +14,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Localization;
+using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -49,10 +50,13 @@ namespace osu.Game.EzOsuGame.LocalProfile
         private EzLocalProfileDanClearsPanel? danClearsPanel;
         private FillFlowContainer skillBarsFlow = null!;
         private Container detailContainer = null!;
-        private OsuSpriteText emptyHint = null!;
+        private LinkFlowContainer emptyHint = null!;
 
         [Resolved]
         private EzSkillProvider skillProvider { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private SettingsOverlay? settingsOverlay { get; set; }
 
         [Resolved]
         private RulesetStore rulesets { get; set; } = null!;
@@ -88,12 +92,13 @@ namespace osu.Game.EzOsuGame.LocalProfile
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
             };
-            emptyHint = new OsuSpriteText
+            emptyHint = new LinkFlowContainer(text => text.Font = OsuFont.GetFont(size: 14))
             {
                 RelativeSizeAxes = Axes.X,
-                Font = OsuFont.GetFont(size: 14),
                 Alpha = 0,
             };
+            emptyHint.AddLink(EzSettingsProfile.LOCAL_PROFILE_TRACK_COMPUTE_HINT,
+                () => settingsOverlay?.ShowAtControl<EzLocalProfileComputeButton>());
             radarSlot = new Container
             {
                 Anchor = Anchor.Centre,
@@ -229,7 +234,6 @@ namespace osu.Game.EzOsuGame.LocalProfile
 
             if (sliceKeys.Count == 0)
             {
-                emptyHint.Text = EzSettingsProfile.LOCAL_PROFILE_TRACK_EMPTY;
                 emptyHint.Show();
                 overviewContainer.Hide();
                 danPanel?.Hide();

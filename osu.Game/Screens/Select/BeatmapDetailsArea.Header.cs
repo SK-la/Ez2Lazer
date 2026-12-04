@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
@@ -44,7 +45,7 @@ namespace osu.Game.Screens.Select
             private ShearedToggleButton selectedModsToggle = null!;
             private Bindable<LeaderboardModFilter> modFilter = null!;
 
-            private ShearedDropdown<string> ezPlayerDropdown = null!;
+            private EzAnalysisPlayerDropdown ezPlayerDropdown = null!;
             private ShearedDropdown<EzRadarDisplayMode> leftRadarDropdown = null!;
             private ShearedDropdown<EzRadarDisplayMode> rightRadarDropdown = null!;
 
@@ -168,7 +169,7 @@ namespace osu.Game.Screens.Select
                                         RelativeSizeAxes = Axes.X,
                                         Width = 0.32f,
                                     },
-                                    ezPlayerDropdown = new ShearedDropdown<string>(EzSongSelectStrings.EZ_ANALYSIS_PLAYER)
+                                    ezPlayerDropdown = new EzAnalysisPlayerDropdown
                                     {
                                         Anchor = Anchor.TopRight,
                                         Origin = Anchor.TopRight,
@@ -421,6 +422,16 @@ namespace osu.Game.Screens.Select
                                                          .OfType<DescriptionAttribute>()
                                                          .FirstOrDefault();
                     return attr?.Description ?? item.ToString();
+                }
+            }
+
+            private partial class EzAnalysisPlayerDropdown : ShearedDropdown<string>, IHasTooltip
+            {
+                public LocalisableString TooltipText => !Items.Any() ? EzSettingsProfile.LOCAL_PROFILE_TRACK_COMPUTE_HINT : string.Empty;
+
+                public EzAnalysisPlayerDropdown()
+                    : base(EzSongSelectStrings.EZ_ANALYSIS_PLAYER)
+                {
                 }
             }
         }
