@@ -167,10 +167,11 @@ namespace osu.Game.Screens.Select
                         var beatmap = (BeatmapInfo)item.Model;
 
                         bool newBeatmapSet = lastBeatmap?.BeatmapSet!.ID != beatmap.BeatmapSet!.ID;
-                        var groupedBeatmapSet = new GroupedBeatmapSet(group, beatmap.BeatmapSet!);
+                        GroupedBeatmapSet? groupedBeatmapSet = null;
 
                         if (newBeatmapSet)
                         {
+                            groupedBeatmapSet = new GroupedBeatmapSet(group, beatmap.BeatmapSet!);
                             ref var setItems = ref newSetMap.GetValueRefOrAddDefault(groupedBeatmapSet, out bool exists);
                             if (!exists || setItems == null)
                                 setItems = [];
@@ -184,7 +185,7 @@ namespace osu.Game.Screens.Select
                                 if (groupItem != null)
                                     groupItem.NestedItemCount++;
 
-                                addItem(new CarouselItem(groupedBeatmapSet)
+                                addItem(new CarouselItem(groupedBeatmapSet!)
                                 {
                                     DrawHeight = PanelBeatmapSet.HEIGHT,
                                     DepthLayer = -1

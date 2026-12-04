@@ -265,11 +265,16 @@ namespace osu.Game.Screens.Select
                 beatmap.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
                 ruleset.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
 
+                bool initialModsBinding = true;
                 mods.BindValueChanged(m =>
                 {
+                    bool isInitialBinding = initialModsBinding;
+                    initialModsBinding = false;
+
                     settingChangeTracker?.Dispose();
 
-                    updateDifficultyStatistics();
+                    if (!isInitialBinding)
+                        updateDifficultyStatistics();
 
                     if (m.NewValue.Any())
                     {
