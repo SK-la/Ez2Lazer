@@ -515,7 +515,10 @@ namespace osu.Game.Screens.Select
         protected override void Update()
         {
             base.Update();
-            contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconContainer.DrawWidth };
+
+            float iconWidth = iconContainer.DrawWidth;
+            if (contentPaddingContainer.Padding.Left != iconWidth)
+                contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconWidth };
         }
 
         /// <summary>
@@ -526,20 +529,31 @@ namespace osu.Game.Screens.Select
         {
             if (acrylicEnabled)
             {
-                background.RelativeSizeAxes = Axes.Y;
-                background.Height = 1;
-                background.Width = Math.Max(iconContainer.DrawWidth, 1f) + CORNER_RADIUS;
-                background.Colour = ColourInfo.GradientHorizontal(stripColour.Opacity(0.8f), stripColour.Opacity(0).Darken(0.8f));
+                float width = Math.Max(iconContainer.DrawWidth, 1f) + CORNER_RADIUS;
+                ColourInfo colour = ColourInfo.GradientHorizontal(stripColour.Opacity(0.8f), stripColour.Opacity(0).Darken(0.8f));
+
+                if (background.RelativeSizeAxes != Axes.Y)
+                    background.RelativeSizeAxes = Axes.Y;
+
+                if (background.Height != 1)
+                    background.Height = 1;
+
+                if (background.Width != width)
+                    background.Width = width;
+
+                if (!background.Colour.Equals(colour))
+                    background.Colour = colour;
             }
             else
             {
                 if (background.RelativeSizeAxes != Axes.Both)
-                {
                     background.RelativeSizeAxes = Axes.Both;
-                    background.Width = 1;
-                }
 
-                background.Colour = stripColour;
+                if (background.Width != 1)
+                    background.Width = 1;
+
+                if (!background.Colour.Equals(ColourInfo.SingleColour(stripColour)))
+                    background.Colour = stripColour;
             }
         }
 
