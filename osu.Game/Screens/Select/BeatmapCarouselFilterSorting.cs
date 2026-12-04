@@ -106,7 +106,7 @@ namespace osu.Game.Screens.Select
 
             BeatmapItemsCount = itemList.Count;
 
-            var stringComparer = EzSortComparer.ForCurrentUiCulture;
+            var stringComparer = EzSortComparer.CreateCurrentUiCultureComparer();
             Func<BeatmapInfo, double> sortValueSelector = getSortValue;
             var indexedItems = new IndexedCarouselItem[itemList.Count];
 

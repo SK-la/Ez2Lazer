@@ -36,6 +36,12 @@ namespace osu.Game.EzOsuGame.Localization
         /// </summary>
         public static IComparer<string> ForCurrentUiCulture => isChineseUi ? pinyin : ordinal;
 
+        /// <summary>
+        /// Creates a comparer scoped to one sort operation, caching pinyin keys for repeated strings.
+        /// </summary>
+        public static IComparer<string> CreateCurrentUiCultureComparer()
+            => isChineseUi ? new CachedPinyinSortKeyComparer() : ordinal;
+
         private static bool isChineseUi => CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.Ordinal);
 
         /// <summary>
@@ -90,6 +96,34 @@ namespace osu.Game.EzOsuGame.Localization
                     result = -StringComparer.Ordinal.Compare(a, b); // negative to place lowercase letters before uppercase.
 
                 return result;
+            }
+        }
+
+        private sealed class CachedPinyinSortKeyComparer : IComparer<string>
+        {
+            private readonly Dictionary<string, SortKey> sortKeys = new Dictionary<string, SortKey>(StringComparer.Ordinal);
+
+            public int Compare(string? a, string? b)
+            {
+                if (a == null || b == null)
+                    return pinyin_compare_info.Compare(a, b, CompareOptions.IgnoreCase);
+
+                int result = SortKey.Compare(getSortKey(a), getSortKey(b));
+
+                if (result == 0)
+                    result = -StringComparer.Ordinal.Compare(a, b);
+
+                return result;
+            }
+
+            private SortKey getSortKey(string value)
+            {
+                if (sortKeys.TryGetValue(value, out var sortKey))
+                    return sortKey;
+
+                sortKey = pinyin_compare_info.GetSortKey(value, CompareOptions.IgnoreCase);
+                sortKeys.Add(value, sortKey);
+                return sortKey;
             }
         }
     }

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
@@ -34,6 +35,22 @@ namespace osu.Game.Tests.EzOsuGame.Screens.Select
             sorted.Sort(EzSortComparer.ForCurrentUiCulture);
 
             Assert.That(sorted, Is.EqualTo(new[] { "阿爸", "爱", "波纹", "测试", "词典" }));
+        }
+
+        [Test]
+        public void TestCachedChineseUiComparerPreservesPairwiseOrdering()
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+
+            string[] values = { "阿爸", "a", "A", "波纹", "测试", "爱", "词典", "阿", "á", " " };
+            var comparer = EzSortComparer.ForCurrentUiCulture;
+            var cachedComparer = EzSortComparer.CreateCurrentUiCultureComparer();
+
+            foreach (string a in values)
+            {
+                foreach (string b in values)
+                    Assert.That(Math.Sign(cachedComparer.Compare(a, b)), Is.EqualTo(Math.Sign(comparer.Compare(a, b))), $"{a} vs {b}");
+            }
         }
 
         [Test]
