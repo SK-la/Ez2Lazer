@@ -111,6 +111,9 @@ namespace osu.Game.Screens
 
         internal void LoadComponentsAgainstScreenDependencies(IEnumerable<Drawable> components) => LoadComponents(components);
 
+        internal void LoadComponentsAgainstScreenDependenciesAsync(IEnumerable<Drawable> components, Action<IEnumerable<Drawable>> onLoaded)
+            => LoadComponentsAsync(components, onLoaded);
+
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             if (screenDependencies == null)

@@ -74,7 +74,9 @@ namespace osu.Game.EzOsuGame.UserInterface
         private bool canHandleModRestoreShortcut()
         {
             bool overlayVisible = modSelectOverlay.State.Value == Visibility.Visible;
-            return modRestoreOnOverlayOpen ? overlayVisible : !overlayVisible;
+            return modRestoreOnOverlayOpen
+                ? overlayVisible
+                : !overlayVisible || !modSelectOverlay.IsLoaded;
         }
     }
 }

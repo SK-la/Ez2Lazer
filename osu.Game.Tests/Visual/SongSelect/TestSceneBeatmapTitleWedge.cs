@@ -79,17 +79,44 @@ namespace osu.Game.Tests.Visual.SongSelect
         [Test]
         public void TestRulesetChange()
         {
-            selectBeatmap(Beatmap.Value.Beatmap);
+            AddStep("select current beatmap", () => selectBeatmap(Beatmap.Value.Beatmap));
 
             AddWaitStep("wait for select", 3);
 
-            foreach (var rulesetInfo in rulesets.AvailableRulesets)
+            AddStep("queue ruleset changes", () =>
             {
-                var testBeatmap = createTestBeatmapFromRuleset(rulesetInfo);
+                foreach (var rulesetInfo in rulesets.AvailableRulesets)
+                {
+                    var testBeatmap = createTestBeatmapFromRuleset(rulesetInfo);
 
-                setRuleset(rulesetInfo);
-                selectBeatmap(testBeatmap);
-            }
+                    setRuleset(rulesetInfo);
+                    selectBeatmap(testBeatmap);
+                }
+            });
+        }
+
+        [Test]
+        public void TestDifficultyStatisticsUpdateForModChanges()
+        {
+            IBeatmap beatmap = createTestBeatmapFromRuleset(new OsuRuleset().RulesetInfo);
+            OsuModDifficultyAdjust difficultyAdjust = null!;
+
+            selectBeatmap(beatmap);
+            AddUntilStep("initial difficulty statistics are available",
+                getOverallDifficultyStatistic,
+                () => Is.Not.Null);
+
+            AddStep("select difficulty adjust", () =>
+                SelectedMods.Value = new[] { difficultyAdjust = new OsuModDifficultyAdjust() });
+            AddStep("set difficulty adjust OD to 8", () => difficultyAdjust.OverallDifficulty.Value = 8);
+            AddUntilStep("difficulty statistics reflect selected mod setting",
+                getOverallDifficultyStatistic,
+                () => Is.EqualTo(8));
+
+            AddStep("set difficulty adjust OD to 9", () => difficultyAdjust.OverallDifficulty.Value = 9);
+            AddUntilStep("difficulty statistics reflect changed mod setting",
+                getOverallDifficultyStatistic,
+                () => Is.EqualTo(9));
         }
 
         [Test]
@@ -272,8 +299,11 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("select heavy beatmap", () => Beatmap.Value = new HeavyWorkingBeatmap(Audio));
 
-            foreach (var rulesetInfo in rulesets.AvailableRulesets)
-                setRuleset(rulesetInfo);
+            AddStep("queue ruleset changes", () =>
+            {
+                foreach (var rulesetInfo in rulesets.AvailableRulesets)
+                    setRuleset(rulesetInfo);
+            });
         }
 
         private void setRuleset(RulesetInfo rulesetInfo)
@@ -297,6 +327,12 @@ namespace osu.Game.Tests.Visual.SongSelect
                 return label.Text.ToString() == target;
             });
         }
+
+        private float? getOverallDifficultyStatistic() =>
+            difficultyDisplay.ChildrenOfType<BeatmapTitleWedge.DifficultyStatisticsDisplay>()
+                             .SelectMany(display => display.Statistics)
+                             .FirstOrDefault(statistic => statistic.BeatmapAttribute?.Acronym == "OD")
+                             ?.AdjustedValue;
 
         private (WorkingBeatmap, Screens.Select.SongSelect.BeatmapSetLookupResult) createTestBeatmap()
         {

@@ -37,9 +37,10 @@ namespace osu.Game.Screens.Select
         public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken)
         {
             var criteria = getCriteria();
-            var itemList = items.ToList();
+            var itemList = items as List<CarouselItem> ?? items.ToList();
             int countMatching = 0;
-            List<CarouselItem> matchedItems = [with(capacity: itemList.Count)];
+            bool reuseSnapshot = items is CarouselItemSnapshot;
+            List<CarouselItem> matchedItems = reuseSnapshot ? itemList : new List<CarouselItem>(itemList.Count);
 
             bool requiresDifficultyForFiltering = criteria.StarDifficulty.HasFilter || criteria.UserStarDifficulty.HasFilter;
             bool requiresPpForFiltering = criteria.Pp.HasFilter;
@@ -48,54 +49,86 @@ namespace osu.Game.Screens.Select
             IReadOnlyDictionary<BeatmapInfo, double>? operationDifficulties = null;
             IReadOnlyDictionary<BeatmapInfo, double>? operationPpValues = null;
             IReadOnlyDictionary<BeatmapInfo, string[]>? operationSkillTags = null;
+            List<BeatmapInfo>? uniqueBeatmaps = null;
 
-            var uniqueBeatmaps = itemList.Select(i => (BeatmapInfo)i.Model)
-                                         .Where(b => !b.Hidden)
-                                         .Distinct()
-                                         .ToList();
+            List<BeatmapInfo> getUniqueBeatmaps() =>
+                uniqueBeatmaps ??= itemList.Select(i => (BeatmapInfo)i.Model)
+                                           .Where(b => !b.Hidden)
+                                           .Distinct()
+                                           .ToList();
 
             if (requiresDifficultyForFiltering)
-                operationDifficulties = await getDifficultiesForOperationsAsync(uniqueBeatmaps, cancellationToken).ConfigureAwait(false);
+                operationDifficulties = await getDifficultiesForOperationsAsync(getUniqueBeatmaps(), cancellationToken).ConfigureAwait(false);
 
             if (requiresPpForFiltering)
-                operationPpValues = await getPpForOperationsAsync(uniqueBeatmaps, cancellationToken).ConfigureAwait(false);
+                operationPpValues = await getPpForOperationsAsync(getUniqueBeatmaps(), cancellationToken).ConfigureAwait(false);
 
             if (requiresSkillTags)
-                operationSkillTags = await getSkillTagsForOperationsAsync(uniqueBeatmaps, criteria, cancellationToken).ConfigureAwait(false);
+                operationSkillTags = await getSkillTagsForOperationsAsync(getUniqueBeatmaps(), criteria, cancellationToken).ConfigureAwait(false);
 
-            foreach (var item in itemList)
+            for (int i = 0; i < itemList.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                var item = itemList[i];
                 var beatmap = (BeatmapInfo)item.Model;
 
                 if (beatmap.Hidden)
                     continue;
 
+                double operationDifficulty = 0;
+                bool hasOperationDifficulty = operationDifficulties != null
+                                              && operationDifficulties.TryGetValue(beatmap, out operationDifficulty);
+                double operationPp = 0;
+                bool hasOperationPp = operationPpValues != null
+                                      && operationPpValues.TryGetValue(beatmap, out operationPp);
+
                 // The star and pp ranges filter on the analysis system this beatmap's ruleset is set to. A system
                 // whose baseline has not been written yet falls back to the official value so the range does not
-                // silently hide the whole library.
-                var values = EzRulesetReadout.SelectedValues(beatmap);
-                double starDifficultyForFilter = values.Star ?? beatmap.StarRating;
+                // silently hide the whole library. Unfiltered criteria do not need to read analysis values at all.
+                bool needsSelectedReadout = requiresDifficultyForFiltering && !hasOperationDifficulty
+                                            || requiresPpForFiltering && !hasOperationPp;
+                var values = needsSelectedReadout ? EzRulesetReadout.SelectedValues(beatmap) : EzReadoutValues.Empty;
 
-                if (operationDifficulties != null && operationDifficulties.TryGetValue(beatmap, out double operationDifficulty))
-                    starDifficultyForFilter = operationDifficulty;
+                double starDifficultyForFilter = beatmap.StarRating;
+                if (requiresDifficultyForFiltering)
+                    starDifficultyForFilter = hasOperationDifficulty ? operationDifficulty : values.Star ?? beatmap.StarRating;
 
                 string[]? skillTags = null;
                 operationSkillTags?.TryGetValue(beatmap, out skillTags);
 
-                if (!CheckCriteriaMatch(beatmap, criteria, starDifficultyForFilter, tryGetPpForFilter(beatmap, operationPpValues, values), skillTags))
+                double? ppForFilter = requiresPpForFiltering
+                    ? hasOperationPp ? operationPp : values.PerformancePoints
+                    : null;
+
+                if (!CheckCriteriaMatch(beatmap, criteria, starDifficultyForFilter, ppForFilter, skillTags))
                     continue;
 
+                if (reuseSnapshot && countMatching < i)
+                    itemList[countMatching] = item;
+                else if (!reuseSnapshot)
+                    matchedItems.Add(item);
+
                 countMatching++;
-                matchedItems.Add(item);
             }
 
             BeatmapItemsCount = countMatching;
+
+            if (reuseSnapshot)
+            {
+                if (countMatching < itemList.Count)
+                    itemList.RemoveRange(countMatching, itemList.Count - countMatching);
+
+                matchedItems = itemList;
+            }
+
             return matchedItems;
         }
 
-        public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria, double starDifficultyForFilter, double? ppForFilter = null,
+        public static bool CheckCriteriaMatch(BeatmapInfo beatmap,
+                                              FilterCriteria criteria,
+                                              double starDifficultyForFilter,
+                                              double? ppForFilter = null,
                                               IReadOnlyList<string>? skillTags = null)
         {
             bool match = criteria.Ruleset == null || beatmap.AllowGameplayWithRuleset(criteria.Ruleset!, criteria.AllowConvertedBeatmaps);
@@ -211,15 +244,6 @@ namespace osu.Game.Screens.Select
                 match &= criteria.BeatmapSetId == beatmap.BeatmapSet?.OnlineID;
 
             return match;
-        }
-
-        private static double? tryGetPpForFilter(BeatmapInfo beatmap, IReadOnlyDictionary<BeatmapInfo, double>? operationPpValues,
-                                                 in EzReadoutValues selected)
-        {
-            if (operationPpValues != null && operationPpValues.TryGetValue(beatmap, out double pp))
-                return pp;
-
-            return selected.PerformancePoints;
         }
 
         /// <summary>

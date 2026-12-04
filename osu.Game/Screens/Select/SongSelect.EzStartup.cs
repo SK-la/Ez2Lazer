@@ -11,13 +11,29 @@ namespace osu.Game.Screens.Select
     {
         private bool ezDeferInitialCarouselFilter;
 
+        protected virtual bool LoadModSelectOverlayAsync => false;
+
+        internal double? EzInitialCarouselFilterDelayAppliedMs { get; private set; }
+        internal int? EzInitialCarouselFilterDebounceDelayAppliedMs { get; private set; }
+
         partial void onEzSongSelectEntering(ScreenTransitionEvent e)
         {
             if (e.Last is MainMenu)
             {
-                ezDeferInitialCarouselFilter = true;
+                ezDeferInitialCarouselFilter = filterDebounce == null && CarouselForTest.FilterCount == 0;
                 EzSongSelectEnterTrace.RecordSongSelectEntering();
+
+                if (EzStartupTuning.DeferSongSelectFooterInitialisation)
+                {
+                    Scheduler.AddDelayed(() =>
+                    {
+                        if (!IsDisposed && this.IsCurrentScreen())
+                            createFooterButtons(loadAsynchronously: true);
+                    }, 100);
+                }
             }
+            else
+                createFooterButtons();
         }
 
         private partial double? onEzGetFilterScheduleDelay(bool isFirstFilter)
@@ -25,7 +41,10 @@ namespace osu.Game.Screens.Select
             if (ezDeferInitialCarouselFilter && isFirstFilter)
             {
                 ezDeferInitialCarouselFilter = false;
-                return EzStartupTuning.SongSelectEnterFilterDelayMs;
+                EzInitialCarouselFilterDelayAppliedMs = EzStartupTuning.SongSelectEnterFilterDelayMs;
+                EzInitialCarouselFilterDebounceDelayAppliedMs = EzStartupTuning.SongSelectEnterFilterDebounceDelayMs;
+                CarouselForTest.InitialFilterDebounceDelayOverride = EzInitialCarouselFilterDebounceDelayAppliedMs;
+                return EzInitialCarouselFilterDelayAppliedMs;
             }
 
             return null;

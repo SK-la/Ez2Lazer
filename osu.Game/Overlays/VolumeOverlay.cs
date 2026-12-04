@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
@@ -27,6 +28,30 @@ namespace osu.Game.Overlays
     [Cached]
     public partial class VolumeOverlay : VisibilityContainer
     {
+        internal bool MeasureUpdateSubtreeForTest { get; set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = MeasureUpdateSubtreeForTest ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
+
         public Bindable<bool> IsMuted { get; } = new Bindable<bool>();
 
         private const float offset = 10;

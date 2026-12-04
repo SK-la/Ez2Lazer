@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
@@ -36,6 +37,9 @@ namespace osu.Game.Screens.Select
 
         protected const float DURATION = 400;
 
+        internal double MaxAnyPanelUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxAnyPanelUpdateSubtreeAtTimestampForTest { get; private set; }
+
         protected float PanelXOffset { get; init; }
 
         private Container backgroundContainer = null!;
@@ -63,6 +67,32 @@ namespace osu.Game.Screens.Select
         public Drawable Background
         {
             set => backgroundContainer.Child = value;
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxAnyPanelUpdateSubtreeMsForTest)
+            {
+                MaxAnyPanelUpdateSubtreeMsForTest = updateMs;
+                MaxAnyPanelUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
+
+        internal virtual void ResetPerformanceMeasurementsForTest()
+        {
+            MaxAnyPanelUpdateSubtreeMsForTest = 0;
+            MaxAnyPanelUpdateSubtreeAtTimestampForTest = 0;
         }
 
         public Drawable Icon
@@ -367,6 +397,9 @@ namespace osu.Game.Screens.Select
 
         protected override void PrepareForUse()
         {
+            if (CarouselTestConfiguration.EnablePerformanceInstrumentation)
+                ResetPerformanceMeasurementsForTest();
+
             base.PrepareForUse();
 
             // Slightly offset the flash animation based on the panel depth.
@@ -515,7 +548,10 @@ namespace osu.Game.Screens.Select
         protected override void Update()
         {
             base.Update();
-            contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconContainer.DrawWidth };
+
+            float iconWidth = iconContainer.DrawWidth;
+            if (contentPaddingContainer.Padding.Left != iconWidth)
+                contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconWidth };
         }
 
         /// <summary>
@@ -526,20 +562,33 @@ namespace osu.Game.Screens.Select
         {
             if (acrylicEnabled)
             {
-                background.RelativeSizeAxes = Axes.Y;
-                background.Height = 1;
-                background.Width = Math.Max(iconContainer.DrawWidth, 1f) + CORNER_RADIUS;
-                background.Colour = ColourInfo.GradientHorizontal(stripColour.Opacity(0.8f), stripColour.Opacity(0).Darken(0.8f));
+                float width = Math.Max(iconContainer.DrawWidth, 1f) + CORNER_RADIUS;
+                ColourInfo colour = ColourInfo.GradientHorizontal(stripColour.Opacity(0.8f), stripColour.Opacity(0).Darken(0.8f));
+
+                if (background.RelativeSizeAxes != Axes.Y)
+                    background.RelativeSizeAxes = Axes.Y;
+
+                if (background.Height != 1)
+                    background.Height = 1;
+
+                if (background.Width != width)
+                    background.Width = width;
+
+                if (!background.Colour.Equals(colour))
+                    background.Colour = colour;
             }
             else
             {
                 if (background.RelativeSizeAxes != Axes.Both)
                 {
                     background.RelativeSizeAxes = Axes.Both;
-                    background.Width = 1;
                 }
 
-                background.Colour = stripColour;
+                if (background.Width != 1)
+                    background.Width = 1;
+
+                if (!background.Colour.Equals(ColourInfo.SingleColour(stripColour)))
+                    background.Colour = stripColour;
             }
         }
 

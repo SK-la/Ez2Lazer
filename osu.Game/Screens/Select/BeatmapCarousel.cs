@@ -60,6 +60,8 @@ namespace osu.Game.Screens.Select
         public required Action<GroupedBeatmap> RequestSelection { private get; init; }
 
         public const float SPACING = 3f;
+        internal int InitialPanelCreationBudgetPerUpdate { get; set; } = int.MaxValue;
+        protected override int MaximumNewPanelsPerUpdate => InitialPanelCreationBudgetPerUpdate;
 
         private IBindableList<BeatmapSetInfo> detachedBeatmaps = null!;
         private Bindable<bool> ezAnalysisFilter = null!;
@@ -75,6 +77,35 @@ namespace osu.Game.Screens.Select
         private readonly LoadingLayer loading;
 
         private readonly BeatmapCarouselFilterGrouping grouping;
+        internal int? InitialFilterDebounceDelayOverride { get; set; }
+        internal double MaxDependencyLoaderMsForTest { get; private set; }
+        internal double MaxPoolRegistrationMsForTest { get; private set; }
+        internal double MaxBeatmapSnapshotMsForTest { get; private set; }
+        internal double MaxSampleLoadMsForTest { get; private set; }
+        internal double MaxConfigurationBindingMsForTest { get; private set; }
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.
@@ -188,15 +219,45 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(BeatmapStore beatmapStore, AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig, CancellationToken? cancellationToken)
         {
+            long dependencyLoadStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            long phaseStart = dependencyLoadStart;
+
             setupPools();
+
+            if (phaseStart != 0)
+            {
+                MaxPoolRegistrationMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             detachedBeatmaps = beatmapStore.GetBeatmapSets(cancellationToken);
+
+            if (phaseStart != 0)
+            {
+                MaxBeatmapSnapshotMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             loadSamples(audio);
+
+            if (phaseStart != 0)
+            {
+                MaxSampleLoadMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                phaseStart = Stopwatch.GetTimestamp();
+            }
+
             ezAnalysisFilter = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisFilter);
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
             analysisSystemSelection.BindValueChanged(_ => Scheduler.AddOnce(refilterForAnalysisSystemChange));
             ezAnalysisSqliteEnabled = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisSqliteEnabled);
             materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
             config.BindWith(OsuSetting.RandomSelectAlgorithm, randomAlgorithm);
+
+            if (phaseStart != 0)
+                MaxConfigurationBindingMsForTest = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+
+            if (dependencyLoadStart != 0)
+                MaxDependencyLoaderMsForTest = Stopwatch.GetElapsedTime(dependencyLoadStart).TotalMilliseconds;
         }
 
         private bool useActiveSongsBranchAsBeatmapSource => ezAnalysisCache.IsActiveSongsBranchFor(ruleset.Value, Criteria?.Mods);
@@ -342,6 +403,7 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
             detachedBeatmaps.BindCollectionChanged(beatmapSetsChanged, true);
 
@@ -369,6 +431,9 @@ namespace osu.Game.Screens.Select
                     Filter(Criteria, true);
                 });
             }, false);
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -599,7 +664,7 @@ namespace osu.Game.Screens.Select
                 // therefore, in cases where it is known that they will not be, default to a null group.
                 // even if grouping is active, this will be rectified to a correct group on the next invocation of `HandleFilterCompleted()`.
                 CurrentGroupedBeatmap = IsLoaded && !IsFiltering
-                    ? GetCarouselItems()?.Select(item => item.Model).OfType<GroupedBeatmap>().FirstOrDefault(gb => gb.Beatmap.Equals(value))
+                    ? grouping.GetFirstGroupedBeatmap(value)
                     : new GroupedBeatmap(null, value);
             }
         }
@@ -730,6 +795,9 @@ namespace osu.Game.Screens.Select
 
         protected override void HandleFilterCompleted()
         {
+            if (GetCarouselItems() is { } items)
+                grouping.ActivateResult(items);
+
             base.HandleFilterCompleted();
 
             attemptSelectSingleFilteredResult();
@@ -1070,6 +1138,8 @@ namespace osu.Game.Screens.Select
         public void Filter(FilterCriteria criteria, bool showLoadingImmediately = false)
         {
             bool resetDisplay = grouping.BeatmapSetsGroupedTogether != BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
+            int? debounceDelayOverride = InitialFilterDebounceDelayOverride;
+            InitialFilterDebounceDelayOverride = null;
 
             operationDifficultyCache.Value = null;
             operationPpCache.Value = null;
@@ -1088,7 +1158,7 @@ namespace osu.Game.Screens.Select
             Interlocked.Increment(ref filterRuns);
             var sw = Stopwatch.StartNew();
 
-            FilterAsync(resetDisplay).ContinueWith(_ => Schedule(() =>
+            FilterAsyncWithDebounceOverride(resetDisplay, debounceDelayOverride ?? DebounceDelay).ContinueWith(_ => Schedule(() =>
             {
                 try
                 {
@@ -1180,13 +1250,29 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(100);
-        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(250);
-        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(100);
-        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(100);
-        private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(11);
-        private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(9);
-        private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(8);
+        internal static bool UseLegacyPoolSizesForTest { get; set; }
+
+        internal static string InitialPoolSizesForTest => string.Join(',', new[]
+        {
+            getInitialPoolSize(8, 32),
+            getInitialPoolSize(1, 32),
+            getInitialPoolSize(8, 32),
+            getInitialPoolSize(1, 32),
+            getInitialPoolSize(11, 11),
+            getInitialPoolSize(9, 9),
+            getInitialPoolSize(8, 8),
+        });
+
+        private static int getInitialPoolSize(int defaultSize, int legacySize) =>
+            UseLegacyPoolSizesForTest ? legacySize : defaultSize;
+
+        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(getInitialPoolSize(8, 32));
+        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(getInitialPoolSize(1, 32));
+        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(getInitialPoolSize(8, 32));
+        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(getInitialPoolSize(1, 32));
+        private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(getInitialPoolSize(11, 11));
+        private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(getInitialPoolSize(9, 9));
+        private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(getInitialPoolSize(8, 8));
 
         private void setupPools()
         {
@@ -1336,14 +1422,13 @@ namespace osu.Game.Screens.Select
 
         private bool nextRandomBeatmap()
         {
-            ICollection<GroupedBeatmap> visibleBeatmaps = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
-                // In the case of grouping, users expect random to only operate on the expanded group.
-                // This is going to incur some overhead as we don't have a group-beatmapset mapping currently.
-                //
-                // If this becomes an issue, we could either store a mapping, or run the random algorithm many times
-                // using the `SetItems` method until we get a group HIT.
-                ? groupItems.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray()
-                : GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray();
+            bool randomPermutation = randomAlgorithm.Value == RandomSelectAlgorithm.RandomPermutation;
+
+            if (ExpandedGroup == null)
+                return nextRandomBeatmap(randomPermutation ? grouping.UniqueBeatmapsInFilterOrder : grouping.BeatmapsInFilterOrder);
+
+            if (!grouping.GroupItems.TryGetValue(ExpandedGroup, out var visibleItems))
+                return nextRandomBeatmap(randomPermutation ? grouping.UniqueBeatmapsInFilterOrder : grouping.BeatmapsInFilterOrder);
 
             GroupedBeatmap beatmap;
 
@@ -1351,25 +1436,33 @@ namespace osu.Game.Screens.Select
             {
                 case RandomSelectAlgorithm.RandomPermutation:
                 {
-                    ICollection<GroupedBeatmap> notYetVisitedBeatmaps = visibleBeatmaps.ExceptBy(previouslyVisitedRandomBeatmaps, gb => gb.Beatmap).ToList();
+                    HashSet<Guid> seenBeatmapIds = new HashSet<Guid>();
+                    int notYetVisitedBeatmapCount = countRandomBeatmaps(visibleItems, seenBeatmapIds, unvisitedOnly: true);
 
-                    if (!notYetVisitedBeatmaps.Any())
+                    GroupedBeatmap? excludedBeatmap = null;
+
+                    if (notYetVisitedBeatmapCount == 0)
                     {
-                        previouslyVisitedRandomBeatmaps.ExceptWith(visibleBeatmaps.Select(b => b.Beatmap));
-                        notYetVisitedBeatmaps = visibleBeatmaps;
-                        if (CurrentSelection is GroupedBeatmap groupedBeatmap)
-                            notYetVisitedBeatmaps = notYetVisitedBeatmaps.Except([groupedBeatmap]).ToList();
+                        resetVisitedRandomBeatmaps(visibleItems);
+                        excludedBeatmap = CurrentSelection as GroupedBeatmap;
+                        seenBeatmapIds.Clear();
+                        notYetVisitedBeatmapCount = countRandomBeatmaps(visibleItems, seenBeatmapIds, excluded: excludedBeatmap);
                     }
 
-                    if (notYetVisitedBeatmaps.Count == 0)
+                    if (notYetVisitedBeatmapCount == 0)
                         return false;
 
-                    beatmap = notYetVisitedBeatmaps.ElementAt(RNG.Next(notYetVisitedBeatmaps.Count));
+                    seenBeatmapIds.Clear();
+                    beatmap = selectRandomBeatmap(visibleItems, notYetVisitedBeatmapCount, seenBeatmapIds, unvisitedOnly: true, excluded: excludedBeatmap);
                     break;
                 }
 
                 case RandomSelectAlgorithm.Random:
-                    beatmap = visibleBeatmaps.ElementAt(RNG.Next(visibleBeatmaps.Count));
+                    int visibleBeatmapCount = countRandomBeatmaps(visibleItems);
+                    if (visibleBeatmapCount == 0)
+                        return false;
+
+                    beatmap = selectRandomBeatmap(visibleItems, visibleBeatmapCount);
                     break;
 
                 default:
@@ -1378,6 +1471,133 @@ namespace osu.Game.Screens.Select
 
             RequestSelection(beatmap);
             return true;
+        }
+
+        private bool nextRandomBeatmap(IReadOnlyList<GroupedBeatmap> visibleBeatmaps)
+        {
+            GroupedBeatmap beatmap;
+
+            switch (randomAlgorithm.Value)
+            {
+                case RandomSelectAlgorithm.Random:
+                    if (visibleBeatmaps.Count == 0)
+                        return false;
+
+                    beatmap = visibleBeatmaps[RNG.Next(visibleBeatmaps.Count)];
+                    break;
+
+                case RandomSelectAlgorithm.RandomPermutation:
+                    int unvisitedCount = countUnvisitedRandomBeatmaps(visibleBeatmaps);
+                    GroupedBeatmap? excludedBeatmap = null;
+
+                    if (unvisitedCount == 0)
+                    {
+                        foreach (var visibleBeatmap in visibleBeatmaps)
+                            previouslyVisitedRandomBeatmaps.Remove(visibleBeatmap.Beatmap);
+
+                        excludedBeatmap = CurrentSelection as GroupedBeatmap;
+                        unvisitedCount = countUnvisitedRandomBeatmaps(visibleBeatmaps, excludedBeatmap);
+                    }
+
+                    if (unvisitedCount == 0)
+                        return false;
+
+                    int selectedIndex = RNG.Next(unvisitedCount);
+                    GroupedBeatmap? selectedBeatmap = null;
+
+                    foreach (var item in visibleBeatmaps)
+                    {
+                        if (previouslyVisitedRandomBeatmaps.Contains(item.Beatmap)
+                            || excludedBeatmap != null && item.Equals(excludedBeatmap))
+                            continue;
+
+                        if (selectedIndex-- == 0)
+                        {
+                            selectedBeatmap = item;
+                            break;
+                        }
+                    }
+
+                    beatmap = selectedBeatmap
+                              ?? throw new InvalidOperationException("Random beatmap selection count no longer matches the carousel contents.");
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException();
+            }
+
+            RequestSelection(beatmap);
+            return true;
+        }
+
+        private int countUnvisitedRandomBeatmaps(IReadOnlyList<GroupedBeatmap> visibleBeatmaps, GroupedBeatmap? excluded = null)
+        {
+            int count = 0;
+
+            foreach (var item in visibleBeatmaps)
+            {
+                if (previouslyVisitedRandomBeatmaps.Contains(item.Beatmap)
+                    || excluded != null && item.Equals(excluded))
+                    continue;
+
+                count++;
+            }
+
+            return count;
+        }
+
+        private int countRandomBeatmaps(IList<CarouselItem> items, HashSet<Guid>? seenBeatmapIds = null, bool unvisitedOnly = false, GroupedBeatmap? excluded = null)
+        {
+            int count = 0;
+
+            foreach (var item in items)
+            {
+                if (item.Model is not GroupedBeatmap beatmap)
+                    continue;
+
+                if (seenBeatmapIds != null && !seenBeatmapIds.Add(beatmap.Beatmap.ID))
+                    continue;
+
+                if (excluded != null && beatmap.Equals(excluded)
+                    || unvisitedOnly && previouslyVisitedRandomBeatmaps.Contains(beatmap.Beatmap))
+                    continue;
+
+                count++;
+            }
+
+            return count;
+        }
+
+        private void resetVisitedRandomBeatmaps(IList<CarouselItem> items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Model is GroupedBeatmap beatmap)
+                    previouslyVisitedRandomBeatmaps.Remove(beatmap.Beatmap);
+            }
+        }
+
+        private GroupedBeatmap selectRandomBeatmap(IList<CarouselItem> items, int count, HashSet<Guid>? seenBeatmapIds = null, bool unvisitedOnly = false, GroupedBeatmap? excluded = null)
+        {
+            int selectedIndex = RNG.Next(count);
+
+            foreach (var item in items)
+            {
+                if (item.Model is not GroupedBeatmap beatmap)
+                    continue;
+
+                if (seenBeatmapIds != null && !seenBeatmapIds.Add(beatmap.Beatmap.ID))
+                    continue;
+
+                if (excluded != null && beatmap.Equals(excluded)
+                    || unvisitedOnly && previouslyVisitedRandomBeatmaps.Contains(beatmap.Beatmap))
+                    continue;
+
+                if (selectedIndex-- == 0)
+                    return beatmap;
+            }
+
+            throw new InvalidOperationException("Random beatmap selection count no longer matches the carousel contents.");
         }
 
         private bool nextRandomSet()

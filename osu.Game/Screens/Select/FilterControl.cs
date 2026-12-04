@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -30,9 +31,11 @@ using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.PPP;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.SSR;
+using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -60,6 +63,7 @@ namespace osu.Game.Screens.Select
         public IBindable<BeatmapSetInfo?> ScopedBeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
         private SongSelectSearchTextBox searchTextBox = null!;
+        internal ShearedFilterTextBox SearchTextBoxForTest => searchTextBox;
         private ShearedToggleButton showConvertedBeatmapsButton = null!;
         private DifficultyRangeSlider difficultyRangeSlider = null!;
         private SortModeDropdown sortDropdown = null!; // Ez功能
@@ -74,6 +78,56 @@ namespace osu.Game.Screens.Select
         private readonly Bindable<string> configCollectionFilter = new Bindable<string>();
         private Bindable<string> configSkillSortAxis = null!;
         private Bindable<string> configSkillGroupAxis = null!;
+        private bool filteringControlsInitialised;
+        private bool filteringControlsInitialising;
+        private double filteringControlsInitialisationElapsedMs;
+        private double filteringControlsEventBindingsElapsedMs;
+        private FilteringControlsInitialisationPhase filteringControlsInitialisationPhase;
+
+        internal bool FilteringControlsInitialisationPending => !filteringControlsInitialised;
+        internal bool FilteringControlsInitialisationInProgress => filteringControlsInitialising;
+        internal double MaxDependencyLoaderMsForTest { get; private set; }
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxFilteringControlsInitialisationMsForTest { get; private set; }
+        internal double MaxFilteringControlBindingsMsForTest { get; private set; }
+        internal double MaxFilteringControlEventBindingsMsForTest { get; private set; }
+        internal double MaxFilteringControlRefreshMsForTest { get; private set; }
+        internal double MaxFilteringControlInitialCriteriaMsForTest { get; private set; }
+
+        private enum FilteringControlsInitialisationPhase
+        {
+            NotStarted,
+            RulesetAndSearchEvents,
+            FilterOptionEvents,
+            CollectionsSubscription,
+            UserStateEvents,
+            RefreshControls,
+            ApplyInitialCriteria,
+            Complete,
+        }
+
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         /// <summary>
         /// Relay for wedge right-radar mode. <see cref="SongSelect"/> sets <see cref="Bindable{T}.BindTarget"/> to <see cref="BeatmapDetailsArea.RightRadarMode"/>.
@@ -125,6 +179,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(IAPIProvider api)
         {
+            long dependencyLoadStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             sortDirection = ezConfig.GetBindable<SortDirection>(Ez2Setting.SongSelectSortDirection);
 
             RelativeSizeAxes = Axes.X;
@@ -175,177 +230,225 @@ namespace osu.Game.Screens.Select
                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
                                     },
                                 },
-                                new GridContainer
+                                new ReverseChildIDFillFlowContainer<Drawable>
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0f, 0.5f),
+                                    Children = new Drawable[]
                                     {
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.Absolute), // can probably be removed?
-                                        new Dimension(GridSizeMode.AutoSize),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        new GridContainer
                                         {
-                                            difficultyRangeSlider = new DifficultyRangeSlider
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                                MinRange = 0.1f,
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.Absolute), // can probably be removed?
+                                                new Dimension(GridSizeMode.AutoSize),
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
-                                            Empty(),
-                                            showConvertedBeatmapsButton = new ShearedToggleButton
+                                            Content = new[]
                                             {
-                                                Anchor = Anchor.Centre,
-                                                Origin = Anchor.Centre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = UserInterfaceStrings.ShowConverts,
-                                                Height = 30f,
-                                            },
-                                            ksPreviewButton = new ShearedKSPreviewButton
-                                            {
-                                                Anchor = Anchor.TopCentre,
-                                                Origin = Anchor.TopCentre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = "kSound",
-                                                TooltipText = EzSongSelectStrings.KEY_SOUND_PREVIEW_TOOLTIP,
-                                                Height = 30f,
+                                                new[]
+                                                {
+                                                    difficultyRangeSlider = new DifficultyRangeSlider
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        MinRange = 0.1f,
+                                                    },
+                                                    Empty(),
+                                                    showConvertedBeatmapsButton = new ShearedToggleButton
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = UserInterfaceStrings.ShowConverts,
+                                                        Height = 30f,
+                                                    },
+                                                    ksPreviewButton = new ShearedKSPreviewButton
+                                                    {
+                                                        Anchor = Anchor.TopCentre,
+                                                        Origin = Anchor.TopCentre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = "kSound",
+                                                        TooltipText = EzSongSelectStrings.KEY_SOUND_PREVIEW_TOOLTIP,
+                                                        Height = 30f,
+                                                    },
+                                                }
                                             },
                                         },
-                                    }
-                                },
-                                new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 4),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 4),
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        new GridContainer
                                         {
-                                            sortDropdown = new SortModeDropdown(SongSelectStrings.Sort, RightRadarMode)
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = 30,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 4),
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 4),
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
-                                            Empty(),
-                                            groupDropdown = new GroupModeDropdown(SongSelectStrings.Group, RightRadarMode)
+                                            Content = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            new CollectionDropdown
+                                                new[]
+                                                {
+                                                    sortDropdown = new SortModeDropdown(SongSelectStrings.Sort, RightRadarMode)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    groupDropdown = new GroupModeDropdown(SongSelectStrings.Group, RightRadarMode)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    new CollectionDropdown
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    new SortDirectionButton(sortDirection)
+                                                    {
+                                                        // Anchor = Anchor.Centre,
+                                                        // Origin = Anchor.Centre,
+                                                    },
+                                                },
+                                            }
+                                        },
+                                        // Second row for skill-axis pickers; collapses when neither sort nor group uses SkillAxis.
+                                        skillAxisRow = new GridContainer
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = 30,
+                                            Shear = -OsuGame.SHEAR,
+                                            Alpha = 0,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 5),
+                                                new Dimension(maxSize: 180),
+                                                new Dimension(GridSizeMode.Absolute, 5),
+                                                new Dimension(),
                                             },
-                                            new SortDirectionButton(sortDirection)
+                                            Content = new[]
                                             {
-                                                // Anchor = Anchor.Centre,
-                                                // Origin = Anchor.Centre,
+                                                new[]
+                                                {
+                                                    sortAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_SORT)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Alpha = 0,
+                                                    },
+                                                    Empty(),
+                                                    groupAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_GROUP)
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Alpha = 0,
+                                                    },
+                                                    Empty(),
+                                                    Empty(),
+                                                }
+                                            }
+                                        },
+                                        new GridContainer
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Shear = -OsuGame.SHEAR,
+                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                            ColumnDimensions = new[]
+                                            {
+                                                new Dimension(),
+                                                new Dimension(GridSizeMode.Absolute), // can probably be removed?
+                                                new Dimension(GridSizeMode.AutoSize),
                                             },
+                                            Content = new[]
+                                            {
+                                                new[]
+                                                {
+                                                    csSelector = new EzKeyModeSelector
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                    },
+                                                    Empty(),
+                                                    ezAnalysisFilterButton = new ShearedToggleButton
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre,
+                                                        AutoSizeAxes = Axes.X,
+                                                        Text = EzSongSelectStrings.EZ_ANALYSIS_FILTER,
+                                                        TooltipText = EzSongSelectStrings.EZ_ANALYSIS_FILTER_TOOLTIP,
+                                                        Height = 30f,
+                                                    },
+                                                },
+                                            }
+                                        },
+                                        new ScopedBeatmapSetDisplay
+                                        {
+                                            ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
                                         }
                                     }
                                 },
-                                // Second row for skill-axis pickers; collapses when neither sort nor group uses SkillAxis.
-                                skillAxisRow = new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    Shear = -OsuGame.SHEAR,
-                                    Alpha = 0,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
-                                        {
-                                            sortAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_SORT)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Alpha = 0,
-                                            },
-                                            Empty(),
-                                            groupAxisDropdown = new SkillAxisDropdown(EzSongSelectStrings.SKILL_AXIS_GROUP)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Alpha = 0,
-                                            },
-                                            Empty(),
-                                            Empty(),
-                                        }
-                                    }
-                                },
-                                new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.Absolute), // can probably be removed?
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
-                                        {
-                                            csSelector = new EzKeyModeSelector
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            ezAnalysisFilterButton = new ShearedToggleButton
-                                            {
-                                                Anchor = Anchor.Centre,
-                                                Origin = Anchor.Centre,
-                                                AutoSizeAxes = Axes.X,
-                                                Text = EzSongSelectStrings.EZ_ANALYSIS_FILTER,
-                                                TooltipText = EzSongSelectStrings.EZ_ANALYSIS_FILTER_TOOLTIP,
-                                                Height = 30f,
-                                            },
-                                        },
-                                    }
-                                },
-                                new ScopedBeatmapSetDisplay
-                                {
-                                    ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
-                                }
                             },
-                        }
+                        },
                     },
                 },
             };
-
             localUser = api.LocalUser.GetBoundCopy();
             localUserFavouriteBeatmapSets.BindTo(api.LocalUserState.FavouriteBeatmapSets);
+
+            if (dependencyLoadStart != 0)
+                MaxDependencyLoaderMsForTest = Stopwatch.GetElapsedTime(dependencyLoadStart).TotalMilliseconds;
         }
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
 
+            searchTextBox.VisibleResultsAction = () =>
+            {
+                if (manageCollectionsDialog == null)
+                    return;
+
+                manageCollectionsDialog.Show();
+            };
+
+            if (!EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation)
+                InitialiseFilteringControls();
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds;
+        }
+
+        internal void InitialiseFilteringControls()
+        {
+            if (filteringControlsInitialised)
+                return;
+
+            BeginFilteringControlsInitialisation();
+
+            while (filteringControlsInitialising)
+                AdvanceFilteringControlsInitialisation();
+        }
+
+        internal void BeginFilteringControlsInitialisation()
+        {
+            if (filteringControlsInitialised || filteringControlsInitialising)
+                return;
+
+            filteringControlsInitialising = true;
+            filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.RulesetAndSearchEvents;
+
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             difficultyRangeSlider.LowerBound = config.GetBindable<double>(OsuSetting.DisplayStarsMinimum);
             difficultyRangeSlider.UpperBound = config.GetBindable<double>(OsuSetting.DisplayStarsMaximum);
             config.BindWith(OsuSetting.ShowConvertedBeatmaps, showConvertedBeatmapsButton.Active);
@@ -358,9 +461,76 @@ namespace osu.Game.Screens.Select
             configSkillGroupAxis = ezConfig.GetBindable<string>(Ez2Setting.SongSelectSkillGroupAxis);
             sortDirection.ValueChanged += onSortDirectionChanged;
 
+            if (phaseStart != 0)
+            {
+                double elapsed = recordFilteringControlsInitialisationPhase(phaseStart);
+                MaxFilteringControlBindingsMsForTest = Math.Max(MaxFilteringControlBindingsMsForTest, elapsed);
+            }
+        }
+
+        internal void AdvanceFilteringControlsInitialisation()
+        {
+            if (!filteringControlsInitialising)
+                return;
+
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+
+            switch (filteringControlsInitialisationPhase)
+            {
+                case FilteringControlsInitialisationPhase.RulesetAndSearchEvents:
+                    bindRulesetAndSearchEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.FilterOptionEvents;
+                    break;
+
+                case FilteringControlsInitialisationPhase.FilterOptionEvents:
+                    bindFilterOptionEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.CollectionsSubscription;
+                    break;
+
+                case FilteringControlsInitialisationPhase.CollectionsSubscription:
+                    bindCollectionsSubscription();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.UserStateEvents;
+                    break;
+
+                case FilteringControlsInitialisationPhase.UserStateEvents:
+                    bindUserStateEvents();
+                    recordFilteringControlsEventBindingPhase(phaseStart);
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.RefreshControls;
+                    break;
+
+                case FilteringControlsInitialisationPhase.RefreshControls:
+                    refreshFilteringControls();
+                    if (phaseStart != 0)
+                        MaxFilteringControlRefreshMsForTest = Math.Max(MaxFilteringControlRefreshMsForTest, recordFilteringControlsInitialisationPhase(phaseStart));
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.ApplyInitialCriteria;
+                    break;
+
+                case FilteringControlsInitialisationPhase.ApplyInitialCriteria:
+                    filteringControlsInitialising = false;
+                    filteringControlsInitialised = true;
+                    filteringControlsInitialisationPhase = FilteringControlsInitialisationPhase.Complete;
+                    updateCriteria();
+
+                    if (phaseStart != 0)
+                    {
+                        MaxFilteringControlInitialCriteriaMsForTest = Math.Max(MaxFilteringControlInitialCriteriaMsForTest, recordFilteringControlsInitialisationPhase(phaseStart));
+                        MaxFilteringControlsInitialisationMsForTest = filteringControlsInitialisationElapsedMs;
+                    }
+
+                    break;
+            }
+        }
+
+        private void bindRulesetAndSearchEvents()
+        {
             ruleset.BindValueChanged(_ =>
             {
-                // 切模式会顺带刷新技能轴和分组。那些控件自己也会请求筛选，这里收成一次。
+                if (filteringControlsInitialising)
+                    return;
+
                 criteriaUpdateSuppression++;
 
                 try
@@ -377,20 +547,17 @@ namespace osu.Game.Screens.Select
             });
             RightRadarMode.BindValueChanged(_ =>
             {
-                refreshSkillAxisDropdowns();
-                sortDropdown.NotifyRightRadarModeChanged();
-                groupDropdown.NotifyRightRadarModeChanged();
+                if (filteringControlsInitialising)
+                    return;
+
+                bool hasSkillAxes = refreshSkillAxisDropdowns();
+                sortDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
+                groupDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
                 updateCriteria();
             });
             mods.BindValueChanged(m =>
             {
-                // The following is a note carried from old song select and may not be a valid reason anymore:
-                // // Mods are updated once by the mod select overlay when song select is entered,
-                // // regardless of if there are any mods or any changes have taken place.
-                // // Updating the criteria here so early triggers a re-ordering of panels on song select, via... some mechanism.
-                // // Todo: Investigate/fix and potentially remove this.
-                // TODO: this might be simply removable with the new song select & carousel code.
-                if (m.NewValue.SequenceEqual(m.OldValue))
+                if (filteringControlsInitialising || currentCriteria == null || m.NewValue.SequenceEqual(m.OldValue))
                     return;
 
                 var rulesetCriteria = currentCriteria.RulesetCriteria;
@@ -400,22 +567,18 @@ namespace osu.Game.Screens.Select
 
             searchTextBox.Current.BindValueChanged(_ =>
             {
+                if (filteringControlsInitialising)
+                    return;
+
                 updateCriteria();
                 updateVisibleResultsActionAvailability();
             });
+        }
 
-            searchTextBox.VisibleResultsAction = () =>
-            {
-                if (manageCollectionsDialog == null)
-                    return;
-
-                manageCollectionsDialog.Show();
-            };
-
+        private void bindFilterOptionEvents()
+        {
             ScheduledDelegate? sliderDebounce = null;
 
-            // For slider dragging (where input events can arrive very often), even creating criteria can have
-            // overhead, especially when a collection is selected (see ToImmutableHashSet() call).
             void debouncedUpdateCriteria()
             {
                 sliderDebounce?.Cancel();
@@ -428,12 +591,16 @@ namespace osu.Game.Screens.Select
             showConvertedBeatmapsButton.Active.BindValueChanged(_ => updateCriteria());
             sortDropdown.Current.BindValueChanged(_ =>
             {
-                updateSkillAxisDropdownVisibility();
+                if (!filteringControlsInitialising)
+                    updateSkillAxisDropdownVisibility();
+
                 updateCriteria();
             });
             groupDropdown.Current.BindValueChanged(_ =>
             {
-                updateSkillAxisDropdownVisibility();
+                if (!filteringControlsInitialising)
+                    updateSkillAxisDropdownVisibility();
+
                 updateCriteria();
             });
             sortAxisDropdown.Current.BindValueChanged(e =>
@@ -449,23 +616,53 @@ namespace osu.Game.Screens.Select
                 updateCriteria();
             });
             configCollectionFilter.BindValueChanged(_ => updateCriteria());
+        }
+
+        private void bindCollectionsSubscription()
+        {
             collectionsSubscription = realm.RegisterForNotifications(r => r.All<BeatmapCollection>(), (_, changeSet) =>
             {
                 if (changeSet != null && groupDropdown.Current.Value.Value == GroupMode.Collections)
                     updateCriteria();
             });
+        }
 
+        private void bindUserStateEvents()
+        {
             localUser.BindValueChanged(_ => updateCriteria());
             localUserFavouriteBeatmapSets.BindCollectionChanged((_, _) => updateCriteria());
             ScopedBeatmapSet.BindValueChanged(_ => updateCriteria(clearScopedSet: false));
 
             csSelector.Current.BindValueChanged(_ => updateCriteria());
             ezAnalysisFilterButton.Active.BindValueChanged(_ => updateCriteria());
+        }
 
-            refreshSkillAxisDropdowns();
+        private void refreshFilteringControls()
+        {
+            bool hasSkillAxes = refreshSkillAxisDropdowns();
+            sortDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
+            groupDropdown.NotifyRightRadarModeChanged(hasSkillAxes);
             updateEzControlVisibility();
             updateVisibleResultsActionAvailability();
-            updateCriteria();
+        }
+
+        private double recordFilteringControlsInitialisationPhase(long phaseStart)
+        {
+            if (phaseStart == 0)
+                return 0;
+
+            double elapsed = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+            filteringControlsInitialisationElapsedMs += elapsed;
+            return elapsed;
+        }
+
+        private void recordFilteringControlsEventBindingPhase(long phaseStart)
+        {
+            if (phaseStart == 0)
+                return;
+
+            filteringControlsEventBindingsElapsedMs += recordFilteringControlsInitialisationPhase(phaseStart);
+            MaxFilteringControlEventBindingsMsForTest = Math.Max(MaxFilteringControlEventBindingsMsForTest, filteringControlsEventBindingsElapsedMs);
         }
 
         private void updateEzControlVisibility()
@@ -490,12 +687,13 @@ namespace osu.Game.Screens.Select
             updateSkillAxisDropdownVisibility();
         }
 
-        private void refreshSkillAxisDropdowns()
+        private bool refreshSkillAxisDropdowns()
         {
             var axes = buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, RightRadarMode.Value);
             sortAxisDropdown.SetAxes(axes, configSkillSortAxis.Value);
             groupAxisDropdown.SetAxes(axes, configSkillGroupAxis.Value);
             updateSkillAxisDropdownVisibility();
+            return axes.Length > 0;
         }
 
         private void updateSkillAxisDropdownVisibility()
@@ -525,7 +723,7 @@ namespace osu.Game.Screens.Select
                 configSkillGroupAxis.Value = string.Empty;
         }
 
-        private static List<SkillAxisDropdownItem> buildSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
+        private static SkillAxisDropdownItem[] buildSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
         {
             var items = new List<SkillAxisDropdownItem>();
 
@@ -567,7 +765,32 @@ namespace osu.Game.Screens.Select
                     break;
             }
 
-            return items;
+            return items.ToArray();
+        }
+
+        internal static bool HasSkillAxisItems(int rulesetOnlineId, EzRadarDisplayMode rightRadarMode)
+        {
+            switch (rightRadarMode.SkillAxisSystemForChart(rulesetOnlineId))
+            {
+                case EzAnalysisSystem.KeyPattern:
+                    return rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID
+                           && EzKeyPatternAxisExtensions.RadarAxes.Length > 0;
+
+                case EzAnalysisSystem.Mina:
+                    return rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID
+                           && EzMinaSkillAxisExtensions.RadarAxes.Length > 0;
+
+                case EzAnalysisSystem.SSR:
+                    return EzSunnySrSkillAxisExtensions.ChartAxes.Length > 0;
+
+                case EzAnalysisSystem.PPP:
+                    return EzPPPSkillCatalog.SupportsRuleset(rulesetOnlineId)
+                           && EzPPPSkillCatalog.MetricsFor(rulesetOnlineId)
+                                               .Any(spec => spec.InRadar && !spec.MetricId.StartsWith("_pad", StringComparison.Ordinal));
+
+                default:
+                    return false;
+            }
         }
 
         private static string formatAxisConfig(EzAnalysisSystem system, string axisId)
@@ -672,7 +895,7 @@ namespace osu.Game.Screens.Select
 
         private void updateCriteria(bool clearScopedSet = true)
         {
-            if (criteriaUpdateSuppression > 0)
+            if (criteriaUpdateSuppression > 0 || filteringControlsInitialising)
                 return;
 
             if (clearScopedSet && ScopedBeatmapSet.Value != null)
@@ -858,9 +1081,9 @@ namespace osu.Game.Screens.Select
                 this.rightRadarMode = rightRadarMode;
             }
 
-            public void NotifyRightRadarModeChanged()
+            public void NotifyRightRadarModeChanged(bool hasSkillAxes)
             {
-                updateAvailableItems();
+                updateAvailableItems(hasSkillAxes);
                 updateCurrentFromConfig();
             }
 
@@ -885,7 +1108,12 @@ namespace osu.Game.Screens.Select
 
             private void updateAvailableItems()
             {
-                bool hasSkillAxes = buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value).Count > 0;
+                bool hasSkillAxes = HasSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value);
+                updateAvailableItems(hasSkillAxes);
+            }
+
+            private void updateAvailableItems(bool hasSkillAxes)
+            {
                 Items = Enum.GetValues<SortMode>().Where(m => m != SortMode.SkillAxis || hasSkillAxes).ToArray();
             }
 
@@ -927,11 +1155,11 @@ namespace osu.Game.Screens.Select
             {
             }
 
-            public void SetAxes(IReadOnlyList<SkillAxisDropdownItem> axes, string? preferredConfig)
+            public void SetAxes(SkillAxisDropdownItem[] axes, string? preferredConfig)
             {
-                Items = axes.ToArray();
+                Items = axes;
 
-                if (axes.Count == 0)
+                if (axes.Length == 0)
                 {
                     Current.Value = null!;
                     return;
@@ -956,6 +1184,9 @@ namespace osu.Game.Screens.Select
             private readonly IBindable<EzRadarDisplayMode> rightRadarMode;
 
             private Bindable<GroupMode> configGroupMode { get; } = new Bindable<GroupMode>();
+            private bool variantInformationLoaded;
+            private bool hasVariantGroup;
+            private LocalisableString variantDescription;
 
             public GroupModeDropdown(LocalisableString label, IBindable<EzRadarDisplayMode> rightRadarMode)
                 : base(label)
@@ -963,9 +1194,13 @@ namespace osu.Game.Screens.Select
                 this.rightRadarMode = rightRadarMode;
             }
 
-            public void NotifyRightRadarModeChanged()
+            public void NotifyRightRadarModeChanged(bool hasSkillAxes)
             {
-                updateAvailableItems();
+                if (variantInformationLoaded)
+                    updateAvailableItems(hasSkillAxes);
+                else
+                    updateAvailableItems();
+
                 updateCurrentFromConfig();
             }
 
@@ -995,6 +1230,16 @@ namespace osu.Game.Screens.Select
             private void updateAvailableItems()
             {
                 var rulesetInstance = ruleset.Value.CreateInstance();
+                hasVariantGroup = rulesetInstance.GameplayVariants.Count() > 1;
+                variantDescription = rulesetInstance.VariantDescription;
+                variantInformationLoaded = true;
+
+                bool hasSkillAxes = HasSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value);
+                updateAvailableItems(hasSkillAxes);
+            }
+
+            private void updateAvailableItems(bool hasSkillAxes)
+            {
                 var items = new List<GroupModeDropdownItem>();
 
                 foreach (var item in Enum.GetValues<GroupMode>())
@@ -1006,7 +1251,7 @@ namespace osu.Game.Screens.Select
                             break;
 
                         case GroupMode.SkillAxis:
-                            if (buildSkillAxisItems(ruleset.Value?.OnlineID ?? -1, rightRadarMode.Value).Count == 0)
+                            if (!hasSkillAxes)
                                 break;
 
                             items.Add(new GroupModeDropdownItem(GroupMode.SkillAxis, EzSongSelectStrings.SKILL_AXIS));
@@ -1017,10 +1262,10 @@ namespace osu.Game.Screens.Select
                             break;
 
                         case GroupMode.Variant:
-                            if (rulesetInstance.GameplayVariants.Count() <= 1)
+                            if (!hasVariantGroup)
                                 break;
 
-                            items.Add(new GroupModeDropdownItem(GroupMode.Variant, rulesetInstance.VariantDescription));
+                            items.Add(new GroupModeDropdownItem(GroupMode.Variant, variantDescription));
                             break;
                     }
                 }

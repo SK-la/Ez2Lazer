@@ -292,19 +292,18 @@ namespace osu.Game.Overlays
             if (sectionsConstructionStarted && !AreSectionsReadyForDisplay)
                 setHiddenPreloadState(true);
 
-            SectionsContainer.SearchContainer.AlwaysPresent = hiddenPreloadActive;
-            Sidebar.AlwaysPresent = hiddenPreloadActive;
+            updateHiddenPreloadPresence();
 
             stopSubsectionHighlight();
 
             SectionsContainer.FadeEdgeEffectTo(0, WaveContainer.DISAPPEAR_DURATION, Easing.In);
             ContentContainer.MoveToX(hiddenPreloadActive ? ExpandedPosition : -WIDTH + ExpandedPosition,
-                                     hiddenPreloadActive ? 0 : TRANSITION_LENGTH,
-                                     Easing.OutQuint);
+                hiddenPreloadActive ? 0 : TRANSITION_LENGTH,
+                Easing.OutQuint);
 
             Sidebar?.MoveToX(hiddenPreloadActive ? 0 : -sidebar_width,
-                             hiddenPreloadActive ? 0 : TRANSITION_LENGTH,
-                             Easing.OutQuint);
+                hiddenPreloadActive ? 0 : TRANSITION_LENGTH,
+                Easing.OutQuint);
             this.FadeTo(0, TRANSITION_LENGTH / 2, Easing.OutQuint);
 
             SearchTextBox.HoldFocus = false;
@@ -425,23 +424,59 @@ namespace osu.Game.Overlays
             loadSections();
         }
 
+        internal bool HiddenPreloadPausedForTest { get; private set; }
+
+        internal void PauseHiddenPreload()
+        {
+            if (HiddenPreloadPausedForTest)
+                return;
+
+            HiddenPreloadPausedForTest = true;
+            updateHiddenPreloadPresence();
+        }
+
+        internal void ResumeHiddenPreload()
+        {
+            if (!HiddenPreloadPausedForTest)
+                return;
+
+            HiddenPreloadPausedForTest = false;
+            updateHiddenPreloadPresence();
+
+            if (!hiddenPreloadActive)
+                return;
+
+            scheduleMountSidebarButtons();
+            scheduleMountLoadedSections();
+        }
+
         private void setHiddenPreloadState(bool active)
         {
             hiddenPreloadActive = active;
-            AlwaysPresent = active;
+            updateHiddenPreloadPresence();
 
             if (SectionsContainer == null || Sidebar == null)
                 return;
-
-            SectionsContainer.SearchContainer.AlwaysPresent = active || State.Value == Visibility.Visible && !AreSectionsReadyForDisplay;
-            Sidebar.AlwaysPresent = active || State.Value == Visibility.Visible && !AreSectionsReadyForDisplay;
 
             ContentContainer?.MoveToX(active ? ExpandedPosition : -WIDTH + ExpandedPosition, 0);
 
             Sidebar?.MoveToX(active ? 0 : -sidebar_width, 0);
         }
 
-        private bool canMountSettings => State.Value == Visibility.Visible || hiddenPreloadActive;
+        private void updateHiddenPreloadPresence()
+        {
+            bool preloadIsPresent = hiddenPreloadActive && !HiddenPreloadPausedForTest;
+            AlwaysPresent = preloadIsPresent;
+
+            if (SectionsContainer == null || Sidebar == null)
+                return;
+
+            bool visibleWhileLoading = State.Value == Visibility.Visible && !AreSectionsReadyForDisplay;
+            SectionsContainer.SearchContainer.AlwaysPresent = preloadIsPresent || visibleWhileLoading;
+            Sidebar.AlwaysPresent = preloadIsPresent || visibleWhileLoading;
+        }
+
+        private bool canMountSettings => State.Value == Visibility.Visible || hiddenPreloadActive && !HiddenPreloadPausedForTest;
 
         /// <summary>
         /// Emit a snapshot of section preload progress to the startup trace log.

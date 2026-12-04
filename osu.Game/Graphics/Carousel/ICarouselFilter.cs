@@ -25,4 +25,12 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         int BeatmapItemsCount { get; }
     }
+
+    internal sealed class CarouselItemSnapshot : List<CarouselItem>
+    {
+        public CarouselItemSnapshot(IEnumerable<CarouselItem> items)
+            : base(items)
+        {
+        }
+    }
 }

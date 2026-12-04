@@ -50,7 +50,7 @@ namespace osu.Game.Tests.Visual.Navigation
     public partial class TestSceneSkinEditorNavigation : OsuGameTestScene
     {
         private SoloSongSelect songSelect;
-        private ModSelectOverlay modSelect => Game.ChildrenOfType<ModSelectOverlay>().First();
+        private ModSelectOverlay modSelect => songSelect.ModSelectOverlayForTest;
 
         private SkinEditor skinEditor => Game.ChildrenOfType<SkinEditor>().FirstOrDefault();
 

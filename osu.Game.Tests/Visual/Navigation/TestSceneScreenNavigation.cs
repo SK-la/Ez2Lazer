@@ -145,14 +145,16 @@ namespace osu.Game.Tests.Visual.Navigation
         [Test]
         public void TestExitSongSelectWithEscape()
         {
+            SoloSongSelect songSelect = null;
             ModSelectOverlay modSelect = null;
 
-            PushAndConfirm(() => new SoloSongSelect());
+            PushAndConfirm(() => songSelect = new SoloSongSelect());
             AddStep("Show mods overlay", () =>
             {
-                modSelect = Game!.ChildrenOfType<ModSelectOverlay>().Single();
+                modSelect = songSelect.ModSelectOverlayForTest;
                 modSelect.Show();
             });
+            AddUntilStep("Overlay loaded and shown", () => modSelect.IsLoaded && modSelect.State.Value == Visibility.Visible);
             AddAssert("Overlay was shown", () => modSelect.State.Value == Visibility.Visible);
             pushEscape();
             AddAssert("Overlay was hidden", () => modSelect.State.Value == Visibility.Hidden);
@@ -286,7 +288,6 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("game volume decreased", () => Game.Dependencies.Get<FrameworkConfigManager>().Get<double>(FrameworkSetting.VolumeUniversal), () => Is.LessThan(1));
 
             AddStep("set game volume to max", () => Game.Dependencies.Get<FrameworkConfigManager>().SetValue(FrameworkSetting.VolumeUniversal, 1d));
-
             AddStep("move to details area", () => InputManager.MoveMouseTo(
                 songSelect.ChildrenOfType<BeatmapDetailsArea>().Single()));
             AddStep("scroll down", () => InputManager.ScrollVerticalBy(-1));
@@ -316,6 +317,7 @@ namespace osu.Game.Tests.Visual.Navigation
         {
             PushAndConfirm(() => new SoloSongSelect());
             AddStep("Show mods overlay", () => InputManager.Key(Key.F1));
+            AddUntilStep("Overlay loaded and shown", () => Game!.ChildrenOfType<ModSelectOverlay>().Any(overlay => overlay.IsLoaded && overlay.State.Value == Visibility.Visible));
             AddAssert("Overlay was shown", () => Game!.ChildrenOfType<ModSelectOverlay>().Single().State.Value == Visibility.Visible);
         }
 
@@ -713,8 +715,8 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("finish context menu transforms", () => Game.ChildrenOfType<BeatmapLeaderboardWedge>().First().FinishTransforms(true));
             AddUntilStep("wait for delete menu item", () => Game.ChildrenOfType<BeatmapLeaderboardWedge>().First()
-                                                                        .ChildrenOfType<DrawableOsuMenuItem>()
-                                                                        .Any(i => i.Item.Text.Value == CommonStrings.ButtonsDelete));
+                                                                .ChildrenOfType<DrawableOsuMenuItem>()
+                                                                .Any(i => i.Item.Text.Value == CommonStrings.ButtonsDelete));
 
             AddStep("click delete", () =>
             {
@@ -768,9 +770,10 @@ namespace osu.Game.Tests.Visual.Navigation
             PushAndConfirm(() => songSelect = new SoloSongSelect());
             AddStep("Show mods overlay", () =>
             {
-                modSelect = Game!.ChildrenOfType<ModSelectOverlay>().Single();
+                modSelect = songSelect.ModSelectOverlayForTest;
                 modSelect.Show();
             });
+            AddUntilStep("Overlay loaded and shown", () => modSelect.IsLoaded && modSelect.State.Value == Visibility.Visible);
             AddAssert("Overlay was shown", () => modSelect.State.Value == Visibility.Visible);
 
             AddStep("Move mouse to dimmed area", () => InputManager.MoveMouseTo(new Vector2(
@@ -845,12 +848,14 @@ namespace osu.Game.Tests.Visual.Navigation
 
             ModSelectOverlay modSelect = null;
 
-            PushAndConfirm(() => new SoloSongSelect());
+            SoloSongSelect songSelect = null;
+            PushAndConfirm(() => songSelect = new SoloSongSelect());
             AddStep("Show mods overlay", () =>
             {
-                modSelect = Game!.ChildrenOfType<ModSelectOverlay>().Single();
+                modSelect = songSelect.ModSelectOverlayForTest;
                 modSelect.Show();
             });
+            AddUntilStep("Overlay loaded and shown", () => modSelect.IsLoaded && modSelect.State.Value == Visibility.Visible);
             AddAssert("Overlay was shown", () => modSelect.State.Value == Visibility.Visible);
 
             AddStep("Show mods overlay", () => modSelect.Show());

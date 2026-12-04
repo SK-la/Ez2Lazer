@@ -1,6 +1,7 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
@@ -14,6 +15,35 @@ namespace osu.Game.Screens
         private BackgroundScreenStack backgroundScreenStack;
 
         private readonly ParallaxContainer parallaxContainer;
+        internal bool MeasureUpdateSubtreeForTest { get; set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+        internal void ResetUpdateSubtreeMeasurementForTest()
+        {
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = MeasureUpdateSubtreeForTest ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
 
         /// <summary>
         /// Parallax host for <see cref="BackgroundScreenStack"/> — used when acrylic capture

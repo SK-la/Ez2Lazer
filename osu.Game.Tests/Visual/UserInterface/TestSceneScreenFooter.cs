@@ -441,6 +441,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                 });
             });
             AddUntilStep("wait until screen is loaded", () => screen.IsCurrentScreen(), () => Is.True);
+            AddUntilStep("wait until footer buttons are loaded", () => contentButtons().Count(), () => Is.EqualTo(3));
             AddStep("save second button position", () => secondButtonX = contentButtons().ElementAt(1).X);
 
             AddStep("resize active button", () => contentButtons().First().ResizeWidthTo(initial_width + width_increase, 300, Easing.OutQuint));

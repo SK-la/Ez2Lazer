@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
@@ -95,14 +97,81 @@ namespace osu.Game.Screens.Select
         private double lastDrainLengthMs;
         private double lastBaselineLengthMs;
         private bool wedgeMetricsApplied;
+        private bool deferInitialAnalysisUpdate;
         private EzSongSelectAnalysisDisplay.PanelMetrics lastWedgeMetrics;
 
         private FillFlowContainer statisticsFlow = null!;
+        private MeasuredShearAligningWrapper statusContents = null!;
+        private MeasuredShearAligningWrapper titleContents = null!;
+        private MeasuredShearAligningWrapper artistContents = null!;
+        private MeasuredShearAligningWrapper statisticsContents = null!;
+        private MeasuredShearAligningWrapper difficultyContents = null!;
+
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+        internal double MaxUpdateDisplayMsForTest { get; private set; }
+        internal long MaxUpdateDisplayAtTimestampForTest { get; private set; }
+        internal double MaxEzAnalysisDisplayMsForTest { get; private set; }
+        internal long MaxEzAnalysisDisplayAtTimestampForTest { get; private set; }
+        internal double MaxWedgeMetricsApplyMsForTest { get; private set; }
+        internal long MaxWedgeMetricsApplyAtTimestampForTest { get; private set; }
+        internal double MaxKpsGraphUpdateMsForTest { get; private set; }
+        internal long MaxKpsGraphUpdateAtTimestampForTest { get; private set; }
+
+        internal string GetUpdateSubtreePhaseSummaryForTest(Func<long, double> elapsedSinceEntry)
+            => $"status={statusContents.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(statusContents.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"title={titleContents.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(titleContents.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"artist={artistContents.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(artistContents.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"statistics={statisticsContents.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(statisticsContents.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"difficulty={difficultyContents.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(difficultyContents.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"difficultyDrawable={difficultyDisplay.MaxUpdateSubtreeMsForTest:F1}ms@{elapsedSinceEntry(difficultyDisplay.MaxUpdateSubtreeAtTimestampForTest):F1}ms "
+               + $"difficultyUpdate={difficultyDisplay.MaxUpdateDisplayMsForTest:F1}ms@{elapsedSinceEntry(difficultyDisplay.MaxUpdateDisplayAtTimestampForTest):F1}ms "
+               + $"difficultyGrids={difficultyDisplay.GetInnerUpdateSubtreeSummaryForTest(elapsedSinceEntry)}";
+
+        internal void ResetPerformanceMeasurementsForTest()
+        {
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
+            MaxUpdateDisplayMsForTest = 0;
+            MaxUpdateDisplayAtTimestampForTest = 0;
+            MaxEzAnalysisDisplayMsForTest = 0;
+            MaxEzAnalysisDisplayAtTimestampForTest = 0;
+            MaxWedgeMetricsApplyMsForTest = 0;
+            MaxWedgeMetricsApplyAtTimestampForTest = 0;
+            MaxKpsGraphUpdateMsForTest = 0;
+            MaxKpsGraphUpdateAtTimestampForTest = 0;
+            statusContents.ResetMeasurementForTest();
+            titleContents.ResetMeasurementForTest();
+            artistContents.ResetMeasurementForTest();
+            statisticsContents.ResetMeasurementForTest();
+            difficultyContents.ResetMeasurementForTest();
+            difficultyDisplay.ResetPerformanceMeasurementsForTest();
+        }
 
         public BeatmapTitleWedge()
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
         }
 
         [BackgroundDependencyLoader]
@@ -127,7 +196,7 @@ namespace osu.Game.Screens.Select
                     Spacing = new Vector2(0f, 4f),
                     Children = new Drawable[]
                     {
-                        new ShearAligningWrapper(new Container
+                        statusContents = new MeasuredShearAligningWrapper(new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
@@ -150,7 +219,7 @@ namespace osu.Game.Screens.Select
                                 },
                             },
                         }),
-                        new ShearAligningWrapper(new Container
+                        titleContents = new MeasuredShearAligningWrapper(new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
@@ -166,7 +235,7 @@ namespace osu.Game.Screens.Select
                                 }
                             }
                         }),
-                        new ShearAligningWrapper(new Container
+                        artistContents = new MeasuredShearAligningWrapper(new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
@@ -182,7 +251,7 @@ namespace osu.Game.Screens.Select
                                 }
                             }
                         }),
-                        new ShearAligningWrapper(statisticsFlow = new FillFlowContainer
+                        statisticsContents = new MeasuredShearAligningWrapper(statisticsFlow = new FillFlowContainer
                         {
                             Shear = -OsuGame.SHEAR,
                             AutoSizeAxes = Axes.X,
@@ -215,7 +284,7 @@ namespace osu.Game.Screens.Select
                                 },
                             },
                         }),
-                        new ShearAligningWrapper(new Container
+                        difficultyContents = new MeasuredShearAligningWrapper(new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
@@ -233,6 +302,7 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
+            deferInitialAnalysisUpdate = true;
             working.BindValueChanged(_ => updateDisplay());
             ruleset.BindValueChanged(_ => updateDisplay());
             onlineLookupResult.BindValueChanged(_ => updateDisplay());
@@ -253,6 +323,14 @@ namespace osu.Game.Screens.Select
             });
 
             updateDisplay();
+            Scheduler.AddDelayed(() =>
+            {
+                if (IsDisposed)
+                    return;
+
+                deferInitialAnalysisUpdate = false;
+                updateEzAnalysisDisplay();
+            }, 1);
 
             statisticsFlow.AutoSizeDuration = 100;
             statisticsFlow.AutoSizeEasing = Easing.OutQuint;
@@ -272,6 +350,7 @@ namespace osu.Game.Screens.Select
 
         private void updateDisplay()
         {
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             var metadata = working.Value.Metadata;
             var beatmapInfo = working.Value.BeatmapInfo;
 
@@ -297,13 +376,26 @@ namespace osu.Game.Screens.Select
             artistLink.Action = () => songSelect?.AddToSearch(artistText.GetPreferred(localisation.CurrentParameters.Value.PreferOriginalScript));
             DisplayedArtist = artistText.ToString();
 
-            updateEzAnalysisDisplay();
+            if (deferInitialAnalysisUpdate)
+            {
+                clearEzAnalysisBinding();
+                kpsGraph.SetPoints(EzSongSelectAnalysisDisplay.EMPTY.KpsList);
+                wedgeMetricsApplied = false;
+                difficultyDisplay.ApplyKpcMetrics(EzSongSelectAnalysisDisplay.EMPTY, null);
+            }
+            else
+                updateEzAnalysisDisplay();
+
             updateLengthAndBpmStatistics();
             updateOnlineDisplay();
+
+            (MaxUpdateDisplayMsForTest, MaxUpdateDisplayAtTimestampForTest)
+                = recordMaximumPhase(phaseStart, MaxUpdateDisplayMsForTest, MaxUpdateDisplayAtTimestampForTest);
         }
 
         private void updateEzAnalysisDisplay()
         {
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             clearEzAnalysisBinding();
             kpsGraph.SetPoints(EzSongSelectAnalysisDisplay.EMPTY.KpsList);
             wedgeMetricsApplied = false;
@@ -311,11 +403,15 @@ namespace osu.Game.Screens.Select
             if (working.Value.BeatmapInfo is not BeatmapInfo beatmapInfo)
             {
                 difficultyDisplay.ApplyKpcMetrics(EzSongSelectAnalysisDisplay.EMPTY, null);
+                (MaxEzAnalysisDisplayMsForTest, MaxEzAnalysisDisplayAtTimestampForTest)
+                    = recordMaximumPhase(phaseStart, MaxEzAnalysisDisplayMsForTest, MaxEzAnalysisDisplayAtTimestampForTest);
                 return;
             }
 
             difficultyDisplay.ApplyKpcMetrics(EzSongSelectAnalysisDisplay.EMPTY, readoutSkillStar(beatmapInfo));
             computeEzAnalysis();
+            (MaxEzAnalysisDisplayMsForTest, MaxEzAnalysisDisplayAtTimestampForTest)
+                = recordMaximumPhase(phaseStart, MaxEzAnalysisDisplayMsForTest, MaxEzAnalysisDisplayAtTimestampForTest);
         }
 
         private void clearEzAnalysisBinding()
@@ -364,14 +460,18 @@ namespace osu.Game.Screens.Select
 
         private void applyWedgeMetrics(in EzSongSelectAnalysisDisplay.PanelMetrics metrics, double? skillStar)
         {
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             lastWedgeMetrics = metrics;
             wedgeMetricsApplied = true;
             applyWedgeKpsGraph(metrics);
             difficultyDisplay.ApplyKpcMetrics(metrics, skillStar);
+            (MaxWedgeMetricsApplyMsForTest, MaxWedgeMetricsApplyAtTimestampForTest)
+                = recordMaximumPhase(phaseStart, MaxWedgeMetricsApplyMsForTest, MaxWedgeMetricsApplyAtTimestampForTest);
         }
 
         private void applyWedgeKpsGraph(in EzSongSelectAnalysisDisplay.PanelMetrics metrics)
         {
+            long phaseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             kpsGraph.SetPoints(
                 metrics.KpsList,
                 sourceLengthMs: lastDrainLengthMs,
@@ -379,6 +479,59 @@ namespace osu.Game.Screens.Select
                 extendToBaseline: true);
 
             Scheduler.Add(updateKPSGraphSize);
+            (MaxKpsGraphUpdateMsForTest, MaxKpsGraphUpdateAtTimestampForTest)
+                = recordMaximumPhase(phaseStart, MaxKpsGraphUpdateMsForTest, MaxKpsGraphUpdateAtTimestampForTest);
+        }
+
+        private static (double maximumMs, long maximumAtTimestamp) recordMaximumPhase(long phaseStart, double maximumMs, long maximumAtTimestamp)
+        {
+            if (phaseStart == 0)
+                return (maximumMs, maximumAtTimestamp);
+
+            long endTimestamp = Stopwatch.GetTimestamp();
+            double elapsedMs = Stopwatch.GetElapsedTime(phaseStart, endTimestamp).TotalMilliseconds;
+
+            if (elapsedMs > maximumMs)
+                return (elapsedMs, endTimestamp);
+
+            return (maximumMs, maximumAtTimestamp);
+        }
+
+        private sealed partial class MeasuredShearAligningWrapper : ShearAligningWrapper
+        {
+            internal double MaxUpdateSubtreeMsForTest { get; private set; }
+            internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
+
+            public MeasuredShearAligningWrapper(Drawable drawable)
+                : base(drawable)
+            {
+            }
+
+            internal void ResetMeasurementForTest()
+            {
+                MaxUpdateSubtreeMsForTest = 0;
+                MaxUpdateSubtreeAtTimestampForTest = 0;
+            }
+
+            public override bool UpdateSubTree()
+            {
+                long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+                bool updated = base.UpdateSubTree();
+
+                if (updateStart == 0)
+                    return updated;
+
+                long updateEnd = Stopwatch.GetTimestamp();
+                double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+                if (updateMs > MaxUpdateSubtreeMsForTest)
+                {
+                    MaxUpdateSubtreeMsForTest = updateMs;
+                    MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+                }
+
+                return updated;
+            }
         }
 
         private CancellationTokenSource? lengthBpmCancellationSource;

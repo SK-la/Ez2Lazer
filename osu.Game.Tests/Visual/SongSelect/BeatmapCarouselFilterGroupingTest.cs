@@ -51,6 +51,26 @@ namespace osu.Game.Tests.Visual.SongSelect
             assertTotal(results, beatmapSets.Count + allBeatmaps.Length);
         }
 
+        [Test]
+        public async Task TestCollectionGroupingKeepsFirstCopyForUniqueCandidates()
+        {
+            var beatmapSets = new List<BeatmapSetInfo>();
+            addBeatmapSet(_ => { }, beatmapSets, out var beatmapSet);
+            string duplicatedBeatmapHash = beatmapSet.Beatmaps[0].MD5Hash;
+            List<BeatmapCollection> collections =
+            [
+                new BeatmapCollection("first", beatmapSet.Beatmaps.Select(beatmap => beatmap.MD5Hash).ToList()),
+                new BeatmapCollection("second", new List<string> { duplicatedBeatmapHash }),
+            ];
+
+            List<CarouselItem> results = await runGrouping(GroupMode.Collections, beatmapSets, collections: collections);
+            var groupedBeatmaps = results.Select(item => item.Model).OfType<GroupedBeatmap>().ToArray();
+            GroupedBeatmap firstCopy = groupedBeatmaps.First(beatmap => beatmap.Beatmap.MD5Hash == duplicatedBeatmapHash);
+
+            Assert.That(groupedBeatmaps.Count(beatmap => beatmap.Beatmap.MD5Hash == duplicatedBeatmapHash), Is.EqualTo(2));
+            Assert.That(firstCopy.Group!.Title.ToString(), Is.EqualTo("first"));
+        }
+
         #endregion
 
         #region Alphabetical grouping
@@ -535,8 +555,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzAnalysisSystem skillAxisSystem = EzAnalysisSystem.None,
             string? skillAxisId = null,
             SortMode sort = SortMode.Title,
-            SortDirection sortDirection = SortDirection.Ascending)
+            SortDirection sortDirection = SortDirection.Ascending,
+            List<BeatmapCollection>? collections = null)
         {
+            List<BeatmapCollection> groupingCollections = collections ?? new List<BeatmapCollection>();
+
             var groupingFilter = new BeatmapCarouselFilterGrouping
             {
                 GetCriteria = () => new FilterCriteria
@@ -547,7 +570,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                     SkillAxisGroupSystem = skillAxisSystem,
                     SkillAxisGroupId = skillAxisId,
                 },
-                GetCollections = () => new List<BeatmapCollection>(),
+                GetCollections = () => groupingCollections,
                 GetLocalUserTopRanks = _ => new Dictionary<Guid, ScoreRank>(),
                 GetFavouriteBeatmapSets = () => favouriteBeatmapSets,
                 GetDifficultiesForOperationsAsync = (beatmaps, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(
@@ -562,7 +585,29 @@ namespace osu.Game.Tests.Visual.SongSelect
                         : beatmaps.Where(b => getSkillAxis(b).HasValue).ToDictionary(b => b, b => getSkillAxis(b)!.Value)),
             };
 
-            return await groupingFilter.Run(beatmapSets.SelectMany(s => s.Beatmaps.Select(b => new CarouselItem(b))).ToList(), CancellationToken.None);
+            List<CarouselItem> results = await groupingFilter.Run(beatmapSets.SelectMany(s => s.Beatmaps.Select(b => new CarouselItem(b))).ToList(), CancellationToken.None);
+            Assert.That(groupingFilter.BeatmapsInFilterOrder, Is.Empty, "Result maps must stay hidden until the carousel publishes the matching item list.");
+            Assert.That(groupingFilter.ItemMap, Is.Empty);
+            Assert.That(groupingFilter.SetItems, Is.Empty);
+            Assert.That(groupingFilter.GroupItems, Is.Empty);
+            Assert.That(groupingFilter.BeatmapItemsCount, Is.Zero);
+            groupingFilter.ActivateResult(results);
+
+            foreach (GroupedBeatmap groupedBeatmap in results.Select(item => item.Model)
+                                                             .OfType<GroupedBeatmap>()
+                                                             .GroupBy(item => item.Beatmap.ID)
+                                                             .Select(beatmapGroup => beatmapGroup.First()))
+                Assert.That(groupingFilter.GetFirstGroupedBeatmap(groupedBeatmap.Beatmap), Is.EqualTo(groupedBeatmap));
+
+            Assert.That(groupingFilter.BeatmapsInFilterOrder,
+                Is.EqualTo(results.Select(item => item.Model).OfType<GroupedBeatmap>()));
+            Assert.That(groupingFilter.UniqueBeatmapsInFilterOrder,
+                Is.EqualTo(results.Select(item => item.Model)
+                                  .OfType<GroupedBeatmap>()
+                                  .GroupBy(item => item.Beatmap.ID)
+                                  .Select(beatmapGroup => beatmapGroup.First())));
+
+            return results;
         }
 
         private static void assertGroup(List<CarouselItem> items, int index, LocalisableString expectedTitle, IEnumerable<BeatmapInfo> expectedBeatmaps, ref int totalItems)

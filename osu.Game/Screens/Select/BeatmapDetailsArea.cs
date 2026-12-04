@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -8,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Overlays;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 
 namespace osu.Game.Screens.Select
@@ -18,8 +20,16 @@ namespace osu.Game.Screens.Select
     /// </summary>
     public partial class BeatmapDetailsArea : VisibilityContainer
     {
+        private readonly bool deferInitialContent;
         private Header header = null!;
         private Container contentContainer = null!;
+        private bool initialContentAwaitingUpdate;
+        private bool contentLoadPending;
+        private int contentLoadSequence;
+        internal bool InitialContentReadyForTest => IsLoaded && header.InitialisationReadyForTest && currentContent?.IsLoaded == true;
+        internal bool EzAnalysisControlsReadyForTest => header.EzAnalysisControlsReadyForTest;
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
         /// <summary>
         /// Shared with <see cref="FilterControl"/> before <see cref="Header"/> exists; <see cref="Header.RightRadarMode"/> mirrors this in <see cref="load"/>.
@@ -27,7 +37,13 @@ namespace osu.Game.Screens.Select
         public Bindable<EzRadarDisplayMode> RightRadarMode { get; } = new Bindable<EzRadarDisplayMode>(EzRadarDisplayMode.MSDSkillDual);
 
         public BeatmapDetailsArea()
+            : this(false)
         {
+        }
+
+        internal BeatmapDetailsArea(bool deferInitialContent)
+        {
+            this.deferInitialContent = deferInitialContent;
             RelativeSizeAxes = Axes.X;
         }
 
@@ -62,7 +78,47 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
-            header.Type.BindValueChanged(_ => updateDisplay(), true);
+            header.Type.BindValueChanged(_ => updateDisplay());
+
+            if (deferInitialContent)
+                initialContentAwaitingUpdate = true;
+            else
+                updateDisplay();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (!initialContentAwaitingUpdate)
+                return;
+
+            initialContentAwaitingUpdate = false;
+            Schedule(() =>
+            {
+                if (currentContent == null && !contentLoadPending)
+                    updateDisplay();
+            });
+        }
+
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
         }
 
         protected override void PopIn()
@@ -81,48 +137,43 @@ namespace osu.Game.Screens.Select
 
         private void updateDisplay()
         {
-            if (currentContent != null)
+            currentContent?.Hide();
+            currentContent?.Expire();
+            currentContent = null;
+            contentLoadPending = true;
+            int loadSequence = ++contentLoadSequence;
+
+            Drawable newContent = header.Type.Value switch
             {
-                currentContent.Hide();
-                currentContent.Expire();
-            }
+                Header.Selection.Ranking when !GlobalConfigStore.EzConfig.Get<bool>(Ez2Setting.FlowMode) => new BeatmapLeaderboardWedge
+                {
+                    Scope = { BindTarget = header.Scope },
+                    Sorting = { BindTarget = header.Sorting },
+                    FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
+                    ModFilter = { BindTarget = header.ModFilter },
+                },
+                Header.Selection.EzAnalysis => new BeatmapEzAnalysisWedge
+                {
+                    TargetUsername = { BindTarget = header.EzAnalysisPlayer },
+                    LeftRadarMode = { BindTarget = header.LeftRadarMode },
+                    RightRadarMode = { BindTarget = header.RightRadarMode },
+                },
+                _ => new BeatmapMetadataWedge(),
+            };
 
-            switch (header.Type.Value)
+            LoadComponentAsync(newContent, loaded =>
             {
-                default:
-                case Header.Selection.Details:
-                    currentContent = new BeatmapMetadataWedge();
-                    break;
+                if (IsDisposed || loadSequence != contentLoadSequence)
+                {
+                    loaded.Expire();
+                    return;
+                }
 
-                case Header.Selection.Ranking:
-                    if (GlobalConfigStore.EzConfig.Get<bool>(Ez2Setting.FlowMode))
-                    {
-                        currentContent = new BeatmapMetadataWedge();
-                        break;
-                    }
-
-                    currentContent = new BeatmapLeaderboardWedge
-                    {
-                        Scope = { BindTarget = header.Scope },
-                        Sorting = { BindTarget = header.Sorting },
-                        FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
-                        ModFilter = { BindTarget = header.ModFilter },
-                    };
-
-                    break;
-
-                case Header.Selection.EzAnalysis:
-                    currentContent = new BeatmapEzAnalysisWedge
-                    {
-                        TargetUsername = { BindTarget = header.EzAnalysisPlayer },
-                        LeftRadarMode = { BindTarget = header.LeftRadarMode },
-                        RightRadarMode = { BindTarget = header.RightRadarMode },
-                    };
-                    break;
-            }
-
-            contentContainer.Add(currentContent);
-            currentContent.Show();
+                contentLoadPending = false;
+                currentContent = loaded;
+                contentContainer.Add(loaded);
+                loaded.Show();
+            });
         }
 
         public void Refresh()

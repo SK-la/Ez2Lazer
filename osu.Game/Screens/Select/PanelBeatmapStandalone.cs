@@ -631,7 +631,9 @@ namespace osu.Game.Screens.Select
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
-            mainFill.Margin = new MarginPadding { Left = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3) };
+            float mainFillLeftMargin = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3);
+            if (mainFill.Margin.Left != mainFillLeftMargin)
+                mainFill.Margin = new MarginPadding { Left = mainFillLeftMargin };
 
             // Ruleset-supplied accent (e.g. BMS lamp colour) wins; otherwise fall back to the
             // standard star-rating colour. spread display keeps the star-rating gradient so the
@@ -643,11 +645,13 @@ namespace osu.Game.Screens.Select
                 ? accentColourProvider?.GetAccentColourFor(beatmap) ?? starColour
                 : starColour;
 
-            AccentColour = diffColour;
+            if (AccentColour != diffColour)
+                AccentColour = diffColour;
             // spreadDisplay.Current.Colour = starColour;
 
             ApplyAcrylicIconStripBackground(backgroundBorder, EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value), diffColour);
-            difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
+            if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
+                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
         }
 
         private void updateKeyCount()

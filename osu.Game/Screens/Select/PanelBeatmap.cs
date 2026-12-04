@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -108,6 +109,12 @@ namespace osu.Game.Screens.Select
         private IPanelAccentColourProvider? accentColourProvider { get; set; }
 
         private BeatmapInfo beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
+
+        internal double MaxLoadCompleteMsForTest { get; private set; }
+        internal double MaxPrepareForUseMsForTest { get; private set; }
+        internal double MaxUpdateMsForTest { get; private set; }
+        internal double MaxUpdateSubtreeMsForTest { get; private set; }
+        internal long MaxUpdateSubtreeAtTimestampForTest { get; private set; }
 
         private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
 
@@ -323,6 +330,7 @@ namespace osu.Game.Screens.Select
 
         protected override void LoadComplete()
         {
+            long loadCompleteStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.LoadComplete();
 
             ruleset.BindValueChanged(_ =>
@@ -357,10 +365,14 @@ namespace osu.Game.Screens.Select
                     updateEzDisplay();
             });
             ezAnalysisFilter.BindValueChanged(_ => updateStarFilterIcon(), true);
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }
 
         protected override void PrepareForUse()
         {
+            long prepareForUseStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.PrepareForUse();
 
             difficultyIcon.Icon = getRulesetIcon(beatmap.Ruleset);
@@ -381,6 +393,18 @@ namespace osu.Game.Screens.Select
             updateEzDisplay();
 
             computeEzAnalysis();
+
+            if (prepareForUseStart != 0)
+                MaxPrepareForUseMsForTest = Math.Max(MaxPrepareForUseMsForTest, Stopwatch.GetElapsedTime(prepareForUseStart).TotalMilliseconds);
+        }
+
+        internal override void ResetPerformanceMeasurementsForTest()
+        {
+            base.ResetPerformanceMeasurementsForTest();
+            MaxLoadCompleteMsForTest = 0;
+            MaxPrepareForUseMsForTest = 0;
+            MaxUpdateSubtreeMsForTest = 0;
+            MaxUpdateSubtreeAtTimestampForTest = 0;
         }
 
         /// <summary>
@@ -600,8 +624,29 @@ namespace osu.Game.Screens.Select
                 ezDisplayTag.SetSkillTags(skillTagBindable.Value);
         }
 
+        public override bool UpdateSubTree()
+        {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
+            bool updated = base.UpdateSubTree();
+
+            if (updateStart == 0)
+                return updated;
+
+            long updateEnd = Stopwatch.GetTimestamp();
+            double updateMs = Stopwatch.GetElapsedTime(updateStart, updateEnd).TotalMilliseconds;
+
+            if (updateMs > MaxUpdateSubtreeMsForTest)
+            {
+                MaxUpdateSubtreeMsForTest = updateMs;
+                MaxUpdateSubtreeAtTimestampForTest = updateEnd;
+            }
+
+            return updated;
+        }
+
         protected override void Update()
         {
+            long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
             base.Update();
 
             // Item is cleared as soon as the carousel releases the panel, before the fade returns it to the pool.
@@ -625,7 +670,9 @@ namespace osu.Game.Screens.Select
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
-            mainFill.Margin = new MarginPadding { Left = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3) };
+            float mainFillLeftMargin = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3);
+            if (mainFill.Margin.Left != mainFillLeftMargin)
+                mainFill.Margin = new MarginPadding { Left = mainFillLeftMargin };
 
             // Ruleset-supplied accent (e.g. BMS lamp colour) wins; otherwise fall back to the
             // standard star-rating colour. The numeric star-counter always tracks the star spectrum
@@ -647,14 +694,20 @@ namespace osu.Game.Screens.Select
 
             if (!EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value))
             {
-                backgroundDifficultyTint.Colour = ColourInfo.GradientHorizontal(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
-                triangles.Colour = ColourInfo.GradientVertical(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
+                ColourInfo difficultyTint = ColourInfo.GradientHorizontal(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
+                if (!backgroundDifficultyTint.Colour.Equals(difficultyTint))
+                    backgroundDifficultyTint.Colour = difficultyTint;
+
+                ColourInfo triangleTint = ColourInfo.GradientVertical(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
+                if (!triangles.Colour.Equals(triangleTint))
+                    triangles.Colour = triangleTint;
             }
 
             if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
-            {
                 difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
-            }
+
+            if (updateStart != 0)
+                MaxUpdateMsForTest = Math.Max(MaxUpdateMsForTest, Stopwatch.GetElapsedTime(updateStart).TotalMilliseconds);
         }
 
         private void updateKeyCount()

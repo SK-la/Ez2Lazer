@@ -254,6 +254,23 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public async Task TestSortingPreservesInputOrderForEqualItems()
+        {
+            var beatmap = TestResources.CreateTestBeatmapSetInfo(1).Beatmaps.Single();
+            var first = new CarouselItem(beatmap);
+            var second = new CarouselItem(beatmap);
+            var third = new CarouselItem(beatmap);
+            var input = new List<CarouselItem> { first, second, third };
+            var sorter = new BeatmapCarouselFilterSorting(
+                () => new FilterCriteria { Sort = SortMode.Title },
+                (_, _) => Task.FromResult<IReadOnlyDictionary<BeatmapInfo, double>>(new Dictionary<BeatmapInfo, double>()));
+
+            var results = await sorter.Run(input, CancellationToken.None);
+
+            Assert.That(results, Is.EqualTo(input));
+        }
+
+        [Test]
         public async Task TestSortByDifficultyUsesProvidedSystemValues()
         {
             var beatmapSets = new List<BeatmapSetInfo>();
@@ -279,6 +296,53 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             Assert.That(results.Last(), Is.EqualTo(lowSunnySRHighSr.Beatmaps[0]));
             Assert.That(results.First(), Is.EqualTo(highSunnySRLowSr.Beatmaps[0]));
+        }
+
+        [Test]
+        public async Task TestTitleSortOrdersDifficultiesBySelectedReadout()
+        {
+            var beatmapSet = TestResources.CreateTestBeatmapSetInfo(2);
+            beatmapSet.Beatmaps[0].StarRating = 9;
+            beatmapSet.Beatmaps[1].StarRating = 1;
+
+            List<BeatmapSetInfo> beatmapSets = [beatmapSet];
+            var results = (await runSorting(SortMode.Title, beatmapSets)).ToList();
+
+            Assert.That(results[0], Is.SameAs(beatmapSet.Beatmaps[1]));
+            Assert.That(results[1], Is.SameAs(beatmapSet.Beatmaps[0]));
+        }
+
+        [Test]
+        public async Task TestGroupedTitleSortKeepsSetAndDifficultyOrder()
+        {
+            var recentTitleSet = TestResources.CreateTestBeatmapSetInfo(3);
+            recentTitleSet.DateAdded = new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
+            recentTitleSet.Beatmaps.ForEach(b => b.Metadata.Title = "Alpha");
+            recentTitleSet.Beatmaps[0].StarRating = 5;
+            recentTitleSet.Beatmaps[1].StarRating = 5;
+            recentTitleSet.Beatmaps[2].StarRating = 1;
+
+            var olderTitleSet = TestResources.CreateTestBeatmapSetInfo(2);
+            olderTitleSet.DateAdded = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            olderTitleSet.Beatmaps.ForEach(b => b.Metadata.Title = "Alpha");
+            olderTitleSet.Beatmaps[0].StarRating = 4;
+            olderTitleSet.Beatmaps[1].StarRating = 2;
+
+            var laterTitleSet = TestResources.CreateTestBeatmapSetInfo(1);
+            laterTitleSet.Beatmaps[0].Metadata.Title = "Beta";
+
+            var beatmapSets = new List<BeatmapSetInfo> { olderTitleSet, laterTitleSet, recentTitleSet };
+            var results = (await runSorting(SortMode.Title, beatmapSets)).ToList();
+
+            Assert.That(results, Is.EqualTo(new[]
+            {
+                recentTitleSet.Beatmaps[2],
+                recentTitleSet.Beatmaps[0],
+                recentTitleSet.Beatmaps[1],
+                olderTitleSet.Beatmaps[1],
+                olderTitleSet.Beatmaps[0],
+                laterTitleSet.Beatmaps[0],
+            }));
         }
 
         [Test]
@@ -328,7 +392,8 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private static double resolveSunnySR(BeatmapInfo beatmap) => beatmap.EzRatingData.SunnySR >= 0 ? beatmap.EzRatingData.SunnySR : beatmap.StarRating;
 
-        private static async Task<IEnumerable<BeatmapInfo>> runSorting(SortMode sort, List<BeatmapSetInfo> beatmapSets,
+        private static async Task<IEnumerable<BeatmapInfo>> runSorting(SortMode sort,
+                                                                       List<BeatmapSetInfo> beatmapSets,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? ssrValueProvider = null,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? ppValueProvider = null,
                                                                        Func<IEnumerable<BeatmapInfo>, IReadOnlyDictionary<BeatmapInfo, double>>? skillAxisValueProvider = null,

@@ -17,6 +17,8 @@ namespace osu.Game.EzOsuGame.Startup
         private SettingsOverlay? settings;
 
         private bool settingsPreloadRequested;
+        private bool settingsPreloadStarted;
+        private int settingsPreloadPauseCount;
 
         public EzStartupContentPreloader()
         {
@@ -45,14 +47,42 @@ namespace osu.Game.EzOsuGame.Startup
             tryScheduleSettingsPreload();
         }
 
+        public void PauseSettingsPreload()
+        {
+            if (settingsPreloadPauseCount++ > 0)
+                return;
+
+            SettingsPreloadPausedForTest = true;
+            settings?.PauseHiddenPreload();
+            EzStartupTrace.Log("Settings.preload paused for Song Select");
+        }
+
+        public void ResumeSettingsPreload()
+        {
+            if (settingsPreloadPauseCount == 0 || --settingsPreloadPauseCount > 0)
+                return;
+
+            SettingsPreloadPausedForTest = false;
+            EzStartupTrace.Log("Settings.preload resumed after Song Select");
+
+            if (settingsPreloadStarted)
+                settings?.ResumeHiddenPreload();
+            else if (settingsPreloadRequested && !EzStartupTuning.SkipSettingsPreload)
+                tryScheduleSettingsPreload();
+        }
+
         private void tryScheduleSettingsPreload()
         {
+            if (SettingsPreloadPausedForTest)
+                return;
+
             if (settings == null || !settings.IsLoaded)
             {
                 Scheduler.Add(tryScheduleSettingsPreload);
                 return;
             }
 
+            settingsPreloadStarted = true;
             EzStartupTrace.Log("Settings.preload scheduled");
             settings.BeginLoadingSections();
         }
@@ -65,5 +95,7 @@ namespace osu.Game.EzOsuGame.Startup
         public bool AreSettingsLoaded => settings?.AreSectionsLoaded ?? false;
 
         public bool AreSettingsReadyForDisplay => settings?.AreSectionsReadyForDisplay ?? false;
+
+        internal bool SettingsPreloadPausedForTest { get; private set; }
     }
 }

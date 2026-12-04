@@ -13,42 +13,80 @@ namespace osu.Game.Screens.Menu
     public partial class MainMenu : IEzStartupSongSelectPreloadHost
     {
         private SoloSongSelect? preloadedSongSelect;
-        private bool songSelectPreloadScheduled;
+        internal bool SongSelectPreloadScheduled { get; private set; }
         private bool songSelectConsumed = true;
+        private bool settingsPreloadPauseHeldForSongSelect;
         private double? mainMenuEnteredAt;
         private ScheduledDelegate? songSelectUiSettleDelegate;
 
         [Resolved(CanBeNull = true)]
         private ISongSelectScreenFactory? songSelectScreenFactory { get; set; }
 
+        internal SoloSongSelect? ReadyPreloadedSongSelect
+            => preloadedSongSelect != null && !songSelectConsumed && isSongSelectPreloadReady(preloadedSongSelect)
+                ? preloadedSongSelect
+                : null;
+
         public void ScheduleSongSelectPreload()
         {
-            if (songSelectPreloadScheduled || songSelectScreenFactory == null)
+            if (SongSelectPreloadScheduled || songSelectScreenFactory == null)
                 return;
 
             songSelectUiSettleDelegate?.Cancel();
             songSelectUiSettleDelegate = null;
 
-            songSelectPreloadScheduled = true;
+            SongSelectPreloadScheduled = true;
             songSelectConsumed = false;
 
             preloadedSongSelect?.Expire();
             preloadedSongSelect = null;
 
+            pauseSettingsPreloadForSongSelect();
+
             var screen = songSelectScreenFactory.Create();
+            if (EzStartupTuning.DeferSongSelectCarouselInitialisation)
+                screen.RequestCarouselInitialisationDeferral();
 
             EzStartupTrace.Log("SongSelect.preload begin");
-            LoadComponentAsync(screen, loaded =>
+            LoadComponentAsync(screen, loaded => loaded.PreloadDeferredCarousel(Scheduler, successfullyLoaded =>
             {
-                songSelectPreloadScheduled = false;
+                SongSelectPreloadScheduled = false;
+
+                if (!successfullyLoaded || IsDisposed)
+                {
+                    resumeSettingsPreloadForSongSelect();
+                    loaded.Expire();
+                    return;
+                }
+
                 preloadedSongSelect = loaded;
                 EzStartupTrace.Log("SongSelect.preload ready");
-            });
+            }));
+        }
+
+        private void pauseSettingsPreloadForSongSelect()
+        {
+            if (!EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork
+                || settingsPreloadPauseHeldForSongSelect
+                || startupContentPreloader == null)
+                return;
+
+            startupContentPreloader.PauseSettingsPreload();
+            settingsPreloadPauseHeldForSongSelect = true;
+        }
+
+        private void resumeSettingsPreloadForSongSelect()
+        {
+            if (!settingsPreloadPauseHeldForSongSelect)
+                return;
+
+            settingsPreloadPauseHeldForSongSelect = false;
+            startupContentPreloader?.ResumeSettingsPreload();
         }
 
         public void ScheduleSongSelectPreloadAfterUiSettle()
         {
-            if (songSelectPreloadScheduled || songSelectScreenFactory == null)
+            if (SongSelectPreloadScheduled || songSelectScreenFactory == null)
                 return;
 
             songSelectUiSettleDelegate?.Cancel();

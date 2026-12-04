@@ -11,6 +11,16 @@ namespace osu.Game.EzOsuGame.Startup
         void ScheduleSettingsPreload();
 
         /// <summary>
+        /// Temporarily pause hidden settings preparation. Calls may be nested and must be balanced with resumes.
+        /// </summary>
+        void PauseSettingsPreload();
+
+        /// <summary>
+        /// Release a pause on hidden settings preparation.
+        /// </summary>
+        void ResumeSettingsPreload();
+
+        /// <summary>
         /// Emit a snapshot of preload state to the startup trace log.
         /// </summary>
         void LogStatus(string context);

@@ -426,7 +426,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 InputManager.ReleaseKey(Key.ControlLeft);
             });
             AddStep("press F1", () => InputManager.PressKey(Key.F1));
-            AddAssert("mod select not visible", () => this.ChildrenOfType<ModSelectOverlay>().Single().State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("mod select not visible", () => SongSelect.ModSelectOverlayForTest.State.Value, () => Is.EqualTo(Visibility.Hidden));
 
             AddUntilStep("wait for player", () => Stack.CurrentScreen is PlayerLoader);
             AddAssert("osu! cookie visible", () => this.ChildrenOfType<OsuLogo>().Single().Alpha, () => Is.Not.Zero);
@@ -500,8 +500,10 @@ namespace osu.Game.Tests.Visual.SongSelect
                 InputManager.MoveMouseTo(this.ChildrenOfType<FooterButtonMods>().Single());
                 InputManager.Click(MouseButton.Left);
             });
-            AddAssert("Overlay visible", () => this.ChildrenOfType<ModSelectOverlay>().Single().State.Value == Visibility.Visible);
-            AddStep("Hide", () => this.ChildrenOfType<ModSelectOverlay>().Single().Hide());
+            AddUntilStep("wait for mod overlay", () =>
+                SongSelect.ModSelectOverlayForTest.IsLoaded
+                && SongSelect.ModSelectOverlayForTest.State.Value == Visibility.Visible);
+            AddStep("Hide", () => SongSelect.ModSelectOverlayForTest.Hide());
         }
 
         [Test]
