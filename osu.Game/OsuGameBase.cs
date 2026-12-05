@@ -701,9 +701,9 @@ namespace osu.Game
             // Emoji fallback (empty FontName): system colour emoji, then bundled colour and monochrome outlines.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
 
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/Twemoji.Mozilla");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoEmoji-Regular");
+            tryAddPackagedOutlineFont(@"Fonts/Twemoji.Mozilla");
+            tryAddPackagedOutlineFont(@"Fonts/NotoColorEmoji-Regular");
+            tryAddPackagedOutlineFont(@"Fonts/NotoEmoji-Regular");
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }
