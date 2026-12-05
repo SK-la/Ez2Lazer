@@ -7,11 +7,11 @@ using osu.Framework.Text;
 namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
-    /// Probes installed faces for emoji fallback: must contain probe codepoints and survive UI-sized outline load.
+    /// Probes installed faces for emoji fallback and font-settings listing.
     /// </summary>
     internal static class EzSystemEmojiFace
     {
-        private static readonly int[] probe_codepoints =
+        internal static readonly int[] PROBE_CODEPOINTS =
         {
             0x1F600,
             0x1F602,
@@ -20,20 +20,20 @@ namespace osu.Game.EzOsuGame.Fonts
             0x1F525,
         };
 
-        public static bool IsUsable(string path, int faceIndex)
+        public static bool HasProbeCodepoints(string path, int faceIndex)
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return false;
 
-            if (!OutlineFont.TryHasAnyCodepoint(path, faceIndex, probe_codepoints))
-                return false;
-
-            return EzOutlineFontProbe.CanLoadFromFile(path, faceIndex);
+            return OutlineFont.TryHasAnyCodepoint(path, faceIndex, PROBE_CODEPOINTS);
         }
 
-        public static EzSystemFontEntry? TryCreateEntry(string path, int faceIndex)
+        public static bool IsOutlineUsable(string path, int faceIndex)
+            => HasProbeCodepoints(path, faceIndex) && EzOutlineFontProbe.CanRenderProbeEmojiFromFile(path, faceIndex);
+
+        public static EzSystemFontEntry? TryCreateListEntry(string path, int faceIndex, string? displayNameOverride = null)
         {
-            if (!IsUsable(path, faceIndex))
+            if (!HasProbeCodepoints(path, faceIndex))
                 return null;
 
             string? family = OutlineFont.TryGetFamilyName(path, faceIndex);
@@ -41,7 +41,16 @@ namespace osu.Game.EzOsuGame.Fonts
             if (string.IsNullOrWhiteSpace(family))
                 family = Path.GetFileNameWithoutExtension(path);
 
-            return new EzSystemFontEntry(family, family, path, faceIndex);
+            string display = string.IsNullOrWhiteSpace(displayNameOverride) ? family : displayNameOverride;
+            return new EzSystemFontEntry(family, display, path, faceIndex);
+        }
+
+        public static EzSystemFontEntry? TryCreateEntry(string path, int faceIndex)
+        {
+            if (!IsOutlineUsable(path, faceIndex))
+                return null;
+
+            return TryCreateListEntry(path, faceIndex);
         }
     }
 }

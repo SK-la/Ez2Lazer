@@ -696,8 +696,9 @@ namespace osu.Game
             // Localized system outline faces must precede packaged HarmonyOS TTF in the empty-name fallback chain.
             EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
 
-            // Emoji fallback (empty FontName): system colour emoji, then bundled HM / Noto / Twemoji outlines.
+            // System colour emoji (EzSys-Emoji) before packaged outline fallbacks.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
+            EzBundledFontBootstrap.RegisterPackagedEmojiFallbacks(this);
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }

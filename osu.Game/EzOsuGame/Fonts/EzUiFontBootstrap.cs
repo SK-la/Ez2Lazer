@@ -64,6 +64,11 @@ namespace osu.Game.EzOsuGame.Fonts
 
                 if (entry == null)
                     Logger.Log($"Ez system emoji: configured family '{configured}' not found; falling back to platform auto-detect.", Ez2ConfigManager.LOGGER_NAME);
+                else if (!EzSystemEmojiFace.IsOutlineUsable(entry.Value.Path, entry.Value.FaceIndex))
+                {
+                    Logger.Log($"Ez system emoji: configured family '{configured}' cannot load as UI outline; falling back to platform auto-detect.", Ez2ConfigManager.LOGGER_NAME);
+                    entry = null;
+                }
             }
 
             entry ??= EzSystemFontCatalog.FindSystemEmojiFont();

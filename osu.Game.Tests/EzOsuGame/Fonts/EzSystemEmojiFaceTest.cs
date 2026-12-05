@@ -18,7 +18,8 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             if (path == null)
                 Assert.Ignore("Sibling ez2lazer-resources HMOSColorEmojiCompat.ttf not present.");
 
-            Assert.That(EzSystemEmojiFace.IsUsable(path, 0), Is.False);
+            Assert.That(EzSystemEmojiFace.IsOutlineUsable(path, 0), Is.False);
+            Assert.That(EzSystemEmojiFace.TryCreateListEntry(path, 0), Is.Not.Null);
         }
 
         [Test]
@@ -29,7 +30,7 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             if (path == null)
                 Assert.Ignore("Sibling ez2lazer-resources NotoEmoji-Regular.ttf not present.");
 
-            Assert.That(EzSystemEmojiFace.IsUsable(path, 0), Is.True);
+            Assert.That(EzSystemEmojiFace.IsOutlineUsable(path, 0), Is.True);
             Assert.That(EzSystemEmojiFace.TryCreateEntry(path, 0), Is.Not.Null);
         }
 

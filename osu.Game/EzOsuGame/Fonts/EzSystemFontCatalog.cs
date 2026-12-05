@@ -518,6 +518,12 @@ namespace osu.Game.EzOsuGame.Fonts
                     return entry;
             }
 
+            foreach (var entry in GetEmojiEntries())
+            {
+                if (string.Equals(entry.Family, family, StringComparison.OrdinalIgnoreCase))
+                    return entry;
+            }
+
             return null;
         }
 

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+
 namespace osu.Game.EzOsuGame.Fonts
 {
     public static partial class EzSystemFontCatalog
@@ -68,9 +69,12 @@ namespace osu.Game.EzOsuGame.Fonts
                         tryAddEmojiEntry(byFamily, resolved.Value.Path, resolved.Value.FaceIndex);
                 }
 
+                if (nameCacheStorage != null)
+                    EzBundledEmojiCatalog.AppendEntries(byFamily, nameCacheStorage);
+
                 CachedEmoji = byFamily.Values
-                                       .OrderBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-                                       .ToList();
+                                      .OrderBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                                      .ToList();
 
                 return CachedEmoji;
             }
@@ -78,7 +82,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
         private static void tryAddEmojiEntry(Dictionary<string, EzSystemFontEntry> byFamily, string path, int faceIndex)
         {
-            var entry = EzSystemEmojiFace.TryCreateEntry(path, faceIndex);
+            var entry = EzSystemEmojiFace.TryCreateListEntry(path, faceIndex);
 
             if (entry == null)
                 return;
@@ -95,7 +99,9 @@ namespace osu.Game.EzOsuGame.Fonts
                    || haystack.Contains("seguisym", StringComparison.OrdinalIgnoreCase)
                    || haystack.Contains("joypixels", StringComparison.OrdinalIgnoreCase)
                    || haystack.Contains("openmoji", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("blobmoji", StringComparison.OrdinalIgnoreCase);
+                   || haystack.Contains("blobmoji", StringComparison.OrdinalIgnoreCase)
+                   || haystack.Contains("hmos", StringComparison.OrdinalIgnoreCase)
+                   || haystack.Contains("harmony", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

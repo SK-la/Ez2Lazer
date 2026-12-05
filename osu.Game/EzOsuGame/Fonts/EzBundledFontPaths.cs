@@ -9,20 +9,20 @@ namespace osu.Game.EzOsuGame.Fonts
     /// </summary>
     internal static class EzBundledFontPaths
     {
-        public const string harmony_sans_sc = @"Fonts/HarmonyOS_Sans_SC";
-        public const string harmony_symbol_vf = @"Fonts/HMSymbolVF";
-        public const string hmos_emoji_compat = @"Fonts/HMOSColorEmojiCompat";
-        public const string hmos_emoji_flags = @"Fonts/HMOSColorEmojiFlags";
-        public const string twemoji_mozilla = @"Fonts/Twemoji.Mozilla";
-        public const string noto_emoji_regular = @"Fonts/NotoEmoji-Regular";
+        public const string HARMONY_SANS_SC = @"Fonts/HarmonyOS_Sans_SC";
+        public const string HARMONY_SYMBOL_VF = @"Fonts/HMSymbolVF";
+        public const string HMOS_EMOJI_COMPAT = @"Fonts/HMOSColorEmojiCompat";
+        public const string HMOS_EMOJI_FLAGS = @"Fonts/HMOSColorEmojiFlags";
+        public const string TWEMOJI_MOZILLA = @"Fonts/Twemoji.Mozilla";
+        public const string NOTO_EMOJI_REGULAR = @"Fonts/NotoEmoji-Regular";
 
-        /// <summary>Packaged outline fonts added after UI VF setup (emoji + optional fallbacks).</summary>
-        public static readonly string[] packaged_outline_fallbacks =
+        /// <summary>
+        /// Packaged emoji faces registered into the empty-name fallback chain after <see cref="EzUiFontIds.EMOJI"/>.
+        /// CBDT / colour bitmap fonts (HMOS, Twemoji) are settings-only until Framework has a bitmap emoji path.
+        /// </summary>
+        public static readonly string[] PACKAGED_OUTLINE_FALLBACKS =
         {
-            hmos_emoji_compat,
-            hmos_emoji_flags,
-            twemoji_mozilla,
-            noto_emoji_regular,
+            NOTO_EMOJI_REGULAR,
         };
     }
 }

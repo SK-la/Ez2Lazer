@@ -2,77 +2,78 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
+using osu.Framework.Text;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Graphics;
 
 namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
     /// Registers bundled outline fonts from <c>osu.Game.Resources</c> (<see cref="EzBundledFontPaths"/>).
-    /// <see cref="Graphics.Typeface"/> lookup names (Torus / Venera) map onto HarmonyOS Sans instances.
+    /// HarmonyOS Sans is registered under <see cref="EzUiFontIds"/> lookup names for <see cref="Typeface"/> roles.
     /// </summary>
     public static class EzBundledFontBootstrap
     {
-        /// <summary>Registers UI variable fonts and packaged emoji outlines present in the resources assembly.</summary>
+        /// <summary>Registers bundled UI fonts from the resources assembly.</summary>
         public static void Register(OsuGameBase game)
         {
             ArgumentNullException.ThrowIfNull(game);
 
             registerHarmonySansUi(game);
-            registerHarmonySymbol(game);
+        }
+
+        /// <summary>
+        /// Registers outline-capable packaged emoji fallbacks. Call after <see cref="EzUiFontBootstrap.RegisterSystemEmojiFallback"/>.
+        /// </summary>
+        public static void RegisterPackagedEmojiFallbacks(OsuGameBase game)
+        {
+            ArgumentNullException.ThrowIfNull(game);
             registerPackagedOutlines(game);
         }
 
         private static void registerHarmonySansUi(OsuGameBase game)
         {
-            if (!game.ResourcesContainFont(EzBundledFontPaths.harmony_sans_sc))
+            if (!game.ResourcesContainFont(EzBundledFontPaths.HARMONY_SANS_SC))
             {
-                Logger.Log("Bundled HarmonyOS Sans SC missing from resources; Torus/Venera outlines unavailable.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+                Logger.Log("Bundled HarmonyOS Sans SC missing from resources; UI outline fonts unavailable.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
                 return;
             }
 
-            var sans = game.AddVariableFont(game.Resources, EzBundledFontPaths.harmony_sans_sc);
+            var sans = new EzBundledFontStore(game.FontRenderer, game.Resources, EzBundledFontPaths.HARMONY_SANS_SC);
+            game.Fonts.AddStore(sans);
 
-            addTorusFamily(sans, "Light", "Light");
-            addTorusFamily(sans, "Regular", "Regular");
-            addTorusFamily(sans, "SemiBold", "SemiBold");
-            addTorusFamily(sans, "Bold", "Bold");
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Light);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Regular);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.SemiBold);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Bold);
 
-            sans.AddInstance("Light", "Venera-Light");
-            sans.AddInstance("Regular", "Venera-Regular");
-            sans.AddInstance("Bold", "Venera-Bold");
-            sans.AddInstance("Black", "Venera-Black");
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Light);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Regular);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.SemiBold);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Bold);
 
-            Logger.Log("Bundled HarmonyOS Sans SC registered (Torus/Venera aliases).", Ez2ConfigManager.LOGGER_NAME);
-        }
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Light);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Regular);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Bold);
+            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Black);
 
-        private static void registerHarmonySymbol(OsuGameBase game)
-        {
-            if (!game.ResourcesContainFont(EzBundledFontPaths.harmony_symbol_vf))
-                return;
-
-            try
-            {
-                var symbol = game.AddVariableFont(game.Resources, EzBundledFontPaths.harmony_symbol_vf);
-                symbol.AddInstance("Regular", "HMSymbol-Regular");
-                symbol.AddInstance("Bold", "HMSymbol-Bold");
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"Bundled HMSymbolVF skipped ({EzBundledFontPaths.harmony_symbol_vf}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
-            }
+            Logger.Log("Bundled HarmonyOS Sans SC registered using its default face; variable instances are disabled pending compatibility verification.", Ez2ConfigManager.LOGGER_NAME);
         }
 
         private static void registerPackagedOutlines(OsuGameBase game)
         {
-            foreach (string assetName in EzBundledFontPaths.packaged_outline_fallbacks)
+            foreach (string assetName in EzBundledFontPaths.PACKAGED_OUTLINE_FALLBACKS)
                 tryAddPackagedOutline(game, assetName);
         }
 
-        private static void addTorusFamily(osu.Framework.IO.Stores.OutlineFontStore store, string instance, string suffix)
+        private static void addUiRoleAliases(EzBundledFontStore store, string rootLookupId, FontWeight weight)
         {
-            store.AddInstance(instance, $"Torus-{suffix}");
-            store.AddInstance(instance, $"Torus-Alternate-{suffix}");
+            string lookup = EzSystemFontVariantRegistry.GetLookupId(rootLookupId, weight, italic: false);
+            store.AddInstance(lookup);
         }
 
         private static void tryAddPackagedOutline(OsuGameBase game, string assetName)
@@ -80,9 +81,9 @@ namespace osu.Game.EzOsuGame.Fonts
             if (!game.ResourcesContainFont(assetName))
                 return;
 
-            if (!EzOutlineFontProbe.CanLoadFromResources(game.Resources, assetName))
+            if (!EzOutlineFontProbe.CanRenderProbeEmojiFromResources(game.Resources, assetName))
             {
-                Logger.Log($"Packaged outline skipped ({assetName}): not usable as UI outline (e.g. CBDT colour emoji).", Ez2ConfigManager.LOGGER_NAME);
+                Logger.Log($"Packaged outline skipped ({assetName}): cannot render probe emoji via outline store.", Ez2ConfigManager.LOGGER_NAME);
                 return;
             }
 
@@ -94,6 +95,38 @@ namespace osu.Game.EzOsuGame.Fonts
             catch (Exception ex)
             {
                 Logger.Log($"Packaged outline skipped ({assetName}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
+            }
+        }
+
+        private sealed class EzBundledFontStore : FontStore
+        {
+            private readonly OutlineFont font;
+
+            public EzBundledFontStore(IRenderer renderer, IResourceStore<byte[]> resources, string fontName)
+                : base(renderer, null, 100, TextureFilteringMode.Linear)
+            {
+                font = new OutlineFont(resources, fontName, 0)
+                {
+                    Resolution = 100
+                };
+            }
+
+            public void AddInstance(string name)
+            {
+                AddTextureSource(new OutlineGlyphStore(font, (FontVariation?)null, name));
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                try
+                {
+                    base.Dispose(disposing);
+                }
+                finally
+                {
+                    if (disposing)
+                        font.Dispose();
+                }
             }
         }
     }

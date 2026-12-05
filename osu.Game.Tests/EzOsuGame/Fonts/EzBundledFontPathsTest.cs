@@ -32,14 +32,14 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
                 Assert.Ignore("Sibling ez2lazer-resources Fonts directory not present.");
 
             var expectedTtf = Directory.GetFiles(fonts_directory, "*.ttf", SearchOption.TopDirectoryOnly)
-                .Select(Path.GetFileNameWithoutExtension)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                                       .Select(Path.GetFileNameWithoutExtension)
+                                       .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var catalogPaths = new[]
+            string[] catalogPaths = new[]
             {
-                EzBundledFontPaths.harmony_sans_sc,
-                EzBundledFontPaths.harmony_symbol_vf,
-            }.Concat(EzBundledFontPaths.packaged_outline_fallbacks).ToArray();
+                EzBundledFontPaths.HARMONY_SANS_SC,
+                EzBundledFontPaths.HARMONY_SYMBOL_VF,
+            }.Concat(EzBundledFontPaths.PACKAGED_OUTLINE_FALLBACKS).ToArray();
 
             foreach (string resourcePath in catalogPaths)
             {
@@ -65,7 +65,8 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             if (!File.Exists(path))
                 Assert.Ignore("HMOSColorEmojiCompat.ttf not present.");
 
-            Assert.That(EzOutlineFontProbe.CanLoadFromFile(path), Is.False);
+            Assert.That(EzOutlineFontProbe.CanRenderProbeEmojiFromFile(path), Is.False);
+            Assert.That(EzSystemEmojiFace.TryCreateListEntry(path, 0, "HarmonyOS Color Emoji (随包)"), Is.Not.Null);
         }
     }
 }
