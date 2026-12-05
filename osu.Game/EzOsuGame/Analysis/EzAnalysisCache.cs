@@ -43,6 +43,7 @@ namespace osu.Game.EzOsuGame.Analysis
     /// 派发顺序：本会话 store → 即时计算（受 <see cref="Ez2Setting.EzAnalysisRecEnabled"/>）→ 主 SQLite NoMod 切片
     /// （受 <see cref="Ez2Setting.EzAnalysisSqliteEnabled"/>）→ 无结果。
     /// 已存切片只描述本规则集 NoMod 的 kps/KPC，没有轴和 Dan。
+    /// 面板绑定不在调用线程上读切片：冷读与即时分析共用单线程调度器，并遵守同一次 <c>computationDelay</c>。
     /// Rec 关闭时 Sunny 与 KeyPattern 多边形可从已落库轴合成；Rec 开启时 live pass 覆盖它们。有 mod 或换规则集的请求没有已存切片，由即时计算回答。
     /// 标量（星 / PP / 技能星）经 <see cref="ReadVariantValues"/> 按当前选中系统读取，缺失的半侧才回落到基线列。
     /// Realm 写入由启动期 BDSP 或谱面更新期 BeatmapUpdater 发起；本 cache 的计算结果只进入会话缓存。
@@ -92,7 +93,7 @@ namespace osu.Game.EzOsuGame.Analysis
         private ModSettingChangeTracker? modSettingChangeTracker;
         private ScheduledDelegate? debouncedModSettingsChange;
 
-        private readonly IBindable<bool> runtimeAnalysisEnabled = new Bindable<bool>();
+        private readonly Bindable<bool> runtimeAnalysisEnabled = new Bindable<bool>();
         private IBindable<string>? analysisSystemSelection;
         private EzRadarDisplayMode? skillTagRadarMode;
 
@@ -126,7 +127,8 @@ namespace osu.Game.EzOsuGame.Analysis
         [BackgroundDependencyLoader]
         private void load(Ez2ConfigManager ezConfig)
         {
-            runtimeAnalysisEnabled.BindTo(ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisRecEnabled));
+            // GetBindable() is a weak copy; BindWith keeps this cache on the config bindable.
+            ezConfig.BindWith(Ez2Setting.EzAnalysisRecEnabled, runtimeAnalysisEnabled);
 
             // A coefficient change makes every held result stale; dropping them costs a recompute of whatever is on
             // screen, the same price the first visit paid.
@@ -251,12 +253,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var bindable = new BindableBeatmapEzAnalysis(beatmapInfo, cancellationToken);
 
-            // NoMod：仅预填主 SQLite 的 kps/KPC 切片，让首帧就有 KPS；其余数值由 getAnalysisAsync 按同一套派发补齐。
-            if (currentMods.Value.Count == 0
-                && beatmapInfo is BeatmapInfo seedBeatmapInfo
-                && analysisDatabase.TryGetStoredSqliteSlice(seedBeatmapInfo, currentRuleset.Value, out var storedSlice))
-                bindable.Value = overlayPersistedRadars(seedBeatmapInfo, storedSlice, currentRuleset.Value.OnlineID);
-
+            // 不在这里读 SQLite。切片和雷达补齐走 resolveAsync，跟即时分析共用调度器，并遵守 computationDelay。
             if (beatmapInfo is BeatmapInfo localBeatmapInfo)
                 updateBindable(bindable, localBeatmapInfo, currentRuleset.Value, currentMods.Value, cancellationToken, computationDelay);
 
@@ -346,20 +343,41 @@ namespace osu.Game.EzOsuGame.Analysis
             if (liveMetrics.Get(key) is { } cached)
                 return cached;
 
+            bool computationDelayElapsed = false;
+
             if (runtimeAnalysisEnabled.Value)
             {
                 var dynamicAnalysis = await computeIntoStoreAsync(lookup, cancellationToken, computationDelay).ConfigureAwait(false);
+                computationDelayElapsed = computationDelay > 0;
 
                 if (dynamicAnalysis != null)
                     return dynamicAnalysis;
             }
 
-            if (analysisDatabase.IsSqliteAnalysisEnabled
-                && EzAnalysisDatabase.CanUseStoredAnalysis(lookup.BeatmapInfo, lookup.Ruleset, lookup.OrderedMods)
-                && analysisDatabase.TryGetStoredSqliteSlice(lookup.BeatmapInfo, lookup.Ruleset, out var storedSlice))
-                return overlayPersistedRadars(lookup.BeatmapInfo, storedSlice, lookup.Ruleset.OnlineID);
+            if (!analysisDatabase.IsSqliteAnalysisEnabled
+                || !EzAnalysisDatabase.CanUseStoredAnalysis(lookup.BeatmapInfo, lookup.Ruleset, lookup.OrderedMods))
+                return null;
 
-            return null;
+            if (!computationDelayElapsed && computationDelay > 0)
+                await Task.Delay(computationDelay, cancellationToken).ConfigureAwait(false);
+
+            var sliceLookup = lookup;
+
+            return await Task.Factory.StartNew(() => readStoredSlice(sliceLookup, cancellationToken),
+                cancellationToken,
+                TaskCreationOptions.HideScheduler | TaskCreationOptions.RunContinuationsAsynchronously,
+                updateScheduler).ConfigureAwait(false);
+        }
+
+        // updateScheduler 上执行：面板绑定不能在更新线程上开 SQLite / Realm。
+        private EzAnalysisResult? readStoredSlice(in EzAnalysisLookupCache lookup, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!analysisDatabase.TryGetStoredSqliteSlice(lookup.BeatmapInfo, lookup.Ruleset, out var storedSlice))
+                return null;
+
+            return overlayPersistedRadars(lookup.BeatmapInfo, storedSlice, lookup.Ruleset.OnlineID);
         }
 
         /// <summary>
