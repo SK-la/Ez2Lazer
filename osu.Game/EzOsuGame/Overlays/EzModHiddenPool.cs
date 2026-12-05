@@ -54,7 +54,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Margin = new MarginPadding { Left = 18 },
-                    Font = OsuFont.TorusAlternate.With(size: 16, weight: FontWeight.SemiBold),
+                    Font = OsuFont.TitleAlternate.With(size: 16, weight: FontWeight.SemiBold),
                     Text = EzModLayoutStrings.HIDDEN_MODS,
                 },
                 new Container

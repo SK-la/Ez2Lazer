@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -68,7 +68,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                     Child = new OsuSpriteText
                     {
                         Text = (i == 0) ? "OsuSpriteText" : "SizePreservingSpriteText",
-                        Font = OsuFont.GetFont(Typeface.Inter, weight: FontWeight.Bold, size: 40),
+                        Font = OsuFont.GetFont(Typeface.UiDefault, weight: FontWeight.Bold, size: 40),
                         Origin = Anchor.TopCentre,
                         Anchor = Anchor.TopCentre,
                     },
@@ -82,7 +82,7 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             childContainers[0].Add(osuSpriteText);
             childContainers[1].Add(sizePreservingSpriteText);
-            osuSpriteText.Font = sizePreservingSpriteText.Font = OsuFont.GetFont(Typeface.Venera, weight: FontWeight.Bold, size: 20);
+            osuSpriteText.Font = sizePreservingSpriteText.Font = OsuFont.GetFont(Typeface.Numeric, weight: FontWeight.Bold, size: 20);
         }
 
         protected override void Update()

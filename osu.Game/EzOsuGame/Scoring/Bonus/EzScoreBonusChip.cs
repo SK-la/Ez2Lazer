@@ -45,7 +45,7 @@ namespace osu.Game.EzOsuGame.Scoring.Bonus
                 tracker,
                 text = new OsuSpriteText
                 {
-                    Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold, fixedWidth: true),
+                    Font = OsuFont.UiDefault.With(size: 12, weight: FontWeight.SemiBold, fixedWidth: true),
                     UseFullGlyphHeight = false,
                 },
             };

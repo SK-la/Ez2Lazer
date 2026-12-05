@@ -70,7 +70,7 @@ namespace osu.Game.EzOsuGame.Overlays
             TopLevelContent.Add(groupTitle = new TruncatingSpriteText
             {
                 Text = group.Name,
-                Font = OsuFont.TorusAlternate.With(size: 17, weight: FontWeight.SemiBold),
+                Font = OsuFont.TitleAlternate.With(size: 17, weight: FontWeight.SemiBold),
                 Colour = Colour4.Black,
                 Width = WIDTH - 70,
                 Position = new Vector2(17, 21),

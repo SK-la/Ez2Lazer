@@ -106,7 +106,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
                                                             Anchor = Anchor.CentreLeft,
                                                             Origin = Anchor.CentreLeft,
                                                             Text = title,
-                                                            Font = OsuFont.Torus.With(size: 16, weight: FontWeight.Bold),
+                                                            Font = OsuFont.UiDefault.With(size: 16, weight: FontWeight.Bold),
                                                             Colour = Color4.White,
                                                         },
                                                     },

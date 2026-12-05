@@ -93,7 +93,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
         private void load()
         {
             info.TextColour = Colour4.White;
-            info.Font = OsuFont.Torus.With(size: 18, weight: FontWeight.Bold);
+            info.Font = OsuFont.UiDefault.With(size: 18, weight: FontWeight.Bold);
         }
 
         protected override void LoadComplete()

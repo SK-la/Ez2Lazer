@@ -200,7 +200,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
                                         titleText = new TruncatingSpriteText
                                         {
                                             RelativeSizeAxes = Axes.X,
-                                            Font = OsuFont.Style.Heading2.With(typeface: Typeface.TorusAlternate, weight: FontWeight.Bold),
+                                            Font = OsuFont.Style.Heading2.With(typeface: Typeface.TitleAlternate, weight: FontWeight.Bold),
                                         },
                                         artistText = new TruncatingSpriteText
                                         {

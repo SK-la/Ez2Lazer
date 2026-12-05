@@ -158,7 +158,7 @@ namespace osu.Game.Screens.Footer
                                     AutoSizeAxes = Axes.Both,
                                     Child = text = new OsuSpriteText
                                     {
-                                        Font = OsuFont.TorusAlternate.With(size: 16),
+                                        Font = OsuFont.TitleAlternate.With(size: 16),
                                         AlwaysPresent = true
                                     }
                                 },

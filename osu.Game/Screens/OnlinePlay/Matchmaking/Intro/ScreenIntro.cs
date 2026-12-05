@@ -111,7 +111,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Intro
                                             Text = poolTypeName,
                                             Margin = new MarginPadding { Horizontal = 10f, Vertical = 5f },
                                             Shear = -OsuGame.SHEAR,
-                                            Font = OsuFont.GetFont(size: 32, weight: FontWeight.Light, typeface: Typeface.TorusAlternate),
+                                            Font = OsuFont.GetFont(size: 32, weight: FontWeight.Light, typeface: Typeface.TitleAlternate),
                                         },
                                     }
                                 },

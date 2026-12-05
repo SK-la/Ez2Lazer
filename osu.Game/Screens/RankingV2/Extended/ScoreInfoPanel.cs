@@ -133,7 +133,7 @@ namespace osu.Game.Screens.RankingV2.Extended
                                             {
                                                 Anchor = Anchor.CentreLeft,
                                                 Origin = Anchor.CentreLeft,
-                                                Font = OsuFont.TorusAlternate.With(size: 54, weight: FontWeight.Light),
+                                                Font = OsuFont.TitleAlternate.With(size: 54, weight: FontWeight.Light),
                                                 Colour = ArgonTotalScorePanel.TEXT_GRADIENT,
                                                 UseFullGlyphHeight = false,
                                             },

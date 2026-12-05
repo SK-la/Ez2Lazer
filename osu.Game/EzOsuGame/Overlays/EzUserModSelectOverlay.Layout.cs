@@ -158,7 +158,7 @@ namespace osu.Game.EzOsuGame.Overlays
             MainAreaContent.Add(emptyResults = new OsuSpriteText
             {
                 Text = EzModLayoutStrings.NO_RESULTS,
-                Font = OsuFont.TorusAlternate.With(size: 20),
+                Font = OsuFont.TitleAlternate.With(size: 20),
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Alpha = 0,

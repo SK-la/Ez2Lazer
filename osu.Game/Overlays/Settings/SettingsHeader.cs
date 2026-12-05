@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
@@ -41,7 +41,7 @@ namespace osu.Game.Overlays.Settings
                     }
                 }.With(flow =>
                 {
-                    flow.AddText(heading, header => header.Font = OsuFont.TorusAlternate.With(size: 40));
+                    flow.AddText(heading, header => header.Font = OsuFont.TitleAlternate.With(size: 40));
                     flow.NewLine();
                     flow.AddText(subheading, subheader =>
                     {

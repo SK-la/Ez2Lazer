@@ -41,7 +41,7 @@ namespace osu.Game.EzOsuGame.HUD
         // public Bindable<EzEnumGameThemeName> ThemeName { get; } = new Bindable<EzEnumGameThemeName>(EzSelectorEnumList.DEFAULT_NAME);
 
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.Font))]
-        public Bindable<Typeface> FontType { get; } = new Bindable<Typeface>(Typeface.Torus);
+        public Bindable<Typeface> FontType { get; } = new Bindable<Typeface>(Typeface.UiDefault);
 
         [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.FILL_DIRECTION_LABEL), nameof(EzHUDStrings.FILL_DIRECTION_DESCRIPTION))]
         public Bindable<Direction> FlowDirection { get; } = new Bindable<Direction>(Direction.Vertical);

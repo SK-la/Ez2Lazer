@@ -109,23 +109,23 @@ namespace osu.Game.EzOsuGame.Fonts
             var stopwatch = Stopwatch.StartNew();
             int resolved = 0;
 
-            bool defaultFontResolved = tryApplySlot(game, Typeface.Torus, EzUiFontIds.UI_DEFAULT, ezConfig.Get<string>(Ez2Setting.UiFontDefault));
-            bool titleFontResolved = tryApplySlot(game, Typeface.TorusAlternate, EzUiFontIds.TITLE_ALTERNATE, ezConfig.Get<string>(Ez2Setting.UiFontTitleAlternate));
-            bool numericFontResolved = tryApplySlot(game, Typeface.Venera, EzUiFontIds.NUMERIC, ezConfig.Get<string>(Ez2Setting.UiFontNumeric));
+            bool defaultFontResolved = tryApplySlot(game, Typeface.UiDefault, EzUiFontIds.UI_DEFAULT, ezConfig.Get<string>(Ez2Setting.UiFontDefault));
+            bool titleFontResolved = tryApplySlot(game, Typeface.TitleAlternate, EzUiFontIds.TITLE_ALTERNATE, ezConfig.Get<string>(Ez2Setting.UiFontTitleAlternate));
+            bool numericFontResolved = tryApplySlot(game, Typeface.Numeric, EzUiFontIds.NUMERIC, ezConfig.Get<string>(Ez2Setting.UiFontNumeric));
             if (defaultFontResolved) resolved++;
             if (titleFontResolved) resolved++;
             if (numericFontResolved) resolved++;
 
             OsuFont.SetFontStyleOverride(
-                Typeface.Torus,
+                Typeface.UiDefault,
                 ezConfig.Get<bool>(Ez2Setting.UiFontDefaultBold),
                 ezConfig.Get<bool>(Ez2Setting.UiFontDefaultItalic));
             OsuFont.SetFontStyleOverride(
-                Typeface.TorusAlternate,
+                Typeface.TitleAlternate,
                 ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateBold),
                 ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateItalic));
             OsuFont.SetFontStyleOverride(
-                Typeface.Venera,
+                Typeface.Numeric,
                 ezConfig.Get<bool>(Ez2Setting.UiFontNumericBold),
                 ezConfig.Get<bool>(Ez2Setting.UiFontNumericItalic));
 

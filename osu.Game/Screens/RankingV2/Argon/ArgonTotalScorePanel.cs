@@ -383,7 +383,7 @@ namespace osu.Game.Screens.RankingV2.Argon
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    Font = OsuFont.TorusAlternate.With(size: 120, weight: FontWeight.Light, fixedWidth: true),
+                    Font = OsuFont.TitleAlternate.With(size: 120, weight: FontWeight.Light, fixedWidth: true),
                     Spacing = new Vector2(-5),
                     Colour = TEXT_GRADIENT,
                     Margin = new MarginPadding { Bottom = 15, },

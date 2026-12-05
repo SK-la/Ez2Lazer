@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.EzOsuGame.Fonts;
 
 namespace osu.Game.Graphics
 {
@@ -27,9 +28,9 @@ namespace osu.Game.Graphics
         public static class Style
         {
             /// <summary>
-            /// Equivalent to Torus with 32px size and semi-bold weight.
+            /// Title alternate typeface with 32px size and regular weight.
             /// </summary>
-            public static FontUsage Title => GetFont(Typeface.TorusAlternate, size: 32, weight: FontWeight.Regular);
+            public static FontUsage Title => GetFont(Typeface.TitleAlternate, size: 32, weight: FontWeight.Regular);
 
             /// <summary>
             /// Default UI typeface with 28px size and regular weight.
@@ -60,6 +61,11 @@ namespace osu.Game.Graphics
             /// Default UI typeface with 12px size and regular weight.
             /// </summary>
             public static FontUsage Caption2 => GetFont(size: 12, weight: FontWeight.Regular);
+
+            /// <summary>
+            /// Default UI typeface with 14px size and medium weight.
+            /// </summary>
+            public static FontUsage Tab => GetFont(size: 14, weight: FontWeight.Medium);
         }
 
         /// <summary>
@@ -70,19 +76,17 @@ namespace osu.Game.Graphics
         /// <summary>
         /// Font face for numeric display.
         /// </summary>
-        public static FontUsage Numeric => GetFont(Typeface.Venera, weight: FontWeight.Bold);
+        public static FontUsage Numeric => GetFont(Typeface.Numeric, weight: FontWeight.Bold);
 
         /// <summary>
         /// Default font face for UI and game elements.
         /// </summary>
-        public static FontUsage Torus => GetFont(Typeface.Torus, weight: FontWeight.Regular);
+        public static FontUsage UiDefault => GetFont(Typeface.UiDefault, weight: FontWeight.Regular);
 
         /// <summary>
         /// Default font face with alternate character set for headings and flair text.
         /// </summary>
-        public static FontUsage TorusAlternate => GetFont(Typeface.TorusAlternate, weight: FontWeight.Regular);
-
-        public static FontUsage Inter => GetFont(Typeface.Inter, weight: FontWeight.Regular);
+        public static FontUsage TitleAlternate => GetFont(Typeface.TitleAlternate, weight: FontWeight.Regular);
 
         /// <summary>
         /// Remap a built-in <see cref="Typeface"/> to an alternate <see cref="FontUsage"/> family id
@@ -128,7 +132,7 @@ namespace osu.Game.Graphics
         /// <summary>
         /// Retrieves a <see cref="FontUsage"/>.
         /// </summary>
-        public static FontUsage GetFont(Typeface typeface = Typeface.Torus, float size = DEFAULT_FONT_SIZE, FontWeight weight = FontWeight.Regular, bool italics = false, bool fixedWidth = false)
+        public static FontUsage GetFont(Typeface typeface = Typeface.UiDefault, float size = DEFAULT_FONT_SIZE, FontWeight weight = FontWeight.Regular, bool italics = false, bool fixedWidth = false)
         {
             string familyString = GetFamilyString(typeface);
 
@@ -147,8 +151,23 @@ namespace osu.Game.Graphics
 
         private static bool getItalics(Typeface typeface, bool italicsRequested)
         {
-            return italicsRequested && (family_overrides.ContainsKey(typeface)
-                                        || style_overrides.TryGetValue(typeface, out var style) && style.Italic);
+            if (!italicsRequested)
+                return false;
+
+            if (!family_overrides.ContainsKey(typeface) && isBundledBuiltIn(typeface))
+                return true;
+
+            return family_overrides.ContainsKey(typeface)
+                   || style_overrides.TryGetValue(typeface, out var style) && style.Italic;
+        }
+
+        private static bool isBundledBuiltIn(Typeface typeface)
+        {
+            string family = getBuiltInFamilyString(typeface);
+
+            return family == EzUiFontIds.BUNDLED_UI_DEFAULT
+                   || family == EzUiFontIds.BUNDLED_TITLE_ALTERNATE
+                   || family == EzUiFontIds.BUNDLED_NUMERIC;
         }
 
         /// <summary>
@@ -165,40 +184,29 @@ namespace osu.Game.Graphics
         internal static FontUsage GetBuiltInFont(Typeface typeface, float size, FontWeight weight, bool italics = false, bool fixedWidth = false)
         {
             string family = getBuiltInFamilyString(typeface);
-            return new FontUsage(family, size, GetWeightString(family, weight), italics, fixedWidth);
+            return new FontUsage(family, size, GetWeightString(family, weight), getItalics(typeface, italics), fixedWidth);
         }
 
         private static string getBuiltInFamilyString(Typeface typeface)
         {
             switch (typeface)
             {
-                case Typeface.Venera:
-                    return @"Venera";
+                case Typeface.Numeric:
+                    return EzUiFontIds.BUNDLED_NUMERIC;
 
-                case Typeface.Torus:
-                    return @"Torus";
+                case Typeface.TitleAlternate:
+                    return EzUiFontIds.BUNDLED_TITLE_ALTERNATE;
 
-                case Typeface.TorusAlternate:
-                    return @"Torus-Alternate";
-
-                case Typeface.Inter:
-                    return @"Inter";
+                case Typeface.UiDefault:
+                default:
+                    return EzUiFontIds.BUNDLED_UI_DEFAULT;
             }
-
-            return null;
         }
 
         /// <summary>
         /// Retrieves the string representation of a <see cref="FontWeight"/>.
         /// </summary>
-        public static string GetWeightString(string family, FontWeight weight)
-        {
-            // Preserve Torus's existing Medium appearance with the bundled Regular outline instance.
-            if ((family == @"Torus" || family == @"Torus-Alternate") && weight == FontWeight.Medium)
-                weight = FontWeight.Regular;
-
-            return weight.ToString();
-        }
+        public static string GetWeightString(string family, FontWeight weight) => weight.ToString();
     }
 
     public static class OsuFontExtensions
@@ -210,7 +218,7 @@ namespace osu.Game.Graphics
 
             if (typeface != null)
             {
-                FontWeight effectiveWeight = weight ?? (Enum.TryParse(usage.Weight, out FontWeight parsedWeight) ? parsedWeight : FontWeight.Medium);
+                FontWeight effectiveWeight = weight ?? (Enum.TryParse(usage.Weight, out FontWeight parsedWeight) ? parsedWeight : FontWeight.Regular);
                 return OsuFont.GetFont(typeface.Value, size ?? usage.Size, effectiveWeight, italics ?? usage.Italics, fixedWidth ?? usage.FixedWidth);
             }
 
@@ -223,12 +231,11 @@ namespace osu.Game.Graphics
 
     public enum Typeface
     {
-        Venera,
-        Torus,
+        Numeric,
+        UiDefault,
 
-        [Description("Torus (alternate)")]
-        TorusAlternate,
-        Inter,
+        [Description("Title (alternate)")]
+        TitleAlternate,
     }
 
     public enum FontWeight

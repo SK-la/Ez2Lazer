@@ -61,7 +61,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
         };
 
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.Font))]
-        public Bindable<Typeface> Font { get; } = new Bindable<Typeface>(Typeface.Torus);
+        public Bindable<Typeface> Font { get; } = new Bindable<Typeface>(Typeface.UiDefault);
 
         [SettingSource(typeof(FastSlowDisplayStrings), nameof(FastSlowDisplayStrings.FONT_SIZE), nameof(FastSlowDisplayStrings.FONT_SIZE_DESCRIPTION))]
         public BindableNumber<float> FontSize { get; } = new BindableNumber<float>(DEFAULT_FONT_SIZE)
@@ -256,7 +256,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
             Font.BindValueChanged(e =>
             {
                 // We only have bold weight for venera, so let's force that.
-                var fontWeight = e.NewValue == Typeface.Venera ? FontWeight.Bold : FontWeight.Regular;
+                var fontWeight = e.NewValue == Typeface.Numeric ? FontWeight.Bold : FontWeight.Regular;
 
                 var f = OsuFont.GetFont(e.NewValue, weight: fontWeight);
                 SetFastFont(f);

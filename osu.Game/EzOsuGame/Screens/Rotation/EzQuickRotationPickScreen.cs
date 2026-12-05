@@ -118,7 +118,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
                                         new OsuSpriteText
                                         {
                                             Text = EzQuickRotationStrings.POOL_EMPTY,
-                                            Font = OsuFont.TorusAlternate.With(size: 28, weight: FontWeight.SemiBold),
+                                            Font = OsuFont.TitleAlternate.With(size: 28, weight: FontWeight.SemiBold),
                                             Anchor = Anchor.Centre,
                                             Origin = Anchor.Centre,
                                         },
@@ -200,7 +200,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
                             new OsuSpriteText
                             {
                                 Text = EzQuickRotationStrings.PICK_TITLE,
-                                Font = OsuFont.TorusAlternate.With(size: 34),
+                                Font = OsuFont.TitleAlternate.With(size: 34),
                                 Shadow = false,
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
@@ -208,14 +208,14 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
                             new OsuSpriteText
                             {
                                 Text = EzQuickRotationStrings.PICK_CAPTION,
-                                Font = OsuFont.TorusAlternate.With(size: 22, weight: FontWeight.SemiBold),
+                                Font = OsuFont.TitleAlternate.With(size: 22, weight: FontWeight.SemiBold),
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
                             },
                             new OsuSpriteText
                             {
                                 Text = EzQuickRotationStrings.PICK_BASELINE.Format(session.BaselineDifficulty),
-                                Font = OsuFont.TorusAlternate.With(size: 18),
+                                Font = OsuFont.TitleAlternate.With(size: 18),
                                 Alpha = 0.85f,
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
@@ -223,7 +223,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
                             new OsuSpriteText
                             {
                                 Text = EzQuickRotationStrings.PICK_ENTER_RANDOM,
-                                Font = OsuFont.TorusAlternate.With(size: 16),
+                                Font = OsuFont.TitleAlternate.With(size: 16),
                                 Alpha = 0.7f,
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,

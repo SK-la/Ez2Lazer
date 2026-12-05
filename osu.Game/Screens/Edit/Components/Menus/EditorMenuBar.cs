@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
@@ -67,14 +67,14 @@ namespace osu.Game.Screens.Edit.Components.Menus
                                 new OsuSpriteText
                                 {
                                     Text = @"Ez2Lazer",
-                                    Font = OsuFont.TorusAlternate,
+                                    Font = OsuFont.TitleAlternate,
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
                                 },
                                 new OsuSpriteText
                                 {
                                     Text = @"editor",
-                                    Font = OsuFont.TorusAlternate,
+                                    Font = OsuFont.TitleAlternate,
                                     Colour = colourProvider.Highlight1,
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,

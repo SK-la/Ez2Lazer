@@ -35,7 +35,7 @@ namespace osu.Game.Tests.Visual.Colours
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
-                            Font = OsuFont.Torus.With(size: 30),
+                            Font = OsuFont.UiDefault.With(size: 30),
                             Colour = OsuColour.ForRankingTier(t),
                             Text = t.ToString(),
                             Width = 120,

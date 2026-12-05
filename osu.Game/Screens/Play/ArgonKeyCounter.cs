@@ -69,7 +69,7 @@ namespace osu.Game.Screens.Play
                                 {
                                     Anchor = Anchor.TopLeft,
                                     Origin = Anchor.TopLeft,
-                                    Font = OsuFont.Torus.With(size: LABEL_FONT_SIZE, weight: FontWeight.Bold),
+                                    Font = OsuFont.UiDefault.With(size: LABEL_FONT_SIZE, weight: FontWeight.Bold),
                                     Colour = colours.Blue0,
                                     Text = Trigger.Name
                                 },
@@ -77,7 +77,7 @@ namespace osu.Game.Screens.Play
                                 {
                                     Anchor = Anchor.BottomLeft,
                                     Origin = Anchor.BottomLeft,
-                                    Font = OsuFont.Torus.With(size: count_font_size, weight: FontWeight.Bold),
+                                    Font = OsuFont.UiDefault.With(size: count_font_size, weight: FontWeight.Bold),
                                 },
                             }
                         }

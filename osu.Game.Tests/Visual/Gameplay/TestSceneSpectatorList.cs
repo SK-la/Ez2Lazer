@@ -75,8 +75,8 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddRepeatStep("remove random user", () => ((ISpectatorClient)spectatorClient).UserEndedWatching(
                 spectatorClient.WatchingUsers[RNG.Next(spectatorClient.WatchingUsers.Count)].OnlineID), 5);
 
-            AddStep("change font to venera", () => list.HeaderFont.Value = Typeface.Venera);
-            AddStep("change font to torus", () => list.HeaderFont.Value = Typeface.Torus);
+            AddStep("change font to numeric", () => list.HeaderFont.Value = Typeface.Numeric);
+            AddStep("change font to ui default", () => list.HeaderFont.Value = Typeface.UiDefault);
             AddStep("change header colour", () => list.HeaderColour.Value = new Colour4(RNG.NextSingle(), RNG.NextSingle(), RNG.NextSingle(), 1));
 
             AddStep("enter break", () => playingState.Value = LocalUserPlayingState.Break);

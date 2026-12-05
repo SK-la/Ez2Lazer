@@ -48,7 +48,7 @@ namespace osu.Game.Rulesets.Taiko.Skinning.Default
 
                                 if (spectatorList != null)
                                 {
-                                    spectatorList.HeaderFont.Value = Typeface.Venera;
+                                    spectatorList.HeaderFont.Value = Typeface.Numeric;
                                     spectatorList.HeaderColour.Value = new OsuColour().BlueLighter;
                                     spectatorList.Anchor = Anchor.BottomLeft;
                                     spectatorList.Origin = Anchor.TopLeft;

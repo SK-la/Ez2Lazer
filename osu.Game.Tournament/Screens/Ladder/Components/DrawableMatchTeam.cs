@@ -67,7 +67,7 @@ namespace osu.Game.Tournament.Screens.Ladder.Components
 
             AcronymText.Anchor = AcronymText.Origin = Anchor.CentreLeft;
             AcronymText.Padding = new MarginPadding { Left = 50 };
-            AcronymText.Font = OsuFont.Torus.With(size: 22, weight: FontWeight.Bold);
+            AcronymText.Font = OsuFont.UiDefault.With(size: 22, weight: FontWeight.Bold);
 
             isWinner = () => match.Winner == Team;
 
@@ -120,7 +120,7 @@ namespace osu.Game.Tournament.Screens.Ladder.Components
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
-                            Font = OsuFont.Torus.With(size: 22),
+                            Font = OsuFont.UiDefault.With(size: 22),
                         }
                     }
                 }
