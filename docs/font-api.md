@@ -128,6 +128,8 @@ FontUsage.FontName
   -> 最后查全局空 family fallback（本地化字体、emoji 等）
 ```
 
+**随包**（`EzBundledFontPaths` / `EzBundledFontBootstrap`）与**本机**（`EzSystemFontCatalog` + `EzSystemFontInstallPaths`）分开维护：前者只认 resources 清单；后者只扫 OS 安装目录，系统 emoji 经 `EzSystemEmojiFace` 试加载过滤，不再写死 Linux Noto 路径或文件名黑名单。
+
 [`OsuGameBase.InitialiseFonts()`](../osu.Game/OsuGameBase.cs) 通过 `game.Resources` 读取资源包中的 TTF。资源注册逻辑见
 [EzBundledFontBootstrap](../osu.Game/EzOsuGame/Fonts/EzBundledFontBootstrap.cs)：从资源 DLL 的 `Fonts/` 根目录注册
 `HarmonyOS_Sans_SC` 可变字体实例，并映射到保持兼容的 `Torus-*`、`Torus-Alternate-*`、`Venera-*` lookup name；另注册

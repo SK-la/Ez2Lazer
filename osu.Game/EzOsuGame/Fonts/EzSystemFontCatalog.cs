@@ -15,10 +15,10 @@ using osu.Game.EzOsuGame.Configuration;
 namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
-    /// Enumerates installed outline fonts from common system font directories,
-    /// and resolves the platform colour emoji font for global fallback.
+    /// Enumerates installed outline fonts from <see cref="EzSystemFontInstallPaths"/>.
+    /// System emoji listing / auto-detect lives in the Emoji partial; probes use <see cref="EzSystemEmojiFace"/>.
     /// </summary>
-    public static class EzSystemFontCatalog
+    public static partial class EzSystemFontCatalog
     {
         public const string NONE_OPTION = "";
 
@@ -69,16 +69,6 @@ namespace osu.Game.EzOsuGame.Fonts
             return nameCache;
         }
 
-        /// <summary>Sample emoji codepoints used to verify a face is emoji-capable.</summary>
-        private static readonly int[] emoji_probe_codepoints =
-        {
-            0x1F600, // 😀
-            0x1F602, // 😂
-            0x1F44D, // 👍
-            0x1F389, // 🎉
-            0x1F525, // 🔥
-        };
-
         /// <summary>
         /// Resolves a single configured family name without requiring the full installed-font catalog.
         /// A previously loaded catalog answers from memory; otherwise the persisted name map is consulted
@@ -118,7 +108,7 @@ namespace osu.Game.EzOsuGame.Fonts
             var styleFaces = new List<EzSystemFontStyleFace>();
             var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string directory in enumerateFontDirectories())
+            foreach (string directory in EzSystemFontInstallPaths.EnumerateFontDirectories())
             {
                 if (!Directory.Exists(directory))
                     continue;
@@ -230,7 +220,7 @@ namespace osu.Game.EzOsuGame.Fonts
                 var byFamily = new Dictionary<string, EzSystemFontEntry>(StringComparer.OrdinalIgnoreCase);
                 var cache = getNameCache();
 
-                foreach (string directory in enumerateFontDirectories())
+                foreach (string directory in EzSystemFontInstallPaths.EnumerateFontDirectories())
                 {
                     if (!Directory.Exists(directory))
                         continue;
@@ -369,7 +359,7 @@ namespace osu.Game.EzOsuGame.Fonts
             var cache = getNameCache();
             var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string directory in enumerateFontDirectories())
+            foreach (string directory in EzSystemFontInstallPaths.EnumerateFontDirectories())
             {
                 if (!Directory.Exists(directory))
                     continue;
@@ -436,7 +426,7 @@ namespace osu.Game.EzOsuGame.Fonts
             var cache = getNameCache();
             var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string directory in enumerateFontDirectories())
+            foreach (string directory in EzSystemFontInstallPaths.EnumerateFontDirectories())
             {
                 if (!Directory.Exists(directory))
                     continue;
@@ -540,222 +530,6 @@ namespace osu.Game.EzOsuGame.Fonts
             }
 
             return name.Length > 0;
-        }
-
-        /// <summary>
-        /// Resolves the platform colour emoji font (TTF/OTF/TTC) for global glyph fallback.
-        /// Does not require a full catalog scan when well-known paths exist.
-        /// </summary>
-        // Some colour emoji faces (e.g. system Noto Color Emoji) break FreeType pixel sizing and can exit the host.
-        private static bool isUnsupportedBitmapColorEmoji(string path)
-        {
-            string file = Path.GetFileName(path);
-            return file.Contains("NotoColorEmoji", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static EzSystemFontEntry? FindSystemEmojiFont()
-        {
-            foreach (var candidate in enumerateSystemEmojiCandidates())
-            {
-                if (!File.Exists(candidate.Path) || isUnsupportedBitmapColorEmoji(candidate.Path))
-                    continue;
-
-                try
-                {
-                    string? family = OutlineFont.TryGetFamilyName(candidate.Path, candidate.FaceIndex);
-
-                    if (string.IsNullOrWhiteSpace(family))
-                        family = Path.GetFileNameWithoutExtension(candidate.Path);
-
-                    return new EzSystemFontEntry(family, family, candidate.Path, candidate.FaceIndex);
-                }
-                catch (Exception ex)
-                {
-                    Logger.Log($"EzSystemFontCatalog: emoji candidate unreadable {candidate.Path}: {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
-                }
-            }
-
-            foreach (string family in knownSystemEmojiFamilyNames())
-            {
-                var entry = TryResolveFamily(family);
-
-                if (entry != null && isUnsupportedBitmapColorEmoji(entry.Value.Path))
-                    continue;
-
-                if (entry != null)
-                    return entry;
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// Installed fonts that look like emoji faces and actually contain common emoji codepoints.
-        /// </summary>
-        public static IReadOnlyList<EzSystemFontEntry> GetEmojiEntries(bool forceRefresh = false)
-        {
-            lock (cache_lock)
-            {
-                if (CachedEmoji != null && !forceRefresh)
-                    return CachedEmoji;
-
-                var byFamily = new Dictionary<string, EzSystemFontEntry>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var candidate in enumerateSystemEmojiCandidates())
-                    tryAddEmojiEntry(byFamily, candidate.Path, candidate.FaceIndex);
-
-                foreach (var entry in GetEntries())
-                {
-                    if (!looksLikeEmojiFont(entry.Family, entry.Path))
-                        continue;
-
-                    if (!isEmojiCapable(entry.Path, entry.FaceIndex))
-                        continue;
-
-                    byFamily.TryAdd(entry.Family, entry);
-                }
-
-                foreach (string family in knownSystemEmojiFamilyNames())
-                {
-                    if (byFamily.ContainsKey(family))
-                        continue;
-
-                    var entry = TryResolveFamily(family);
-                    if (entry == null || !isEmojiCapable(entry.Value.Path, entry.Value.FaceIndex))
-                        continue;
-
-                    byFamily[entry.Value.Family] = entry.Value;
-                }
-
-                CachedEmoji = byFamily.Values
-                                      .OrderBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-                                      .ToList();
-
-                return CachedEmoji;
-            }
-        }
-
-        private static void tryAddEmojiEntry(Dictionary<string, EzSystemFontEntry> byFamily, string path, int faceIndex)
-        {
-            if (!File.Exists(path) || !isEmojiCapable(path, faceIndex))
-                return;
-
-            try
-            {
-                string? family = OutlineFont.TryGetFamilyName(path, faceIndex);
-
-                if (string.IsNullOrWhiteSpace(family) || isPlaceholderFamilyName(family))
-                    family = Path.GetFileNameWithoutExtension(path);
-
-                byFamily.TryAdd(family, new EzSystemFontEntry(family, family, path, faceIndex));
-            }
-            catch
-            {
-                // Skip unreadable candidates.
-            }
-        }
-
-        private static bool looksLikeEmojiFont(string family, string path)
-        {
-            string haystack = family + " " + Path.GetFileNameWithoutExtension(path);
-
-            return haystack.Contains("emoji", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("seguiemj", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("seguisym", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("twemoji", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("joypixels", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("openmoji", StringComparison.OrdinalIgnoreCase)
-                   || haystack.Contains("blobmoji", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool isEmojiCapable(string path, int faceIndex)
-            => OutlineFont.TryHasAnyCodepoint(path, faceIndex, emoji_probe_codepoints);
-
-        private static IEnumerable<(string Path, int FaceIndex)> enumerateSystemEmojiCandidates()
-        {
-            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-
-            if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows)
-            {
-                if (!string.IsNullOrEmpty(fonts))
-                {
-                    // Colour CBDT emoji first; Symbol is a mono/symbol fallback.
-                    yield return (Path.Combine(fonts, "seguiemj.ttf"), 0);
-                    yield return (Path.Combine(fonts, "seguisym.ttf"), 0);
-                }
-            }
-
-            if (RuntimeInfo.IsApple)
-            {
-                yield return ("/System/Library/Fonts/Apple Color Emoji.ttc", 0);
-                yield return ("/Library/Fonts/Apple Color Emoji.ttc", 0);
-                yield return ("/System/Library/Fonts/Supplemental/Apple Color Emoji.ttc", 0);
-            }
-
-            if (RuntimeInfo.OS == RuntimeInfo.Platform.Linux)
-            {
-                yield return ("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", 0);
-                yield return ("/usr/share/fonts/noto/NotoColorEmoji.ttf", 0);
-                yield return ("/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf", 0);
-                yield return ("/usr/share/fonts/truetype/noto-color-emoji/NotoColorEmoji.ttf", 0);
-                yield return ("/usr/local/share/fonts/NotoColorEmoji.ttf", 0);
-
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-                if (!string.IsNullOrEmpty(home))
-                {
-                    yield return (Path.Combine(home, ".local", "share", "fonts", "NotoColorEmoji.ttf"), 0);
-                    yield return (Path.Combine(home, ".fonts", "NotoColorEmoji.ttf"), 0);
-                }
-            }
-        }
-
-        private static IEnumerable<string> knownSystemEmojiFamilyNames()
-        {
-            yield return "Segoe UI Emoji";
-            yield return "Segoe UI Symbol";
-            yield return "Apple Color Emoji";
-            yield return "Noto Color Emoji";
-            yield return "NotoColorEmoji";
-        }
-
-        private static IEnumerable<string> enumerateFontDirectories()
-        {
-            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-
-            if (!string.IsNullOrEmpty(fonts))
-                yield return fonts;
-
-            // Per-user Windows fonts
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-            if (!string.IsNullOrEmpty(local))
-                yield return Path.Combine(local, "Microsoft", "Windows", "Fonts");
-
-            if (RuntimeInfo.IsApple)
-            {
-                yield return "/System/Library/Fonts";
-                yield return "/Library/Fonts";
-
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-                if (!string.IsNullOrEmpty(home))
-                    yield return Path.Combine(home, "Library", "Fonts");
-            }
-
-            if (RuntimeInfo.OS == RuntimeInfo.Platform.Linux)
-            {
-                yield return "/usr/share/fonts";
-                yield return "/usr/local/share/fonts";
-
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-                if (!string.IsNullOrEmpty(home))
-                {
-                    yield return Path.Combine(home, ".fonts");
-                    yield return Path.Combine(home, ".local", "share", "fonts");
-                }
-            }
         }
 
         private static bool isPreferredStyleFile(string path)
