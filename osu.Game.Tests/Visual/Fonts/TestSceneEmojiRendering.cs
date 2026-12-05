@@ -45,7 +45,7 @@ namespace osu.Game.Tests.Visual.Fonts
                     return new OsuSpriteText
                     {
                         Text = element,
-                        Font = new FontUsage("NotoEmoji-Regular", 48),
+                        Font = new FontUsage("Fonts/NotoEmoji-Regular", 48),
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopLeft,
                     };
@@ -101,7 +101,7 @@ namespace osu.Game.Tests.Visual.Fonts
                         },
                         inputPreview = new OsuSpriteText
                         {
-                            Font = new FontUsage("NotoEmoji-Regular", 48),
+                            Font = new FontUsage("Fonts/NotoEmoji-Regular", 48),
                             Text = emojis,
                         },
                     }).ToArray()

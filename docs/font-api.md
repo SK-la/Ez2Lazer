@@ -130,7 +130,7 @@ FontUsage.FontName
 
 [`OsuGameBase.InitialiseFonts()`](../osu.Game/OsuGameBase.cs) 通过 `game.Resources` 读取资源包中的 TTF。资源注册逻辑见
 [EzBundledFontBootstrap](../osu.Game/EzOsuGame/Fonts/EzBundledFontBootstrap.cs)：从资源 DLL 的 `Fonts/` 根目录注册
-`HarmonyOS_Sans_SC` 可变字体实例，并映射到保持兼容的 `Torus-*`、`Torus-Alternate-*`、`Venera-*`、`Inter-*` lookup name；另注册
+`HarmonyOS_Sans_SC` 可变字体实例，并映射到保持兼容的 `Torus-*`、`Torus-Alternate-*`、`Venera-*` lookup name；另注册
 `HMSymbolVF`、鸿蒙彩色 emoji（Compat/Flags）及保留的 Noto 单色 / Twemoji 回退。它们是 TTF variation alias，不表示旧 BMFont 文件仍是当前内置字体。
 
 例如数字预览所用的 `Venera-Regular` 是 HarmonyOS Sans SC 的 Regular 实例 alias；实际资源文件由 `osu.Game.Resources` 包提供。

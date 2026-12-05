@@ -5,7 +5,7 @@ namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
     /// Stable <see cref="osu.Framework.Graphics.Sprites.FontUsage"/> family ids for system outline fonts.
-    /// English remaps are primary FontUsage; localized ids are empty-name fallbacks ahead of Noto CJK.
+    /// English remaps are primary FontUsage; localized ids are empty-name fallbacks ahead of bundled HarmonyOS Sans.
     /// </summary>
     public static class EzUiFontIds
     {

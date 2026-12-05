@@ -546,9 +546,12 @@ namespace osu.Game.EzOsuGame.Fonts
         /// Resolves the platform colour emoji font (TTF/OTF/TTC) for global glyph fallback.
         /// Does not require a full catalog scan when well-known paths exist.
         /// </summary>
-        // Noto Color Emoji is a bitmap/COLR face. FreeType rejects its pixel size and the game host exits.
+        // Some colour emoji faces (e.g. system Noto Color Emoji) break FreeType pixel sizing and can exit the host.
         private static bool isUnsupportedBitmapColorEmoji(string path)
-            => Path.GetFileName(path).Contains("NotoColorEmoji", StringComparison.OrdinalIgnoreCase);
+        {
+            string file = Path.GetFileName(path);
+            return file.Contains("NotoColorEmoji", StringComparison.OrdinalIgnoreCase);
+        }
 
         public static EzSystemFontEntry? FindSystemEmojiFont()
         {
