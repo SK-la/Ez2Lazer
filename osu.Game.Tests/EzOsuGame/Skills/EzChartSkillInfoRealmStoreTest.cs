@@ -331,7 +331,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(settled.StarRating, Is.Zero);
                 Assert.That(settled.PerformancePoints, Is.Zero);
                 Assert.That(settled.EzRatingData.SunnySR, Is.Zero);
-                Assert.That(settled.EzRatingData.SunnyPP, Is.EqualTo(-1));
+                Assert.That(settled.EzRatingData.SunnyPP, Is.Zero);
                 Assert.That(EzRatingWriter.NeedsOfficialBackfill(settled), Is.False);
 
                 realm.Write(r =>
@@ -363,7 +363,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(failedPairResult.RatingChangedBeatmapIds, Is.EquivalentTo(new[] { beatmapId }));
                 var failedPair = realm.Run(r => r.Find<BeatmapInfo>(beatmapId)!.Detach());
                 Assert.That(failedPair.StarRating, Is.Zero);
-                Assert.That(failedPair.PerformancePoints, Is.Zero);
+                Assert.That(failedPair.PerformancePoints, Is.EqualTo(80));
 
                 realm.Write(r =>
                 {

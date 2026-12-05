@@ -1412,19 +1412,13 @@ namespace osu.Game.Database
         }
 
         /// <summary>
-        /// Fills the official star (and pp when the calculator can produce one) for charts that have never been rated.
+        /// Fills incomplete official star/PP pairs selected by <see cref="EzRatingWriter.NeedsOfficialBackfill"/>.
         /// </summary>
-        /// <remarks>
-        /// Selection is <c>StarRating &lt; 0</c> only: both halves come from one difficulty calculation, so a chart
-        /// that already holds a star is settled even when its pp stayed at the empty sentinel. A chart that cannot be
-        /// loaded is stamped with zero (see <see cref="EzRatingWriter.MarkProcessingFailed"/>) so the next automatic
-        /// pass skips it; a manual force rebuild clears back to <c>-1</c> and retries.
-        /// </remarks>
         private void populateUpstreamAnalysis()
         {
             HashSet<Guid> beatmapIds = new HashSet<Guid>();
 
-            Logger.Log("Querying for beatmaps with missing official star ratings...");
+            Logger.Log("Querying for beatmaps with an incomplete official star/PP pair...");
 
             realmAccess.Run(r =>
             {
@@ -1458,7 +1452,7 @@ namespace osu.Game.Database
                     return false;
 
                 bool computed = EzAnalysisComputation.TryComputeOfficialBaseline(beatmapManager, beatmap, CancellationToken.None,
-                    out double starRating, out double performancePoints);
+                    out double starRating, out double performancePoints, out var performanceCalculatorStatus);
 
                 if (!computed)
                 {
@@ -1472,8 +1466,21 @@ namespace osu.Game.Database
 
                 realmAccess.Write(r =>
                 {
-                    if (r.Find<BeatmapInfo>(id) is BeatmapInfo liveBeatmapInfo)
-                        EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints >= 0 ? performancePoints : null);
+                    if (r.Find<BeatmapInfo>(id) is not BeatmapInfo liveBeatmapInfo)
+                        return;
+
+                    bool settleMissingPp = performanceCalculatorStatus
+                        != EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed;
+
+                    if (performanceCalculatorStatus == EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed)
+                    {
+                        Logger.Log(
+                            $"Official backfill: performance calculator init failed for beatmap {id} ruleset {liveBeatmapInfo.Ruleset}; leaving PerformancePoints={liveBeatmapInfo.PerformancePoints}",
+                            LoggingTarget.Database, LogLevel.Debug);
+                    }
+
+                    EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints,
+                        settleUnusableStar: true, settleUnusablePp: settleMissingPp);
                 });
 
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);

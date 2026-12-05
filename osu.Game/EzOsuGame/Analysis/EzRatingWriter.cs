@@ -45,6 +45,36 @@ namespace osu.Game.EzOsuGame.Analysis
                 beatmap.PerformancePoints = pp;
         }
 
+        /// <summary>
+        /// Writes a computed star/PP pair. Usable values replace columns; settle flags choose whether an unusable half
+        /// becomes the <c>0</c> failure stamp or leaves a missing <c>-1</c>.
+        /// </summary>
+        public static void WriteComputedPair(BeatmapInfo beatmap, EzAnalysisSystem system, double computedStar, double computedPp,
+                                             bool settleUnusableStar = true, bool settleUnusablePp = true)
+        {
+            ArgumentNullException.ThrowIfNull(beatmap);
+
+            double? star = double.IsFinite(computedStar) && computedStar >= 0 ? computedStar : null;
+            double? pp = double.IsFinite(computedPp) && computedPp >= 0 ? computedPp : null;
+
+            double storedStar = StoredStar(beatmap, system);
+            double storedPp = StoredPp(beatmap, system);
+
+            if (star == null && settleUnusableStar && storedStar < 0)
+                star = 0;
+
+            if (pp == null && settleUnusablePp && storedPp < 0)
+                pp = 0;
+
+            Write(beatmap, system, star, pp);
+        }
+
+        private static double StoredStar(BeatmapInfo beatmap, EzAnalysisSystem system)
+            => system == EzAnalysisSystem.Official ? beatmap.StarRating : beatmap.EzRatingData.GetStar(system);
+
+        private static double StoredPp(BeatmapInfo beatmap, EzAnalysisSystem system)
+            => system == EzAnalysisSystem.Official ? beatmap.PerformancePoints : beatmap.EzRatingData.GetPerformance(system);
+
         /// <summary>Writes whichever halves are supplied. Null leaves the other half untouched.</summary>
         public static void Write(BeatmapInfo beatmap, EzAnalysisSystem system, double? sr = null, double? pp = null)
         {
@@ -77,22 +107,24 @@ namespace osu.Game.EzOsuGame.Analysis
         /// Whether automatic official backfill still owes this chart a difficulty calculation.
         /// </summary>
         /// <remarks>
-        /// <c>-1</c> is missing; <c>0</c> is the settled-failure stamp (same role as
-        /// <c>ScoreInfo.BackgroundReprocessingFailed</c>). A manual force rebuild clears back to <c>-1</c>.
+        /// <c>-1</c> is missing; <c>0</c> is settled failure (same role as
+        /// <c>ScoreInfo.BackgroundReprocessingFailed</c>). Official star and PP are one calculation: either half
+        /// still at <c>-1</c> owes the pair.
         /// </remarks>
         public static bool NeedsOfficialBackfill(BeatmapInfo beatmap)
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
-            return beatmap.BeatmapSet != null && beatmap.Ruleset.Available && beatmap.StarRating < 0;
+            return beatmap.BeatmapSet != null
+                   && beatmap.Ruleset.Available
+                   && (beatmap.StarRating < 0 || beatmap.PerformancePoints < 0);
         }
 
         /// <summary>
         /// Marks a chart as tried-and-failed so automatic backfill skips it until a manual rebuild clears the stamp.
         /// </summary>
         /// <remarks>
-        /// Writes <c>0</c> (not <c>-1</c>) to missing columns: the pass selects on <c>&lt; 0</c>, so zero is settled.
-        /// Sunny preserves a stored half when only the other half failed to compute.
+        /// Stamps only columns still at <c>-1</c> to <c>0</c>. Stored halves stay; the pass selects on <c>&lt; 0</c>.
         /// </remarks>
         public static void MarkProcessingFailed(BeatmapInfo beatmap, EzAnalysisSystem system)
         {
@@ -101,7 +133,12 @@ namespace osu.Game.EzOsuGame.Analysis
             switch (system)
             {
                 case EzAnalysisSystem.Official:
-                    Write(beatmap, system, 0, 0);
+                    if (beatmap.StarRating < 0)
+                        WriteSR(beatmap, system, 0);
+
+                    if (beatmap.PerformancePoints < 0)
+                        WritePP(beatmap, system, 0);
+
                     break;
 
                 case EzAnalysisSystem.SSR:
