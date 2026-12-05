@@ -15,7 +15,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
 {
     /// <summary>
     /// Builds <see cref="EzChartSkillInfo"/> from note data (hub chart-analysis lean filing subset).
-    /// LeoBlack patterns fill cluster columns; failure falls back to analyzer tags only.
+    /// Feature and pattern scores come from <c>Ez2LazerSkillAnalyzer</c>. LeoBlack, motion, and jack demand stay here.
     /// </summary>
     public static class EzCSIEngine
     {
@@ -26,7 +26,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         /// Bump when the structure pass changes: axis definitions, pattern tags, motion features, or the LeoBlack
         /// cluster fallback.
         /// </remarks>
-        public const int VERSION = 20240201;
+        public const int VERSION = 20261205;
 
         private static readonly HashSet<string> ln_pattern_ids = createLnPatternIds();
 
@@ -63,9 +63,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         {
             ArgumentNullException.ThrowIfNull(chart);
 
-            features = EzChartFeatureExtractor.Extract(chart, rate, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            patterns = EzPatternAnalyzer.Analyze(chart, rate, features, cancellationToken);
+            EzNativeSkillAnalysis.ReadCsi(chart, rate, cancellationToken, out features, out patterns);
             cancellationToken.ThrowIfCancellationRequested();
             var patternScores = new Dictionary<string, double>(StringComparer.Ordinal);
 

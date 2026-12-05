@@ -792,15 +792,26 @@ namespace osu.Game.EzOsuGame.Analysis
 
             try
             {
-                var engine = EzMinaEnginePool.Rent();
-                var vector = engine.CalculateChartMinaSkillAxis(EzMinaNoteConverter.Convert(playable), keyCount, (float)rate);
+                EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.MinaChartPack(
+                    EzMinaNoteConverter.Convert(playable), keyCount, (float)rate);
 
-                var axes = new Dictionary<string, double>(StringComparer.Ordinal);
+                if (pack.NativeFailed)
+                    return null;
 
-                foreach (var (axis, value) in vector.Enumerate())
-                    axes[axis.ToMetaId()] = value;
+                if (pack.Unrateable)
+                    return new MinaResult(pack.Axes, default, null, null, Unrateable: true);
 
-                return new MinaResult(axes, vector);
+                var vector = new EzMinaSkillAxisData(
+                    pack.Axes.GetValueOrDefault("overall"),
+                    pack.Axes.GetValueOrDefault("stream"),
+                    pack.Axes.GetValueOrDefault("jumpstream"),
+                    pack.Axes.GetValueOrDefault("handstream"),
+                    pack.Axes.GetValueOrDefault("stamina"),
+                    pack.Axes.GetValueOrDefault("jack"),
+                    pack.Axes.GetValueOrDefault("chordjack"),
+                    pack.Axes.GetValueOrDefault("tech"));
+
+                return new MinaResult(pack.Axes, vector, pack.StarRating, pack.PerformancePoints, Unrateable: false);
             }
             catch
             {
@@ -809,9 +820,14 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         /// <summary>Bare-axis table plus the engine vector it came from.</summary>
-        internal readonly record struct MinaResult(IReadOnlyDictionary<string, double> Axes, EzMinaSkillAxisData Vector)
+        internal readonly record struct MinaResult(
+            IReadOnlyDictionary<string, double> Axes,
+            EzMinaSkillAxisData Vector,
+            double? StarRating = null,
+            double? PerformancePoints = null,
+            bool Unrateable = false)
         {
-            public bool HasRating => Vector.Overall > 0 || Vector.Stream > 0;
+            public bool HasRating => !Unrateable && (Vector.Overall > 0 || Vector.Stream > 0 || StarRating is > 0);
         }
 
         /// <summary>
@@ -825,17 +841,19 @@ namespace osu.Game.EzOsuGame.Analysis
 
             double clockRate = ModUtils.CalculateRateWithMods(mods);
 
-            if (!EzPPPCalculators.TryCalculate(rulesetOnlineId, analysisBeatmap, mods, clockRate, out var skills))
+            try
+            {
+                EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(analysisBeatmap, clockRate, rulesetOnlineId);
+
+                if (pack.NativeFailed || pack.Unrateable)
+                    return null;
+
+                return new PppResult(pack.Axes, pack.Axes);
+            }
+            catch
+            {
                 return null;
-
-            // Axis ids are bare now: the system is a column, not a prefix, so the table and the stored rows
-            // address an axis by the same string.
-            var axes = new Dictionary<string, double>(StringComparer.Ordinal);
-
-            foreach (var (metricId, value) in skills)
-                axes[metricId] = value;
-
-            return new PppResult(axes, skills);
+            }
         }
 
         /// <summary>
@@ -860,7 +878,8 @@ namespace osu.Game.EzOsuGame.Analysis
             EzRadarChartData<string>? KeyPatternRadar,
             EzRadarChartData<string>? SsrPatternRadar,
             EzManiaChartInput? Chart = null,
-            EzManiaSR4PatternSnapshot? PatternSnapshot = null);
+            EzManiaSR4PatternSnapshot? PatternSnapshot = null,
+            double? SunnyPP = null);
 
         /// <summary>
         /// The Sunny rating and the two chart views this pass can draw, from one derivation of the chart.
@@ -901,13 +920,16 @@ namespace osu.Game.EzOsuGame.Analysis
                 return new SsrAndRadar(null, keyPatternRadar, null, chart);
 
             if (chart.Notes.Count == 0)
-                return new SsrAndRadar(0, keyPatternRadar, null, chart);
+                return new SsrAndRadar(0, keyPatternRadar, null, chart, SunnyPP: 0);
 
             var combined = EzSSREngine.CalculateSRWithPatternSnapshot(chart, keyCount, playable.Difficulty.OverallDifficulty, rate);
             double? sunnySR = double.IsFinite(combined.Sr) && combined.Sr >= 0 ? combined.Sr : null;
 
+            if (sunnySR is not double)
+                return new SsrAndRadar(null, keyPatternRadar, null, chart);
+
             return new SsrAndRadar(sunnySR, keyPatternRadar, EzManiaSR4PatternRadarBuilder.Create(combined.PatternSnapshot), chart,
-                combined.PatternSnapshot);
+                combined.PatternSnapshot, combined.Pp);
         }
 
         /// <summary>

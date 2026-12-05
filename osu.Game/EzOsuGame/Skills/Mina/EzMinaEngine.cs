@@ -26,9 +26,10 @@ namespace osu.Game.EzOsuGame.Skills.Mina
     }
 
     /// <summary>
-    /// The default 4-18K mania MinaCalc engine (chart Mina + per-play <see cref="CalculatePlayerMinaSkillAxis"/>):
-    /// (<c>minaclac-74.0.wasm</c>, see <c>Resources/EzSkills/NOTICE.md</c>) hosted in-process
-    /// through Wasmtime.
+    /// The default 4-18K mania MinaCalc engine. Chart axes go through <c>Ez2LazerSkillAnalyzer</c>.
+    /// Per-play <see cref="CalculatePlayerMinaSkillAxis"/> still hosts <c>minaclac-74.0.wasm</c>
+    /// (see <c>Resources/EzSkills/NOTICE.md</c>) in-process through Wasmtime, because the package
+    /// ABI has no accuracy-goal argument.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -52,7 +53,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
         /// applies. One number covers both sides because they are one algorithm reading the same note array.
         /// <see cref="EngineVersion"/> is a different thing - it names the vendored module build.
         /// </remarks>
-        public const int VERSION = 20240101;
+        public const int VERSION = 20261205;
 
         /// <summary>Lowest keymode the n-key MinaCalc build accepts.</summary>
         public const int MIN_KEY_COUNT = 4;
@@ -98,7 +99,24 @@ namespace osu.Game.EzOsuGame.Skills.Mina
         private bool disposed;
 
         public EzMinaSkillAxisData CalculateChartMinaSkillAxis(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate = 1f)
-            => calculate(notes, keyCount, rate, MSD_GOAL);
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+
+            if (!SupportsKeyCount(keyCount) || notes.Length < MIN_RATEABLE_ROWS)
+                return default;
+
+            if (!float.IsFinite(rate) || rate <= 0)
+                rate = 1f;
+
+            try
+            {
+                return EzNativeSkillAnalysis.MinaChart(notes, keyCount, rate);
+            }
+            catch (Exception e)
+            {
+                throw new EzMinaEngineException($"MinaCalc n-key compute failed (keys={keyCount}, rows={notes.Length}): {e.Message}", e);
+            }
+        }
 
         public EzMinaSkillAxisData CalculatePlayerMinaSkillAxis(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate, float goal)
             => calculate(notes, keyCount, rate, Math.Clamp(goal, MIN_RATING_GOAL, MAX_RATING_GOAL));

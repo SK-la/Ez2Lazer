@@ -42,14 +42,18 @@ namespace osu.Game.Tests.EzOsuGame.Skills
         private const double csi_alloc_kb = 34 * 1024;
         private const double leoblack_alloc_kb = 12 * 1024;
         private const double mina_rows_alloc_kb = 128;
-        private const double mina_engine_alloc_kb = 8;
+        /// <summary>
+        /// Chart Mina goes through Ez2LazerSkillAnalyzer (encode rows → native pack). Managed cost is dominated by
+        /// the temporary `.osu` buffer and P/Invoke marshalling, not the old in-process wasm scratch.
+        /// </summary>
+        private const double mina_engine_alloc_kb = 2 * 1024;
 
         private const double features_median_ms = 60;
         private const double patterns_median_ms = 120;
         private const double csi_median_ms = 400;
         private const double leoblack_median_ms = 250;
         private const double mina_rows_median_ms = 30;
-        private const double mina_engine_median_ms = 60;
+        private const double mina_engine_median_ms = 200;
 
         private const double dan_alloc_kb = 96;
         private const double dan_row_alloc_kb = 96;

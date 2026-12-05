@@ -133,19 +133,23 @@ namespace osu.Game.EzOsuGame.Skills.Mina
                 return new EzMinaMaintenanceSection.TransientFailure();
             }
 
-            if (!result.HasRating)
+            if (result.Unrateable || !result.HasRating)
             {
                 Logger.Log($"[EzSkills] Mina zero vector for {beatmapInfo} (keys={keyCount})", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
                 return new EzMinaMaintenanceSection.Unrateable();
             }
 
-            double? star = result.Vector.Overall > 0
-                ? EzMinaStarRatingScale.ToStarRating(result.Vector.Overall)
+            double? star = result.StarRating is double packStar && double.IsFinite(packStar) && packStar > 0
+                ? packStar
+                : result.Vector.Overall > 0
+                    ? EzMinaStarRatingScale.ToStarRating(result.Vector.Overall)
+                    : null;
+
+            double? performancePoints = result.PerformancePoints is double packPp && double.IsFinite(packPp) && packPp >= 0
+                ? packPp
                 : null;
 
-            double? performancePoints = null;
-
-            if (star is double minaStar)
+            if (performancePoints == null && star is double minaStar)
             {
                 double computed = EzAnalysisComputation.ComputeBaselinePerformancePointsForRating(beatmapManager, beatmapInfo, minaStar, playable);
 

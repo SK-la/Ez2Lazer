@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Skills;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Utils;
@@ -23,7 +24,7 @@ namespace osu.Game.EzOsuGame.Skills.PPP
         /// Bump when any mode's PPP math changes. One number covers every ruleset: a per-ruleset bundle would give
         /// one system several revisions, which is exactly what this replaces.
         /// </remarks>
-        public const int VERSION = 20251109;
+        public const int VERSION = 20261205;
 
         public IReadOnlyDictionary<string, double> CalculateChart(IBeatmap beatmap, IReadOnlyList<Mod>? mods)
         {
@@ -36,8 +37,15 @@ namespace osu.Game.EzOsuGame.Skills.PPP
                 return new Dictionary<string, double>(StringComparer.Ordinal);
 
             double clockRate = ModUtils.CalculateRateWithMods(mods);
-            EzPPPCalculators.TryCalculate(rulesetId, beatmap, mods, clockRate, out var skills);
-            return skills;
+            EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(beatmap, clockRate, rulesetId);
+
+            if (pack.NativeFailed)
+                throw new InvalidOperationException("Ez2LazerSkillAnalyzer PPP pack failed to load or calculate.");
+
+            if (pack.Unrateable)
+                return new Dictionary<string, double>(StringComparer.Ordinal);
+
+            return pack.Axes;
         }
 
         public IReadOnlyDictionary<string, double> CalculatePlay(IReadOnlyDictionary<string, double> chartSkills, ScoreInfo score)

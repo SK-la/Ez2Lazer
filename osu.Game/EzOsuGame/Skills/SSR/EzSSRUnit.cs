@@ -124,7 +124,9 @@ namespace osu.Game.EzOsuGame.Skills.SSR
                 return null;
 
             var official = EzAnalysisComputation.ComputeOfficialBaseline(beatmapManager, beatmapInfo, star, playable, cancellationToken);
-            double? sunnyPp = official.SubstitutedPp >= 0 ? official.SubstitutedPp : null;
+            double? sunnyPp = ssr.SunnyPP is double packPp && double.IsFinite(packPp) && packPp >= 0
+                ? packPp
+                : official.SubstitutedPp >= 0 ? official.SubstitutedPp : null;
             double? officialStar = beatmapInfo.StarRating < 0 && official.Star >= 0 ? official.Star : null;
             double? officialPp = beatmapInfo.PerformancePoints < 0 && official.Pp >= 0 ? official.Pp : null;
 

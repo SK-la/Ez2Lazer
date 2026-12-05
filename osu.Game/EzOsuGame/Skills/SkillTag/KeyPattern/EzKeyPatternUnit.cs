@@ -20,7 +20,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
         private readonly BeatmapManager beatmapManager;
         private readonly EzChartSkillStore skillStore;
 
-        public const int VERSION = 20261116;
+        public const int VERSION = 20261205;
 
         /// <summary>Relative full score. 10 means that feature is the chart's clearest axis.</summary>
         public const double RELATIVE_FULL_SCORE = 10;
@@ -158,25 +158,23 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
         public static EzRadarChartData<string> ComputeRadar(EzManiaChartInput chart, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(chart);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            var notes = EzManiaKeyPatternHelper.NotesInTimeOrder(chart);
-
-            if (notes.Count == 0)
+            if (chart.Notes.Count == 0)
                 return createRadar(0, 0, 0, 0, 0);
 
-            int totalColumns = 0;
+            EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.KeyPatternPack(chart, 1);
 
-            for (int i = 0; i < notes.Count; i++)
-                totalColumns = Math.Max(totalColumns, notes[i].Column + 1);
-
-            var rows = EzManiaKeyPatternHelper.BuildRows(notes, time => EzManiaKeyPatternHelper.BeatLengthAt(chart, time), cancellationToken);
+            // Native load/calc failures stay empty so ComputeSsr can still produce Sunny SR.
+            if (pack.Unrateable || pack.NativeFailed)
+                return createRadar(0, 0, 0, 0, 0);
 
             return createRadar(
-                EzManiaKeyPatternBracket.Compute(rows, totalColumns, cancellationToken),
-                EzManiaKeyPatternChord.Compute(rows, cancellationToken),
-                EzManiaKeyPatternJack.Compute(notes, time => EzManiaKeyPatternHelper.BeatLengthAt(chart, time), cancellationToken),
-                EzManiaKeyPatternDelay.Compute(rows, totalColumns, cancellationToken),
-                EzManiaKeyPatternDump.Compute(rows, totalColumns, cancellationToken));
+                pack.Axes.GetValueOrDefault(EzKeyPatternAxis.Bracket.ToMetaId()),
+                pack.Axes.GetValueOrDefault(EzKeyPatternAxis.Chord.ToMetaId()),
+                pack.Axes.GetValueOrDefault(EzKeyPatternAxis.Jack.ToMetaId()),
+                pack.Axes.GetValueOrDefault(EzKeyPatternAxis.Delay.ToMetaId()),
+                pack.Axes.GetValueOrDefault(EzKeyPatternAxis.Dump.ToMetaId()));
         }
 
         public static EzRadarChartData<string> Quantify(in EzRadarChartData<string> relative, double sunnySR)
