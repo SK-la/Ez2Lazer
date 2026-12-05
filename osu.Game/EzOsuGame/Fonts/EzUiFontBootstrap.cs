@@ -21,7 +21,7 @@ namespace osu.Game.EzOsuGame.Fonts
 
         /// <summary>
         /// Registers localized (CJK etc.) outline fonts into the empty-name fallback chain.
-        /// Must run before packaged Noto TTF so missing glyphs prefer the user's system localized face.
+        /// Must run before packaged HarmonyOS TTF so missing glyphs prefer the user's system localized face.
         /// </summary>
         public static void RegisterLocalizedFallbacks(OsuGameBase game, Ez2ConfigManager ezConfig)
         {

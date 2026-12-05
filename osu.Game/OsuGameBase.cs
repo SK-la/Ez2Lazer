@@ -691,19 +691,13 @@ namespace osu.Game
 
         protected virtual void InitialiseFonts()
         {
-            EzBundledFontBootstrap.RegisterInter(this);
+            EzBundledFontBootstrap.Register(this);
 
-            // Localized system outline faces must precede packaged Noto TTF in the empty-name fallback chain.
+            // Localized system outline faces must precede packaged HarmonyOS TTF in the empty-name fallback chain.
             EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
 
-            EzBundledFontBootstrap.RegisterNotoOutlines(this);
-
-            // Emoji fallback (empty FontName): system colour emoji, then bundled colour and monochrome outlines.
+            // Emoji fallback (empty FontName): system colour emoji, then bundled HM / Noto / Twemoji outlines.
             EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
-
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/Twemoji.Mozilla");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoEmoji-Regular");
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }
@@ -721,21 +715,6 @@ namespace osu.Game
             }
 
             return false;
-        }
-
-        private void tryAddPackagedOutlineFont(string assetName)
-        {
-            if (!ResourcesContainFont(assetName))
-                return;
-
-            try
-            {
-                AddOutlineFont(Resources, assetName);
-            }
-            catch
-            {
-                // Packaged colour/outline emoji is optional.
-            }
         }
 
         protected override void LoadComplete()

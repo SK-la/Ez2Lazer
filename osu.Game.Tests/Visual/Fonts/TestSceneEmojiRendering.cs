@@ -74,13 +74,13 @@ namespace osu.Game.Tests.Visual.Fonts
                         },
                         new OsuSpriteText
                         {
-                            Text = "OT-SVG NotoColorEmoji-Regular (when plutosvgft hooks available):",
+                            Text = "HMOS bundled colour emoji (Compat, CBDT):",
                             Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
                         },
                         new OsuSpriteText
                         {
                             Text = emojis,
-                            Font = new FontUsage("NotoColorEmoji-Regular", 48),
+                            Font = new FontUsage("Fonts/HMOSColorEmojiCompat", 48),
                         },
                         new Box
                         {
