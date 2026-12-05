@@ -705,16 +705,22 @@ namespace osu.Game
         /// <summary>Whether an outline/bitmap font asset exists under <see cref="Resources"/> (probes common extensions).</summary>
         internal bool ResourcesContainFont(string assetName)
         {
-            // OutlineFont ResourceStore probes these extensions.
+            using var stream = TryOpenResourceFontStream(assetName);
+            return stream != null;
+        }
+
+        /// <summary>Opens a packaged font stream from <see cref="Resources"/> if present.</summary>
+        internal Stream TryOpenResourceFontStream(string assetName)
+        {
             foreach (string ext in new[] { ".ttf", ".otf", ".ttc", ".woff", string.Empty })
             {
-                using var stream = Resources.GetStream(assetName + ext);
+                Stream stream = Resources.GetStream(assetName + ext);
 
                 if (stream != null)
-                    return true;
+                    return stream;
             }
 
-            return false;
+            return null;
         }
 
         protected override void LoadComplete()

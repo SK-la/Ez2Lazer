@@ -53,5 +53,19 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             Assert.That(catalogPaths.Any(p => p.Contains("Emoji/", StringComparison.Ordinal)), Is.False);
             Assert.That(catalogPaths.Any(p => p.Contains("NotoColorEmoji", StringComparison.OrdinalIgnoreCase)), Is.False);
         }
+
+        [Test]
+        public void TestHarmonyColorEmojiCompatFailsUiOutlineProbe()
+        {
+            if (string.IsNullOrEmpty(fonts_directory))
+                Assert.Ignore("Sibling ez2lazer-resources Fonts directory not present.");
+
+            string path = Path.Combine(fonts_directory, "HMOSColorEmojiCompat.ttf");
+
+            if (!File.Exists(path))
+                Assert.Ignore("HMOSColorEmojiCompat.ttf not present.");
+
+            Assert.That(EzOutlineFontProbe.CanLoadFromFile(path), Is.False);
+        }
     }
 }

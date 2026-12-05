@@ -80,9 +80,16 @@ namespace osu.Game.EzOsuGame.Fonts
             if (!game.ResourcesContainFont(assetName))
                 return;
 
+            if (!EzOutlineFontProbe.CanLoadFromResources(game.Resources, assetName))
+            {
+                Logger.Log($"Packaged outline skipped ({assetName}): not usable as UI outline (e.g. CBDT colour emoji).", Ez2ConfigManager.LOGGER_NAME);
+                return;
+            }
+
             try
             {
                 game.AddOutlineFont(game.Resources, assetName);
+                Logger.Log($"Packaged outline registered ({assetName}).", Ez2ConfigManager.LOGGER_NAME);
             }
             catch (Exception ex)
             {

@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.IO;
-using osu.Framework.IO.Stores;
 using osu.Framework.Text;
 
 namespace osu.Game.EzOsuGame.Fonts
@@ -29,16 +28,7 @@ namespace osu.Game.EzOsuGame.Fonts
             if (!OutlineFont.TryHasAnyCodepoint(path, faceIndex, probe_codepoints))
                 return false;
 
-            try
-            {
-                using var store = new OutlineGlyphStore(path, "__ez_emoji_probe__", faceIndex);
-                store.LoadFontAsync().GetAwaiter().GetResult();
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            return EzOutlineFontProbe.CanLoadFromFile(path, faceIndex);
         }
 
         public static EzSystemFontEntry? TryCreateEntry(string path, int faceIndex)
