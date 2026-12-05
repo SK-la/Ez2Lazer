@@ -79,6 +79,47 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
+        public void Computed_pair_keeps_a_stored_half_when_the_other_result_is_unusable()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                Guid id = seedBeatmap(realm, starRating: 4.5);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(id)!;
+                    beatmap.PerformancePoints = -1;
+
+                    EzRatingWriter.WriteComputedPair(beatmap, EzAnalysisSystem.Official, double.NaN, 120);
+
+                    Assert.That(beatmap.StarRating, Is.EqualTo(4.5));
+                    Assert.That(beatmap.PerformancePoints, Is.EqualTo(120));
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.False);
+                });
+            });
+        }
+
+        [Test]
+        public void Computed_pair_stamps_only_a_missing_half()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                Guid id = seedBeatmap(realm, starRating: -1);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(id)!;
+
+                    EzRatingWriter.WriteComputedPair(beatmap, EzAnalysisSystem.Official, 3.5, double.NaN);
+
+                    Assert.That(beatmap.StarRating, Is.EqualTo(3.5));
+                    Assert.That(beatmap.PerformancePoints, Is.EqualTo(0));
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.False);
+                });
+            });
+        }
+
+        [Test]
         public void Official_pp_present_with_missing_star_is_owed()
         {
             RunTestWithRealm((realm, _) =>

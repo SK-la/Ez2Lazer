@@ -1474,10 +1474,7 @@ namespace osu.Game.Database
                     if (r.Find<BeatmapInfo>(id) is not BeatmapInfo liveBeatmapInfo)
                         return;
 
-                    // 算出来的一半照写；没产出的一半收成 0，避免星级留下、PP 停在 -1 后再也不进回填。
-                    double star = double.IsFinite(starRating) && starRating >= 0 ? starRating : 0;
-                    double pp = double.IsFinite(performancePoints) && performancePoints >= 0 ? performancePoints : 0;
-                    EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Official, star, pp);
+                    EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints);
                 });
 
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);

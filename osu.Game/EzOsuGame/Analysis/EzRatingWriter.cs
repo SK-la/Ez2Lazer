@@ -45,6 +45,35 @@ namespace osu.Game.EzOsuGame.Analysis
                 beatmap.PerformancePoints = pp;
         }
 
+        /// <summary>
+        /// Writes a computed pair. A usable half replaces the column. An unusable half stamps <c>0</c> only when
+        /// that column is still missing, so a stored star or PP is not wiped to settle the other half.
+        /// </summary>
+        public static void WriteComputedPair(BeatmapInfo beatmap, EzAnalysisSystem system, double computedStar, double computedPp)
+        {
+            ArgumentNullException.ThrowIfNull(beatmap);
+
+            double? star = double.IsFinite(computedStar) && computedStar >= 0 ? computedStar : null;
+            double? pp = double.IsFinite(computedPp) && computedPp >= 0 ? computedPp : null;
+
+            double storedStar = StoredStar(beatmap, system);
+            double storedPp = StoredPp(beatmap, system);
+
+            if (star == null && storedStar < 0)
+                star = 0;
+
+            if (pp == null && storedPp < 0)
+                pp = 0;
+
+            Write(beatmap, system, star, pp);
+        }
+
+        private static double StoredStar(BeatmapInfo beatmap, EzAnalysisSystem system)
+            => system == EzAnalysisSystem.Official ? beatmap.StarRating : beatmap.EzRatingData.GetStar(system);
+
+        private static double StoredPp(BeatmapInfo beatmap, EzAnalysisSystem system)
+            => system == EzAnalysisSystem.Official ? beatmap.PerformancePoints : beatmap.EzRatingData.GetPerformance(system);
+
         /// <summary>Writes whichever halves are supplied. Null leaves the other half untouched.</summary>
         public static void Write(BeatmapInfo beatmap, EzAnalysisSystem system, double? sr = null, double? pp = null)
         {

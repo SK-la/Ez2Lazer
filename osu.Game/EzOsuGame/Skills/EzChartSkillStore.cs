@@ -1098,9 +1098,9 @@ namespace osu.Game.EzOsuGame.Skills
                 null,
                 section.RulesetOnlineId);
 
-            // 星级和 PP 一起落盘。没算出来的一半写成 0，而不是留下 -1 让这一对永远缺一边。
+            // 算出的一半照写。没算出且列仍是 -1 时才收成 0，不把已有的星级或 PP 盖掉。
             if (r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live)
-                EzRatingWriter.Write(live, EzAnalysisSystem.PPP, section.Star ?? 0, section.PerformancePoints ?? 0);
+                EzRatingWriter.WriteComputedPair(live, EzAnalysisSystem.PPP, section.Star ?? double.NaN, section.PerformancePoints ?? double.NaN);
         }
 
         private static void writeBeatmapMsdInTransaction(Realm r, string beatmapHash, Guid beatmapId, EzMinaSkillAxisData vector, DateTimeOffset at)
