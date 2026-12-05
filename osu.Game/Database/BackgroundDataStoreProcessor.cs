@@ -1452,7 +1452,7 @@ namespace osu.Game.Database
                     return false;
 
                 bool computed = EzAnalysisComputation.TryComputeOfficialBaseline(beatmapManager, beatmap, CancellationToken.None,
-                    out double starRating, out double performancePoints, out bool performanceCalculatorAvailable);
+                    out double starRating, out double performancePoints, out var performanceCalculatorStatus);
 
                 if (!computed)
                 {
@@ -1469,18 +1469,18 @@ namespace osu.Game.Database
                     if (r.Find<BeatmapInfo>(id) is not BeatmapInfo liveBeatmapInfo)
                         return;
 
-                    if (!performanceCalculatorAvailable)
+                    bool settleMissingPp = performanceCalculatorStatus
+                        != EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed;
+
+                    if (performanceCalculatorStatus == EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed)
                     {
                         Logger.Log(
-                            $"Official backfill: performance calculator unavailable for beatmap {id} ruleset {liveBeatmapInfo.Ruleset}; leaving PerformancePoints={liveBeatmapInfo.PerformancePoints}",
+                            $"Official backfill: performance calculator init failed for beatmap {id} ruleset {liveBeatmapInfo.Ruleset}; leaving PerformancePoints={liveBeatmapInfo.PerformancePoints}",
                             LoggingTarget.Database, LogLevel.Debug);
-
-                        EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints,
-                            settleUnusableStar: true, settleUnusablePp: false);
-                        return;
                     }
 
-                    EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints);
+                    EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints,
+                        settleUnusableStar: true, settleUnusablePp: settleMissingPp);
                 });
 
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);

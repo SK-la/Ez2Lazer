@@ -7,6 +7,7 @@ using System.IO;
 using System.Threading;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Logging;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Beatmaps;
@@ -197,22 +198,38 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         /// <summary>
+        /// How official perfect-play PP was obtained for one baseline calculation.
+        /// </summary>
+        internal enum OfficialPerformanceCalculatorStatus
+        {
+            /// <summary>Ruleset returned a performance calculator.</summary>
+            Available,
+
+            /// <summary>Ruleset does not implement a performance calculator.</summary>
+            NotImplemented,
+
+            /// <summary><c>CreatePerformanceCalculator</c> threw; retry next launch.</summary>
+            InitFailed,
+        }
+
+        /// <summary>
         /// The official star and perfect-play pp for a chart, from one difficulty calculation.
         /// </summary>
         /// <remarks>
         /// One pass: both halves share the same difficulty calculation.
         /// </remarks>
-        /// <param name="performanceCalculatorAvailable">
-        /// False when the ruleset returned no performance calculator; a missing PP column must stay <c>-1</c>.
+        /// <param name="performanceCalculatorStatus">
+        /// Whether a calculator was available, unimplemented, or failed to create.
         /// </param>
         internal static bool TryComputeOfficialBaseline(BeatmapManager beatmapManager, BeatmapInfo beatmapInfo, CancellationToken cancellationToken,
-                                                        out double starRating, out double performancePoints, out bool performanceCalculatorAvailable)
+                                                        out double starRating, out double performancePoints,
+                                                        out OfficialPerformanceCalculatorStatus performanceCalculatorStatus)
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
             starRating = -1;
             performancePoints = -1;
-            performanceCalculatorAvailable = false;
+            performanceCalculatorStatus = OfficialPerformanceCalculatorStatus.NotImplemented;
 
             var lookup = new EzAnalysisLookupCache(beatmapInfo, beatmapInfo.Ruleset, mods: null);
             var playable = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(beatmapInfo));
@@ -222,7 +239,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 return false;
 
             starRating = official.StarRating;
-            performanceCalculatorAvailable = official.Calculator != null;
+            performanceCalculatorStatus = official.PerformanceStatus;
             performancePoints = official.PerformancePoints ?? -1;
 
             return true;
@@ -667,7 +684,13 @@ namespace osu.Game.EzOsuGame.Analysis
         /// <summary>
         /// One difficulty calculation together with the inputs a substituted rating is scored with.
         /// </summary>
-        private readonly record struct OfficialResult(double StarRating, double? PerformancePoints, DifficultyAttributes Attributes, PerformanceCalculator? Calculator, ScoreInfo? Score);
+        private readonly record struct OfficialResult(
+            double StarRating,
+            double? PerformancePoints,
+            DifficultyAttributes Attributes,
+            PerformanceCalculator? Calculator,
+            ScoreInfo? Score,
+            OfficialPerformanceCalculatorStatus PerformanceStatus);
 
         /// <summary>
         /// The ruleset's own difficulty and perfect-play performance for the current mods.
@@ -687,10 +710,27 @@ namespace osu.Game.EzOsuGame.Analysis
             if (!double.IsFinite(difficulty.StarRating) || difficulty.StarRating < 0)
                 return null;
 
-            var performanceCalculator = ruleset.CreatePerformanceCalculator();
+            PerformanceCalculator? performanceCalculator;
+
+            try
+            {
+                performanceCalculator = ruleset.CreatePerformanceCalculator();
+            }
+            catch (Exception e)
+            {
+                Logger.Log(
+                    $"Official performance calculator init failed for ruleset {lookup.Ruleset}: {e.Message}",
+                    LoggingTarget.Runtime, LogLevel.Debug);
+
+                return new OfficialResult(difficulty.StarRating, null, difficulty, null, null,
+                    OfficialPerformanceCalculatorStatus.InitFailed);
+            }
 
             if (performanceCalculator == null)
-                return new OfficialResult(difficulty.StarRating, null, difficulty, null, null);
+            {
+                return new OfficialResult(difficulty.StarRating, null, difficulty, null, null,
+                    OfficialPerformanceCalculatorStatus.NotImplemented);
+            }
 
             ScoreProcessor scoreProcessor = ruleset.CreateScoreProcessor();
             scoreProcessor.Mods.Value = lookup.OrderedMods;
@@ -714,7 +754,8 @@ namespace osu.Game.EzOsuGame.Analysis
 
             double? pp = double.IsFinite(performance.Total) && performance.Total > 0 ? performance.Total : null;
 
-            return new OfficialResult(difficulty.StarRating, pp, difficulty, performanceCalculator, perfectScore);
+            return new OfficialResult(difficulty.StarRating, pp, difficulty, performanceCalculator, perfectScore,
+                OfficialPerformanceCalculatorStatus.Available);
         }
 
         /// <summary>

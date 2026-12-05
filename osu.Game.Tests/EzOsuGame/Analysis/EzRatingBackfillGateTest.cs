@@ -130,7 +130,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
                 {
                     var beatmap = r.Find<BeatmapInfo>(id)!;
 
-                    // 没有 PP 计算器时：写星，PP 保持 -1，下次还欠。
+                    // InitFailed：写星，PP 保持 -1。
                     EzRatingWriter.WriteComputedPair(beatmap, EzAnalysisSystem.Official, 3.5, double.NaN,
                         settleUnusableStar: true, settleUnusablePp: false);
 
