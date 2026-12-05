@@ -65,6 +65,9 @@ namespace osu.Game.EzOsuGame.Skills.PPP
                 double clockRate = ModUtils.CalculateRateWithMods(modList);
                 EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(playable, clockRate, rulesetId);
 
+                if (pack.NativeFailed)
+                    return new EzPppMaintenanceSection.TransientFailure();
+
                 if (pack.Unrateable)
                     return new EzPppMaintenanceSection.Skipped();
 

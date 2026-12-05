@@ -38,7 +38,8 @@ namespace osu.Game.EzOsuGame.Skills
             IReadOnlyDictionary<string, double> Tags,
             double? StarRating,
             double? PerformancePoints,
-            bool Unrateable);
+            bool Unrateable,
+            bool NativeFailed = false);
 
         /// <summary>
         /// Sunny chart pack (axes + tags + SR/PP). Prefer this over composing note-array SR with host PP.
@@ -128,7 +129,7 @@ namespace osu.Game.EzOsuGame.Skills
             }
             catch (Exception e) when (isNativeFailure(e))
             {
-                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false, NativeFailed: true);
             }
         }
 
@@ -136,7 +137,7 @@ namespace osu.Game.EzOsuGame.Skills
         {
             SystemPackResult pack = MinaChartPack(notes, keyCount, rate);
 
-            if (pack.Unrateable)
+            if (pack.Unrateable || pack.NativeFailed)
                 return default;
 
             return new EzMinaSkillAxisData(
@@ -165,7 +166,7 @@ namespace osu.Game.EzOsuGame.Skills
             catch (Exception e) when (isNativeFailure(e))
             {
                 // Keep ComputeSsr / Sunny SR running when KeyPattern native assets are missing.
-                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false, NativeFailed: true);
             }
         }
 
@@ -183,7 +184,7 @@ namespace osu.Game.EzOsuGame.Skills
             }
             catch (Exception e) when (isNativeFailure(e))
             {
-                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false, NativeFailed: true);
             }
         }
 

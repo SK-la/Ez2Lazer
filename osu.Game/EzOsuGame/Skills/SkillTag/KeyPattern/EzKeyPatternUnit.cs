@@ -165,7 +165,8 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
 
             EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.KeyPatternPack(chart, 1);
 
-            if (pack.Unrateable)
+            // Native load/calc failures stay empty so ComputeSsr can still produce Sunny SR.
+            if (pack.Unrateable || pack.NativeFailed)
                 return createRadar(0, 0, 0, 0, 0);
 
             return createRadar(

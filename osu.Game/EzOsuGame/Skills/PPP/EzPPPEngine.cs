@@ -39,6 +39,9 @@ namespace osu.Game.EzOsuGame.Skills.PPP
             double clockRate = ModUtils.CalculateRateWithMods(mods);
             EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(beatmap, clockRate, rulesetId);
 
+            if (pack.NativeFailed)
+                throw new InvalidOperationException("Ez2LazerSkillAnalyzer PPP pack failed to load or calculate.");
+
             if (pack.Unrateable)
                 return new Dictionary<string, double>(StringComparer.Ordinal);
 

@@ -795,6 +795,9 @@ namespace osu.Game.EzOsuGame.Analysis
                 EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.MinaChartPack(
                     EzMinaNoteConverter.Convert(playable), keyCount, (float)rate);
 
+                if (pack.NativeFailed)
+                    return null;
+
                 if (pack.Unrateable)
                     return new MinaResult(pack.Axes, default, null, null, Unrateable: true);
 
@@ -842,7 +845,7 @@ namespace osu.Game.EzOsuGame.Analysis
             {
                 EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(analysisBeatmap, clockRate, rulesetOnlineId);
 
-                if (pack.Unrateable)
+                if (pack.NativeFailed || pack.Unrateable)
                     return null;
 
                 return new PppResult(pack.Axes, pack.Axes);
