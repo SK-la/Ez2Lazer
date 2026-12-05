@@ -120,6 +120,28 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
+        public void Computed_pair_leaves_missing_pp_when_settle_is_off()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                Guid id = seedBeatmap(realm, starRating: -1);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(id)!;
+
+                    // 没有 PP 计算器时：写星，PP 保持 -1，下次还欠。
+                    EzRatingWriter.WriteComputedPair(beatmap, EzAnalysisSystem.Official, 3.5, double.NaN,
+                        settleUnusableStar: true, settleUnusablePp: false);
+
+                    Assert.That(beatmap.StarRating, Is.EqualTo(3.5));
+                    Assert.That(beatmap.PerformancePoints, Is.EqualTo(-1));
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.True);
+                });
+            });
+        }
+
+        [Test]
         public void Official_pp_present_with_missing_star_is_owed()
         {
             RunTestWithRealm((realm, _) =>

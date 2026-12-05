@@ -1416,8 +1416,10 @@ namespace osu.Game.Database
         /// </summary>
         /// <remarks>
         /// Selection is <see cref="EzRatingWriter.NeedsOfficialBackfill"/>: either column still at <c>-1</c>.
-        /// A chart that cannot be loaded, or a half the calculator did not produce, is stamped <c>0</c> so the next
-        /// automatic pass skips it. A manual force rebuild clears back to <c>-1</c> and retries.
+        /// A finished calculation that cannot produce a half stamps that missing half to <c>0</c> so the next
+        /// automatic pass skips it. Transient failures (exceptions) and a missing performance calculator leave
+        /// <c>-1</c> so the next launch still owes the half. A manual force rebuild clears settled zeros back to
+        /// <c>-1</c> and retries.
         /// </remarks>
         private void populateUpstreamAnalysis()
         {
@@ -1457,7 +1459,7 @@ namespace osu.Game.Database
                     return false;
 
                 bool computed = EzAnalysisComputation.TryComputeOfficialBaseline(beatmapManager, beatmap, CancellationToken.None,
-                    out double starRating, out double performancePoints);
+                    out double starRating, out double performancePoints, out bool performanceCalculatorAvailable);
 
                 if (!computed)
                 {
@@ -1473,6 +1475,19 @@ namespace osu.Game.Database
                 {
                     if (r.Find<BeatmapInfo>(id) is not BeatmapInfo liveBeatmapInfo)
                         return;
+
+                    // CreatePerformanceCalculator() 返回 null：这次没有 PP 计算器，不是「算完就是没结果」。
+                    // PP 保持 -1，下次启动还欠；有计算器却算出非法/空 PP 才把缺的一半收成 0。
+                    if (!performanceCalculatorAvailable)
+                    {
+                        Logger.Log(
+                            $"Official backfill: performance calculator unavailable for beatmap {id} ruleset {liveBeatmapInfo.Ruleset}; leaving PerformancePoints={liveBeatmapInfo.PerformancePoints}",
+                            LoggingTarget.Database, LogLevel.Debug);
+
+                        EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints,
+                            settleUnusableStar: true, settleUnusablePp: false);
+                        return;
+                    }
 
                     EzRatingWriter.WriteComputedPair(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints);
                 });

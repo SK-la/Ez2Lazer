@@ -46,10 +46,13 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         /// <summary>
-        /// Writes a computed pair. A usable half replaces the column. An unusable half stamps <c>0</c> only when
-        /// that column is still missing, so a stored star or PP is not wiped to settle the other half.
+        /// Writes a computed pair. A usable half replaces the column. When
+        /// <paramref name="settleUnusableStar"/> / <paramref name="settleUnusablePp"/> is true, an unusable half
+        /// stamps <c>0</c> only if that column is still missing, so a stored value is not wiped. When the settle flag
+        /// is false, an unusable half leaves the column alone (still owed at <c>-1</c>).
         /// </summary>
-        public static void WriteComputedPair(BeatmapInfo beatmap, EzAnalysisSystem system, double computedStar, double computedPp)
+        public static void WriteComputedPair(BeatmapInfo beatmap, EzAnalysisSystem system, double computedStar, double computedPp,
+                                             bool settleUnusableStar = true, bool settleUnusablePp = true)
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
@@ -59,10 +62,10 @@ namespace osu.Game.EzOsuGame.Analysis
             double storedStar = StoredStar(beatmap, system);
             double storedPp = StoredPp(beatmap, system);
 
-            if (star == null && storedStar < 0)
+            if (star == null && settleUnusableStar && storedStar < 0)
                 star = 0;
 
-            if (pp == null && storedPp < 0)
+            if (pp == null && settleUnusablePp && storedPp < 0)
                 pp = 0;
 
             Write(beatmap, system, star, pp);

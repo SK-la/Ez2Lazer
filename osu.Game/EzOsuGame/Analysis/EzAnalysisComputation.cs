@@ -202,14 +202,17 @@ namespace osu.Game.EzOsuGame.Analysis
         /// <remarks>
         /// One pass, because both come from the same calculation: asking for them separately converted the chart, ran
         /// the difficulty calculator and scored the performance twice for every chart in the library.
+        /// <paramref name="performanceCalculatorAvailable"/> is false when <c>CreatePerformanceCalculator</c> returned
+        /// null; that is not a settled PP failure, and the caller should leave a missing PP column at <c>-1</c>.
         /// </remarks>
         internal static bool TryComputeOfficialBaseline(BeatmapManager beatmapManager, BeatmapInfo beatmapInfo, CancellationToken cancellationToken,
-                                                        out double starRating, out double performancePoints)
+                                                        out double starRating, out double performancePoints, out bool performanceCalculatorAvailable)
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
             starRating = -1;
             performancePoints = -1;
+            performanceCalculatorAvailable = false;
 
             var lookup = new EzAnalysisLookupCache(beatmapInfo, beatmapInfo.Ruleset, mods: null);
             var playable = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(beatmapInfo));
@@ -219,6 +222,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 return false;
 
             starRating = official.StarRating;
+            performanceCalculatorAvailable = official.Calculator != null;
             performancePoints = official.PerformancePoints ?? -1;
 
             return true;
