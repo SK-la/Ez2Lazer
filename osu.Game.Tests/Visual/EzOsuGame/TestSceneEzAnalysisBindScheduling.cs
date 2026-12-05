@@ -318,6 +318,34 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddAssert("modded request did not keep the NoMod column counts", () => columnCount(bound.Value, 4) < 0);
         }
 
+        [Test]
+        public void TestModChangeDropsFinishedNoModLiveResult()
+        {
+            AddStep("load probe that only answers NoMod live passes", () =>
+            {
+                probe?.Expire();
+                // 有 Mod 时 live 返回 null，避免同帧又写回非空，掩盖「定稿 NoMod 被清掉」。
+                probe = new ProbeCache(returnLiveResult: true, liveOnlyWithoutMods: true);
+                LoadComponentAsync(probe, Add);
+            });
+
+            AddUntilStep("probe loaded", () => probe!.IsLoaded);
+
+            AddStep("bind until live NoMod result is final", () =>
+            {
+                var beatmap = prepareChart();
+                store.Store(beatmap, createSlice(3, 19));
+                bound = probe!.GetBindableAnalysis(beatmap, CancellationToken.None, 100);
+            });
+
+            AddUntilStep("live NoMod result published", () => bound.Value.MaxKps == 99);
+
+            AddStep("enable a mod", () => SelectedMods.Value = new Mod[] { new ManiaModDoubleTime() });
+
+            AddUntilStep("finished NoMod result dropped", () => bound.Value.MaxKps == 0);
+            AddAssert("modded request did not keep the NoMod column counts", () => columnCount(bound.Value, 4) < 0);
+        }
+
         private static double elapsedMs(long startedTimestamp, long endedTimestamp)
             => (endedTimestamp - startedTimestamp) * 1000d / Stopwatch.Frequency;
 
@@ -350,13 +378,15 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         private partial class ProbeCache : EzAnalysisCache
         {
             private readonly EzAnalysisResult? liveResult;
+            private readonly bool liveOnlyWithoutMods;
 
             public long LivePassStartedTimestamp = -1;
 
-            public ProbeCache(bool returnLiveResult = true)
+            public ProbeCache(bool returnLiveResult = true, bool liveOnlyWithoutMods = false)
                 : base(new EzAnalysisLiveCache())
             {
                 liveResult = returnLiveResult ? createSlice(1, 99) : null;
+                this.liveOnlyWithoutMods = liveOnlyWithoutMods;
             }
 
             protected override bool UseLivePass => true;
@@ -365,6 +395,10 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             {
                 LivePassStartedTimestamp = Stopwatch.GetTimestamp();
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (liveOnlyWithoutMods && lookup.OrderedMods.Length > 0)
+                    return Task.FromResult<EzAnalysisResult?>(null);
+
                 return Task.FromResult(liveResult);
             }
         }

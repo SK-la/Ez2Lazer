@@ -1009,15 +1009,19 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             // 上一次预览挂在面板令牌上，切 Mod / 规则集不会取消那个令牌。这里单独作废它。
             int generation = bindable.ReplacePreview();
-            bool hadUnfinishedPreview = !bindable.FinalPublished && bindable.Value.KpsList.Count > 0;
+            bool hadPriorKps = bindable.Value.KpsList.Count > 0;
             bindable.FinalPublished = false;
 
             // Live pass 仍等 computationDelay。这之前先把已落库的 KPS 填上，避免面板先空白。
             // 预览已经在读切片时，这里不再读第二遍，避免空的 live pass 把同一次查询排进调度器。
             bool slicePreviewStarted = UseLivePass && publishStoredSlicePreview(bindable, beatmapInfo, rulesetInfo, mods, generation, cancellationToken);
 
-            if (!slicePreviewStarted && hadUnfinishedPreview)
+            // 当前请求不能用 NoMod 切片时，已定稿的 NoMod 结果也要清掉，不能留到 live pass 回来。
+            if (!slicePreviewStarted && hadPriorKps
+                && !EzAnalysisDatabase.CanUseStoredAnalysis(beatmapInfo, rulesetInfo ?? beatmapInfo.Ruleset, mods))
+            {
                 bindable.Value = default;
+            }
 
             GetAnalysisAsync(beatmapInfo, rulesetInfo, mods, cancellationToken, computationDelay, includeStoredSlice: !slicePreviewStarted)
                 .ContinueWith(task =>

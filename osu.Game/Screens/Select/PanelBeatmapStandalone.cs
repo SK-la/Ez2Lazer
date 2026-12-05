@@ -426,8 +426,8 @@ namespace osu.Game.Screens.Select
 
         private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> modsChanged)
         {
-            // NoMod 切片不能留在已经打开 Mod 的面板上；有 Mod 时空结果不会自己清掉折线。
-            if (modsChanged.OldValue != null && modsChanged.OldValue.Count == 0 && modsChanged.NewValue.Count > 0 && Item?.IsVisible == true)
+            // 有 Mod 时清掉 NoMod 折线；不可见卡也要清，否则滚回来会经 applyHeldReadouts 画回旧 KPS。
+            if (modsChanged.NewValue?.Count > 0)
             {
                 scratchText = null;
                 applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
@@ -735,7 +735,8 @@ namespace osu.Game.Screens.Select
 
         private void applyHeldReadouts()
         {
-            if (starDifficultyBindable != null)
+            // 只画已经算出的结果，不画难度缓存的 NoMod 种子星。
+            if (starDifficultyBindable != null && starDifficultyBindable.Value.DifficultyAttributes != null)
                 applyPanelDifficulty(starDifficultyBindable.Value);
 
             if (ezAnalysisBindable != null)
