@@ -79,7 +79,12 @@ namespace osu.Game.EzOsuGame.UserInterface
                 Spacing = new Vector2(4, 0),
                 Children = new Drawable[]
                 {
-                    tagFlow,
+                    new EzVerticalPixelSnapContainer
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Child = tagFlow,
+                    },
                 },
             };
         }
