@@ -5,8 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -15,6 +17,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
 using osu.Game.Beatmaps;
+using osu.Game.Database;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
@@ -61,6 +64,15 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private bool showingStoredBaseline;
+        private bool subscribedToBeatmapInvalidation;
+        private Guid? liveStarBeatmapId;
+        private int storedReloadGeneration;
+        private (Guid Id, double Star, double Pp)? storedOfficialOverride;
 
         #region Ez功能
 
@@ -335,8 +347,12 @@ namespace osu.Game.Screens.Select
             ruleset.BindValueChanged(_ =>
             {
                 scratchText = null;
+                applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
                 resetEzDisplay();
                 updateKeyCount();
+
+                if (Item != null)
+                    computeStarRating();
             }, true);
 
             mods.BindValueChanged(onModsChanged, true);
@@ -353,11 +369,74 @@ namespace osu.Game.Screens.Select
             {
                 Expanded.Value = s.NewValue;
             }, true);
+
+            beatmaps.OnInvalidated += onWorkingBeatmapInvalidated;
+            subscribedToBeatmapInvalidation = true;
         }
 
-        private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> _)
+        private void onWorkingBeatmapInvalidated(WorkingBeatmap working)
         {
+            Guid invalidatedId = working.BeatmapInfo.ID;
+
+            Schedule(() =>
+            {
+                if (Item == null || beatmap.ID != invalidatedId)
+                    return;
+
+                reloadStoredOfficial(invalidatedId);
+            });
+        }
+
+        private void reloadStoredOfficial(Guid beatmapId)
+        {
+            int generation = ++storedReloadGeneration;
+
+            Task.Run(() => realm.Run(r =>
+            {
+                var live = r.Find<BeatmapInfo>(beatmapId);
+
+                if (live == null)
+                    return ((double Star, double Pp)?)null;
+
+                return (live.StarRating, live.PerformancePoints);
+            })).ContinueWith(task =>
+            {
+                if (task.IsCanceled || task.IsFaulted)
+                    return;
+
+                var fresh = task.GetResultSafely();
+
+                Schedule(() =>
+                {
+                    if (generation != storedReloadGeneration || fresh == null)
+                        return;
+
+                    if (Item == null || beatmap.ID != beatmapId)
+                        return;
+
+                    storedOfficialOverride = (beatmapId, fresh.Value.Star, fresh.Value.Pp);
+
+                    if (starDifficultyBindable != null)
+                        return;
+
+                    paintStoredBaseline();
+                });
+            }, TaskScheduler.Default);
+        }
+
+        private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> modsChanged)
+        {
+            // 有 Mod 时清掉 NoMod 折线；不可见卡也要清，否则滚回来会经 applyHeldReadouts 画回旧 KPS。
+            if (modsChanged.NewValue?.Count > 0)
+            {
+                scratchText = null;
+                applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
+            }
+
             updateKeyCount();
+
+            if (Item != null)
+                computeStarRating();
         }
 
         protected override void PrepareForUse()
@@ -367,7 +446,13 @@ namespace osu.Game.Screens.Select
             var beatmapSet = beatmap.BeatmapSet!;
 
             scheduledBackgroundRetrieval?.Cancel();
-            scheduledBackgroundRetrieval = Scheduler.AddDelayed(b => beatmapBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(b), beatmap, 50);
+            scheduledBackgroundRetrieval = Scheduler.AddDelayed(b =>
+            {
+                if (Item == null)
+                    return;
+
+                beatmapBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(b);
+            }, beatmap, 50);
 
             titleText.Text = new RomanisableString(beatmap.Metadata.TitleUnicode, beatmap.Metadata.Title);
             artistText.Text = new RomanisableString(beatmap.Metadata.ArtistUnicode, beatmap.Metadata.Artist);
@@ -382,7 +467,6 @@ namespace osu.Game.Screens.Select
             authorText.Text = BeatmapsetsStrings.ShowDetailsMappedBy(beatmap.Metadata.Author.Username);
 
             applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
-            lastStarDifficulty = default;
 
             computeStarRating();
             // spreadDisplay.Beatmap.Value = beatmap;
@@ -396,16 +480,18 @@ namespace osu.Game.Screens.Select
             computeEzAnalysis();
         }
 
-        /// <summary>
-        /// Paints the Ez star and pp pills: the selected system's values, resolved by the analysis cache.
-        /// </summary>
-        /// <remarks>
-        /// The official difficulty this panel already holds is handed in as the live official half; a
-        /// non-official system ignores it.
-        /// </remarks>
         private void updateEzDisplay()
         {
             var values = ezAnalysisCache.ReadVariantValues(beatmap, mods.Value, EzReadoutValues.Live(lastStarDifficulty));
+
+            // 库存基线缺 PP 时不要拿会话里另一次计算的 PP 来配这颗星。
+            if (showingStoredBaseline
+                && lastStarDifficulty.PerformanceAttributes == null
+                && EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID) is { } readout
+                && EzRulesetReadout.IsOfficial(readout))
+            {
+                values = values with { PerformancePoints = null };
+            }
 
             displaySR.Current.Value = values.SkillStar;
 
@@ -437,19 +523,20 @@ namespace osu.Game.Screens.Select
             beatmapBackground.Beatmap = null;
             updateButton.BeatmapSet = null;
             localRank.Beatmap = null;
-            starDifficultyBindable = null;
+            clearStarDifficultyBinding();
             lastStarDifficulty = default;
+            storedOfficialOverride = null;
+            storedReloadGeneration++;
             // spreadDisplay.Beatmap.Value = null;
-
-            starDifficultyCancellationSource?.Cancel();
-            starDifficultyCancellationSource?.Dispose();
-            starDifficultyCancellationSource = null;
 
             clearEzAnalysisBinding();
         }
 
         protected override void Dispose(bool isDisposing)
         {
+            if (subscribedToBeatmapInvalidation)
+                beatmaps.OnInvalidated -= onWorkingBeatmapInvalidated;
+
             analysisSystemSelection?.UnbindAll();
             base.Dispose(isDisposing);
         }
@@ -563,24 +650,79 @@ namespace osu.Game.Screens.Select
 
         private void computeStarRating()
         {
-            starDifficultyBindable?.UnbindAll();
-            starDifficultyBindable = null;
-
-            starDifficultyCancellationSource?.Cancel();
-            starDifficultyCancellationSource?.Dispose();
-            starDifficultyCancellationSource = new CancellationTokenSource();
-
             if (Item == null)
+            {
+                clearStarDifficultyBinding();
                 return;
+            }
+
+            if (EzSongSelectOfficialReadout.ShowsStoredBaseline(beatmap, ruleset.Value, mods.Value))
+            {
+                clearStarDifficultyBinding();
+                paintStoredBaseline();
+                return;
+            }
+
+            showingStoredBaseline = false;
+
+            if (starDifficultyBindable != null && liveStarBeatmapId == beatmap.ID)
+            {
+                var current = starDifficultyBindable.Value;
+
+                if (current.PerformanceAttributes == null && current.Stars <= 0 && lastStarDifficulty.Stars > 0)
+                    applyPanelDifficulty(lastStarDifficulty);
+                else
+                    applyPanelDifficulty(current);
+
+                return;
+            }
+
+            clearStarDifficultyBinding();
+
+            starDifficultyCancellationSource = new CancellationTokenSource();
+            liveStarBeatmapId = beatmap.ID;
 
             starDifficultyBindable = difficultyCache.GetBindableDifficulty(beatmap, starDifficultyCancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+            // 不立刻画种子：那是没有 PP 的 NoMod 星级，会盖住有 Mod 或跨规则集的结果。
             starDifficultyBindable.BindValueChanged(starDifficulty =>
             {
                 if (Item?.IsVisible != true)
                     return;
 
                 applyPanelDifficulty(starDifficulty.NewValue);
-            }, true);
+            });
+        }
+
+        private StarDifficulty storedOfficialDifficulty()
+        {
+            double star = beatmap.StarRating;
+            double pp = beatmap.PerformancePoints;
+
+            if (storedOfficialOverride is { } fresher && fresher.Id == beatmap.ID)
+            {
+                star = fresher.Star;
+                pp = fresher.Pp;
+            }
+
+            return EzSongSelectOfficialReadout.FromColumns(star, pp);
+        }
+
+        private void paintStoredBaseline()
+        {
+            showingStoredBaseline = true;
+            applyPanelDifficulty(storedOfficialDifficulty());
+        }
+
+        private void clearStarDifficultyBinding()
+        {
+            starDifficultyBindable?.UnbindAll();
+            starDifficultyBindable = null;
+            liveStarBeatmapId = null;
+            showingStoredBaseline = false;
+
+            starDifficultyCancellationSource?.Cancel();
+            starDifficultyCancellationSource?.Dispose();
+            starDifficultyCancellationSource = null;
         }
 
         private void applyPanelDifficulty(in StarDifficulty starDifficulty)
@@ -593,7 +735,8 @@ namespace osu.Game.Screens.Select
 
         private void applyHeldReadouts()
         {
-            if (starDifficultyBindable != null)
+            // 只画已经算出的结果，不画难度缓存的 NoMod 种子星。
+            if (starDifficultyBindable != null && starDifficultyBindable.Value.DifficultyAttributes != null)
                 applyPanelDifficulty(starDifficultyBindable.Value);
 
             if (ezAnalysisBindable != null)
@@ -613,9 +756,11 @@ namespace osu.Game.Screens.Select
             // Item is cleared as soon as the carousel releases the panel, before the fade returns it to the pool.
             if (Item == null)
             {
-                starDifficultyCancellationSource?.Cancel();
-                starDifficultyCancellationSource?.Dispose();
-                starDifficultyCancellationSource = null;
+                scheduledBackgroundRetrieval?.Cancel();
+                scheduledBackgroundRetrieval = null;
+
+                clearStarDifficultyBinding();
+                storedReloadGeneration++;
 
                 ezAnalysisCancellationSource?.Cancel();
                 ezAnalysisCancellationSource?.Dispose();
