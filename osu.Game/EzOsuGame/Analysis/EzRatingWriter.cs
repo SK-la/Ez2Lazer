@@ -46,10 +46,8 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         /// <summary>
-        /// Writes a computed pair. A usable half replaces the column. When
-        /// <paramref name="settleUnusableStar"/> / <paramref name="settleUnusablePp"/> is true, an unusable half
-        /// stamps <c>0</c> only if that column is still missing, so a stored value is not wiped. When the settle flag
-        /// is false, an unusable half leaves the column alone (still owed at <c>-1</c>).
+        /// Writes a computed star/PP pair. Usable values replace columns; settle flags choose whether an unusable half
+        /// becomes the <c>0</c> failure stamp or leaves a missing <c>-1</c>.
         /// </summary>
         public static void WriteComputedPair(BeatmapInfo beatmap, EzAnalysisSystem system, double computedStar, double computedPp,
                                              bool settleUnusableStar = true, bool settleUnusablePp = true)
@@ -109,10 +107,9 @@ namespace osu.Game.EzOsuGame.Analysis
         /// Whether automatic official backfill still owes this chart a difficulty calculation.
         /// </summary>
         /// <remarks>
-        /// <c>-1</c> is missing; <c>0</c> is the settled-failure stamp (same role as
-        /// <c>ScoreInfo.BackgroundReprocessingFailed</c>). A manual force rebuild clears back to <c>-1</c>.
-        /// Star and PP are one calculation, so either half still at <c>-1</c> owes the pair. A stored half
-        /// (<c>&gt; 0</c>, or <c>0</c> already settled) is not by itself a reason to skip the missing half.
+        /// <c>-1</c> is missing; <c>0</c> is settled failure (same role as
+        /// <c>ScoreInfo.BackgroundReprocessingFailed</c>). Official star and PP are one calculation: either half
+        /// still at <c>-1</c> owes the pair.
         /// </remarks>
         public static bool NeedsOfficialBackfill(BeatmapInfo beatmap)
         {
@@ -127,8 +124,7 @@ namespace osu.Game.EzOsuGame.Analysis
         /// Marks a chart as tried-and-failed so automatic backfill skips it until a manual rebuild clears the stamp.
         /// </summary>
         /// <remarks>
-        /// Writes <c>0</c> (not <c>-1</c>) to missing columns: the pass selects on <c>&lt; 0</c>, so zero is settled.
-        /// Sunny preserves a stored half when only the other half failed to compute.
+        /// Stamps only columns still at <c>-1</c> to <c>0</c>. Stored halves stay; the pass selects on <c>&lt; 0</c>.
         /// </remarks>
         public static void MarkProcessingFailed(BeatmapInfo beatmap, EzAnalysisSystem system)
         {
@@ -137,7 +133,6 @@ namespace osu.Game.EzOsuGame.Analysis
             switch (system)
             {
                 case EzAnalysisSystem.Official:
-                    // 只把仍缺的一半收成失败戳，已有的星级或 PP 留着。
                     if (beatmap.StarRating < 0)
                         WriteSR(beatmap, system, 0);
 

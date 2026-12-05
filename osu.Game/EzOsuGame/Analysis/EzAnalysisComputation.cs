@@ -200,11 +200,11 @@ namespace osu.Game.EzOsuGame.Analysis
         /// The official star and perfect-play pp for a chart, from one difficulty calculation.
         /// </summary>
         /// <remarks>
-        /// One pass, because both come from the same calculation: asking for them separately converted the chart, ran
-        /// the difficulty calculator and scored the performance twice for every chart in the library.
-        /// <paramref name="performanceCalculatorAvailable"/> is false when <c>CreatePerformanceCalculator</c> returned
-        /// null; that is not a settled PP failure, and the caller should leave a missing PP column at <c>-1</c>.
+        /// One pass: both halves share the same difficulty calculation.
         /// </remarks>
+        /// <param name="performanceCalculatorAvailable">
+        /// False when the ruleset returned no performance calculator; a missing PP column must stay <c>-1</c>.
+        /// </param>
         internal static bool TryComputeOfficialBaseline(BeatmapManager beatmapManager, BeatmapInfo beatmapInfo, CancellationToken cancellationToken,
                                                         out double starRating, out double performancePoints, out bool performanceCalculatorAvailable)
         {
