@@ -291,6 +291,33 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddAssert("empty live pass left the stored slice in place", () => bound.Value.MaxKps == 19 && columnCount(bound.Value, 4) == 10);
         }
 
+        [Test]
+        public void TestModChangeDropsNoModSliceWhenLivePassReturnsNothing()
+        {
+            AddStep("load probe that yields no live pass", () =>
+            {
+                probe?.Expire();
+                probe = new ProbeCache(returnLiveResult: false);
+                LoadComponentAsync(probe, Add);
+            });
+
+            AddUntilStep("probe loaded", () => probe!.IsLoaded);
+
+            AddStep("bind stored NoMod slice", () =>
+            {
+                var beatmap = prepareChart();
+                store.Store(beatmap, createSlice(3, 19));
+                bound = probe!.GetBindableAnalysis(beatmap, CancellationToken.None, 2_000);
+            });
+
+            AddUntilStep("stored slice published", () => bound.Value.MaxKps == 19);
+
+            AddStep("enable a mod", () => SelectedMods.Value = new Mod[] { new ManiaModDoubleTime() });
+
+            AddUntilStep("NoMod slice dropped", () => bound.Value.MaxKps == 0);
+            AddAssert("modded request did not keep the NoMod column counts", () => columnCount(bound.Value, 4) < 0);
+        }
+
         private static double elapsedMs(long startedTimestamp, long endedTimestamp)
             => (endedTimestamp - startedTimestamp) * 1000d / Stopwatch.Frequency;
 

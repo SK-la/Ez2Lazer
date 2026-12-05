@@ -328,11 +328,22 @@ namespace osu.Game.Screens.Select
             ruleset.BindValueChanged(_ =>
             {
                 scratchText = null;
+                applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
                 resetEzDisplay();
                 updateKeyCount();
             }, true);
 
-            mods.BindValueChanged(_ => updateKeyCount(), true);
+            mods.BindValueChanged(modsChanged =>
+            {
+                // NoMod 切片不能留在已经打开 Mod 的面板上；有 Mod 时空结果不会自己清掉折线。
+                if (modsChanged.OldValue != null && modsChanged.OldValue.Count == 0 && modsChanged.NewValue.Count > 0 && Item?.IsVisible == true)
+                {
+                    scratchText = null;
+                    applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
+                }
+
+                updateKeyCount();
+            }, true);
 
             ezAnalysisFilter = ezConfig.GetBindable<bool>(Ez2Setting.EzAnalysisFilter);
             analysisSystemSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);

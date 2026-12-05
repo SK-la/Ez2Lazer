@@ -335,6 +335,7 @@ namespace osu.Game.Screens.Select
             ruleset.BindValueChanged(_ =>
             {
                 scratchText = null;
+                applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
                 resetEzDisplay();
                 updateKeyCount();
             }, true);
@@ -355,8 +356,14 @@ namespace osu.Game.Screens.Select
             }, true);
         }
 
-        private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> _)
+        private void onModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> modsChanged)
         {
+            if (modsChanged.OldValue != null && modsChanged.OldValue.Count == 0 && modsChanged.NewValue.Count > 0 && Item?.IsVisible == true)
+            {
+                scratchText = null;
+                applyPanelKps(EzSongSelectAnalysisDisplay.EMPTY);
+            }
+
             updateKeyCount();
         }
 

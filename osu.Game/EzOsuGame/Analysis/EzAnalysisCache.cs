@@ -334,10 +334,10 @@ namespace osu.Game.EzOsuGame.Analysis
                 || ((rulesetInfo as RulesetInfo) ?? localBeatmapInfo.Ruleset) is not { } localRulesetInfo)
                 return Task.FromResult<EzAnalysisResult?>(null);
 
-            return resolveAsync(new EzAnalysisLookupCache(localBeatmapInfo, localRulesetInfo, mods), cancellationToken, computationDelay, includeStoredSlice);
+            return resolveAsync(new EzAnalysisLookupCache(localBeatmapInfo, localRulesetInfo, mods), computationDelay, includeStoredSlice, cancellationToken);
         }
 
-        private async Task<EzAnalysisResult?> resolveAsync(EzAnalysisLookupCache lookup, CancellationToken cancellationToken, int computationDelay, bool includeStoredSlice)
+        private async Task<EzAnalysisResult?> resolveAsync(EzAnalysisLookupCache lookup, int computationDelay, bool includeStoredSlice, CancellationToken cancellationToken)
         {
             var key = keyOf(lookup);
 
@@ -1007,16 +1007,24 @@ namespace osu.Game.EzOsuGame.Analysis
                                     CancellationToken cancellationToken = default,
                                     int computationDelay = 0)
         {
+            // 上一次预览挂在面板令牌上，切 Mod / 规则集不会取消那个令牌。这里单独作废它。
+            int generation = bindable.ReplacePreview();
+            bool hadUnfinishedPreview = !bindable.FinalPublished && bindable.Value.KpsList.Count > 0;
+            bindable.FinalPublished = false;
+
             // Live pass 仍等 computationDelay。这之前先把已落库的 KPS 填上，避免面板先空白。
             // 预览已经在读切片时，这里不再读第二遍，避免空的 live pass 把同一次查询排进调度器。
-            bool slicePreviewStarted = UseLivePass && publishStoredSlicePreview(bindable, beatmapInfo, rulesetInfo, mods, cancellationToken);
+            bool slicePreviewStarted = UseLivePass && publishStoredSlicePreview(bindable, beatmapInfo, rulesetInfo, mods, generation, cancellationToken);
+
+            if (!slicePreviewStarted && hadUnfinishedPreview)
+                bindable.Value = default;
 
             GetAnalysisAsync(beatmapInfo, rulesetInfo, mods, cancellationToken, computationDelay, includeStoredSlice: !slicePreviewStarted)
                 .ContinueWith(task =>
                 {
                     Schedule(() =>
                     {
-                        if (cancellationToken.IsCancellationRequested)
+                        if (cancellationToken.IsCancellationRequested || generation != bindable.PreviewGeneration)
                             return;
 
                         EzAnalysisResult? analysis = task.GetResultSafely();
@@ -1038,6 +1046,7 @@ namespace osu.Game.EzOsuGame.Analysis
                                                BeatmapInfo beatmapInfo,
                                                IRulesetInfo? rulesetInfo,
                                                IEnumerable<Mod>? mods,
+                                               int generation,
                                                CancellationToken cancellationToken)
         {
             if (!analysisDatabase.IsSqliteAnalysisEnabled)
@@ -1057,12 +1066,13 @@ namespace osu.Game.EzOsuGame.Analysis
                 return false;
 
             var sliceLookup = new EzAnalysisLookupCache(beatmapInfo, localRuleset, mods);
+            var previewToken = bindable.PreviewToken;
 
-            readStoredSliceAsync(sliceLookup, cancellationToken).ContinueWith(task =>
+            readStoredSliceAsync(sliceLookup, previewToken).ContinueWith(task =>
             {
                 Schedule(() =>
                 {
-                    if (cancellationToken.IsCancellationRequested || bindable.FinalPublished)
+                    if (previewToken.IsCancellationRequested || generation != bindable.PreviewGeneration || bindable.FinalPublished)
                         return;
 
                     EzAnalysisResult? slice = task.GetResultSafely();
@@ -1070,7 +1080,7 @@ namespace osu.Game.EzOsuGame.Analysis
                     if (slice != null)
                         bindable.Value = slice.Value;
                 });
-            }, cancellationToken);
+            }, previewToken);
 
             return true;
         }
@@ -1237,11 +1247,23 @@ namespace osu.Game.EzOsuGame.Analysis
             public IBeatmapInfo BeatmapInfo;
             public readonly CancellationToken CancellationToken;
             public bool FinalPublished;
+            public int PreviewGeneration { get; private set; }
+            public CancellationToken PreviewToken => previewCancellation?.Token ?? CancellationToken.None;
+
+            private CancellationTokenSource? previewCancellation;
 
             public BindableBeatmapEzAnalysis(IBeatmapInfo beatmapInfo, CancellationToken cancellationToken)
             {
                 BeatmapInfo = beatmapInfo;
                 CancellationToken = cancellationToken;
+            }
+
+            public int ReplacePreview()
+            {
+                previewCancellation?.Cancel();
+                previewCancellation?.Dispose();
+                previewCancellation = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
+                return ++PreviewGeneration;
             }
         }
 
