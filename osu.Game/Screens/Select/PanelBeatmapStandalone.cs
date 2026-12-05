@@ -480,17 +480,11 @@ namespace osu.Game.Screens.Select
             computeEzAnalysis();
         }
 
-        /// <summary>
-        /// Paints the Ez star and pp pills: the selected system's values, resolved by the analysis cache.
-        /// </summary>
-        /// <remarks>
-        /// The official difficulty this panel already holds is handed in as the live official half; a
-        /// non-official system ignores it.
-        /// </remarks>
         private void updateEzDisplay()
         {
             var values = ezAnalysisCache.ReadVariantValues(beatmap, mods.Value, EzReadoutValues.Live(lastStarDifficulty));
 
+            // 库存基线缺 PP 时不要拿会话里另一次计算的 PP 来配这颗星。
             if (showingStoredBaseline
                 && lastStarDifficulty.PerformanceAttributes == null
                 && EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID) is { } readout

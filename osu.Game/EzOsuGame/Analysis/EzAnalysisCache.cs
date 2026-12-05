@@ -43,7 +43,7 @@ namespace osu.Game.EzOsuGame.Analysis
     /// 派发顺序：本会话 store → 即时计算（受 <see cref="Ez2Setting.EzAnalysisRecEnabled"/>）→ 主 SQLite NoMod 切片
     /// （受 <see cref="Ez2Setting.EzAnalysisSqliteEnabled"/>）→ 无结果。
     /// 已存切片只描述本规则集 NoMod 的 kps/KPC，没有轴和 Dan。
-    /// 面板绑定不在调用线程上读切片。已存切片在调度器上立即回填；<c>computationDelay</c> 只推迟即时 live pass。
+    /// 面板绑定不在调用线程上读切片；已存切片立即调度回填，<c>computationDelay</c> 只约束 live pass。
     /// Rec 关闭时 Sunny 与 KeyPattern 多边形可从已落库轴合成；Rec 开启时 live pass 覆盖它们。有 mod 或换规则集的请求没有已存切片，由即时计算回答。
     /// 标量（星 / PP / 技能星）经 <see cref="ReadVariantValues"/> 按当前选中系统读取，缺失的半侧才回落到基线列。
     /// Realm 写入由启动期 BDSP 或谱面更新期 BeatmapUpdater 发起；本 cache 的计算结果只进入会话缓存。

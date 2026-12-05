@@ -10,24 +10,20 @@ using osu.Game.Rulesets.Mods;
 namespace osu.Game.EzOsuGame.Analysis
 {
     /// <summary>
-    /// 选歌列表上的官方星和 PP 怎么显示。补全和校验由后台回填负责，列表卡不为此解析整张谱。
+    /// 选歌列表的官方星/PP 读出：用库存列，不为此解析整张谱。
     /// </summary>
     internal static class EzSongSelectOfficialReadout
     {
-        /// <summary>
-        /// NoMod 且就是这张谱的规则集时，列表卡画库存列。有 Mod 或跨规则集时库存的是 NoMod 基线，对不上。
-        /// </summary>
+        /// <summary>NoMod 且规则集一致时可用库存官方基线。</summary>
         public static bool ShowsStoredBaseline(BeatmapInfo beatmap, IRulesetInfo? selectedRuleset, IReadOnlyList<Mod>? mods)
         {
             if (mods != null && mods.Count > 0)
                 return false;
 
-            return beatmap.Ruleset?.Equals(selectedRuleset) == true;
+            return beatmap.Ruleset.Equals(selectedRuleset) == true;
         }
 
-        /// <summary>
-        /// 库存星级和 PP 作为同一次官方结果。PP 仍是 -1 时不带性能属性，芯片留空，等回填写回。
-        /// </summary>
+        /// <summary>库存星与 PP 合成一次官方结果；PP 为 <c>-1</c> 时不附带性能属性。</summary>
         public static StarDifficulty FromColumns(double star, double pp)
         {
             if (pp >= 0)
