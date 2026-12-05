@@ -1,6 +1,8 @@
 # MinaCalc n-key WASM (minaclac-74.0.wasm)
 
-Provenance for the vendored n-key MinaCalc binary used by the Ez mania skill pipeline.
+Provenance for the vendored n-key MinaCalc binary used by Ez player-goal Mina.
+Chart Mina, CSI, and Sunny SR run through `Ez2LazerSkillAnalyzer`; see
+`NOTICE-Ez2LazerSkillAnalyzer.md` in this folder (GPL-3.0-only).
 
 ## Source
 

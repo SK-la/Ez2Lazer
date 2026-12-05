@@ -906,6 +906,9 @@ namespace osu.Game.EzOsuGame.Analysis
             var combined = EzSSREngine.CalculateSRWithPatternSnapshot(chart, keyCount, playable.Difficulty.OverallDifficulty, rate);
             double? sunnySR = double.IsFinite(combined.Sr) && combined.Sr >= 0 ? combined.Sr : null;
 
+            if (sunnySR is not double)
+                return new SsrAndRadar(null, keyPatternRadar, null, chart);
+
             return new SsrAndRadar(sunnySR, keyPatternRadar, EzManiaSR4PatternRadarBuilder.Create(combined.PatternSnapshot), chart,
                 combined.PatternSnapshot);
         }

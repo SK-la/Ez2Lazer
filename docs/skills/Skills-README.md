@@ -52,11 +52,15 @@ This folder's code docs describe the skill computation pipeline used by Ez2Lazer
 
 ## Current state
 
-- MSD/SSR run on the mania-hub n-key MinaCalc build (`0.74.0`), hosted in-process by
-  Wasmtime. `osu.Game/Resources/EzSkills/NOTICE.md` records provenance, licence and the
-  SSR clamp patch; the wasm is an embedded resource, so there is no network or file dependency.
-- **4–18K** all go through the same note-array path (`EzCalcNote` = column bitmask + row
-  time). There is no `.osu`-text branch and no per-keymode gate left in the compute path.
+- Chart Mina, CSI features and pattern scores, and Sunny SR run in the
+  `Ez2LazerSkillAnalyzer` package (`rust_sr_calculator`). The package is GPL-3.0-only;
+  `osu.Game/Resources/EzSkills/NOTICE-Ez2LazerSkillAnalyzer.md` records that. Player-goal
+  Mina still uses the vendored `minaclac-74.0.wasm` through Wasmtime, because the package
+  ABI has no accuracy-goal argument. `NOTICE.md` records that module.
+- **4–18K** chart Mina still starts from `EzCalcNote` rows. The native call re-encodes
+  those rows as mania `.osu` bytes, which is what `SkillAnalyzer.MinaAxes` accepts.
+  CSI does the same from `EzManiaChartInput`. Sunny SR passes `SrNote` values directly.
+  Player Mina keeps the note array and the in-process module.
 - 1–3K and 19K+ are unsupported: `IEzMsdEngine.SupportsKeyCount` is the single source of
   truth, and unsupported/too-short inputs return the zero vector instead of throwing.
 - MSD is `goal = 0.93`; SSR passes the score's goal clamped to `[0.8, 0.9975]`. The engine
