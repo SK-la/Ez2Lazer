@@ -68,7 +68,7 @@ namespace osu.Game.EzOsuGame.Skills.PPP
                 if (pack.Unrateable)
                     return new EzPppMaintenanceSection.Skipped();
 
-                var skills = pack.Axes.Count > 0 ? pack.Axes : engine.CalculateChart(playable, modList);
+                var skills = pack.Axes;
                 double? star = pack.StarRating is double packStar && packStar > 0
                     ? packStar
                     : skills.TryGetValue(EzPPPSkillCatalog.STAR_RATING, out double starValue) && starValue > 0 ? starValue : null;

@@ -126,6 +126,10 @@ namespace osu.Game.EzOsuGame.Skills
             {
                 return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
             }
+            catch (Exception e) when (isNativeFailure(e))
+            {
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
+            }
         }
 
         public static EzMinaSkillAxisData MinaChart(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate)
@@ -158,6 +162,11 @@ namespace osu.Game.EzOsuGame.Skills
             {
                 return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
             }
+            catch (Exception e) when (isNativeFailure(e))
+            {
+                // Keep ComputeSsr / Sunny SR running when KeyPattern native assets are missing.
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
+            }
         }
 
         public static SystemPackResult PppPack(IBeatmap beatmap, double rate, int rulesetId)
@@ -171,6 +180,10 @@ namespace osu.Game.EzOsuGame.Skills
             catch (Exception e) when (isUnrateable(e))
             {
                 return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
+            }
+            catch (Exception e) when (isNativeFailure(e))
+            {
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: false);
             }
         }
 

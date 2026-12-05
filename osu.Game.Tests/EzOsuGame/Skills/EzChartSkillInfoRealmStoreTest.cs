@@ -331,7 +331,8 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(settled.StarRating, Is.Zero);
                 Assert.That(settled.PerformancePoints, Is.Zero);
                 Assert.That(settled.EzRatingData.SunnySR, Is.Zero);
-                Assert.That(settled.EzRatingData.SunnyPP, Is.EqualTo(-1));
+                // MarkProcessingFailed settles missing Sunny halves to 0 so automatic backfill skips them.
+                Assert.That(settled.EzRatingData.SunnyPP, Is.Zero);
                 Assert.That(EzRatingWriter.NeedsOfficialBackfill(settled), Is.False);
 
                 realm.Write(r =>
