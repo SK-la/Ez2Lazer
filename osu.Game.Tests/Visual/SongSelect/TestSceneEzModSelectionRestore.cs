@@ -5,7 +5,6 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
-using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Startup;
 using osu.Game.Overlays.Mods;
 using osu.Game.Rulesets.Osu.Mods;

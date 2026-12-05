@@ -64,6 +64,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         private const string performance_diagnostics_environment_variable = "EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS";
         private const string progress_diagnostics_environment_variable = "EZ2OSU_SONG_SELECT_PROGRESS_DIAGNOSTICS";
         private const string force_fixture_gc_environment_variable = "EZ2OSU_SONG_SELECT_BENCHMARK_FORCE_FIXTURE_GC";
+        private const string spread_only_comparison_environment_variable = "EZ2OSU_SONG_SELECT_SPREAD_ONLY_COMPARISON";
         private static readonly string[] synthetic_title_suffixes = { "阿爸", "波纹", "测试", "爱", "词典", "风暴", "光辉", "海洋", "旋律", "未来" };
         private static int setCount = default_chart_count / difficulties_per_set;
 
@@ -109,12 +110,14 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly bool originalDeferCarouselInitialisation = EzStartupTuning.DeferSongSelectCarouselInitialisation;
         private readonly int originalInitialPanelCreationBudget = EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate;
         private readonly bool originalPauseSettingsPreloadDuringSongSelectWork = EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork;
-        private readonly bool originalUseLegacyPoolSizes = BeatmapCarousel.UseLegacyPoolSizesForTest;
+        private readonly bool originalUseMasterPoolSizes = BeatmapCarousel.UseMasterPoolSizesForTest;
         private int optimizedPanelCreationBudget;
         private double optimizedFilterDelayMs;
         private readonly double originalMainMenuUiSettleDelay = EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs;
         private readonly bool originalCarouselPerformanceInstrumentation = CarouselTestConfiguration.EnablePerformanceInstrumentation;
         private readonly bool originalTrackContentReadiness = CarouselTestConfiguration.TrackContentReadinessForTest;
+        private readonly bool originalDeferredSpreadContent = CarouselTestConfiguration.DeferInitialSpreadContentForTest;
+        private readonly bool spreadOnlyComparison = Environment.GetEnvironmentVariable(spread_only_comparison_environment_variable) == "1";
         private readonly bool componentPerformanceInstrumentationEnabled =
             Environment.GetEnvironmentVariable(component_performance_instrumentation_environment_variable) != "0";
         private readonly long testHostProcessStartTimeUtcTicks = Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
@@ -689,6 +692,39 @@ namespace osu.Game.Tests.Visual.SongSelect
             return visiblePanelCount > 0;
         }
 
+        private static void assertVisibleSyntheticSpreadContent(BeatmapCarousel carousel)
+        {
+            var carouselBounds = carousel.ScreenSpaceDrawQuad.AABBFloat;
+            int visibleSetPanelCount = 0;
+
+            foreach (Panel panel in carousel.ChildrenOfType<Panel>())
+            {
+                var panelBounds = panel.ScreenSpaceDrawQuad.AABBFloat;
+                if (!panel.IsPresent
+                    || !panel.IsLoaded
+                    || panel.Alpha <= 0
+                    || panel.Item is not { IsVisible: true }
+                    || panelBounds.Width <= 0
+                    || panelBounds.Height <= 0
+                    || !panelBounds.IntersectsWith(carouselBounds)
+                    || panel is not PanelBeatmapSet setPanel)
+                    continue;
+
+                visibleSetPanelCount++;
+                var spread = setPanel.SpreadDisplayForTest;
+
+                Assert.That(spread.InitialContentReadyForTest, Is.True,
+                    "A visible beatmap-set spread must be fully loaded before content integrity is checked.");
+                Assert.That(spread.InitialContentDrawableCountForTest, Is.EqualTo(difficulties_per_set + 1),
+                    "Each synthetic set spread must contain one ruleset icon and all eight difficulty markers.");
+                Assert.That(spread.InitialContentRulesetIconCountForTest, Is.EqualTo(1));
+                Assert.That(spread.InitialContentDifficultyMarkerCountForTest, Is.EqualTo(difficulties_per_set));
+            }
+
+            Assert.That(visibleSetPanelCount, Is.GreaterThan(0),
+                "The content-integrity check must include at least one visible beatmap-set spread.");
+        }
+
         private static bool hasVisibleBeatmapContent(BeatmapCarousel carousel)
         {
             var carouselBounds = carousel.ScreenSpaceDrawQuad.AABBFloat;
@@ -936,7 +972,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             if (singleSampleMode != null)
             {
-                addEntryMeasurement(samplePair, singleSampleMode == "optimized");
+                addEntryMeasurement(samplePair, singleSampleMode == "optimized" || spreadOnlyComparison, singleSampleMode);
                 AddStep("write isolated performance sample", writeSingleSampleReport);
             }
             else
@@ -957,6 +993,12 @@ namespace osu.Game.Tests.Visual.SongSelect
             string mode = sampleMode ?? (optimized ? "optimized" : "baseline");
             double filterDelay = optimized ? optimizedFilterDelayMs : baseline_filter_delay_ms;
             int filterDebounceDelay = optimized ? optimized_filter_debounce_delay_ms : baseline_filter_debounce_delay_ms;
+            bool deferSpreadContent = sampleMode switch
+            {
+                "baseline" => spreadOnlyComparison ? false : optimized,
+                "optimized" => true,
+                _ => optimized
+            };
 
             AddUntilStep($"pair {pair} {mode} wait for startup preload completion", () => !mainMenu.SongSelectPreloadScheduled);
 
@@ -973,7 +1015,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             {
                 CarouselTestConfiguration.TrackContentReadinessForTest = true;
                 CarouselTestConfiguration.EnablePerformanceInstrumentation = componentPerformanceInstrumentationEnabled;
-                BeatmapCarousel.UseLegacyPoolSizesForTest = !optimized;
+                CarouselTestConfiguration.DeferInitialSpreadContentForTest = deferSpreadContent;
+                BeatmapCarousel.UseMasterPoolSizesForTest = !optimized;
 
                 if (performanceDiagnosticsEnabled)
                 {
@@ -1160,6 +1203,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Assert.That(actualBeatmapIds, Has.Count.EqualTo(expectedBeatmapIds.Count));
                 Assert.That(filterItemCount, Is.EqualTo(expectedBeatmapIds.Count + setCount),
                     "The filtered list should include each synthetic beatmap and one set header per set.");
+                assertVisibleSyntheticSpreadContent(measuredCarousel);
                 Assert.That(measuredCarousel.PendingPanelCountForTest, Is.Zero,
                     "The initial visible panel range should be drained before visual readiness is recorded.");
                 Assert.That(visibleSpreadsReadyAtVisualReady, Is.True,
@@ -1928,10 +1972,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             EzStartupTuning.DeferSongSelectCarouselInitialisation = originalDeferCarouselInitialisation;
             EzStartupTuning.SongSelectInitialPanelCreationBudgetPerUpdate = originalInitialPanelCreationBudget;
             EzStartupTuning.PauseSettingsPreloadDuringSongSelectWork = originalPauseSettingsPreloadDuringSongSelectWork;
-            BeatmapCarousel.UseLegacyPoolSizesForTest = originalUseLegacyPoolSizes;
+            BeatmapCarousel.UseMasterPoolSizesForTest = originalUseMasterPoolSizes;
             EzStartupTuning.MainMenuUiSettleBeforeHeavyWorkMs = originalMainMenuUiSettleDelay;
             CarouselTestConfiguration.EnablePerformanceInstrumentation = originalCarouselPerformanceInstrumentation;
             CarouselTestConfiguration.TrackContentReadinessForTest = originalTrackContentReadiness;
+            CarouselTestConfiguration.DeferInitialSpreadContentForTest = originalDeferredSpreadContent;
             base.Dispose(isDisposing);
         }
 

@@ -400,6 +400,9 @@ namespace osu.Game.Screens.Select
 
             beatmapManager.OnInvalidated += onWorkingBeatmapInvalidated;
             subscribedToBeatmapInvalidation = true;
+
+            if (loadCompleteStart != 0)
+                MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }
 
         private void onWorkingBeatmapInvalidated(WorkingBeatmap working)
@@ -451,8 +454,6 @@ namespace osu.Game.Screens.Select
                     paintStoredBaseline();
                 });
             }, TaskScheduler.Default);
-            if (loadCompleteStart != 0)
-                MaxLoadCompleteMsForTest = Math.Max(MaxLoadCompleteMsForTest, Stopwatch.GetElapsedTime(loadCompleteStart).TotalMilliseconds);
         }
 
         protected override void PrepareForUse()

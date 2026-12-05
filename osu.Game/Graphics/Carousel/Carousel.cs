@@ -36,6 +36,7 @@ namespace osu.Game.Graphics.Carousel
     {
         internal static bool EnablePerformanceInstrumentation { get; set; }
         internal static bool TrackContentReadinessForTest { get; set; }
+        internal static bool DeferInitialSpreadContentForTest { get; set; } = true;
     }
 
     /// <summary>

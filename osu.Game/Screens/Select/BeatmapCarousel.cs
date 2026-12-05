@@ -62,6 +62,9 @@ namespace osu.Game.Screens.Select
         public const float SPACING = 3f;
         internal int InitialPanelCreationBudgetPerUpdate { get; set; } = int.MaxValue;
         protected override int MaximumNewPanelsPerUpdate => InitialPanelCreationBudgetPerUpdate;
+        private bool deferOffscreenPreloadUntilInitialPanelsReady;
+        private bool initialPanelCreationBudgetStarted;
+        private bool restoreOffscreenPreloadDistance;
 
         private IBindableList<BeatmapSetInfo> detachedBeatmaps = null!;
         private Bindable<bool> ezAnalysisFilter = null!;
@@ -1083,7 +1086,35 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
+            updateOffscreenPreloadDistance();
+
             selectionFocusOffset = (float)Interpolation.DampContinuously(selectionFocusOffset, VisuallyFocusSelected ? 300 : 0, 100, Time.Elapsed);
+        }
+
+        internal void DeferOffscreenPreloadForInitialEntry()
+        {
+            DistanceOffscreenToPreload = 0;
+            deferOffscreenPreloadUntilInitialPanelsReady = true;
+        }
+
+        internal void CompleteInitialPanelCreationBudget() => base.EndInitialPanelCreationBudget();
+
+        private void updateOffscreenPreloadDistance()
+        {
+            if (deferOffscreenPreloadUntilInitialPanelsReady && InitialPanelCreationBudgetActive)
+                initialPanelCreationBudgetStarted = true;
+
+            if (deferOffscreenPreloadUntilInitialPanelsReady && initialPanelCreationBudgetStarted && !InitialPanelCreationBudgetActive)
+            {
+                deferOffscreenPreloadUntilInitialPanelsReady = false;
+                restoreOffscreenPreloadDistance = true;
+            }
+
+            if (!restoreOffscreenPreloadDistance)
+                return;
+
+            DistanceOffscreenToPreload = Math.Min(100, DistanceOffscreenToPreload + 20);
+            restoreOffscreenPreloadDistance = DistanceOffscreenToPreload < 100;
         }
 
         protected override float GetPanelXOffset(Drawable panel)
@@ -1250,26 +1281,26 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        internal static bool UseLegacyPoolSizesForTest { get; set; }
+        internal static bool UseMasterPoolSizesForTest { get; set; }
 
         internal static string InitialPoolSizesForTest => string.Join(',', new[]
         {
-            getInitialPoolSize(8, 32),
-            getInitialPoolSize(1, 32),
-            getInitialPoolSize(8, 32),
-            getInitialPoolSize(1, 32),
+            getInitialPoolSize(8, 100),
+            getInitialPoolSize(1, 250),
+            getInitialPoolSize(8, 100),
+            getInitialPoolSize(1, 100),
             getInitialPoolSize(11, 11),
             getInitialPoolSize(9, 9),
             getInitialPoolSize(8, 8),
         });
 
-        private static int getInitialPoolSize(int defaultSize, int legacySize) =>
-            UseLegacyPoolSizesForTest ? legacySize : defaultSize;
+        private static int getInitialPoolSize(int candidateSize, int masterSize) =>
+            UseMasterPoolSizesForTest ? masterSize : candidateSize;
 
-        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(getInitialPoolSize(8, 32));
-        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(getInitialPoolSize(1, 32));
-        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(getInitialPoolSize(8, 32));
-        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(getInitialPoolSize(1, 32));
+        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(getInitialPoolSize(8, 100));
+        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(getInitialPoolSize(1, 250));
+        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(getInitialPoolSize(8, 100));
+        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(getInitialPoolSize(1, 100));
         private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(getInitialPoolSize(11, 11));
         private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(getInitialPoolSize(9, 9));
         private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(getInitialPoolSize(8, 8));

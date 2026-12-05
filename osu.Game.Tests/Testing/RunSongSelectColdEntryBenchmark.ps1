@@ -9,6 +9,7 @@ param(
     [int]$OptimizedPanelBudget = 4,
     [ValidateRange(0, 400)]
     [int]$OptimizedFilterDelayMs = 0,
+    [switch]$CompareSpreadOnly,
     [ValidateRange(60, 600)]
     [int]$VSTestConnectionTimeoutSeconds = 180,
     [switch]$EnablePerformanceDiagnostics,
@@ -33,6 +34,11 @@ $testResults = Join-Path $repoRoot 'TestResults'
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff', [Globalization.CultureInfo]::InvariantCulture)
 $runDirectory = Join-Path $testResults "SongSelectColdEntry-$runId"
 New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
+$sourceRevision = (& git -C $repoRoot rev-parse HEAD).Trim()
+$workingTreePatch = & git -C $repoRoot diff --binary HEAD --
+$sourcePatchSha256 = [Convert]::ToHexString(
+        [Security.Cryptography.SHA256]::HashData(
+                [Text.Encoding]::UTF8.GetBytes(($workingTreePatch -join "`n"))))
 
 if (-not $SkipBuild)
 {
@@ -77,6 +83,7 @@ $oldComponentInstrumentation = $env:EZ2OSU_SONG_SELECT_COMPONENT_PERF
 $oldPerformanceDiagnostics = $env:EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS
 $oldProgressDiagnostics = $env:EZ2OSU_SONG_SELECT_PROGRESS_DIAGNOSTICS
 $oldForceFixtureCompactingGc = $env:EZ2OSU_SONG_SELECT_BENCHMARK_FORCE_FIXTURE_GC
+$oldSpreadOnlyComparison = $env:EZ2OSU_SONG_SELECT_SPREAD_ONLY_COMPARISON
 $oldVSTestConnectionTimeout = $env:VSTEST_CONNECTION_TIMEOUT
 $oldMsBuildUseServer = $env:MSBUILDUSESERVER
 $oldMsBuildDisableNodeReuse = $env:MSBUILDDISABLENODEREUSE
@@ -135,6 +142,14 @@ try
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_CHART_COUNT = [string]$Charts
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_PANEL_BUDGET = [string]$OptimizedPanelBudget
             $env:EZ2OSU_SONG_SELECT_BENCHMARK_OPTIMIZED_FILTER_DELAY_MS = [string]$OptimizedFilterDelayMs
+            if ($CompareSpreadOnly)
+            {
+                $env:EZ2OSU_SONG_SELECT_SPREAD_ONLY_COMPARISON = '1'
+            }
+            else
+            {
+                Remove-Item Env:EZ2OSU_SONG_SELECT_SPREAD_ONLY_COMPARISON -ErrorAction SilentlyContinue
+            }
             $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING = if ($EnablePerformanceDiagnostics)
             {
                 '1'
@@ -200,6 +215,8 @@ try
                 throw $failureMessage
             }
 
+            Add-Content -LiteralPath $sampleFile.FullName -Value "source revision=$sourceRevision workingTreePatchSha256=$sourcePatchSha256"
+
             $reportLines = Get-Content -LiteralPath $sampleFile.FullName
             $workloadLine = $reportLines | Where-Object { $_.StartsWith('workload ') } | Select-Object -First 1
             $sampleLine = $reportLines | Where-Object { $_.StartsWith('sample ') } | Select-Object -First 1
@@ -221,7 +238,7 @@ try
                 throw "Sample workload does not match -Charts $Charts (sets=$( $workloadValues['sets'] ), difficultiesPerSet=$( $workloadValues['difficultiesPerSet'] ), beatmaps=$( $workloadValues['expectedBeatmaps'] ), carouselItems=$( $workloadValues['carouselItems'] )): $( $sampleFile.FullName )"
             }
 
-            $expectedPanelBudget = if ($mode -in @('optimized', 'control', 'candidate'))
+            $expectedPanelBudget = if ($CompareSpreadOnly -or $mode -in @('optimized', 'control', 'candidate'))
             {
                 $OptimizedPanelBudget
             }
@@ -245,7 +262,7 @@ try
                 throw "Sample metadata does not match requested pair/mode/path/workload or fixed zh-CN culture: $( $sampleFile.FullName )"
             }
 
-            $expectedFilterDelay = if ($mode -eq 'optimized')
+            $expectedFilterDelay = if ($CompareSpreadOnly -or $mode -eq 'optimized')
             {
                 $OptimizedFilterDelayMs
             }
@@ -264,13 +281,13 @@ try
                 throw "Sample fixture GC mode does not match -ForceFixtureCompactingGc: $( $sampleFile.FullName )"
             }
 
-            $expectedPoolInitialSize = if ($mode -in @('optimized', 'control', 'candidate'))
+            $expectedPoolInitialSize = if ($CompareSpreadOnly -or $mode -in @('optimized', 'control', 'candidate'))
             {
                 '8,1,8,1,11,9,8'
             }
             else
             {
-                '32,32,32,32,11,9,8'
+                '100,250,100,100,11,9,8'
             }
             if ($values['poolInitialSizes'] -ne $expectedPoolInitialSize)
             {
@@ -447,6 +464,7 @@ finally
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_PANEL_BUDGET = $oldPanelBudget
     $env:EZ2OSU_SONG_SELECT_BENCHMARK_OPTIMIZED_FILTER_DELAY_MS = $oldOptimizedFilterDelay
     $env:EZ2OSU_SONG_SELECT_THREAD_CPU_SAMPLING = $oldThreadCpuSampling
+    $env:EZ2OSU_SONG_SELECT_SPREAD_ONLY_COMPARISON = $oldSpreadOnlyComparison
     $env:EZ2OSU_SONG_SELECT_COMPONENT_PERF = $oldComponentInstrumentation
     $env:EZ2OSU_SONG_SELECT_PERF_DIAGNOSTICS = $oldPerformanceDiagnostics
     $env:EZ2OSU_SONG_SELECT_PROGRESS_DIAGNOSTICS = $oldProgressDiagnostics
@@ -463,8 +481,16 @@ $baseline = @($samples | Where-Object Mode -eq $controlMode)
 $optimized = @($samples | Where-Object Mode -eq $candidateMode)
 $summary = [System.Collections.Generic.List[string]]::new()
 $independentProcessCount = @($samples | ForEach-Object { "$( $_.ProcessId )-$( $_.ProcessStartTimeUtcTicks )" } | Select-Object -Unique).Count
-$comparison = 'baseline-vs-optimized'
+$comparison = if ($CompareSpreadOnly)
+{
+    'optimized-startup synchronous-spread-vs-deferred-spread'
+}
+else
+{
+    'baseline-vs-optimized'
+}
 $summary.Add("runId=$runId comparison=$comparison path=$EntryPath charts=$Charts sets=$( $Charts / 8 ) difficultiesPerSet=8 optimizedPanelBudget=$OptimizedPanelBudget optimizedFilterDelayMs=$OptimizedFilterDelayMs pairs=$Pairs successfulSamples=$( $samples.Count ) independentProcesses=$independentProcessCount")
+$summary.Add("source revision=$sourceRevision workingTreePatchSha256=$sourcePatchSha256")
 
 if ($samples.Count -gt 0)
 {
@@ -574,7 +600,17 @@ $pairedInteractiveMedian = Get-Median ([double[]]$pairedInteractiveDeltas)
 $pairedListReadyMedian = Get-Median ([double[]]$pairedListReadyDeltas)
 $pairedInputAcceptedMedian = Get-Median ([double[]]$pairedInputAcceptedDeltas)
 $pairedVisualReadyMedian = Get-Median ([double[]]$pairedVisualReadyDeltas)
-if ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedListReadyMedian -ge 0 -or $pairedVisualReadyMedian -ge 0)
+if ($CompareSpreadOnly)
+{
+    if ($pairedVisualReadyMedian -ge 0
+    || $pairedInteractiveMedian -gt 20
+    || $pairedInputAcceptedMedian -gt 20
+    || $pairedListReadyMedian -gt 20)
+    {
+    throw "Deferred spread did not improve full-content readiness without a material startup/list regression ($pairedVisualReadyMedian / $pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian ms). See $summaryPath"
+    }
+}
+elseif ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedListReadyMedian -ge 0 -or $pairedVisualReadyMedian -ge 0)
 {
     throw "Optimized interactive/input/list-ready/visual-ready did not beat baseline by paired median ($pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian / $pairedVisualReadyMedian ms). See $summaryPath"
 }

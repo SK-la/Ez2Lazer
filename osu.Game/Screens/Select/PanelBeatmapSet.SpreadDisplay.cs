@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -39,6 +40,10 @@ namespace osu.Game.Screens.Select
                 => initialContentReadyForTest
                    && flow.Count == initialContentDrawableCountForTest;
 
+            internal int InitialContentDrawableCountForTest => flow.Count;
+            internal int InitialContentRulesetIconCountForTest => flow.Count(drawable => drawable is SpriteIcon);
+            internal int InitialContentDifficultyMarkerCountForTest => flow.Count(drawable => drawable is Circle);
+
             public Bindable<BeatmapSetInfo?> BeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
             public IBindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
@@ -69,6 +74,8 @@ namespace osu.Game.Screens.Select
             private bool initialContentAwaitingUpdate;
             private bool initialContentReadyForTest;
             private int initialContentDrawableCountForTest;
+            private int contentGeneration;
+            private bool initialContentPopulationScheduled;
 
             public SpreadDisplay()
             {
@@ -92,12 +99,12 @@ namespace osu.Game.Screens.Select
                 bool updated = base.UpdateSubTree();
 
                 if (CarouselTestConfiguration.TrackContentReadinessForTest
-                    && updated
                     && initialContentAwaitingUpdate
-                    && flow.Count > 0
-                    && flow.All(drawable => drawable.IsLoaded))
+                    && !initialContentPopulationScheduled
+                    && (flow.Count == 0 || flow.All(drawable => drawable.IsLoaded)))
                 {
                     initialContentAwaitingUpdate = false;
+                    flow.FadeIn(transition_duration, Easing.OutQuint);
                     initialContentDrawableCountForTest = flow.Count;
                     initialContentReadyForTest = true;
                 }
@@ -198,27 +205,67 @@ namespace osu.Game.Screens.Select
             {
                 if (BeatmapSet.Value == null)
                 {
+                    contentGeneration++;
                     initialContentReadyForTest = false;
                     initialContentAwaitingUpdate = false;
+                    initialContentPopulationScheduled = false;
+                    Action = null;
+                    flow.ClearTransforms();
+                    flow.Clear();
                     this.FadeOut(transition_duration, Easing.OutQuint);
                     return;
                 }
 
+                int generation = ++contentGeneration;
+                BeatmapSetInfo beatmapSet = BeatmapSet.Value;
                 initialContentReadyForTest = false;
-                initialContentAwaitingUpdate = true;
+                initialContentAwaitingUpdate = false;
+                initialContentPopulationScheduled = true;
+                Action = null;
+                flow.ClearTransforms();
                 flow.Clear();
 
+                RulesetInfo currentRuleset = ruleset.Value;
+                bool showConverted = showConvertedBeatmaps.Value;
+                HashSet<BeatmapInfo>? visibleBeatmaps = VisibleBeatmaps.Value;
+                List<Drawable> content = createInitialContent(beatmapSet, currentRuleset, showConverted, visibleBeatmaps);
+                this.FadeTo(content.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
+
+                Action = content.Count > 0 ? () => songSelect?.ScopeToBeatmapSet(beatmapSet) : null;
+
+                if (CarouselTestConfiguration.DeferInitialSpreadContentForTest)
+                {
+                    scheduleInitialContentPopulation(generation, () =>
+                    {
+                        flow.AddRange(content);
+                        updateEnabled();
+                    });
+                }
+                else
+                {
+                    initialContentPopulationScheduled = false;
+                    initialContentAwaitingUpdate = true;
+                    flow.AddRange(content);
+                    updateEnabled();
+                }
+
+                updateEnabled();
+            }
+
+            private List<Drawable> createInitialContent(BeatmapSetInfo beatmapSet, RulesetInfo currentRuleset, bool showConverted, HashSet<BeatmapInfo>? visibleBeatmaps)
+            {
                 const int max_difficulties_before_collapsing = 12;
 
-                var beatmaps = BeatmapSet.Value.Beatmaps
-                                         .Where(b => b.AllowGameplayWithRuleset(ruleset.Value, showConvertedBeatmaps.Value))
+                var beatmaps = beatmapSet.Beatmaps
+                                         .Where(b => b.AllowGameplayWithRuleset(currentRuleset, showConverted))
                                          .ToList();
-                this.FadeTo(beatmaps.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
+
+                List<Drawable> content = new List<Drawable>();
 
                 if (beatmaps.Count == 0)
-                    return;
+                    return content;
 
-                bool showVisible = VisibleBeatmaps.Value == null || VisibleBeatmaps.Value?.Count <= max_difficulties_before_collapsing;
+                bool showVisible = visibleBeatmaps == null || visibleBeatmaps.Count <= max_difficulties_before_collapsing;
                 bool showHidden = beatmaps.Count <= max_difficulties_before_collapsing;
 
                 var beatmapsByRuleset = beatmaps.GroupBy(beatmap => beatmap.Ruleset.OnlineID).OrderBy(group => group.Key);
@@ -227,11 +274,11 @@ namespace osu.Game.Screens.Select
                 {
                     int rulesetId = rulesetGrouping.Key;
                     var rulesetIcon = rulesets.GetRuleset(rulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-                    flow.Add(rulesetIcon.With(i =>
+                    content.Add(rulesetIcon.With(i =>
                     {
                         i.Size = new Vector2(14);
                         i.Anchor = i.Origin = Anchor.CentreLeft;
-                        i.Margin = new MarginPadding { Left = flow.Count > 0 ? 9 : 0 };
+                        i.Margin = new MarginPadding { Left = content.Count > 0 ? 9 : 0 };
                     }));
 
                     int overflowVisible = 0;
@@ -240,7 +287,7 @@ namespace osu.Game.Screens.Select
 
                     foreach (var beatmap in rulesetGrouping.OrderBy(beatmap => beatmap.StarRating))
                     {
-                        bool visible = VisibleBeatmaps.Value?.Contains(beatmap) != false;
+                        bool visible = visibleBeatmaps?.Contains(beatmap) != false;
 
                         if ((visible && showVisible) || (!visible && showHidden))
                         {
@@ -253,7 +300,7 @@ namespace osu.Game.Screens.Select
                                 Colour = colours.ForStarDifficulty(beatmap.StarRating),
                                 Margin = new MarginPadding { Left = lastBeatmapVisible != null && lastBeatmapVisible != visible ? 1 : 0 }
                             };
-                            flow.Add(circle);
+                            content.Add(circle);
 
                             lastBeatmapVisible = visible;
                         }
@@ -268,7 +315,7 @@ namespace osu.Game.Screens.Select
 
                     if (overflowVisible > 0)
                     {
-                        flow.Add(new OsuSpriteText
+                        content.Add(new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -279,7 +326,7 @@ namespace osu.Game.Screens.Select
 
                     if (overflowHidden > 0)
                     {
-                        flow.Add(new OsuSpriteText
+                        content.Add(new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -290,8 +337,23 @@ namespace osu.Game.Screens.Select
                     }
                 }
 
-                Action = () => songSelect?.ScopeToBeatmapSet(BeatmapSet.Value);
-                updateEnabled();
+                return content;
+            }
+
+            private void scheduleInitialContentPopulation(int generation, Action populate)
+            {
+                bool populateIfCurrent()
+                {
+                    if (IsDisposed || generation != contentGeneration)
+                        return false;
+
+                    initialContentPopulationScheduled = false;
+                    initialContentAwaitingUpdate = true;
+                    populate();
+                    return true;
+                }
+
+                Scheduler.AddOnce(() => populateIfCurrent());
             }
 
             private void updateEnabled()

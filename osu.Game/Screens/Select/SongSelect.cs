@@ -359,6 +359,9 @@ namespace osu.Game.Screens.Select
                 Alpha = CarouselInitialisationDeferred ? 0 : 1,
             };
 
+            if (CarouselInitialisationDeferred)
+                CarouselForTest.DeferOffscreenPreloadForInitialEntry();
+
             if (!CarouselInitialisationDeferred)
                 attachCarouselSubtree();
 
@@ -726,7 +729,7 @@ namespace osu.Game.Screens.Select
                 && !IsFiltering
                 && CarouselForTest.PendingPanelCountForTest == 0
                 && detailsArea?.InitialContentReadyForTest == true)
-                CarouselForTest.EndInitialPanelCreationBudget();
+                CarouselForTest.CompleteInitialPanelCreationBudget();
 
             if (!filterControlInitialisationScheduled
                 && EzStartupTuning.DeferSongSelectSecondaryFilterInitialisation
