@@ -79,12 +79,16 @@ namespace osu.Game.EzOsuGame.Analysis
         /// <remarks>
         /// <c>-1</c> is missing; <c>0</c> is the settled-failure stamp (same role as
         /// <c>ScoreInfo.BackgroundReprocessingFailed</c>). A manual force rebuild clears back to <c>-1</c>.
+        /// Star and PP are one calculation, so either half still at <c>-1</c> owes the pair. A stored half
+        /// (<c>&gt; 0</c>, or <c>0</c> already settled) is not by itself a reason to skip the missing half.
         /// </remarks>
         public static bool NeedsOfficialBackfill(BeatmapInfo beatmap)
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
-            return beatmap.BeatmapSet != null && beatmap.Ruleset.Available && beatmap.StarRating < 0;
+            return beatmap.BeatmapSet != null
+                   && beatmap.Ruleset.Available
+                   && (beatmap.StarRating < 0 || beatmap.PerformancePoints < 0);
         }
 
         /// <summary>
@@ -101,7 +105,13 @@ namespace osu.Game.EzOsuGame.Analysis
             switch (system)
             {
                 case EzAnalysisSystem.Official:
-                    Write(beatmap, system, 0, 0);
+                    // 只把仍缺的一半收成失败戳，已有的星级或 PP 留着。
+                    if (beatmap.StarRating < 0)
+                        WriteSR(beatmap, system, 0);
+
+                    if (beatmap.PerformancePoints < 0)
+                        WritePP(beatmap, system, 0);
+
                     break;
 
                 case EzAnalysisSystem.SSR:

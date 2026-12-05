@@ -1412,19 +1412,18 @@ namespace osu.Game.Database
         }
 
         /// <summary>
-        /// Fills the official star (and pp when the calculator can produce one) for charts that have never been rated.
+        /// Fills the official star and PP together for charts that are still missing either half.
         /// </summary>
         /// <remarks>
-        /// Selection is <c>StarRating &lt; 0</c> only: both halves come from one difficulty calculation, so a chart
-        /// that already holds a star is settled even when its pp stayed at the empty sentinel. A chart that cannot be
-        /// loaded is stamped with zero (see <see cref="EzRatingWriter.MarkProcessingFailed"/>) so the next automatic
-        /// pass skips it; a manual force rebuild clears back to <c>-1</c> and retries.
+        /// Selection is <see cref="EzRatingWriter.NeedsOfficialBackfill"/>: either column still at <c>-1</c>.
+        /// A chart that cannot be loaded, or a half the calculator did not produce, is stamped <c>0</c> so the next
+        /// automatic pass skips it. A manual force rebuild clears back to <c>-1</c> and retries.
         /// </remarks>
         private void populateUpstreamAnalysis()
         {
             HashSet<Guid> beatmapIds = new HashSet<Guid>();
 
-            Logger.Log("Querying for beatmaps with missing official star ratings...");
+            Logger.Log("Querying for beatmaps with an incomplete official star/PP pair...");
 
             realmAccess.Run(r =>
             {
@@ -1472,8 +1471,13 @@ namespace osu.Game.Database
 
                 realmAccess.Write(r =>
                 {
-                    if (r.Find<BeatmapInfo>(id) is BeatmapInfo liveBeatmapInfo)
-                        EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Official, starRating, performancePoints >= 0 ? performancePoints : null);
+                    if (r.Find<BeatmapInfo>(id) is not BeatmapInfo liveBeatmapInfo)
+                        return;
+
+                    // 算出来的一半照写；没产出的一半收成 0，避免星级留下、PP 停在 -1 后再也不进回填。
+                    double star = double.IsFinite(starRating) && starRating >= 0 ? starRating : 0;
+                    double pp = double.IsFinite(performancePoints) && performancePoints >= 0 ? performancePoints : 0;
+                    EzRatingWriter.Write(liveBeatmapInfo, EzAnalysisSystem.Official, star, pp);
                 });
 
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(beatmap);

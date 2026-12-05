@@ -848,7 +848,7 @@ namespace osu.Game.EzOsuGame.Skills
                 if (section is EzMinaMaintenanceSection.Vector(_, var star, var performancePoints) && star is double minaStar
                                                                                                    && r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live)
                 {
-                    EzRatingWriter.Write(live, EzAnalysisSystem.Mina, minaStar, performancePoints ?? -1);
+                    EzRatingWriter.Write(live, EzAnalysisSystem.Mina, minaStar, performancePoints ?? 0);
                 }
             });
         }
@@ -979,7 +979,7 @@ namespace osu.Game.EzOsuGame.Skills
                             applyMinaSectionInTransaction(r, stored.Hash, beatmapId, result.Mina, at);
 
                             if (star is double minaStar)
-                                EzRatingWriter.Write(stored, EzAnalysisSystem.Mina, minaStar, performancePoints ?? -1);
+                                EzRatingWriter.Write(stored, EzAnalysisSystem.Mina, minaStar, performancePoints ?? 0);
 
                             break;
 
@@ -1098,8 +1098,9 @@ namespace osu.Game.EzOsuGame.Skills
                 null,
                 section.RulesetOnlineId);
 
-            if (r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live && (section.Star != null || section.PerformancePoints != null))
-                EzRatingWriter.Write(live, EzAnalysisSystem.PPP, section.Star, section.PerformancePoints);
+            // 星级和 PP 一起落盘。没算出来的一半写成 0，而不是留下 -1 让这一对永远缺一边。
+            if (r.Find<BeatmapInfo>(beatmapId) is BeatmapInfo live)
+                EzRatingWriter.Write(live, EzAnalysisSystem.PPP, section.Star ?? 0, section.PerformancePoints ?? 0);
         }
 
         private static void writeBeatmapMsdInTransaction(Realm r, string beatmapHash, Guid beatmapId, EzMinaSkillAxisData vector, DateTimeOffset at)

@@ -56,7 +56,7 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
         }
 
         [Test]
-        public void Official_star_present_with_missing_pp_is_not_owed()
+        public void Official_star_present_with_missing_pp_is_owed()
         {
             RunTestWithRealm((realm, _) =>
             {
@@ -67,6 +67,35 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
                     var beatmap = r.Find<BeatmapInfo>(id)!;
                     beatmap.PerformancePoints = -1;
 
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.True);
+
+                    EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.Official);
+
+                    Assert.That(beatmap.StarRating, Is.EqualTo(4.5));
+                    Assert.That(beatmap.PerformancePoints, Is.EqualTo(0));
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.False);
+                });
+            });
+        }
+
+        [Test]
+        public void Official_pp_present_with_missing_star_is_owed()
+        {
+            RunTestWithRealm((realm, _) =>
+            {
+                Guid id = seedBeatmap(realm, starRating: -1);
+
+                realm.Write(r =>
+                {
+                    var beatmap = r.Find<BeatmapInfo>(id)!;
+                    beatmap.PerformancePoints = 80;
+
+                    Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.True);
+
+                    EzRatingWriter.MarkProcessingFailed(beatmap, EzAnalysisSystem.Official);
+
+                    Assert.That(beatmap.StarRating, Is.EqualTo(0));
+                    Assert.That(beatmap.PerformancePoints, Is.EqualTo(80));
                     Assert.That(EzRatingWriter.NeedsOfficialBackfill(beatmap), Is.False);
                 });
             });
