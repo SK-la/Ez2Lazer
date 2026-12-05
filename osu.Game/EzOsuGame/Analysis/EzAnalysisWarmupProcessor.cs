@@ -195,8 +195,8 @@ namespace osu.Game.EzOsuGame.Analysis
                     Logger.Log("Automatic SQLite upgrade warmup started.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
 
                     analysisDatabase.EnsureInitialised();
-                    executeSqliteMainRebuild(forceAll: false);
-                    executeSqliteSongsBranchesRebuild(forceAll: false);
+                    executeSqliteMainRebuild(forceAll: false, showNotifications: false);
+                    executeSqliteSongsBranchesRebuild(forceAll: false, showNotifications: false);
 
                     Logger.Log("Automatic SQLite upgrade warmup finished.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
                 }
@@ -227,7 +227,7 @@ namespace osu.Game.EzOsuGame.Analysis
             {
                 try
                 {
-                    executeSqliteMainRebuild(forceAll);
+                    executeSqliteMainRebuild(forceAll, showNotifications: true);
                 }
                 catch (Exception e)
                 {
@@ -263,7 +263,7 @@ namespace osu.Game.EzOsuGame.Analysis
             {
                 try
                 {
-                    executeSqliteSongsBranchesRebuild(forceAll);
+                    executeSqliteSongsBranchesRebuild(forceAll, showNotifications: true);
                 }
                 catch (Exception e)
                 {
@@ -279,7 +279,7 @@ namespace osu.Game.EzOsuGame.Analysis
             return EzDataRebuildDispatchResult.Queued;
         }
 
-        private void executeSqliteMainRebuild(bool forceAll)
+        private void executeSqliteMainRebuild(bool forceAll, bool showNotifications)
         {
             if (!sqliteEnabled)
                 return;
@@ -294,17 +294,18 @@ namespace osu.Game.EzOsuGame.Analysis
             if (needingRecompute.Count == 0)
             {
                 Logger.Log("No beatmaps require analysis recompute.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
-                postMaintenanceNothingPendingNotification();
+                if (showNotifications)
+                    postMaintenanceNothingPendingNotification();
                 return;
             }
 
             Logger.Log($"Manual SQLite main rebuild queued {needingRecompute.Count} beatmap(s) (forceAll={forceAll}).",
                 Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
 
-            queueBeatmapsForMainSqliteBackfill(needingRecompute);
+            queueBeatmapsForMainSqliteBackfill(needingRecompute, showNotifications);
         }
 
-        private void executeSqliteSongsBranchesRebuild(bool forceAll)
+        private void executeSqliteSongsBranchesRebuild(bool forceAll, bool showNotifications)
         {
             if (!sqliteEnabled)
                 return;
@@ -313,7 +314,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 ? analysisDatabase.GetAllSongsBranchesForceRefreshPlans()
                 : analysisDatabase.GetSongsBranchesNeedingRefresh();
 
-            runSongsBranchRefreshPlans(refreshPlans);
+            runSongsBranchRefreshPlans(refreshPlans, showNotifications);
         }
 
         private List<(Guid id, string hash, int rulesetOnlineId)> collectBeatmapDescriptorsForSqlite()
@@ -382,7 +383,7 @@ namespace osu.Game.EzOsuGame.Analysis
             });
         }
 
-        private void queueBeatmapsForMainSqliteBackfill(IReadOnlyList<Guid> beatmapIds)
+        private void queueBeatmapsForMainSqliteBackfill(IReadOnlyList<Guid> beatmapIds, bool showNotifications)
         {
             bool shouldSignalStartupWarmup = false;
 
@@ -405,10 +406,11 @@ namespace osu.Game.EzOsuGame.Analysis
             if (shouldSignalStartupWarmup)
                 startupWarmupSignal.Release();
 
-            postWarmupSummaryNotification(beatmapIds.Count);
+            if (showNotifications)
+                postWarmupSummaryNotification(beatmapIds.Count);
         }
 
-        private void runSongsBranchRefreshPlans(IReadOnlyList<EzAnalysisDatabase.SongsBranchRefreshPlan> refreshPlans)
+        private void runSongsBranchRefreshPlans(IReadOnlyList<EzAnalysisDatabase.SongsBranchRefreshPlan> refreshPlans, bool showNotifications)
         {
             if (!sqliteEnabled)
                 return;
@@ -416,7 +418,8 @@ namespace osu.Game.EzOsuGame.Analysis
             if (refreshPlans.Count == 0)
             {
                 Logger.Log("No songs branches require ssr/PP refresh.", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
-                postMaintenanceNothingPendingNotification();
+                if (showNotifications)
+                    postMaintenanceNothingPendingNotification();
                 return;
             }
 
@@ -424,7 +427,8 @@ namespace osu.Game.EzOsuGame.Analysis
             Logger.Log($"Songs branch refresh queued for {refreshPlans.Count} branch(es), ~{totalBeatmaps} beatmap(s).",
                 Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
 
-            postSongsBranchRefreshNotification(refreshPlans.Count, totalBeatmaps);
+            if (showNotifications)
+                postSongsBranchRefreshNotification(refreshPlans.Count, totalBeatmaps);
 
             int totalBranches = refreshPlans.Count;
 

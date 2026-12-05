@@ -214,7 +214,7 @@ namespace osu.Game.Database
                 return EzDataRebuildDispatchResult.AlreadyRunning;
             }
 
-            Task.Factory.StartNew(() => runEzRealmMetadataBackfillTask(scope, forceAll), TaskCreationOptions.LongRunning);
+            Task.Factory.StartNew(() => runEzRealmMetadataBackfillTask(scope, forceAll, showIdleMaintenanceNotifications: true), TaskCreationOptions.LongRunning);
 
             return EzDataRebuildDispatchResult.Queued;
         }
@@ -223,38 +223,47 @@ namespace osu.Game.Database
         /// Runs one scoped backfill, then drains anything deferred while it ran, repeating until nothing
         /// is pending. Requests therefore pile up as a union of scopes instead of being discarded.
         /// </summary>
-        private void runEzRealmMetadataBackfillTask(EzAnalysisSystem scope, bool forceAll)
+        private void runEzRealmMetadataBackfillTask(EzAnalysisSystem scope, bool forceAll, bool showIdleMaintenanceNotifications)
         {
-            beginEzRealmMaintenancePrepNotification();
+            if (showIdleMaintenanceNotifications)
+                beginEzRealmMaintenancePrepNotification();
 
             try
             {
                 using (skillProvider.DeferSongSelectSkillFilterNotifications())
-                {
-                    while (true)
-                    {
-                        try
-                        {
-                            if (forceAll)
-                                clearEzRealmMetadata(scope);
-
-                            runEzRealmMetadataBackfill(scope);
-                        }
-                        catch (Exception e)
-                        {
-                            // A failing scope must not strand the ones deferred behind it.
-                            Logger.Log($"Ez Realm metadata backfill failed: {e}");
-                        }
-
-                        if (!finishEzRealmMetadataBackfillOrTakeDeferred(out scope, out forceAll))
-                            return;
-                    }
-                }
+                    executeEzRealmMetadataBackfillLoop(scope, forceAll, isStartup: !showIdleMaintenanceNotifications);
             }
             finally
             {
-                finishEzRealmMaintenancePrepNotification();
+                if (showIdleMaintenanceNotifications)
+                    finishEzRealmMaintenancePrepNotification();
+
                 endEzRealmMetadataBackfill();
+            }
+        }
+
+        /// <summary>
+        /// Core backfill loop shared by startup BDSP and the manual maintenance queue.
+        /// </summary>
+        private void executeEzRealmMetadataBackfillLoop(EzAnalysisSystem scope, bool forceAll, bool isStartup)
+        {
+            while (true)
+            {
+                try
+                {
+                    if (forceAll)
+                        clearEzRealmMetadata(scope);
+
+                    runEzRealmMetadataBackfill(scope, isStartup);
+                }
+                catch (Exception e)
+                {
+                    // A failing scope must not strand the ones deferred behind it.
+                    Logger.Log($"Ez Realm metadata backfill failed: {e}");
+                }
+
+                if (!finishEzRealmMetadataBackfillOrTakeDeferred(out scope, out forceAll))
+                    return;
             }
         }
 
@@ -601,16 +610,13 @@ namespace osu.Game.Database
                     // Run Ez Realm backfill before official star population so it is not blocked for long periods.
                     if (tryBeginEzRealmMetadataBackfill())
                     {
-                        beginEzRealmMaintenancePrepNotification();
-
                         try
                         {
                             using (skillProvider.DeferSongSelectSkillFilterNotifications())
-                                runEzRealmMetadataBackfill();
+                                executeEzRealmMetadataBackfillLoop(EzAnalysisSystem.All, forceAll: false, isStartup: true);
                         }
                         finally
                         {
-                            finishEzRealmMaintenancePrepNotification();
                             endEzRealmMetadataBackfill();
                         }
                     }
@@ -712,8 +718,6 @@ namespace osu.Game.Database
                 }
             }
         }
-
-        private void runEzRealmMetadataBackfill() => runEzRealmMetadataBackfill(EzAnalysisSystem.All, isStartup: true);
 
         private void runEzRealmMetadataBackfill(EzAnalysisSystem scope, bool isStartup = false)
         {
