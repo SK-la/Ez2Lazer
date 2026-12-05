@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
@@ -8,6 +9,9 @@ using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Osu.Mods;
+using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Screens.Play;
 using osu.Game.Storyboards;
 using osu.Game.Tests.Beatmaps;
@@ -36,6 +40,35 @@ namespace osu.Game.Tests.Visual.Gameplay
             });
 
             checkFirstFrameTime(expectedStartTime);
+        }
+
+        [Test]
+        public void TestAspireGameplayStartTimeCanBeAfterZero()
+        {
+            var beatmap = new TestBeatmap(new OsuRuleset().RulesetInfo, withHitObjects: false);
+            beatmap.HitObjects.Add(new HitCircle { StartTime = 5000 });
+
+            loadPlayerWithBeatmap(beatmap, mods: new Mod[]
+            {
+                new OsuModAspire { Autoplay = { Value = false } }
+            });
+
+            AddAssert("Aspire gameplay start time", () => player.DrawableRuleset.GameplayStartTime, () => Is.EqualTo(3000));
+        }
+
+        [Test]
+        public void TestClassicClockUsesConvertedTimePreempt()
+        {
+            var beatmap = new TestBeatmap(new OsuRuleset().RulesetInfo, withHitObjects: false);
+            beatmap.HitObjects.Add(new HitCircle { StartTime = 1000 });
+
+            loadPlayerWithBeatmap(beatmap, mods: new Mod[]
+            {
+                new OsuModAspire { Autoplay = { Value = false } },
+                new ExtendedPreemptFreezeFrame(),
+            });
+
+            AddAssert("classic clock start time includes adjusted preempt", () => player.GameplayClockContainer.StartTime, () => Is.EqualTo(-1500));
         }
 
         [TestCase(1000, 0)]
@@ -98,15 +131,27 @@ namespace osu.Game.Tests.Visual.Gameplay
         private void checkFirstFrameTime(double expectedStartTime) =>
             AddAssert("check first frame time", () => player.FirstFrameClockTime, () => Is.EqualTo(expectedStartTime).Within(lenience_ms));
 
-        private void loadPlayerWithBeatmap(IBeatmap beatmap, Storyboard? storyboard = null)
+        private void loadPlayerWithBeatmap(IBeatmap beatmap, Storyboard? storyboard = null, IReadOnlyList<Mod>? mods = null)
         {
             AddStep("create player", () =>
             {
+                SelectedMods.Value = mods ?? System.Array.Empty<Mod>();
                 Beatmap.Value = new ClockBackedTestWorkingBeatmap(beatmap, storyboard, new FramedClock(new ManualClock { Rate = 1 }), Audio);
                 LoadScreen(player = new LeadInPlayer());
             });
 
             AddUntilStep("player loaded", () => player.IsLoaded && player.Alpha == 1);
+        }
+
+        private class ExtendedPreemptFreezeFrame : OsuModFreezeFrame, IApplicableToBeatmap
+        {
+            public new void ApplyToBeatmap(IBeatmap beatmap)
+            {
+                base.ApplyToBeatmap(beatmap);
+
+                if (beatmap.HitObjects.FirstOrDefault() is OsuHitObject firstObject)
+                    firstObject.TimePreempt = 2500;
+            }
         }
 
         private partial class LeadInPlayer : TestPlayer

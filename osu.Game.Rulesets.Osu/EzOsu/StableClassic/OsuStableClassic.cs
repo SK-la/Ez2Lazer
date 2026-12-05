@@ -129,6 +129,9 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
                 if (raw < point.BeatLengthBindable.MinValue)
                     point.BeatLengthBindable.MinValue = raw;
 
+                if (raw > point.BeatLengthBindable.MaxValue)
+                    point.BeatLengthBindable.MaxValue = raw;
+
                 point.BeatLength = raw;
             }
         }

@@ -26,6 +26,19 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestBpmRangeIgnoresNonFiniteParsedBeatLength()
+        {
+            var cpi = new ControlPointInfo();
+            cpi.Add(0, new TimingControlPoint { BeatLength = 500, ParsedBeatLength = 500 });
+            cpi.Add(1000, new TimingControlPoint { BeatLength = 0.6, ParsedBeatLength = double.NaN });
+            cpi.Add(2000, new TimingControlPoint { BeatLength = 0.6, ParsedBeatLength = 0 });
+            cpi.Add(3000, new TimingControlPoint { BeatLength = 250, ParsedBeatLength = 250 });
+
+            Assert.That(cpi.BPMMaximum, Is.EqualTo(240));
+            Assert.That(cpi.BPMMinimum, Is.EqualTo(120));
+        }
+
+        [Test]
         public void TestAddRedundantTiming()
         {
             var cpi = new ControlPointInfo();

@@ -696,6 +696,29 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void TestImportAspire19Zz()
+        {
+            RunTestWithRealmAsync(async (realm, storage) =>
+            {
+                var importer = new BeatmapImporter(storage, realm);
+                using var store = new RealmRulesetStore(realm, storage);
+                using var archiveStream = TestResources.OpenResource("Archives/19ZZ-Aspire.osz");
+
+                var notification = new ImportProgressNotification();
+                var imported = await importer.Import(notification, new[] { new ImportTask(archiveStream, "19ZZ-Aspire.osz") });
+
+                Assert.That(notification.State, Is.EqualTo(ProgressNotificationState.Completed));
+                Assert.That(imported, Has.Count.EqualTo(1));
+                imported.Single().PerformRead(beatmapSet =>
+                {
+                    Assert.That(beatmapSet.Metadata.Title, Is.EqualTo("19ZZ"));
+                    Assert.That(beatmapSet.Beatmaps, Has.Count.EqualTo(1));
+                    Assert.That(beatmapSet.Beatmaps.Single().DifficultyName, Is.EqualTo("Aspire"));
+                });
+            });
+        }
+
+        [Test]
         public void TestRollbackOnFailure()
         {
             RunTestWithRealmAsync(async (realm, storage) =>

@@ -95,6 +95,24 @@ namespace osu.Game.Tests.Beatmaps
             Assert.That(beatmap.HitObjects, Has.All.Matches<HitObject>(o => o?.GetPlayableEndTime() >= start && o.GetPlayableEndTime() <= end));
         }
 
+        [TestCase(double.NaN)]
+        [TestCase(double.PositiveInfinity)]
+        [TestCase(double.NegativeInfinity)]
+        [TestCase(2_147_483_647d)]
+        public void TestNonFiniteEndTimeDoesNotExtendBounds(double duration)
+        {
+            var beatmap = new Beatmap
+            {
+                HitObjects =
+                {
+                    new Spinner { StartTime = 1_000, Duration = duration },
+                }
+            };
+
+            Assert.That(beatmap.CalculatePlayableBounds(), Is.EqualTo((1_000, 1_000)));
+            Assert.That(beatmap.CalculatePlayableLength(), Is.Zero);
+        }
+
         private static Slider createSlider()
         {
             var slider = new Slider

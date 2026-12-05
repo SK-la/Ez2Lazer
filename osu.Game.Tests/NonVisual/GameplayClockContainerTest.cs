@@ -23,6 +23,16 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(gameplayClock.GetTrueGameplayRate(), Is.EqualTo(2));
         }
 
+        [TestCase(-2147481848, 167714, 450, false)]
+        [TestCase(30000, 167714, 450, true)]
+        [TestCase(1500, 0, 450, false)]
+        public void TestClassicIntroSkipAvailability(int firstObjectStartTime, int leadInTime, int firstObjectPreempt, bool expected)
+        {
+            Assert.That(
+                MasterGameplayClockContainer.IsClassicIntroSkipAvailable(firstObjectStartTime, leadInTime, firstObjectPreempt),
+                Is.EqualTo(expected));
+        }
+
         private partial class TestGameplayClockContainer : GameplayClockContainer
         {
             public TestGameplayClockContainer(IClock underlyingClock)

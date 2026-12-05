@@ -35,6 +35,16 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
+        public void TestLargeBeatLengthStaysAboveTheNormalCeiling()
+        {
+            Slider clamped = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,100000000,4,2,0,60,1,0", applyAspire: false);
+            Slider restored = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,100000000,4,2,0,60,1,0", applyAspire: true);
+
+            Assert.That(clamped.Velocity, Is.EqualTo(100 * 1.4 / 600000).Within(0.000001));
+            Assert.That(restored.Velocity, Is.EqualTo(100 * 1.4 / 100000000).Within(0.000000001));
+        }
+
+        [Test]
         public void TestGreenLineVelocityIsUnchangedWithoutAspire()
         {
             // 1.5x 对应拍长 -100/1.5。解码器必须存该比值；10–1000 钳制稍后发生。
@@ -59,6 +69,16 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
+        public void TestNanRedTimingUsesStableFallbackVelocity()
+        {
+            Slider slider = loadSlider("0,0,1000,2,0,L|100:0,1,100", "0,NaN,4,2,0,60,1,0");
+
+            Assert.That(slider.GenerateTicks, Is.False);
+            Assert.That(slider.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
+            Assert.That(slider.Duration, Is.EqualTo(714));
+        }
+
+        [Test]
         public void TestDuplicateAnchorBezierIsASpike()
         {
             // 与 stable 保留的接合相同：重复锚点开始下一段二次曲线，离开再回来。
@@ -72,13 +92,33 @@ namespace osu.Game.Rulesets.Osu.Tests
         }
 
         [Test]
-        public void TestOutOfRangeEndTimeIsAlreadyOver()
+        public void TestOutOfRangeEndTimeUsesClassicIntegerConversion()
         {
             Slider slider = loadSlider("0,0,66175,2,0,L|1000000000:0,1,2000000000");
 
-            Assert.That(slider.StableRevealEndTime, Is.EqualTo(int.MinValue));
-            Assert.That(slider.RevealEndTimeWrapsUnderStableRules, Is.True);
-            Assert.That(slider.EndTime, Is.GreaterThan(slider.StartTime));
+            Assert.That(slider.EndTime, Is.EqualTo(expectedClassicEndTime(slider)));
+            Assert.That(slider.EndTime, Is.EqualTo(int.MinValue));
+            Assert.That(slider.StableRevealEndTime, Is.EqualTo(slider.EndTime));
+            Assert.That(slider.EndTime, Is.InRange(int.MinValue, int.MaxValue));
+            Assert.That(slider.RevealEndTimeWrapsUnderStableRules, Is.EqualTo(slider.EndTime <= slider.StartTime));
+        }
+
+        [Test]
+        public void TestPositiveInfiniteBeatLengthUsesClassicSliderTiming()
+        {
+            const string timingPoints = "1000,∞,4,2,0,60,1,0";
+            const string hitObject = "0,0,1000,2,0,L|10:0,1,10";
+
+            Slider ordinary = loadSlider(hitObject, timingPoints, applyAspire: false);
+            Slider classic = loadSlider(hitObject, timingPoints, applyAspire: true);
+
+            Assert.That(ordinary.Velocity, Is.EqualTo(100 * 1.4).Within(0.0001));
+            Assert.That(classic.Velocity, Is.Zero);
+            Assert.That(classic.EndTime, Is.EqualTo(expectedClassicEndTime(classic)));
+            Assert.That(classic.EndTime, Is.EqualTo(int.MinValue));
+            Assert.That(double.IsFinite(classic.EndTime), Is.True);
+            Assert.That(classic.NestedHitObjects.All(nested => double.IsFinite(nested.StartTime)), Is.True);
+            Assert.That(classic.TailCircle!.StartTime, Is.EqualTo(classic.EndTime));
         }
 
         [Test]
@@ -141,11 +181,12 @@ namespace osu.Game.Rulesets.Osu.Tests
             Assert.That(first.Duration, Is.GreaterThan(4000));
             Assert.That(second.Duration, Is.GreaterThan(2000));
             Assert.That(first.Path.CalculatedPath.Count, Is.GreaterThan(1000));
-            // 此处红线约 1e-6 ms。还原后这条 2e11 路径大约持续一秒，而非拍长被地板到 0.6 时的数天。
-            // 边界仍不能成为视口。
+            // 这条约 2.4e11 单位的路径在其红线下按 stable 逐段累计约持续 20 分钟；
+            // 端点仍在 classic 整数时间范围内，边界不能成为视口。
             Vector2 linearSize = bounds(linear.Path.CalculatedPath);
 
-            Assert.That(linear.Duration, Is.GreaterThan(0).And.LessThan(5000));
+            Assert.That(linear.Duration, Is.EqualTo(1_199_999));
+            Assert.That(linear.EndTime, Is.EqualTo(expectedClassicEndTime(linear)));
             Assert.That(linear.RevealEndTimeWrapsUnderStableRules, Is.False);
             Assert.That(StableViewportBody.IsRejected(linearSize, pixelsPerUnit: 1f), Is.True);
 
@@ -280,6 +321,26 @@ SliderTickRate:1
             return max - min;
         }
 
+        private static int expectedClassicEndTime(Slider slider)
+        {
+            double accumulatedEndTime = slider.StartTime;
+            var path = new List<Vector2>();
+            slider.Path.GetStableRasterPath(path, 0, 1);
+
+            for (int span = 0; span < slider.SpanCount(); span++)
+            {
+                for (int i = 1; i < path.Count; i++)
+                {
+                    float segmentLength = Vector2.Distance(path[i - 1], path[i]);
+                    accumulatedEndTime += (double)(1000f * segmentLength) / slider.Velocity;
+                }
+            }
+
+            return !double.IsFinite(accumulatedEndTime) || accumulatedEndTime < int.MinValue || accumulatedEndTime > int.MaxValue
+                ? int.MinValue
+                : (int)accumulatedEndTime;
+        }
+
         private static string? findArtifact()
         {
             foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
@@ -292,7 +353,7 @@ SliderTickRate:1
 
                     if (Directory.Exists(candidate))
                     {
-                        string[] files = Directory.GetFiles(candidate, "*.osu", SearchOption.AllDirectories);
+                        string[] files = Directory.GetFiles(candidate, "*FM Synthesis Experiment*.osu", SearchOption.AllDirectories);
 
                         if (files.Length > 0)
                             return files[0];

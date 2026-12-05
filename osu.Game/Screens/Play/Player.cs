@@ -11,6 +11,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
+using osu.Framework.Audio.Track;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -42,6 +43,7 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Screens.Backgrounds;
@@ -116,6 +118,8 @@ namespace osu.Game.Screens.Play
 
         private bool isRestarting;
         private bool skipExitTransition;
+        private Track gameplayCompletionTrack;
+        private bool completedAtNaturalTrackEnd;
 
         // 公开以供外部检查当前状态。
         public readonly Bindable<bool> StoryboardReplacesBackground = new Bindable<bool>();
@@ -542,7 +546,14 @@ namespace osu.Game.Screens.Play
             IsBreakTime.BindValueChanged(onBreakTimeChanged, true);
         }
 
-        protected virtual GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart) => new MasterGameplayClockContainer(beatmap, gameplayStart);
+        protected virtual GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)
+        {
+            double? firstObjectTimePreempt = DrawableRuleset.Objects.FirstOrDefault() is IHasTimePreempt firstObject
+                ? firstObject.TimePreempt
+                : null;
+
+            return new MasterGameplayClockContainer(beatmap, gameplayStart, DrawableRuleset.Mods.Any(m => m is IUseClassicGameplayStartTime), firstObjectTimePreempt);
+        }
 
         private Drawable createUnderlayComponents(WorkingBeatmap working)
         {
@@ -657,6 +668,9 @@ namespace osu.Game.Screens.Play
                     },
                 },
             };
+
+            if (GameplayClockContainer is MasterGameplayClockContainer { CanSkipIntro: false })
+                SkipIntroOverlay.Expire();
 
             if (!Configuration.AllowSkipping || !DrawableRuleset.AllowGameplayOverlays)
             {
@@ -895,6 +909,13 @@ namespace osu.Game.Screens.Play
         {
             if (isDisposing)
             {
+                if (gameplayCompletionTrack != null)
+                {
+                    gameplayCompletionTrack.Completed -= onGameplayTrackCompleted;
+                    GameplayClockContainer.OnSeek -= onGameplayClockSeek;
+                    gameplayCompletionTrack = null;
+                }
+
                 playfieldWeatherSettings?.Dispose();
 
                 LatencyTracker?.Dispose();
@@ -987,6 +1008,37 @@ namespace osu.Game.Screens.Play
         /// </summary>
         private Task<ScoreInfo> prepareScoreForDisplayTask;
 
+        private void onGameplayTrackCompleted()
+        {
+            Scheduler.Add(() =>
+            {
+                Track track = gameplayCompletionTrack;
+
+                if (track == null || !track.HasCompleted || isRestarting || completedAtNaturalTrackEnd || !this.IsCurrentScreen())
+                    return;
+
+                completedAtNaturalTrackEnd = true;
+                checkScoreCompleted();
+            });
+        }
+
+        private void onGameplayClockSeek()
+        {
+            if (!completedAtNaturalTrackEnd || gameplayCompletionTrack?.HasCompleted != false)
+                return;
+
+            completedAtNaturalTrackEnd = false;
+
+            resultsDisplayDelegate?.Cancel();
+            resultsDisplayDelegate = null;
+
+            GameplayState.HasPassed = false;
+            ValidForResume = true;
+            skipOutroOverlay.Hide();
+
+            SchedulerAfterChildren.Add(checkScoreCompleted);
+        }
+
         /// <summary>
         /// Handles changes in player state which may progress the completion of gameplay / this screen's lifetime.
         /// </summary>
@@ -1008,7 +1060,7 @@ namespace osu.Game.Screens.Play
             // Currently, even if this scenario is hit, prepareAndImportScoreAsync has already been queued (and potentially run).
             // In the scenarios above, this is a non-issue, but it still feels a bit convoluted to have to cancel in this method.
             // Maybe this can be improved with further refactoring.
-            if (!ScoreProcessor.HasCompleted.Value)
+            if (!ScoreProcessor.HasCompleted.Value && !completedAtNaturalTrackEnd)
             {
                 EzOsuGame.Diagnostics.EzTimingTrace.Record("CheckScoreCompleted.Revert", "HasCompleted=false – cancelling delegate, resetting HasPassed");
                 resultsDisplayDelegate?.Cancel();
@@ -1120,7 +1172,7 @@ namespace osu.Game.Screens.Play
         /// Queue the results screen for display.
         /// </summary>
         /// <remarks>
-        /// A final display will only occur once all work is completed in <see cref="PrepareScoreForResultsAsync"/>. This means that even after calling this method, the results screen will never be shown until <see cref="JudgementProcessor.HasCompleted">ScoreProcessor.HasCompleted</see> becomes <see langword="true"/>.
+        /// A final display will only occur once all work is completed in <see cref="PrepareScoreForResultsAsync"/>. This means that even after calling this method, the results screen will never be shown until <see cref="JudgementProcessor.HasCompleted">ScoreProcessor.HasCompleted</see> becomes <see langword="true"/>, or an opted-in mod completes gameplay at the natural end of the audio track.
         /// </remarks>
         /// <param name="withDelay">Whether a minimum delay (<see cref="RESULTS_DISPLAY_DELAY"/>) should be added before the screen is displayed.</param>
         private void progressToResults(bool withDelay)
@@ -1230,7 +1282,7 @@ namespace osu.Game.Screens.Play
 
             // We do not want to import the score in cases where we don't show results
             bool canShowResults = Configuration.ShowResults && GameplayState.HasPassed
-                                                            && (ScoreProcessor.HasCompleted.Value || ezForceResultsImport);
+                                                            && (ScoreProcessor.HasCompleted.Value || ezForceResultsImport || completedAtNaturalTrackEnd);
 
             // [Ez] Trace the canShowResults decision to expose HasCompleted race conditions.
             EzOsuGame.Diagnostics.EzTimingTrace.Record(
@@ -1485,6 +1537,13 @@ namespace osu.Game.Screens.Play
             updateGameplayState();
 
             GameplayClockContainer.FadeInFromZero(750, Easing.OutQuint);
+
+            if (GameplayState.Mods.OfType<ICompleteGameplayOnTrackEnd>().Any())
+            {
+                gameplayCompletionTrack = Beatmap.Value.Track;
+                gameplayCompletionTrack.Completed += onGameplayTrackCompleted;
+                GameplayClockContainer.OnSeek += onGameplayClockSeek;
+            }
 
             StartGameplay();
             OnGameplayStarted?.Invoke();

@@ -12,6 +12,8 @@ using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Overlays;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Storyboards;
 
 namespace osu.Game.Screens.Play
@@ -58,6 +60,8 @@ namespace osu.Game.Screens.Play
 
         private Track track;
 
+        public bool CanSkipIntro { get; }
+
         [Resolved]
         private MusicController musicController { get; set; } = null!;
 
@@ -66,14 +70,46 @@ namespace osu.Game.Screens.Play
         /// </summary>
         /// <param name="working">The beatmap to be used for time and metadata references.</param>
         /// <param name="gameplayStartTime">The latest time which should be used when introducing gameplay. Will be used when skipping forward.</param>
-        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime)
+        public MasterGameplayClockContainer(WorkingBeatmap working, double gameplayStartTime, bool useClassicGameplayStartTime = false, double? firstObjectTimePreempt = null)
             : base(working.Track, applyOffsets: true, requireDecoupling: true)
         {
             beatmap = working.Beatmap;
             track = working.Track;
 
             GameplayStartTime = gameplayStartTime;
-            StartTime = findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
+            StartTime = useClassicGameplayStartTime
+                ? findClassicStartTime(beatmap, working.Storyboard, firstObjectTimePreempt)
+                : findEarliestStartTime(gameplayStartTime, beatmap, working.Storyboard);
+
+            CanSkipIntro = !useClassicGameplayStartTime
+                           || beatmap.HitObjects.FirstOrDefault() is HitObject first
+                           && IsClassicIntroSkipAvailable(unchecked((int)first.StartTime), unchecked((int)-StartTime), unchecked((int)(firstObjectTimePreempt ?? 0)));
+        }
+
+        internal static bool IsClassicIntroSkipAvailable(int firstObjectStartTime, int leadInTime, int firstObjectPreempt, int audioStartTime = 0)
+        {
+            int skipBoundary = unchecked(firstObjectStartTime - 2000);
+            int earliestStart = Math.Min(audioStartTime, unchecked(-leadInTime));
+            int availableTime = unchecked(skipBoundary - earliestStart);
+            int requiredTime = unchecked(1200 + firstObjectPreempt);
+
+            return availableTime > requiredTime;
+        }
+
+        private static double findClassicStartTime(IBeatmap beatmap, Storyboard storyboard, double? firstObjectTimePreempt)
+        {
+            int leadInTime = unchecked((int)beatmap.AudioLeadIn);
+            int firstEventTime = unchecked((int)(storyboard.EarliestEventTime ?? 0));
+            leadInTime = Math.Max(unchecked(-firstEventTime), leadInTime);
+
+            if (beatmap.HitObjects.FirstOrDefault() is HitObject first)
+            {
+                int minimumStartTime = Math.Max(1800, unchecked((int)(firstObjectTimePreempt ?? (first is IHasTimePreempt hasTimePreempt ? hasTimePreempt.TimePreempt : 1800))));
+                int requiredLeadIn = unchecked(minimumStartTime - unchecked((int)first.StartTime));
+                leadInTime = Math.Max(requiredLeadIn, leadInTime);
+            }
+
+            return unchecked(-leadInTime);
         }
 
         private static double findEarliestStartTime(double gameplayStartTime, IBeatmap beatmap, Storyboard storyboard)
