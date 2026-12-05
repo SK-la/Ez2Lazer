@@ -7,7 +7,9 @@ using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Skills;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Utils;
 
 namespace osu.Game.EzOsuGame.Skills.PPP
 {
@@ -60,12 +62,21 @@ namespace osu.Game.EzOsuGame.Skills.PPP
 
                 IReadOnlyList<Mod> modList = mods ?? Array.Empty<Mod>();
                 var playable = EzPlayableBeatmapCache.GetShared(working, beatmapInfo.Ruleset, modList);
-                var skills = engine.CalculateChart(playable, modList);
+                double clockRate = ModUtils.CalculateRateWithMods(modList);
+                EzNativeSkillAnalysis.SystemPackResult pack = EzNativeSkillAnalysis.PppPack(playable, clockRate, rulesetId);
 
-                double? star = skills.TryGetValue(EzPPPSkillCatalog.STAR_RATING, out double starValue) && starValue > 0 ? starValue : null;
-                double? pp = null;
+                if (pack.Unrateable)
+                    return new EzPppMaintenanceSection.Skipped();
 
-                if (star != null)
+                var skills = pack.Axes.Count > 0 ? pack.Axes : engine.CalculateChart(playable, modList);
+                double? star = pack.StarRating is double packStar && packStar > 0
+                    ? packStar
+                    : skills.TryGetValue(EzPPPSkillCatalog.STAR_RATING, out double starValue) && starValue > 0 ? starValue : null;
+                double? pp = pack.PerformancePoints is double packPp && packPp > 0
+                    ? packPp
+                    : null;
+
+                if (pp == null && star != null)
                 {
                     double computed = EzPPPPerformanceCalculators.Calculate(rulesetId, skills, playable, modList, 1);
                     pp = computed > 0 ? computed : null;

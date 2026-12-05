@@ -129,13 +129,13 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             => snapshot(keyCount, rate(chart, keyCount, overallDifficulty, clockRate));
 
         /// <summary>
-        /// Total star rating and the SR4 breakdown from one native call.
+        /// Total star rating, Sunny PP, and the SR4 breakdown from one native chart-system pack.
         /// </summary>
-        internal static (double Sr, EzManiaSR4PatternSnapshot PatternSnapshot) CalculateSRWithPatternSnapshot(EzManiaChartInput chart, int keyCount,
+        internal static (double Sr, EzManiaSR4PatternSnapshot PatternSnapshot, double? Pp) CalculateSRWithPatternSnapshot(EzManiaChartInput chart, int keyCount,
                                                                                                                 double overallDifficulty, double clockRate = 1.0)
         {
             EzNativeSkillAnalysis.SrBreakdown rated = rate(chart, keyCount, overallDifficulty, clockRate);
-            return (rated.StarRating, snapshot(keyCount, rated));
+            return (rated.StarRating, snapshot(keyCount, rated), rated.PerformancePoints);
         }
 
         private static EzNativeSkillAnalysis.SrBreakdown rate(EzManiaChartInput chart, int keyCount, double overallDifficulty, double clockRate)

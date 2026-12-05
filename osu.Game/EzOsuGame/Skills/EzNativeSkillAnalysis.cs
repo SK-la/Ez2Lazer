@@ -4,12 +4,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Threading;
 using Ez2LazerSkillAnalyzer;
+using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.SSR;
+using osu.Game.EzOsuGame.Statistics;
 
 namespace osu.Game.EzOsuGame.Skills
 {
@@ -18,6 +21,8 @@ namespace osu.Game.EzOsuGame.Skills
     /// </summary>
     internal static class EzNativeSkillAnalysis
     {
+        private const int unrateable_status = -6;
+
         internal readonly record struct SrBreakdown(
             double StarRating,
             double Bracket,
@@ -25,59 +30,52 @@ namespace osu.Game.EzOsuGame.Skills
             double Burst,
             double LongNoteUsage,
             double LongNoteRelease,
-            double Anchor);
+            double Anchor,
+            double? PerformancePoints = null);
+
+        internal readonly record struct SystemPackResult(
+            IReadOnlyDictionary<string, double> Axes,
+            IReadOnlyDictionary<string, double> Tags,
+            double? StarRating,
+            double? PerformancePoints,
+            bool Unrateable);
 
         /// <summary>
-        /// Sunny SR and the six persisted component stars. Note times are scaled by <paramref name="clockRate"/>
-        /// before the native call, which has no clock-rate argument of its own.
+        /// Sunny chart pack (axes + tags + SR/PP). Prefer this over composing note-array SR with host PP.
         /// </summary>
         public static SrBreakdown SunnySr(EzManiaChartInput chart, int keyCount, double overallDifficulty, double clockRate, EzSSRTuning tuning)
         {
             ArgumentNullException.ThrowIfNull(chart);
+            _ = overallDifficulty;
+            _ = tuning;
 
-            double[]? cross = CrossMatrixProvider.GetMatrix(keyCount);
-
-            if (cross == null)
+            if (CrossMatrixProvider.GetMatrix(keyCount) == null)
                 throw new NotSupportedException($"Key mode {keyCount}k is not supported by the SR algorithm.");
 
             if (chart.Notes.Count == 0)
                 return default;
 
-            double scale = double.IsFinite(clockRate) && clockRate > 0 ? clockRate : 1;
-            var notes = new SrNote[chart.Notes.Count];
-
-            for (int i = 0; i < notes.Length; i++)
-            {
-                EzManiaNote note = chart.Notes[i];
-                int column = Math.Clamp(note.Column, 0, keyCount - 1);
-                int head = (int)Math.Round(note.TimeMs / scale);
-                int tail = note.IsHold ? (int)Math.Round(note.EndTimeMs / scale) : -1;
-
-                if (tail <= head)
-                    tail = -1;
-
-                notes[i] = new SrNote(column, head, tail);
-            }
-
-            SrResult result;
-
             try
             {
-                result = SkillAnalyzer.SR(notes, keyCount, overallDifficulty, new SrConfig(tuning.RescaleThreshold, tuning.LnMultiplier), cross);
+                ChartSystemPack pack = SkillAnalyzer.Ssr(encodeChart(chart, resolveBpm(chart)), normalizeRate(clockRate));
+                return new SrBreakdown(
+                    pack.StarRating ?? 0,
+                    axisValue(pack, "bracket"),
+                    axisValue(pack, "jack"),
+                    axisValue(pack, "burst"),
+                    axisValue(pack, "ln_hold"),
+                    axisValue(pack, "ln_release"),
+                    axisValue(pack, "anchor"),
+                    pack.PerformancePoints);
+            }
+            catch (Exception e) when (isUnrateable(e))
+            {
+                return new SrBreakdown(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
             }
             catch (Exception e) when (isNativeFailure(e))
             {
                 return new SrBreakdown(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
             }
-
-            return new SrBreakdown(
-                result.StarRating,
-                component(result, 0),
-                component(result, 1),
-                component(result, 2),
-                component(result, 3),
-                component(result, 4),
-                component(result, 5));
         }
 
         /// <summary>
@@ -116,13 +114,108 @@ namespace osu.Game.EzOsuGame.Skills
         }
 
         /// <summary>
-        /// Chart-baseline Mina axes. Rows are re-encoded as a mania chart because the package reads `.osu` bytes.
+        /// Chart-baseline Mina pack. Rows are re-encoded as a mania chart because the package reads `.osu` bytes.
         /// </summary>
+        public static SystemPackResult MinaChartPack(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate)
+        {
+            try
+            {
+                return fromPack(SkillAnalyzer.Mina(encodeRows(notes, keyCount), normalizeRate(rate)));
+            }
+            catch (Exception e) when (isUnrateable(e))
+            {
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
+            }
+        }
+
         public static EzMinaSkillAxisData MinaChart(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate)
         {
-            byte[] beatmap = encodeRows(notes, keyCount);
-            MinaAxes axes = SkillAnalyzer.MinaAxes(beatmap, rate);
-            return new EzMinaSkillAxisData(axes.Overall, axes.Stream, axes.Jumpstream, axes.Handstream, axes.Stamina, axes.Jack, axes.Chordjack, axes.Technical);
+            SystemPackResult pack = MinaChartPack(notes, keyCount, rate);
+
+            if (pack.Unrateable)
+                return default;
+
+            return new EzMinaSkillAxisData(
+                pack.Axes.GetValueOrDefault("overall"),
+                pack.Axes.GetValueOrDefault("stream"),
+                pack.Axes.GetValueOrDefault("jumpstream"),
+                pack.Axes.GetValueOrDefault("handstream"),
+                pack.Axes.GetValueOrDefault("stamina"),
+                pack.Axes.GetValueOrDefault("jack"),
+                pack.Axes.GetValueOrDefault("chordjack"),
+                pack.Axes.GetValueOrDefault("tech"));
+        }
+
+        public static SystemPackResult KeyPatternPack(EzManiaChartInput chart, double rate)
+        {
+            ArgumentNullException.ThrowIfNull(chart);
+
+            try
+            {
+                return fromPack(SkillAnalyzer.KeyPattern(encodeChart(chart, resolveBpm(chart)), normalizeRate(rate)));
+            }
+            catch (Exception e) when (isUnrateable(e))
+            {
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
+            }
+        }
+
+        public static SystemPackResult PppPack(IBeatmap beatmap, double rate, int rulesetId)
+        {
+            ArgumentNullException.ThrowIfNull(beatmap);
+
+            try
+            {
+                return fromPack(SkillAnalyzer.Ppp(encodePlayable(beatmap), normalizeRate(rate), rulesetId));
+            }
+            catch (Exception e) when (isUnrateable(e))
+            {
+                return new SystemPackResult(emptyAxes(), emptyAxes(), null, null, Unrateable: true);
+            }
+        }
+
+        public static byte[] EncodePlayable(IBeatmap beatmap) => encodePlayable(beatmap);
+
+        private static SystemPackResult fromPack(ChartSystemPack pack)
+        {
+            var axes = new Dictionary<string, double>(pack.Axes.Count, StringComparer.Ordinal);
+            var tags = new Dictionary<string, double>(pack.Tags.Count, StringComparer.Ordinal);
+
+            for (int i = 0; i < pack.Axes.Count; i++)
+                axes[pack.Axes[i].SkillId] = pack.Axes[i].Value;
+
+            for (int i = 0; i < pack.Tags.Count; i++)
+                tags[pack.Tags[i].TagId] = pack.Tags[i].Value;
+
+            return new SystemPackResult(axes, tags, pack.StarRating, pack.PerformancePoints, Unrateable: false);
+        }
+
+        private static IReadOnlyDictionary<string, double> emptyAxes()
+            => new Dictionary<string, double>(StringComparer.Ordinal);
+
+        private static double axisValue(ChartSystemPack pack, string skillId)
+        {
+            for (int i = 0; i < pack.Axes.Count; i++)
+            {
+                if (string.Equals(pack.Axes[i].SkillId, skillId, StringComparison.Ordinal))
+                    return pack.Axes[i].Value;
+            }
+
+            return 0;
+        }
+
+        private static double normalizeRate(double rate)
+            => double.IsFinite(rate) && rate > 0 ? rate : 1;
+
+        private static bool isUnrateable(Exception e)
+        {
+            for (Exception? current = e; current != null; current = current.InnerException)
+            {
+                if (current is AnalyzerException analyzer && analyzer.StatusCode == unrateable_status)
+                    return true;
+            }
+
+            return false;
         }
 
         private static bool isNativeFailure(Exception e)
@@ -136,8 +229,11 @@ namespace osu.Game.EzOsuGame.Skills
             return false;
         }
 
-        private static double component(SrResult result, int index)
-            => index < result.Components.Length ? result.Components[index] : 0;
+        private static byte[] encodePlayable(IBeatmap beatmap)
+        {
+            using MemoryStream stream = BeatmapExportUtils.EncodeToStream(beatmap, null);
+            return stream.ToArray();
+        }
 
         private static double resolveBpm(EzManiaChartInput chart)
         {
