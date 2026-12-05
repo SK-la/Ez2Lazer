@@ -39,7 +39,10 @@ namespace osu.Game.Screens.Select
                     if (IsLoaded)
                     {
                         updateStatistics();
-                        updateTinyStatistics();
+                        tinyStatisticsNeedUpdate = true;
+
+                        if (displayedTinyStatistics)
+                            updateTinyStatistics();
                     }
                 }
             }
@@ -106,16 +109,20 @@ namespace osu.Game.Screens.Select
             private LocalisationManager localisations { get; set; } = null!;
 
             private IBindable<LocalisationParameters>? localisationParameters;
+            private bool tinyStatisticsNeedUpdate = true;
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
 
                 localisationParameters = localisations.CurrentParameters.GetBoundCopy();
-                localisationParameters.BindValueChanged(_ => updateStatisticsSizing());
+                localisationParameters.BindValueChanged(_ =>
+                {
+                    tinyStatisticsNeedUpdate = true;
+                    updateStatisticsSizing();
+                });
 
                 updateStatistics();
-                updateTinyStatistics();
             }
 
             protected override void Update()
@@ -138,6 +145,9 @@ namespace osu.Game.Screens.Select
 
                 float flowWidth = statisticsFlow[0].Width * statisticsFlow.Count + statisticsFlow.Spacing.X * (statisticsFlow.Count - 1);
                 bool tiny = !autoSize && DrawWidth < flowWidth - 20;
+
+                if (tiny && tinyStatisticsNeedUpdate)
+                    updateTinyStatistics();
 
                 if (displayedTinyStatistics != tiny)
                 {
@@ -214,6 +224,7 @@ namespace osu.Game.Screens.Select
                         Colour = colourProvider.Content1,
                     },
                 }).ToArray();
+                tinyStatisticsNeedUpdate = false;
             }
         }
     }

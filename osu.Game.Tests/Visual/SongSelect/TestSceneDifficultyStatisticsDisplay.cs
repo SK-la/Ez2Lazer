@@ -67,7 +67,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("set empty", () => display.Statistics = Array.Empty<BeatmapTitleWedge.StatisticDifficulty.Data>());
             AddAssert("no statistics", () => !display.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().Any());
-            AddAssert("no tiny statistics", () => !display.ChildrenOfType<GridContainer>().Single().Content.Any());
+            AddAssert("no tiny statistics", () => display.ChildrenOfType<GridContainer>().Single().Content?.Any() != true);
         }
 
         [Test]
@@ -89,10 +89,12 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddAssert("statistics visible", () => display.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().First().Parent!.Alpha == 1);
             AddAssert("tiny statistics hidden", () => display.ChildrenOfType<GridContainer>().Last().Alpha == 0);
+            AddAssert("tiny statistics are not built for the wide layout", () => display.ChildrenOfType<GridContainer>().Last().Content?.Any() != true);
 
             AddStep("shrink width", () => displayContainer.Width = 100);
             AddAssert("statistics hidden", () => display.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().First().Parent!.Alpha == 0);
             AddUntilStep("tiny statistics displayed", () => display.ChildrenOfType<GridContainer>().Last().Alpha == 1);
+            AddAssert("tiny statistics are built on demand", () => display.ChildrenOfType<GridContainer>().Last().Content?.Count == 3);
         }
 
         [Test]
@@ -100,6 +102,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddAssert("statistics visible", () => display.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().First().Parent!.Alpha == 1);
             AddAssert("tiny statistics hidden", () => display.ChildrenOfType<GridContainer>().Last().Alpha == 0);
+            AddAssert("auto-sized layout does not build tiny statistics", () => display.ChildrenOfType<GridContainer>().Last().Content?.Any() != true);
 
             AddStep("set too many statistics", () => display.Statistics = new[]
             {
