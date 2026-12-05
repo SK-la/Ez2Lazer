@@ -325,7 +325,8 @@ namespace osu.Game.EzOsuGame.Analysis
                                                                 IRulesetInfo? rulesetInfo = null,
                                                                 IEnumerable<Mod>? mods = null,
                                                                 CancellationToken cancellationToken = default,
-                                                                int computationDelay = 0)
+                                                                int computationDelay = 0,
+                                                                bool includeStoredSlice = true)
         {
             rulesetInfo ??= beatmapInfo.Ruleset;
 
@@ -333,10 +334,10 @@ namespace osu.Game.EzOsuGame.Analysis
                 || ((rulesetInfo as RulesetInfo) ?? localBeatmapInfo.Ruleset) is not { } localRulesetInfo)
                 return Task.FromResult<EzAnalysisResult?>(null);
 
-            return resolveAsync(new EzAnalysisLookupCache(localBeatmapInfo, localRulesetInfo, mods), cancellationToken, computationDelay);
+            return resolveAsync(new EzAnalysisLookupCache(localBeatmapInfo, localRulesetInfo, mods), cancellationToken, computationDelay, includeStoredSlice);
         }
 
-        private async Task<EzAnalysisResult?> resolveAsync(EzAnalysisLookupCache lookup, CancellationToken cancellationToken, int computationDelay)
+        private async Task<EzAnalysisResult?> resolveAsync(EzAnalysisLookupCache lookup, CancellationToken cancellationToken, int computationDelay, bool includeStoredSlice)
         {
             var key = keyOf(lookup);
 
@@ -351,7 +352,8 @@ namespace osu.Game.EzOsuGame.Analysis
                     return dynamicAnalysis;
             }
 
-            if (!analysisDatabase.IsSqliteAnalysisEnabled
+            if (!includeStoredSlice
+                || !analysisDatabase.IsSqliteAnalysisEnabled
                 || !EzAnalysisDatabase.CanUseStoredAnalysis(lookup.BeatmapInfo, lookup.Ruleset, lookup.OrderedMods))
                 return null;
 
@@ -1006,10 +1008,10 @@ namespace osu.Game.EzOsuGame.Analysis
                                     int computationDelay = 0)
         {
             // Live pass 仍等 computationDelay。这之前先把已落库的 KPS 填上，避免面板先空白。
-            if (UseLivePass)
-                publishStoredSlicePreview(bindable, beatmapInfo, rulesetInfo, mods, cancellationToken);
+            // 预览已经在读切片时，这里不再读第二遍，避免空的 live pass 把同一次查询排进调度器。
+            bool slicePreviewStarted = UseLivePass && publishStoredSlicePreview(bindable, beatmapInfo, rulesetInfo, mods, cancellationToken);
 
-            GetAnalysisAsync(beatmapInfo, rulesetInfo, mods, cancellationToken, computationDelay)
+            GetAnalysisAsync(beatmapInfo, rulesetInfo, mods, cancellationToken, computationDelay, includeStoredSlice: !slicePreviewStarted)
                 .ContinueWith(task =>
                 {
                     Schedule(() =>
@@ -1032,27 +1034,27 @@ namespace osu.Game.EzOsuGame.Analysis
                 }, cancellationToken);
         }
 
-        private void publishStoredSlicePreview(BindableBeatmapEzAnalysis bindable,
+        private bool publishStoredSlicePreview(BindableBeatmapEzAnalysis bindable,
                                                BeatmapInfo beatmapInfo,
                                                IRulesetInfo? rulesetInfo,
                                                IEnumerable<Mod>? mods,
                                                CancellationToken cancellationToken)
         {
             if (!analysisDatabase.IsSqliteAnalysisEnabled)
-                return;
+                return false;
 
             rulesetInfo ??= beatmapInfo.Ruleset;
 
             if (((rulesetInfo as RulesetInfo) ?? beatmapInfo.Ruleset) is not { } localRuleset)
-                return;
+                return false;
 
             if (!EzAnalysisDatabase.CanUseStoredAnalysis(beatmapInfo, localRuleset, mods))
-                return;
+                return false;
 
             IReadOnlyList<Mod>? modList = mods as IReadOnlyList<Mod> ?? mods?.ToArray();
 
             if (TryGet(beatmapInfo, modList) != null)
-                return;
+                return false;
 
             var sliceLookup = new EzAnalysisLookupCache(beatmapInfo, localRuleset, mods);
 
@@ -1069,6 +1071,8 @@ namespace osu.Game.EzOsuGame.Analysis
                         bindable.Value = slice.Value;
                 });
             }, cancellationToken);
+
+            return true;
         }
 
         private void onSongSelectSkillFiltersInvalidated() => Scheduler.AddOnce(refreshTrackedSkillTags);

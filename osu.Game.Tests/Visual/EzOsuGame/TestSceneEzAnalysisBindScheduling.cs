@@ -255,6 +255,42 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddAssert("cancelled request did not start the live pass", () => probe!.LivePassStartedTimestamp < 0);
         }
 
+        [Test]
+        public void TestStoredSliceRemainsWhenLivePassReturnsNothing()
+        {
+            const int delay = 200;
+            long arrivedAt = -1;
+
+            AddStep("load probe that yields no live pass", () =>
+            {
+                probe?.Expire();
+                probe = new ProbeCache(returnLiveResult: false);
+                LoadComponentAsync(probe, Add);
+            });
+
+            AddUntilStep("probe loaded", () => probe!.IsLoaded);
+
+            AddStep("bind stored slice", () =>
+            {
+                var beatmap = prepareChart();
+                store.Store(beatmap, createSlice(3, 19));
+
+                arrivedAt = -1;
+                bound = probe!.GetBindableAnalysis(beatmap, CancellationToken.None, delay);
+                immediateMax = bound.Value.MaxKps;
+                bound.BindValueChanged(change =>
+                {
+                    if (change.NewValue.MaxKps == 19 && columnCount(change.NewValue, 4) == 10 && arrivedAt < 0)
+                        arrivedAt = Stopwatch.GetTimestamp();
+                });
+            });
+
+            AddAssert("calling stack did not apply the slice", () => immediateMax == 0);
+            AddUntilStep("stored slice published", () => arrivedAt >= 0);
+            AddUntilStep("empty live pass has finished", () => probe!.LivePassStartedTimestamp >= 0);
+            AddAssert("empty live pass left the stored slice in place", () => bound.Value.MaxKps == 19 && columnCount(bound.Value, 4) == 10);
+        }
+
         private static double elapsedMs(long startedTimestamp, long endedTimestamp)
             => (endedTimestamp - startedTimestamp) * 1000d / Stopwatch.Frequency;
 
@@ -286,11 +322,14 @@ namespace osu.Game.Tests.Visual.EzOsuGame
 
         private partial class ProbeCache : EzAnalysisCache
         {
+            private readonly EzAnalysisResult? liveResult;
+
             public long LivePassStartedTimestamp = -1;
 
-            public ProbeCache()
+            public ProbeCache(bool returnLiveResult = true)
                 : base(new EzAnalysisLiveCache())
             {
+                liveResult = returnLiveResult ? createSlice(1, 99) : null;
             }
 
             protected override bool UseLivePass => true;
@@ -299,7 +338,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             {
                 LivePassStartedTimestamp = Stopwatch.GetTimestamp();
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult<EzAnalysisResult?>(createSlice(1, 99));
+                return Task.FromResult(liveResult);
             }
         }
     }
