@@ -30,6 +30,8 @@ using osu.Game.Online.Rooms;
 using osu.Game.Online.Spectator;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
@@ -165,10 +167,17 @@ namespace osu.Game.Screens.Play
             pauseForceResultsButton.SetVisible(show);
         }
 
-        protected override GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart) => new MasterGameplayClockContainer(beatmap, gameplayStart)
+        protected override GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)
         {
-            ShouldValidatePlaybackRate = !DebugUtils.IsNUnitRunning,
-        };
+            double? firstObjectTimePreempt = DrawableRuleset.Objects.FirstOrDefault() is IHasTimePreempt firstObject
+                ? firstObject.TimePreempt
+                : null;
+
+            return new MasterGameplayClockContainer(beatmap, gameplayStart, DrawableRuleset.Mods.Any(m => m is IUseClassicGameplayStartTime), firstObjectTimePreempt)
+            {
+                ShouldValidatePlaybackRate = !DebugUtils.IsNUnitRunning,
+            };
+        }
 
         protected override void LoadAsyncComplete()
         {

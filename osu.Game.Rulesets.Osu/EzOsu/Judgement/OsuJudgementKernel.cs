@@ -90,7 +90,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                         if (target != null)
                         {
                             circleTargets.Add(target);
-                            maxDeadline = Math.Max(maxDeadline, hitObject.StartTime + target.MissWindow);
+                            maxDeadline = Math.Max(maxDeadline, target.MissDeadline);
                         }
 
                         break;

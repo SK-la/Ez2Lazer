@@ -92,14 +92,29 @@ namespace osu.Game.Beatmaps.ControlPoints
         /// </summary>
         [JsonIgnore]
         public double BPMMaximum =>
-            60000 / (TimingPoints.MinBy(c => c.BeatLength) ?? TimingControlPoint.DEFAULT).BeatLength;
+            60000 / (getFiniteTimingPoints().MinBy(c => c.BeatLength) ?? TimingControlPoint.DEFAULT).BeatLength;
 
         /// <summary>
         /// Finds the minimum BPM represented by any timing control point.
         /// </summary>
         [JsonIgnore]
         public double BPMMinimum =>
-            60000 / (TimingPoints.MaxBy(c => c.BeatLength) ?? TimingControlPoint.DEFAULT).BeatLength;
+            60000 / (getFiniteTimingPoints().MaxBy(c => c.BeatLength) ?? TimingControlPoint.DEFAULT).BeatLength;
+
+        private IEnumerable<TimingControlPoint> getFiniteTimingPoints()
+        {
+            foreach (var point in TimingPoints)
+            {
+                if (!double.IsFinite(point.BeatLength) || point.BeatLength <= 0)
+                    continue;
+
+                // A safe bound may stand in for an invalid file value. Do not let that placeholder affect the displayed range.
+                if (point.ParsedBeatLength is double parsedBeatLength && (!double.IsFinite(parsedBeatLength) || parsedBeatLength <= 0))
+                    continue;
+
+                yield return point;
+            }
+        }
 
         /// <summary>
         /// Remove all <see cref="ControlPointGroup"/>s and return to a pristine state.

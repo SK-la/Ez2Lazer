@@ -202,9 +202,13 @@ namespace osu.Game.Beatmaps
         /// <see cref="CalculatePlayableBounds(IEnumerable{HitObject})"/> 排布物件的调用方应改用本方法。
         /// </remarks>
         public static double GetPlayableEndTime(this HitObject hitObject)
-            => hitObject is IExcludeEndTimeFromPlayableLength { ExcludeEndTimeFromPlayableLength: true }
-                ? hitObject.StartTime
-                : hitObject.GetEndTime();
+        {
+            if (hitObject is IExcludeEndTimeFromPlayableLength { ExcludeEndTimeFromPlayableLength: true })
+                return hitObject.StartTime;
+
+            double endTime = hitObject.GetEndTime();
+            return double.IsFinite(endTime) && endTime >= int.MinValue && endTime <= int.MaxValue ? endTime : hitObject.StartTime;
+        }
 
         /// <summary>
         /// Find the timestamps in milliseconds of the start and end of the playable region.

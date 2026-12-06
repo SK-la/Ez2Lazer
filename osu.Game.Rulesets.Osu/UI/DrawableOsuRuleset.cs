@@ -84,7 +84,15 @@ namespace osu.Game.Rulesets.Osu.UI
             get
             {
                 if (Objects.FirstOrDefault() is OsuHitObject first)
+                {
+                    if (Mods.Any(m => m is IUseClassicGameplayStartTime))
+                    {
+                        int preEmpt = Math.Max(2000, unchecked((int)first.TimePreempt));
+                        return unchecked((int)first.StartTime - preEmpt);
+                    }
+
                     return first.StartTime - Math.Max(2000, first.TimePreempt);
+                }
 
                 return 0;
             }
