@@ -63,8 +63,10 @@ namespace osu.Game.Screens.Select
         internal int InitialPanelCreationBudgetPerUpdate { get; set; } = int.MaxValue;
         protected override int MaximumNewPanelsPerUpdate => InitialPanelCreationBudgetPerUpdate;
         private bool deferOffscreenPreloadUntilInitialPanelsReady;
-        private bool initialPanelCreationBudgetStarted;
         private bool restoreOffscreenPreloadDistance;
+
+        private const float default_distance_offscreen_to_preload = 100;
+        private const float offscreen_preload_distance_ramp_per_update = 20;
 
         private IBindableList<BeatmapSetInfo> detachedBeatmaps = null!;
         private Bindable<bool> ezAnalysisFilter = null!;
@@ -1099,13 +1101,49 @@ namespace osu.Game.Screens.Select
 
         internal void CompleteInitialPanelCreationBudget() => base.EndInitialPanelCreationBudget();
 
+        internal bool AreVisibleSetSpreadsReady()
+        {
+            if (!IsLoaded)
+                return false;
+
+            var carouselBounds = ScreenSpaceDrawQuad.AABBFloat;
+            int visibleCount = 0;
+
+            foreach (var panel in Scroll.Panels)
+            {
+                if (panel is not Panel osuPanel)
+                    continue;
+
+                if (!osuPanel.IsPresent
+                    || !osuPanel.IsLoaded
+                    || osuPanel.Alpha <= 0
+                    || osuPanel.Item is not { IsVisible: true })
+                    continue;
+
+                var panelBounds = osuPanel.ScreenSpaceDrawQuad.AABBFloat;
+                if (panelBounds.Width <= 0
+                    || panelBounds.Height <= 0
+                    || !panelBounds.IntersectsWith(carouselBounds))
+                    continue;
+
+                visibleCount++;
+
+                if (osuPanel is PanelBeatmapSet setPanel && !setPanel.SpreadDisplayForTest.IsInitialSpreadContentReady)
+                    return false;
+            }
+
+            return visibleCount > 0;
+        }
+
         private void updateOffscreenPreloadDistance()
         {
-            if (deferOffscreenPreloadUntilInitialPanelsReady && InitialPanelCreationBudgetActive)
-                initialPanelCreationBudgetStarted = true;
-
-            if (deferOffscreenPreloadUntilInitialPanelsReady && initialPanelCreationBudgetStarted && !InitialPanelCreationBudgetActive)
+            if (deferOffscreenPreloadUntilInitialPanelsReady)
             {
+                if (IsFiltering
+                    || PendingPanelCountForTest > 0
+                    || !AreVisibleSetSpreadsReady())
+                    return;
+
                 deferOffscreenPreloadUntilInitialPanelsReady = false;
                 restoreOffscreenPreloadDistance = true;
             }
@@ -1113,8 +1151,8 @@ namespace osu.Game.Screens.Select
             if (!restoreOffscreenPreloadDistance)
                 return;
 
-            DistanceOffscreenToPreload = Math.Min(100, DistanceOffscreenToPreload + 20);
-            restoreOffscreenPreloadDistance = DistanceOffscreenToPreload < 100;
+            DistanceOffscreenToPreload = Math.Min(default_distance_offscreen_to_preload, DistanceOffscreenToPreload + offscreen_preload_distance_ramp_per_update);
+            restoreOffscreenPreloadDistance = DistanceOffscreenToPreload < default_distance_offscreen_to_preload;
         }
 
         protected override float GetPanelXOffset(Drawable panel)

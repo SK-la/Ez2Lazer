@@ -36,8 +36,10 @@ namespace osu.Game.Screens.Select
             internal double MaxSpreadFlowUpdateSubtreeMsForTest => flow.MaxUpdateSubtreeMsForTest;
             internal long MaxSpreadFlowUpdateSubtreeAtTimestampForTest => flow.MaxUpdateSubtreeAtTimestampForTest;
 
+            internal bool IsInitialSpreadContentReady => isInitialSpreadContentReady;
+
             internal bool InitialContentReadyForTest
-                => initialContentReadyForTest
+                => isInitialSpreadContentReady
                    && flow.Count == initialContentDrawableCountForTest;
 
             internal int InitialContentDrawableCountForTest => flow.Count;
@@ -72,7 +74,7 @@ namespace osu.Game.Screens.Select
             private MeasuredFlowContainer flow = null!;
             private SpriteIcon icon = null!;
             private bool initialContentAwaitingUpdate;
-            private bool initialContentReadyForTest;
+            private bool isInitialSpreadContentReady;
             private int initialContentDrawableCountForTest;
             private int contentGeneration;
             private bool initialContentPopulationScheduled;
@@ -98,15 +100,13 @@ namespace osu.Game.Screens.Select
                 long updateStart = CarouselTestConfiguration.EnablePerformanceInstrumentation ? Stopwatch.GetTimestamp() : 0;
                 bool updated = base.UpdateSubTree();
 
-                if (CarouselTestConfiguration.TrackContentReadinessForTest
-                    && initialContentAwaitingUpdate
+                if (initialContentAwaitingUpdate
                     && !initialContentPopulationScheduled
                     && (flow.Count == 0 || flow.All(drawable => drawable.IsLoaded)))
                 {
                     initialContentAwaitingUpdate = false;
                     flow.FadeIn(transition_duration, Easing.OutQuint);
-                    initialContentDrawableCountForTest = flow.Count;
-                    initialContentReadyForTest = true;
+                    markInitialSpreadContentReady();
                 }
 
                 if (updateStart == 0)
@@ -180,7 +180,7 @@ namespace osu.Game.Screens.Select
             {
                 if (BeatmapSet.Value == null)
                 {
-                    initialContentReadyForTest = false;
+                    resetInitialSpreadContentReady();
                     updateBeatmapSetContent();
                     return;
                 }
@@ -206,7 +206,7 @@ namespace osu.Game.Screens.Select
                 if (BeatmapSet.Value == null)
                 {
                     contentGeneration++;
-                    initialContentReadyForTest = false;
+                    resetInitialSpreadContentReady();
                     initialContentAwaitingUpdate = false;
                     initialContentPopulationScheduled = false;
                     Action = null;
@@ -218,7 +218,7 @@ namespace osu.Game.Screens.Select
 
                 int generation = ++contentGeneration;
                 BeatmapSetInfo beatmapSet = BeatmapSet.Value;
-                initialContentReadyForTest = false;
+                resetInitialSpreadContentReady();
                 initialContentAwaitingUpdate = false;
                 initialContentPopulationScheduled = true;
                 Action = null;
@@ -244,12 +244,32 @@ namespace osu.Game.Screens.Select
                 else
                 {
                     initialContentPopulationScheduled = false;
-                    initialContentAwaitingUpdate = true;
+                    initialContentAwaitingUpdate = content.Count > 0;
                     flow.AddRange(content);
                     updateEnabled();
                 }
 
+                if (content.Count == 0)
+                {
+                    initialContentPopulationScheduled = false;
+                    initialContentAwaitingUpdate = false;
+                    markInitialSpreadContentReady();
+                }
+
                 updateEnabled();
+            }
+
+            private void resetInitialSpreadContentReady()
+            {
+                isInitialSpreadContentReady = false;
+            }
+
+            private void markInitialSpreadContentReady()
+            {
+                isInitialSpreadContentReady = true;
+
+                if (CarouselTestConfiguration.TrackContentReadinessForTest)
+                    initialContentDrawableCountForTest = flow.Count;
             }
 
             private List<Drawable> createInitialContent(BeatmapSetInfo beatmapSet, RulesetInfo currentRuleset, bool showConverted, HashSet<BeatmapInfo>? visibleBeatmaps)

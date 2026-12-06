@@ -728,6 +728,7 @@ namespace osu.Game.Screens.Select
                 && CarouselItemsPresented
                 && !IsFiltering
                 && CarouselForTest.PendingPanelCountForTest == 0
+                && CarouselForTest.AreVisibleSetSpreadsReady()
                 && detailsArea?.InitialContentReadyForTest == true)
                 CarouselForTest.CompleteInitialPanelCreationBudget();
 
