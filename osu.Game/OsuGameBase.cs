@@ -800,6 +800,48 @@ namespace osu.Game
         #region Exit handling
 
         /// <summary>
+        /// Whether a confirmed in-process restart was requested for this game instance.
+        /// </summary>
+        public bool SoftRestartConfirmed { get; private set; }
+
+        /// <summary>
+        /// Whether an in-process restart is currently waiting for the normal exit confirmation flow.
+        /// </summary>
+        public bool SoftRestartPending { get; private set; }
+
+        /// <summary>
+        /// Starts the normal exit flow with the intent to restart the game in-process.
+        /// </summary>
+        public void RequestSoftRestart()
+        {
+            if (SoftRestartPending || SoftRestartConfirmed)
+                return;
+
+            SoftRestartPending = true;
+            AttemptExit();
+        }
+
+        /// <summary>
+        /// Confirms the pending in-process restart.
+        /// </summary>
+        public void ConfirmSoftRestart()
+        {
+            if (!SoftRestartPending)
+                return;
+
+            SoftRestartPending = false;
+            SoftRestartConfirmed = true;
+        }
+
+        /// <summary>
+        /// Cancels a pending in-process restart.
+        /// </summary>
+        public void CancelSoftRestart()
+        {
+            SoftRestartPending = false;
+        }
+
+        /// <summary>
         /// Use to programatically exit the game as if the user was triggering via alt-f4.
         /// By default, will keep persisting until an exit occurs (exit may be blocked multiple times).
         /// May be interrupted (see <see cref="OsuGame"/>'s override).

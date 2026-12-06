@@ -485,25 +485,32 @@ namespace osu.Game.Screens.Menu
                 {
                     dialogOverlay.Push(new EzSunnyRecomputeExitDialog(() =>
                     {
+                        Game.ConfirmSoftRestart();
                         exitConfirmedViaDialog = true;
                         this.Exit();
                     }, () =>
                     {
                         holdToExitGameOverlay.Abort();
                         Game.CancelRestartOnExit();
+                        Game.CancelSoftRestart();
                     }));
                 }
                 else
                 {
-                    dialogOverlay.Push(new ConfirmExitDialog(() =>
-                    {
-                        exitConfirmedViaDialog = true;
-                        this.Exit();
-                    }, () =>
-                    {
-                        holdToExitGameOverlay.Abort();
-                        Game.CancelRestartOnExit();
-                    }));
+                    dialogOverlay.Push(new ConfirmExitDialog(
+                        () =>
+                        {
+                            Game.ConfirmSoftRestart();
+                            exitConfirmedViaDialog = true;
+                            this.Exit();
+                        },
+                        () =>
+                        {
+                            holdToExitGameOverlay.Abort();
+                            Game.CancelRestartOnExit();
+                            Game.CancelSoftRestart();
+                        },
+                        Game.SoftRestartPending));
                 }
 
                 return true;

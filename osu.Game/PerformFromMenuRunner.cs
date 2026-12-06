@@ -24,6 +24,9 @@ namespace osu.Game
         private readonly Action<IScreen> finalAction;
         private readonly Type[] validScreens;
         private readonly Func<IScreen> getCurrentScreen;
+        private readonly Action onCancelled;
+
+        private bool finished;
 
         [Resolved]
         private INotificationOverlay notifications { get; set; }
@@ -46,7 +49,7 @@ namespace osu.Game
         /// <param name="finalAction">The action to perform once we are in the correct state.</param>
         /// <param name="validScreens">An optional collection of valid screen types. If any of these screens are already current we can perform the action immediately, else the first valid parent will be made current before performing the action. <see cref="MainMenu"/> is used if not specified.</param>
         /// <param name="getCurrentScreen">A function to retrieve the currently displayed game screen.</param>
-        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen)
+        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen, Action onCancelled = null)
         {
             validScreens ??= Enumerable.Empty<Type>();
             validScreens = validScreens.Append(typeof(MainMenu));
@@ -54,6 +57,7 @@ namespace osu.Game
             this.finalAction = finalAction;
             this.validScreens = validScreens.ToArray();
             this.getCurrentScreen = getCurrentScreen;
+            this.onCancelled = onCancelled;
 
             Scheduler.Add(task = new ScheduledDelegate(checkCanComplete, 0, 200));
         }
@@ -63,6 +67,21 @@ namespace osu.Game
         /// </summary>
         public void Cancel()
         {
+            if (finished)
+                return;
+
+            finished = true;
+            task.Cancel();
+            Expire();
+            onCancelled?.Invoke();
+        }
+
+        private void complete()
+        {
+            if (finished)
+                return;
+
+            finished = true;
             task.Cancel();
             Expire();
         }
@@ -95,7 +114,7 @@ namespace osu.Game
                     return true;
 
                 finalAction(current);
-                Cancel();
+                complete();
                 return true;
             }
 
