@@ -250,7 +250,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             private void load(OverlayColourProvider colourProvider)
             {
                 accent = Colour4.FromHex(chip.AccentHex);
-                idleBackground = accent.Opacity(dominant ? 0.38f : 0.18f);
+                idleBackground = accent.Opacity(dominant ? 0.38f : 0.25f);
 
                 CornerRadius = tag_corner_radius;
                 Masking = true;
