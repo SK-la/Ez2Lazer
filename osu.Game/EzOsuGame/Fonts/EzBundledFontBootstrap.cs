@@ -68,6 +68,5 @@ namespace osu.Game.EzOsuGame.Fonts
                 Logger.Log($"Bundled HMSymbolVF skipped ({EzBundledFontPaths.HARMONY_SYMBOL_VF}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
             }
         }
-
     }
 }

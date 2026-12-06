@@ -61,6 +61,12 @@ namespace osu.Game.Screens.Select
 
         public const float SPACING = 3f;
 
+        internal int InitialPanelCreationBudgetPerUpdate { get; set; } = int.MaxValue;
+
+        protected int MaximumNewPanelsPerUpdate => InitialPanelCreationBudgetPerUpdate;
+
+        internal int? InitialFilterDebounceDelayOverride { get; set; }
+
         private IBindableList<BeatmapSetInfo> detachedBeatmaps = null!;
         private Bindable<bool> ezAnalysisFilter = null!;
         private Bindable<string> analysisSystemSelection = null!;
@@ -599,7 +605,7 @@ namespace osu.Game.Screens.Select
                 // therefore, in cases where it is known that they will not be, default to a null group.
                 // even if grouping is active, this will be rectified to a correct group on the next invocation of `HandleFilterCompleted()`.
                 CurrentGroupedBeatmap = IsLoaded && !IsFiltering
-                    ? GetCarouselItems()?.Select(item => item.Model).OfType<GroupedBeatmap>().FirstOrDefault(gb => gb.Beatmap.Equals(value))
+                    ? grouping.GetFirstGroupedBeatmap(value)
                     : new GroupedBeatmap(null, value);
             }
         }
@@ -730,6 +736,9 @@ namespace osu.Game.Screens.Select
 
         protected override void HandleFilterCompleted()
         {
+            if (GetCarouselItems() is { } items)
+                grouping.ActivateResult(items);
+
             base.HandleFilterCompleted();
 
             attemptSelectSingleFilteredResult();
@@ -1336,14 +1345,16 @@ namespace osu.Game.Screens.Select
 
         private bool nextRandomBeatmap()
         {
-            ICollection<GroupedBeatmap> visibleBeatmaps = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
+            bool randomPermutation = randomAlgorithm.Value == RandomSelectAlgorithm.RandomPermutation;
+
+            IReadOnlyList<GroupedBeatmap> ungroupedBeatmaps = randomPermutation
+                ? grouping.UniqueBeatmapsInFilterOrder
+                : grouping.BeatmapsInFilterOrder;
+
+            IReadOnlyList<GroupedBeatmap> visibleBeatmaps = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
                 // In the case of grouping, users expect random to only operate on the expanded group.
-                // This is going to incur some overhead as we don't have a group-beatmapset mapping currently.
-                //
-                // If this becomes an issue, we could either store a mapping, or run the random algorithm many times
-                // using the `SetItems` method until we get a group HIT.
                 ? groupItems.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray()
-                : GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray();
+                : ungroupedBeatmaps;
 
             GroupedBeatmap beatmap;
 
@@ -1356,7 +1367,7 @@ namespace osu.Game.Screens.Select
                     if (!notYetVisitedBeatmaps.Any())
                     {
                         previouslyVisitedRandomBeatmaps.ExceptWith(visibleBeatmaps.Select(b => b.Beatmap));
-                        notYetVisitedBeatmaps = visibleBeatmaps;
+                        notYetVisitedBeatmaps = visibleBeatmaps.ToList();
                         if (CurrentSelection is GroupedBeatmap groupedBeatmap)
                             notYetVisitedBeatmaps = notYetVisitedBeatmaps.Except([groupedBeatmap]).ToList();
                     }

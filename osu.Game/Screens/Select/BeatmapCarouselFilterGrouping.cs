@@ -45,8 +45,33 @@ namespace osu.Game.Screens.Select
         public IDictionary<GroupDefinition, List<CarouselItem>> GroupItems => groupMap;
 
         private Dictionary<object, (CarouselItem, int)> itemMap = new Dictionary<object, (CarouselItem, int)>();
+        private Dictionary<Guid, GroupedBeatmap> beatmapMap = new Dictionary<Guid, GroupedBeatmap>();
+        private List<GroupedBeatmap> beatmapsInFilterOrder = new List<GroupedBeatmap>();
+        private List<GroupedBeatmap> uniqueBeatmapsInFilterOrder = new List<GroupedBeatmap>();
         private Dictionary<GroupedBeatmapSet, List<CarouselItem>> setMap = new Dictionary<GroupedBeatmapSet, List<CarouselItem>>();
         private Dictionary<GroupDefinition, List<CarouselItem>> groupMap = new Dictionary<GroupDefinition, List<CarouselItem>>();
+
+        internal IReadOnlyList<GroupedBeatmap> BeatmapsInFilterOrder => beatmapsInFilterOrder;
+
+        internal IReadOnlyList<GroupedBeatmap> UniqueBeatmapsInFilterOrder => uniqueBeatmapsInFilterOrder;
+
+        internal GroupedBeatmap? GetFirstGroupedBeatmap(BeatmapInfo beatmap) =>
+            beatmapMap.GetValueOrDefault(beatmap.ID);
+
+        internal void ActivateResult(IList<CarouselItem> items)
+        {
+            if (items is not GroupingResult result)
+                return;
+
+            Interlocked.Exchange(ref itemMap, result.ItemMap);
+            Interlocked.Exchange(ref beatmapMap, result.BeatmapMap);
+            Interlocked.Exchange(ref beatmapsInFilterOrder, result.BeatmapsInFilterOrder);
+            Interlocked.Exchange(ref uniqueBeatmapsInFilterOrder, result.UniqueBeatmapsInFilterOrder);
+            Interlocked.Exchange(ref setMap, result.SetMap);
+            Interlocked.Exchange(ref groupMap, result.GroupMap);
+            BeatmapSetsGroupedTogether = result.BeatmapSetsGroupedTogether;
+            BeatmapItemsCount = result.BeatmapItemsCount;
+        }
 
         public required Func<FilterCriteria> GetCriteria { get; init; }
         public required Func<List<BeatmapCollection>> GetCollections { get; init; }
@@ -61,13 +86,23 @@ namespace osu.Game.Screens.Select
             return await Task.Run(() =>
             {
                 // preallocate space for the new mappings using last known estimates
+                var itemList = (List<CarouselItem>)items;
                 var newItemMap = new Dictionary<object, (CarouselItem, int)>(itemMap.Count);
+                var newBeatmapMap = new Dictionary<Guid, GroupedBeatmap>(itemList.Count);
+                var newBeatmapsInFilterOrder = new List<GroupedBeatmap>(itemList.Count);
+                List<GroupedBeatmap>? newUniqueBeatmapsInFilterOrder = null;
                 var newSetMap = new Dictionary<GroupedBeatmapSet, List<CarouselItem>>(setMap.Count);
                 var newGroupMap = new Dictionary<GroupDefinition, List<CarouselItem>>(groupMap.Count);
 
                 var criteria = GetCriteria();
-                var itemList = (List<CarouselItem>)items;
-                List<CarouselItem> newItems = [with(capacity: itemList.Count)];
+                bool beatmapSetsGroupedTogether = ShouldGroupBeatmapsTogether(criteria);
+                var newItems = new GroupingResult(
+                    itemList.Count,
+                    newItemMap,
+                    newBeatmapMap,
+                    newBeatmapsInFilterOrder,
+                    newSetMap,
+                    newGroupMap);
 
                 IReadOnlyDictionary<BeatmapInfo, double>? operationDifficulties = null;
                 IReadOnlyDictionary<BeatmapInfo, double>? operationPpValues = null;
@@ -110,8 +145,6 @@ namespace osu.Game.Screens.Select
                                                .GetAwaiter()
                                                .GetResult();
                 }
-
-                BeatmapSetsGroupedTogether = ShouldGroupBeatmapsTogether(criteria);
 
                 double getDifficulty(BeatmapInfo beatmap)
                 {
@@ -178,7 +211,7 @@ namespace osu.Game.Screens.Select
                             currentSetItems = setItems;
                         }
 
-                        if (BeatmapSetsGroupedTogether)
+                        if (beatmapSetsGroupedTogether)
                         {
                             if (newBeatmapSet)
                             {
@@ -198,9 +231,23 @@ namespace osu.Game.Screens.Select
                                 groupItem.NestedItemCount++;
                         }
 
-                        addItem(new CarouselItem(new GroupedBeatmap(group, beatmap))
+                        var groupedBeatmap = new GroupedBeatmap(group, beatmap);
+                        newBeatmapsInFilterOrder.Add(groupedBeatmap);
+                        bool firstGroupedBeatmap = newBeatmapMap.TryAdd(beatmap.ID, groupedBeatmap);
+
+                        if (!firstGroupedBeatmap && newUniqueBeatmapsInFilterOrder == null)
                         {
-                            DrawHeight = BeatmapSetsGroupedTogether ? PanelBeatmap.HEIGHT : PanelBeatmapStandalone.HEIGHT,
+                            newUniqueBeatmapsInFilterOrder = new List<GroupedBeatmap>(newBeatmapMap.Count);
+
+                            for (int j = 0; j < newBeatmapsInFilterOrder.Count - 1; j++)
+                                newUniqueBeatmapsInFilterOrder.Add(newBeatmapsInFilterOrder[j]);
+                        }
+                        else if (firstGroupedBeatmap)
+                            newUniqueBeatmapsInFilterOrder?.Add(groupedBeatmap);
+
+                        addItem(new CarouselItem(groupedBeatmap)
+                        {
+                            DrawHeight = beatmapSetsGroupedTogether ? PanelBeatmap.HEIGHT : PanelBeatmapStandalone.HEIGHT,
                         });
                         lastBeatmap = beatmap;
                         displayedBeatmapsCount++;
@@ -214,16 +261,16 @@ namespace osu.Game.Screens.Select
                         currentGroupItems?.Add(i);
                         currentSetItems?.Add(i);
 
-                        i.IsVisible = i.Model is GroupDefinition || (group == null && (i.Model is GroupedBeatmapSet || !BeatmapSetsGroupedTogether));
+                        i.IsVisible = i.Model is GroupDefinition || (group == null && (i.Model is GroupedBeatmapSet || !beatmapSetsGroupedTogether));
                     }
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                Interlocked.Exchange(ref itemMap, newItemMap);
-                Interlocked.Exchange(ref setMap, newSetMap);
-                Interlocked.Exchange(ref groupMap, newGroupMap);
-                BeatmapItemsCount = displayedBeatmapsCount;
+                newItems.SetMetadata(
+                    beatmapSetsGroupedTogether,
+                    displayedBeatmapsCount,
+                    newUniqueBeatmapsInFilterOrder ?? newBeatmapsInFilterOrder);
                 return newItems;
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -290,6 +337,43 @@ namespace osu.Game.Screens.Select
             List<GroupMapping> missingGroups = groups.Where(isMissingGroup).ToList();
             sortableGroups.AddRange(missingGroups);
             return sortableGroups;
+        }
+
+        // Keep these lookup snapshots attached to the result until the carousel publishes that exact list.
+        private sealed class GroupingResult : List<CarouselItem>
+        {
+            public Dictionary<object, (CarouselItem, int)> ItemMap { get; }
+            public Dictionary<Guid, GroupedBeatmap> BeatmapMap { get; }
+            public List<GroupedBeatmap> BeatmapsInFilterOrder { get; }
+            public List<GroupedBeatmap> UniqueBeatmapsInFilterOrder { get; private set; }
+            public Dictionary<GroupedBeatmapSet, List<CarouselItem>> SetMap { get; }
+            public Dictionary<GroupDefinition, List<CarouselItem>> GroupMap { get; }
+            public bool BeatmapSetsGroupedTogether { get; private set; }
+            public int BeatmapItemsCount { get; private set; }
+
+            public GroupingResult(
+                int capacity,
+                Dictionary<object, (CarouselItem, int)> itemMap,
+                Dictionary<Guid, GroupedBeatmap> beatmapMap,
+                List<GroupedBeatmap> beatmapsInFilterOrder,
+                Dictionary<GroupedBeatmapSet, List<CarouselItem>> setMap,
+                Dictionary<GroupDefinition, List<CarouselItem>> groupMap)
+                : base(capacity)
+            {
+                ItemMap = itemMap;
+                BeatmapMap = beatmapMap;
+                BeatmapsInFilterOrder = beatmapsInFilterOrder;
+                UniqueBeatmapsInFilterOrder = beatmapsInFilterOrder;
+                SetMap = setMap;
+                GroupMap = groupMap;
+            }
+
+            public void SetMetadata(bool beatmapSetsGroupedTogether, int beatmapItemsCount, List<GroupedBeatmap> beatmaps)
+            {
+                BeatmapSetsGroupedTogether = beatmapSetsGroupedTogether;
+                BeatmapItemsCount = beatmapItemsCount;
+                UniqueBeatmapsInFilterOrder = beatmaps;
+            }
         }
 
         private List<GroupMapping> getGroups(List<CarouselItem> items, FilterCriteria criteria, Func<BeatmapInfo, double> getDifficulty, Func<BeatmapInfo, double?> getPp,
