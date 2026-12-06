@@ -36,9 +36,16 @@ $runDirectory = Join-Path $testResults "SongSelectColdEntry-$runId"
 New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
 $sourceRevision = (& git -C $repoRoot rev-parse HEAD).Trim()
 $workingTreePatch = & git -C $repoRoot diff --binary HEAD --
-$sourcePatchSha256 = [Convert]::ToHexString(
-        [Security.Cryptography.SHA256]::HashData(
-                [Text.Encoding]::UTF8.GetBytes(($workingTreePatch -join "`n"))))
+$patchBytes = [Text.Encoding]::UTF8.GetBytes(($workingTreePatch -join "`n"))
+$sha256 = [Security.Cryptography.SHA256]::Create()
+try
+{
+    $sourcePatchSha256 = [BitConverter]::ToString($sha256.ComputeHash($patchBytes)).Replace('-', '')
+}
+finally
+{
+    $sha256.Dispose()
+}
 
 if (-not $SkipBuild)
 {
@@ -602,12 +609,9 @@ $pairedInputAcceptedMedian = Get-Median ([double[]]$pairedInputAcceptedDeltas)
 $pairedVisualReadyMedian = Get-Median ([double[]]$pairedVisualReadyDeltas)
 if ($CompareSpreadOnly)
 {
-    if ($pairedVisualReadyMedian -ge 0
-    || $pairedInteractiveMedian -gt 20
-    || $pairedInputAcceptedMedian -gt 20
-    || $pairedListReadyMedian -gt 20)
+    if (($pairedVisualReadyMedian -ge 0) -or ($pairedInteractiveMedian -gt 20) -or ($pairedInputAcceptedMedian -gt 20) -or ($pairedListReadyMedian -gt 20))
     {
-    throw "Deferred spread did not improve full-content readiness without a material startup/list regression ($pairedVisualReadyMedian / $pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian ms). See $summaryPath"
+        throw "Deferred spread did not improve full-content readiness without a material startup/list regression ($pairedVisualReadyMedian / $pairedInteractiveMedian / $pairedInputAcceptedMedian / $pairedListReadyMedian ms). See $summaryPath"
     }
 }
 elseif ($pairedInteractiveMedian -ge 0 -or $pairedInputAcceptedMedian -ge 0 -or $pairedListReadyMedian -ge 0 -or $pairedVisualReadyMedian -ge 0)
