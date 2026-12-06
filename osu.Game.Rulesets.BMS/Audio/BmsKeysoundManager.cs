@@ -28,6 +28,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private readonly AudioManager audioManager;
         private readonly ISampleStore? sampleStore;
         private readonly string bmsFolder;
+        private readonly Func<string, string?>? sourcePathResolver;
 
         /// <summary>
         /// Guards <see cref="keysoundCache"/>, <see cref="folderIndex"/> and the preload bookkeeping: the preload
@@ -55,6 +56,14 @@ namespace osu.Game.Rulesets.BMS.Audio
 
             var storage = new NativeStorage(bmsFolder);
             var resourceStore = new StorageBackedResourceStore(storage);
+            sampleStore = audioManager.GetSampleStore(resourceStore);
+        }
+
+        public BmsKeysoundManager(AudioManager audioManager, IResourceStore<byte[]> resourceStore, Func<string, string?> sourcePathResolver)
+        {
+            this.audioManager = audioManager;
+            bmsFolder = string.Empty;
+            this.sourcePathResolver = sourcePathResolver ?? throw new ArgumentNullException(nameof(sourcePathResolver));
             sampleStore = audioManager.GetSampleStore(resourceStore);
         }
 
@@ -155,8 +164,11 @@ namespace osu.Game.Rulesets.BMS.Audio
         private void preload(HashSet<string> keysoundFiles, CancellationToken token)
         {
             // The folder scan is disk work as well, and doing it here keeps it off the update thread.
-            lock (syncRoot)
-                folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder);
+            if (sourcePathResolver == null)
+            {
+                lock (syncRoot)
+                    folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder);
+            }
 
             int loaded = 0;
             int missing = 0;
@@ -334,7 +346,9 @@ namespace osu.Game.Rulesets.BMS.Audio
                 if (keysoundCache.TryGetValue(cacheKey, out var cached))
                     return cached;
 
-                relative = (folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder))?.TryResolveRelativePath(filename);
+                relative = sourcePathResolver != null
+                    ? sourcePathResolver(filename)
+                    : (folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder))?.TryResolveRelativePath(filename);
             }
 
             if (relative == null)

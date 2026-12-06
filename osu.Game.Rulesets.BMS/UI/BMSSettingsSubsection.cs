@@ -128,6 +128,11 @@ namespace osu.Game.Rulesets.BMS.UI
                     Text = BmsStrings.SETTINGS_OPEN_PATH_WIZARD,
                     Action = selectPath,
                 },
+                new SettingsButtonV2
+                {
+                    Text = BmsStrings.SETTINGS_SELECT_BACKBEAT_STORE,
+                    Action = selectBackbeatStore,
+                },
                 new Container
                 {
                     RelativeSizeAxes = Axes.X,
@@ -358,6 +363,22 @@ namespace osu.Game.Rulesets.BMS.UI
             runner.PerformFromScreen(screen =>
             {
                 screen.Push(new BMSDirectorySelectScreen(bmsConfig, applyPathsAndScan));
+            }, new[] { typeof(MainMenu), typeof(OsuSongSelect) });
+        }
+
+        private void selectBackbeatStore()
+        {
+            var runner = performFromScreen ?? game;
+
+            if (runner == null)
+            {
+                notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.SETTINGS_CANNOT_OPEN_WIZARD });
+                return;
+            }
+
+            runner.PerformFromScreen(screen =>
+            {
+                screen.Push(new BmsBackbeatStoreSelectScreen(bmsConfig));
             }, new[] { typeof(MainMenu), typeof(OsuSongSelect) });
         }
 

@@ -11,6 +11,7 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
@@ -25,6 +26,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public class BMSWorkingBeatmap : WorkingBeatmap
     {
         private readonly string bmsFilePath;
+        private readonly BmsChartSourceReference sourceReference;
+        private readonly BmsBackbeatStoreRepository? backbeatRepository;
+        private readonly BmsBackbeatResourceStore? backbeatResourceStore;
         private readonly AudioManager audioManager;
         private readonly BMSChartCache? chartCache;
 
@@ -49,7 +53,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public void PrepareAudio(bool preloadKeysounds = true)
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath);
+            KeysoundManager ??= createKeysoundManager();
+            BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
 
             if (!preloadKeysounds || KeysoundManager.IsPrepared)
                 return;
@@ -57,7 +62,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (Beatmap is BMSBeatmap bmsBeatmap)
                 KeysoundManager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
 
-            BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
         }
 
         /// <summary>
@@ -81,6 +85,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             : base(beatmapInfoOverride ?? createBeatmapInfo(bmsFilePath, chartCache), audioManager)
         {
             this.bmsFilePath = bmsFilePath;
+            sourceReference = BmsChartSourceReference.ForFile(bmsFilePath);
             FolderPath = Path.GetDirectoryName(bmsFilePath) ?? string.Empty;
             this.audioManager = audioManager;
             this.chartCache = chartCache;
@@ -93,6 +98,33 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 // up showing the same background.
                 var storage = new NativeStorage(FolderPath);
                 var loader = new TextureLoaderStore(new StorageBackedResourceStore(storage));
+                localBackgroundStore = new LargeTextureStore(renderer, loader);
+            }
+        }
+
+        internal BMSWorkingBeatmap(
+            BmsChartSourceReference sourceReference,
+            BmsBackbeatStoreRepository backbeatRepository,
+            AudioManager audioManager,
+            IRenderer? renderer = null,
+            BMSChartCache? chartCache = null,
+            BeatmapInfo? beatmapInfoOverride = null)
+            : base(beatmapInfoOverride ?? createBeatmapInfo(sourceReference, chartCache), audioManager)
+        {
+            if (sourceReference.Kind != BmsChartSourceKind.Backbeat)
+                throw new ArgumentException("A Backbeat source reference is required.", nameof(sourceReference));
+
+            this.sourceReference = sourceReference;
+            this.backbeatRepository = backbeatRepository;
+            this.audioManager = audioManager;
+            this.chartCache = chartCache;
+            bmsFilePath = string.Empty;
+            FolderPath = string.Empty;
+            backbeatResourceStore = new BmsBackbeatResourceStore(backbeatRepository, sourceReference.BundleId!);
+
+            if (renderer != null)
+            {
+                var loader = new TextureLoaderStore(backbeatResourceStore);
                 localBackgroundStore = new LargeTextureStore(renderer, loader);
             }
         }
@@ -142,6 +174,43 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 {
                     OnlineID = -1,
                 },
+            };
+
+            if (chartCache != null)
+            {
+                beatmapInfo.Metadata.PreviewTime = chartCache.PreviewTime;
+                beatmapInfo.Metadata.BackgroundFile = string.Empty;
+            }
+
+            return beatmapInfo;
+        }
+
+        private static BeatmapInfo createBeatmapInfo(BmsChartSourceReference sourceReference, BMSChartCache? chartCache)
+        {
+            if (sourceReference.Kind == BmsChartSourceKind.File)
+                return createBeatmapInfo(sourceReference.ChartPath!, chartCache);
+
+            var beatmapInfo = new BeatmapInfo(new BMSRuleset().RulesetInfo)
+            {
+                ID = sourceReference.BeatmapId,
+                Hash = sourceReference.ScoreHash,
+                MD5Hash = sourceReference.ScoreHash,
+                Metadata = new BeatmapMetadata
+                {
+                    Title = chartCache?.Title ?? sourceReference.FileName ?? "BMS",
+                    Artist = chartCache?.Artist ?? string.Empty,
+                    Source = "Backbeat",
+                    AudioFile = chartCache?.PreviewFile ?? chartCache?.AudioFile ?? string.Empty,
+                },
+                DifficultyName = chartCache?.SubTitle ?? sourceReference.FileName ?? "BMS",
+                Difficulty = new BeatmapDifficulty
+                {
+                    CircleSize = chartCache?.KeyCount > 0 ? chartCache.KeyCount : 7,
+                },
+                BPM = chartCache?.Bpm ?? 0,
+                Length = chartCache?.Duration ?? 0,
+                TotalObjectCount = chartCache?.TotalNotes ?? -1,
+                EndTimeObjectCount = chartCache?.LongNoteCount ?? chartCache?.TotalNotes ?? -1,
             };
 
             if (chartCache != null)
@@ -227,7 +296,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             try
             {
-                using var stream = File.OpenRead(bmsFilePath);
+                using Stream stream = sourceReference.Kind == BmsChartSourceKind.Backbeat
+                    ? backbeatRepository!.OpenChart(sourceReference.BundleId!)
+                    : File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
                 var decoder = new BMSBeatmapDecoder();
                 var result = decoder.Decode(reader);
@@ -239,7 +310,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     BeatmapInfo.Ruleset = cachedBeatmap.BeatmapInfo.Ruleset;
                     BeatmapInfo.Metadata.Title = cachedBeatmap.BeatmapInfo.Metadata.Title;
                     BeatmapInfo.Metadata.Artist = cachedBeatmap.BeatmapInfo.Metadata.Artist;
-                    BeatmapInfo.Metadata.Source = "BMS Import";
+                    BeatmapInfo.Metadata.Source = sourceReference.Kind == BmsChartSourceKind.Backbeat ? "Backbeat" : "BMS Import";
                     BeatmapInfo.Metadata.AudioFile = sanitiseAudioReference(cachedBeatmap.BeatmapInfo.Metadata.AudioFile, FolderPath) ?? string.Empty;
                     BeatmapInfo.Metadata.BackgroundFile = cachedBeatmap.BeatmapInfo.Metadata.BackgroundFile;
                     BeatmapInfo.Metadata.PreviewTime = cachedBeatmap.BeatmapInfo.Metadata.PreviewTime;
@@ -256,7 +327,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, $"Failed to parse BMS file: {bmsFilePath}");
+                Logger.Error(ex, $"Failed to parse BMS chart: {sourceReference.Key}");
+
+                if (sourceReference.Kind == BmsChartSourceKind.Backbeat)
+                    throw;
+
                 return new BMSBeatmap();
             }
         }
@@ -276,7 +351,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
             }
 
-            backgroundFile = ResolveBackgroundFile(FolderPath, backgroundFile);
+            backgroundFile = backbeatResourceStore?.ResolveBackground(backgroundFile)
+                             ?? ResolveBackgroundFile(FolderPath, backgroundFile);
 
             if (string.IsNullOrEmpty(backgroundFile))
                 return null;
@@ -322,18 +398,29 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override ISkin GetSkin()
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath);
+            KeysoundManager ??= createKeysoundManager();
             return new BMSSkin(KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath)
         {
+            if (backbeatResourceStore != null)
+                return backbeatResourceStore.GetStream(storagePath);
+
             // Try to load from the BMS folder
             string fullPath = Path.Combine(FolderPath, storagePath);
             if (File.Exists(fullPath))
                 return File.OpenRead(fullPath);
 
             return null;
+        }
+
+        private BmsKeysoundManager createKeysoundManager()
+        {
+            if (backbeatResourceStore != null)
+                return new BmsKeysoundManager(audioManager, backbeatResourceStore, backbeatResourceStore.ResolvePath);
+
+            return new BmsKeysoundManager(audioManager, FolderPath);
         }
 
         internal static string? ResolveAudioPath(string folderPath, string? relativePath)

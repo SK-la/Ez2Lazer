@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
 
             SetDefault(BMSRulesetSetting.BmsRootPath, string.Empty);
             SetDefault(BMSRulesetSetting.BmsLibraryPaths, "[]");
+            SetDefault(BMSRulesetSetting.BackbeatStorePath, string.Empty);
             SetDefault(BMSRulesetSetting.ScrollSpeed, 25.0, 1.0, 40.0, 1.0);
             SetDefault(BMSRulesetSetting.AutoPreloadKeysounds, true);
             SetDefault(BMSRulesetSetting.KeysoundVolume, 1.0, 0.0, 1.0, 0.01);
@@ -117,6 +118,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
     {
         BmsRootPath,
         BmsLibraryPaths,
+        BackbeatStorePath,
         ScrollSpeed,
         AutoPreloadKeysounds,
         KeysoundVolume,

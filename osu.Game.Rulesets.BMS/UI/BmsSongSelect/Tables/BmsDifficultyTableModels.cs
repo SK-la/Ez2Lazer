@@ -41,6 +41,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         /// <summary>Optional differential / append package URL.</summary>
         public string AppendUrl { get; init; } = string.Empty;
 
+        public string? BackbeatBundleId { get; init; }
+
         public string PreferredHash =>
             !string.IsNullOrEmpty(Sha256) ? Sha256 :
             !string.IsNullOrEmpty(Md5) ? Md5 :

@@ -10,6 +10,7 @@ using osu.Game.Database;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Screens;
 
@@ -56,6 +57,35 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             catch (Exception ex)
             {
                 Logger.Error(ex, "Failed to launch BMS gameplay");
+                notifications?.Post(new SimpleNotification { Text = BmsStrings.SongSelect_LoadBeatmapFailed(ex.Message) });
+                return false;
+            }
+        }
+
+        internal static bool TryLaunchFromBackbeat(
+            OsuScreen screen,
+            BmsChartSummary summary,
+            BmsBackbeatStoreRepository backbeatStore,
+            BeatmapInfo beatmapInfo,
+            AudioManager audioManager,
+            IRenderer renderer,
+            MusicController? musicController,
+            INotificationOverlay? notifications)
+        {
+            try
+            {
+                if (summary.Source is not { Kind: BmsChartSourceKind.Backbeat } source)
+                    throw new ArgumentException("The selected chart does not belong to Backbeat.", nameof(summary));
+
+                var workingBeatmap = new BMSWorkingBeatmap(source, backbeatStore, audioManager, renderer, beatmapInfoOverride: beatmapInfo.Detach());
+                screen.Beatmap.Value = workingBeatmap;
+                musicController?.Stop();
+                screen.Push(new BMSPlayerLoader(workingBeatmap));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to launch Backbeat BMS gameplay");
                 notifications?.Post(new SimpleNotification { Text = BmsStrings.SongSelect_LoadBeatmapFailed(ex.Message) });
                 return false;
             }

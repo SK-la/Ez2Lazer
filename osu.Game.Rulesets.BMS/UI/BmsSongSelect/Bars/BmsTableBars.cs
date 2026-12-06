@@ -2,18 +2,19 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 {
     public interface IBmsDifficultyTableProvider
     {
-        IReadOnlyList<BmsTableBar> GetTables();
+        IReadOnlyList<BmsBar> GetTables();
     }
 
     public sealed class BmsEmptyDifficultyTableProvider : IBmsDifficultyTableProvider
     {
-        public IReadOnlyList<BmsTableBar> GetTables() => Array.Empty<BmsTableBar>();
+        public IReadOnlyList<BmsBar> GetTables() => Array.Empty<BmsBar>();
     }
 
     public sealed class BmsDifficultyTableRegistry : IBmsDifficultyTableProvider
@@ -25,8 +26,82 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             this.store = store;
         }
 
-        public IReadOnlyList<BmsTableBar> GetTables()
-            => store.GetTables().Select(t => new BmsTableBar(t)).ToList();
+        public IReadOnlyList<BmsBar> GetTables()
+            => store.GetTables().Select(t => (BmsBar)new BmsTableBar(t)).ToList();
+    }
+
+    internal sealed class BmsBackbeatDifficultyTableRegistry : IBmsDifficultyTableProvider
+    {
+        private readonly BmsBackbeatStoreRepository store;
+
+        public BmsBackbeatDifficultyTableRegistry(BmsBackbeatStoreRepository store)
+        {
+            this.store = store;
+        }
+
+        public IReadOnlyList<BmsBar> GetTables()
+        {
+            return store.GetDifficultyTableHeaders()
+                        .Select(header => (BmsBar)new BmsBackbeatTableBar(store, header))
+                        .ToList();
+        }
+    }
+
+    internal sealed class BmsBackbeatTableBar : BmsDirectoryBar
+    {
+        private readonly BmsBackbeatStoreRepository store;
+        private readonly BmsBackbeatDifficultyTableHeader header;
+
+        public BmsBackbeatTableBar(BmsBackbeatStoreRepository store, BmsBackbeatDifficultyTableHeader header)
+        {
+            this.store = store;
+            this.header = header;
+            Title = header.Name;
+        }
+
+        public override string Title { get; }
+
+        public override string Subtitle => "Backbeat";
+
+        public override bool IsSortable => false;
+
+        public override IReadOnlyList<BmsBar> GetChildren(BmsBarContext context)
+        {
+            if (LoadTable() is not { } table)
+                return Array.Empty<BmsBar>();
+
+            return new BmsTableBar(table).GetChildren(context);
+        }
+
+        internal BmsDifficultyTable? LoadTable()
+        {
+            BmsBackbeatDifficultyTable? sourceTable = store.GetDifficultyTable(header.Url);
+
+            if (sourceTable == null)
+                return null;
+
+            var table = new BmsDifficultyTable
+            {
+                Name = sourceTable.Name,
+                Url = sourceTable.Url,
+                Tag = "Backbeat",
+                SourcePath = sourceTable.Url,
+                Levels = sourceTable.Levels
+                                        .Select(level => new BmsTableLevel
+                                        {
+                                            Name = level.Name,
+                                            Entries = level.Charts.Select(chart => new BmsTableEntry
+                                            {
+                                                Sha256 = chart.Bundle.ChartSha256,
+                                                Title = chart.Description,
+                                                Level = level.Name,
+                                                BackbeatBundleId = chart.Bundle.Id,
+                                            }).ToList(),
+                                        })
+                                        .ToList(),
+            };
+            return table;
+        }
     }
 
     public sealed class BmsTableBar : BmsDirectoryBar
@@ -86,6 +161,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         private static bool tryResolve(BmsBarContext context, BmsTableEntry entry, out BmsChartSummary summary)
         {
             summary = null!;
+
+            if (context.LibrarySourceMode == BmsLibrarySourceMode.Backbeat
+                && context.BackbeatStore != null)
+            {
+                BmsBackbeatBundle? bundle = null;
+
+                if (!string.IsNullOrWhiteSpace(entry.BackbeatBundleId)
+                    && context.BackbeatStore.TryGetBundle(entry.BackbeatBundleId, out BmsBackbeatBundle byBundleId))
+                    bundle = byBundleId;
+                else if (!string.IsNullOrWhiteSpace(entry.Sha256)
+                         && context.BackbeatStore.TryGetBundleForChartId($"sha256/{entry.Sha256}", out BmsBackbeatBundle bySha256))
+                    bundle = bySha256;
+                else if (!string.IsNullOrWhiteSpace(entry.Md5)
+                         && context.BackbeatStore.TryGetBundleForChartId($"md5/{entry.Md5}", out BmsBackbeatBundle byMd5))
+                    bundle = byMd5;
+
+                if (bundle == null)
+                    return false;
+
+                summary = BmsBackbeatChartSummaryFactory.FromBundle(bundle, entry.Title, entry.Level);
+                return true;
+            }
 
             if (!string.IsNullOrEmpty(entry.Sha256)
                 && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Sha256, out summary))

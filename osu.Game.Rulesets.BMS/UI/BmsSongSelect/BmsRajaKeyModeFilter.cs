@@ -33,6 +33,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool Matches(int keyCount)
         {
+            if (keyCount <= 0)
+                return true;
+
             return Current switch
             {
                 BmsKeyMode.Any => true,
