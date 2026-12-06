@@ -1,17 +1,19 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Screens.Play;
 
 namespace osu.Game.Rulesets.Mania.Scoring
 {
-    public partial class ManiaHealthProcessor : LegacyDrainingHealthProcessor
+    public partial class ManiaHealthProcessor : LegacyDrainingHealthProcessor, Player.IEzGameplaySnapshotConsumer
     {
         /// <summary>
         /// 本局冻结算式下的血量模式。未注入（无头 / 非 gameplay 路径）时按 <see cref="EzEnumHealthMode.Lazer"/> 处理。
@@ -46,6 +48,11 @@ namespace osu.Game.Rulesets.Mania.Scoring
             ActiveHealthMode = healthMode;
             row = HealthModeHelper.GetRow(healthMode);
         }
+
+        // [Ez] Player 注入的快照覆盖 ApplyEzGameplayEnvironment 刚读入的全局血量档：
+        // Player 在全局读取之后、ApplyBeatmap 之前完成转发。
+        void Player.IEzGameplaySnapshotConsumer.ApplyEzGameplayEnvironmentSnapshot(GameplayEnvironment snapshot)
+            => SetActiveHealthMode(snapshot.HealthMode);
 
         protected override double ComputeDrainRate()
         {

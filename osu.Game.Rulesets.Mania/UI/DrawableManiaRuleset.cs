@@ -108,6 +108,10 @@ namespace osu.Game.Rulesets.Mania.UI
         [Resolved(canBeNull: true)]
         private IEzReplaySession? replaySession { get; set; }
 
+        // [Ez] Player 注入的环境快照（Course 等派生模式）：非空时优先于全局配置解析本局判定上下文。
+        [Resolved(canBeNull: true)]
+        private GameplayEnvironment? ezGameplayEnvironmentSnapshot { get; set; }
+
         /// <summary>
         /// Replay input note overlay state, shared with the columns and the replay sidebar section.
         /// </summary>
@@ -375,7 +379,9 @@ namespace osu.Game.Rulesets.Mania.UI
             gameplayJudgeMode = judgeModeBindable.Value;
 
             JudgementRound = ManiaJudgementRound.Create(
-                ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: Ruleset.RulesetInfo),
+                // [Ez] 注入的环境快照（Course 等）优先；常规路径（无注入）保持全局配置解析不变。
+                ezGameplayEnvironmentSnapshot
+                    ?? ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: Ruleset.RulesetInfo),
                 Beatmap);
             // 本局实例的 JudgeMode 绑定。仿真一律在 ManiaSimulationBeatmapProvider 产出的独立副本上绑定
             // （见 ManiaReplaySessionService），所以这里不再需要「本局实例」登记。

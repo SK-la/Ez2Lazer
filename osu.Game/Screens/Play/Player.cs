@@ -275,6 +275,31 @@ namespace osu.Game.Screens.Play
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
+        #nullable enable
+
+        /// <summary>
+        /// [Ez] Course 等派生模式注入的统一只读游玩环境快照；常规游玩路径恒为 null，行为与上游一致。
+        /// 非空时基类在创建 DrawableRuleset 与判定/血量处理器之前把它注册进本屏私有依赖容器（供
+        /// <c>DrawableManiaRuleset</c> 等下游优先消费），并转发给实现了 <see cref="IEzGameplaySnapshotConsumer"/>
+        /// 的处理器（Mania 由此钉 JudgeModeOverride / 血槽模式）。
+        /// </summary>
+        protected virtual GameplayEnvironment? EzGameplayEnvironmentSnapshot => null;
+
+        /// <summary>
+        /// [Ez] 接收 <see cref="EzGameplayEnvironmentSnapshot"/> 的处理器契约；快照只读。
+        /// </summary>
+        /// <remarks>
+        /// 调用方保证在各自的 <see cref="JudgementProcessor.ApplyBeatmap"/> 之前完成转发，
+        /// 实现方应把快照钉进实例状态，局内一律读冻结值、不再回读全局配置。
+        /// </remarks>
+        public interface IEzGameplaySnapshotConsumer
+        {
+            void ApplyEzGameplayEnvironmentSnapshot(GameplayEnvironment snapshot);
+        }
+
+        // 本文件整体处于 #nullable disable（文件头），此处显式恢复该状态：restore 会回落到项目级的 enable。
+        #nullable disable
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -333,6 +358,13 @@ namespace osu.Game.Screens.Play
             EzOsuGame.Diagnostics.EzDiagnosticSwitches.Enabled = ez2Config.Get<bool>(Ez2Setting.EzJudgmentDiagEnabled);
             EzOsuGame.Diagnostics.EzTimingTrace.Enabled = ez2Config.Get<bool>(Ez2Setting.EzTimingTraceEnabled);
 
+            // [Ez] Course 等派生模式的环境快照：先于处理器与 Drawable 的创建注册进私有依赖容器，
+            // 供下游（DrawableManiaRuleset 判定上下文等）优先消费；向处理器的转发在下方各创建点完成。
+            GameplayEnvironment ezEnvironmentSnapshot = EzGameplayEnvironmentSnapshot;
+
+            if (ezEnvironmentSnapshot != null)
+                dependencies.CacheAs(ezEnvironmentSnapshot);
+
             DrawableRuleset = ruleset.CreateDrawableRulesetWith(playableBeatmap, gameplayMods);
             dependencies.CacheAs(DrawableRuleset);
 
@@ -340,6 +372,11 @@ namespace osu.Game.Screens.Play
                 dependencies.CacheAs(scrollingRuleset.ScrollingInfo);
 
             ScoreProcessor = ruleset.CreateScoreProcessor();
+
+            // [Ez] 环境快照优先于全局配置：转发给实现了消费契约的判定处理器（Mania 钉 JudgeModeOverride）。
+            // 必须先于 ApplyEzGameplayEnvironment / ApplyBeatmap；前者的 `??=` 会保留快照值。
+            if (ezEnvironmentSnapshot != null && ScoreProcessor is IEzGameplaySnapshotConsumer snapshotScoreConsumer)
+                snapshotScoreConsumer.ApplyEzGameplayEnvironmentSnapshot(ezEnvironmentSnapshot);
 
             // [Ez] aspire 谱面按 stable 的规则游玩，判定档随之固定。只作用于本局的内存值，不写回配置：
             // ApplyEzGameplayEnvironment 内部的 `??=` 会让这个强制值优先，退出对局后配置原样。
@@ -367,6 +404,11 @@ namespace osu.Game.Screens.Play
             HealthProcessor ??= ruleset.CreateHealthProcessor(playableBeatmap.HitObjects[0].StartTime);
             // [Ez] 与 ScoreProcessor 同源：冻结当前全局游玩环境（血量模式等）；必须先于 ApplyBeatmap。
             HealthProcessor.ApplyEzGameplayEnvironment();
+
+            // [Ez] 环境快照覆盖上一步刚读入的全局血量档（Mania 钉血槽模式）；仍须先于 ApplyBeatmap。
+            if (ezEnvironmentSnapshot != null && HealthProcessor is IEzGameplaySnapshotConsumer snapshotHealthConsumer)
+                snapshotHealthConsumer.ApplyEzGameplayEnvironmentSnapshot(ezEnvironmentSnapshot);
+
             HealthProcessor.ApplyBeatmap(playableBeatmap);
 
             dependencies.CacheAs(HealthProcessor);
@@ -423,7 +465,7 @@ namespace osu.Game.Screens.Play
                 FailOverlay = new FailOverlay
                 {
                     SaveReplay = Configuration.AllowUserInteraction ? async () => await prepareAndImportScoreAsync(true).ConfigureAwait(false) : null,
-                    OnRetry = Configuration.AllowUserInteraction ? () => Restart() : null,
+                    OnRetry = Configuration.AllowUserInteraction && Configuration.AllowRestart ? () => Restart() : null,
                     OnQuit = () => PerformExitWithConfirmation(),
                 },
             });
@@ -652,7 +694,9 @@ namespace osu.Game.Screens.Play
                     {
                         OnResume = Resume,
                         Retries = RestartCount,
-                        OnRetry = () => Restart(),
+                        // [Ez] AllowRestart=false（Course 等）时不再绑定 Retry：GameplayMenuOverlay 只在
+                        // OnRetry 非空时才添加 Retry 按钮，暂停界面随之同步隐藏。
+                        OnRetry = Configuration.AllowRestart ? () => Restart() : null,
                         OnQuit = () => PerformExitWithConfirmation(),
                     },
                 },
