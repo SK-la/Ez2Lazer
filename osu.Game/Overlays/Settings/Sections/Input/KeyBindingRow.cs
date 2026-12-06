@@ -32,6 +32,13 @@ using CommonStrings = osu.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace osu.Game.Overlays.Settings.Sections.Input
 {
+    internal interface IAdditionalKeyBindingControl
+    {
+        IBindable<bool> IsDefault { get; }
+
+        void RestoreDefaults();
+    }
+
     public partial class KeyBindingRow : Container, IFilterable, IBlockGlobalAltScrollVolume
     {
         /// <summary>
@@ -58,6 +65,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         /// </summary>
         public IEnumerable<KeyCombination> Defaults { get; init; } = Array.Empty<KeyCombination>();
 
+        internal Drawable? AdditionalBindingContent { get; set; }
+
         #region IFilterable
 
         private bool matchingFilter;
@@ -74,7 +83,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         public bool FilteringActive { get; set; }
 
-        public IEnumerable<LocalisableString> FilterTerms => KeyBindings.Select(b => (LocalisableString)keyCombinationProvider.GetReadableString(b.KeyCombination)).Prepend(caption.Caption);
+        public IEnumerable<LocalisableString> FilterTerms => KeyBindings.Select(b => (LocalisableString)keyCombinationProvider.GetReadableString(b.KeyCombination))
+                                                                        .Concat(AdditionalBindingContent is IFilterable filterable ? filterable.FilterTerms : Enumerable.Empty<LocalisableString>())
+                                                                        .Prepend(caption.Caption);
 
         #endregion
 
@@ -160,7 +171,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                                 Left = 9,
                                 Right = 5,
                             },
-                            Children = new Drawable[]
+                            ChildrenEnumerable = new Drawable?[]
                             {
                                 new GridContainer
                                 {
@@ -186,11 +197,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                                                 Margin = new MarginPadding { Vertical = 4 },
                                             },
                                             null,
-                                            buttons = new FillFlowContainer<KeyButton>
-                                            {
-                                                AutoSizeAxes = Axes.Both,
-                                                Spacing = new Vector2(spacing),
-                                            },
+                                            createBindingControls(),
                                         },
                                     },
                                 },
@@ -230,7 +237,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                                         },
                                     },
                                 },
-                            }
+                            }.OfType<Drawable>(),
                         }
                     }
                 }
@@ -241,6 +248,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 Scheduler.AddOnce(updateButtons);
                 updateIsDefaultValue();
             }, true);
+
+            if (AdditionalBindingContent is IAdditionalKeyBindingControl additionalBinding)
+                additionalBinding.IsDefault.BindValueChanged(_ => updateIsDefaultValue());
 
             keypressSamples = new Sample[4];
             for (int i = 0; i < keypressSamples.Length; i++)
@@ -271,6 +281,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
                 tryPersistKeyBinding(button.KeyBinding.Value, advanceToNextBinding: false, restoringDefaults: true);
             }
+
+            if (AdditionalBindingContent is IAdditionalKeyBindingControl additionalBinding)
+                additionalBinding.RestoreDefaults();
 
             isDefault.Value = true;
         }
@@ -492,6 +505,27 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 button.KeyBinding.Value = binding;
         }
 
+        private FillFlowContainer createBindingControls()
+        {
+            var controls = new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(spacing),
+            };
+
+            controls.Add(buttons = new FillFlowContainer<KeyButton>
+            {
+                AutoSizeAxes = Axes.Both,
+                Spacing = new Vector2(spacing),
+            });
+
+            if (AdditionalBindingContent != null)
+                controls.Add(AdditionalBindingContent);
+
+            return controls;
+        }
+
         private void clear()
         {
             if (bindTarget == null)
@@ -596,7 +630,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         private void updateIsDefaultValue()
         {
-            isDefault.Value = KeyBindings.Select(b => b.KeyCombination).SequenceEqual(Defaults);
+            isDefault.Value = KeyBindings.Select(b => b.KeyCombination).SequenceEqual(Defaults)
+                              && (AdditionalBindingContent is not IAdditionalKeyBindingControl additionalBinding || additionalBinding.IsDefault.Value);
         }
 
         private partial class CancelButton : RoundedButton

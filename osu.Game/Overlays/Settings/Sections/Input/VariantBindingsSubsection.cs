@@ -1,10 +1,14 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
+using osu.Framework.Logging;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets;
 using Realms;
@@ -13,6 +17,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 {
     public partial class VariantBindingsSubsection : KeyBindingsSubsection
     {
+        [Resolved]
+        private EzConfigStore ezConfigStore { get; set; } = null!;
+
         protected override bool AutoAdvanceTarget => true;
 
         protected override LocalisableString Header { get; }
@@ -40,10 +47,36 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         }
 
         protected override KeyBindingRow CreateKeyBindingRow(object action, IEnumerable<KeyBinding> defaults)
-            => new KeyBindingRow(action)
+        {
+            var row = new KeyBindingRow(action)
             {
                 AllowMainMouseButtons = true,
                 Defaults = defaults.Select(d => d.KeyCombination),
             };
+
+            if (Ruleset.ShortName == "mania"
+                && action is Enum keyAction
+                && Enum.GetName(keyAction.GetType(), keyAction)?.StartsWith("Key", StringComparison.Ordinal) == true)
+            {
+                row.AdditionalBindingContent = new ManiaTurntableBindingControl(variant, Convert.ToInt32(keyAction) + 1);
+            }
+
+            return row;
+        }
+
+        protected override void RestoreAdditionalBindings()
+        {
+            if (Ruleset.ShortName == "mania")
+            {
+                try
+                {
+                    ezConfigStore.ManiaTurntableBindings.ClearVariant(variant);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "Failed to clear Mania turntable bindings");
+                }
+            }
+        }
     }
 }

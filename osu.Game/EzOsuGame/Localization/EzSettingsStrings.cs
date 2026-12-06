@@ -845,17 +845,56 @@ namespace osu.Game.EzOsuGame.Localization
             "Enter Dash when angular acceleration reaches this value (simulates holding Dash). Slider shows actual threshold ×1000.");
 
         public static readonly LocalisableString CATCH_SCRATCH_DASH_EXIT_VELOCITY = new EzLocalizationManager.EzLocalisableString(
-            "重置速度阈值",
-            "Reset dash velocity threshold");
+            "退出 Dash 速度阈值",
+            "Exit Dash velocity threshold");
 
         public static readonly LocalisableString CATCH_SCRATCH_DASH_EXIT_VELOCITY_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
-            "平滑角速度低于此值时退出 Dash（模拟松开加速键）。滑条显示值为实际阈值×1000。",
-            "Exit Dash when smoothed angular velocity drops below this value (simulates releasing Dash). Slider shows actual threshold ×1000.");
+            "平滑角速度低于此值时退出 Dash。滑条显示值为实际阈值×1000。",
+            "Exit Dash when smoothed angular velocity falls below this value. Slider shows actual threshold ×1000.");
 
-        public static readonly LocalisableString SCRATCH_AXIS_L = new EzLocalizationManager.EzLocalisableString("L-Scratch 轴", "L-Scratch Axis");
+        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "正在听轴… 转动转盘以绑定",
+            "Listening… rotate a turntable to bind");
 
-        public static readonly LocalisableString SCRATCH_AXIS_R = new EzLocalizationManager.EzLocalisableString("R-Scratch 轴", "R-Scratch Axis");
+        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
+            "未绑定",
+            "None");
 
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴：{0}",
+            "Turntable axis: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴（已关闭）：{0}",
+            "Turntable axis (disabled): {0}");
+
+        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "正在听轴…",
+            "Listening…");
+
+        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_UNBOUND = new EzLocalizationManager.EzLocalisableString(
+            "转",
+            "T");
+
+        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_AXIS = new EzLocalizationManager.EzLocalisableString(
+            "轴{0}",
+            "A{0}"); /*
+            "正在听轴… 转动转盘以绑定",
+            "Listening… rotate a turntable to bind");
+
+        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
+            "未绑定",
+            "None");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴：{0}",
+            "Turntable axis: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴（已关闭）：{0}",
+            "Turntable axis (disabled): {0}");
+
+        */
         public static readonly LocalisableString SCRATCH_AXIS_BIND_HINT = new EzLocalizationManager.EzLocalisableString(
             "转动转盘以绑定…（再点取消 / Esc）",
             "Spin turntable to bind… (click again / Esc to cancel)");

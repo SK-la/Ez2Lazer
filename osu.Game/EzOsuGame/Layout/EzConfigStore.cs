@@ -11,6 +11,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Edit.Settings;
+using osu.Game.EzOsuGame.Input;
 using osu.Game.EzOsuGame.Mods;
 using osu.Game.EzOsuGame.Overlays.Preview;
 using osu.Game.EzOsuGame.Scoring;
@@ -43,6 +44,8 @@ namespace osu.Game.EzOsuGame.Layout
 
         public BeatmapEditorSettings BeatmapEditor { get; }
 
+        public ManiaTurntableBindingStore ManiaTurntableBindings { get; }
+
         internal LeaderboardModImpactUnit ModImpactUnit { get; }
 
         private readonly EzModLayoutDocument modLayout = new EzModLayoutDocument();
@@ -50,6 +53,7 @@ namespace osu.Game.EzOsuGame.Layout
         public EzConfigStore(Storage gameStorage)
         {
             storage = gameStorage.GetStorageForDirectory(EzModifyPath.CONFIG_ROOT_PATH);
+            ManiaTurntableBindings = new ManiaTurntableBindingStore(storage);
             ModImpactUnit = LeaderboardModImpactUnit.Load(storage);
             PreviewManiaSettings = new EzPreviewManiaSettings();
             Atmosphere = new AtmosphereConfig();
