@@ -91,6 +91,16 @@ namespace osu.Game.EzOsuGame.Configuration
         Off,
     }
 
+    /// <summary>
+    /// Display style for the global toolbar music player.
+    /// </summary>
+    public enum EzToolbarMusicPlayerStyle
+    {
+        A,
+        B,
+        C,
+    }
+
     public enum EzLogoBackdropStyle
     {
         [LocalisableDescription(typeof(EzEnumStrings), nameof(EzEnumStrings.UI_MODE_DEFAULT))]

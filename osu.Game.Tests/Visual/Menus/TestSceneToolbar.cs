@@ -15,6 +15,8 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Overlays.Toolbar;
 using osu.Game.Graphics.Containers;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
@@ -213,6 +215,46 @@ namespace osu.Game.Tests.Visual.Menus
             AddAssert("volume not changed", () => Audio.Volume.Value == 0.5);
             AddRepeatStep("arrow up", () => InputManager.Key(Key.Up), 5);
             AddAssert("volume not changed", () => Audio.Volume.Value == 0.5);
+        }
+
+        [Test]
+        public void TestMusicPlayerStyleCycle()
+        {
+            EzToolbarMusicButton musicButton = null;
+
+            AddStep("find toolbar music player", () => musicButton = toolbar.ChildrenOfType<EzToolbarMusicButton>().Single());
+            AddAssert("starts in style B", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.B);
+
+            AddStep("switch to style C", () => clickStyleButton(musicButton));
+            AddAssert("style C selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.C);
+
+            AddStep("switch to style A", () => clickStyleButton(musicButton));
+            AddAssert("style A selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.A);
+
+            AddStep("switch to style B", () => clickStyleButton(musicButton));
+            AddAssert("style B selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.B);
+        }
+
+        [Test]
+        public void TestMusicPlayerExpandControl()
+        {
+            AddStep("hide expanded player", () => nowPlayingOverlay.Hide());
+            AddStep("click expand control", () =>
+            {
+                var musicButton = toolbar.ChildrenOfType<EzToolbarMusicButton>().Single();
+                var expandButton = musicButton.ChildrenOfType<ToolbarButton>().Single(button => button.Name == "Expand player");
+                InputManager.MoveMouseTo(expandButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("expanded player shown", () => nowPlayingOverlay.State.Value == Visibility.Visible);
+        }
+
+        private void clickStyleButton(EzToolbarMusicButton musicButton)
+        {
+            string buttonName = musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.A ? "Switch style in A" : "Switch style";
+            var styleButton = musicButton.ChildrenOfType<ToolbarButton>().Single(button => button.Name == buttonName);
+            InputManager.MoveMouseTo(styleButton);
+            InputManager.Click(MouseButton.Left);
         }
 
         [Test]
