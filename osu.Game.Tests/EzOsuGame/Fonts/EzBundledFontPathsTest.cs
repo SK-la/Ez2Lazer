@@ -55,7 +55,7 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
         }
 
         [Test]
-        public void TestHarmonyColorEmojiCompatFailsUiOutlineProbe()
+        public void TestHarmonyColorEmojiCompatPassesUiOutlineProbeWithLocalFramework()
         {
             if (string.IsNullOrEmpty(fonts_directory))
                 Assert.Ignore("Sibling ez2lazer-resources Fonts directory not present.");
@@ -65,8 +65,9 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             if (!File.Exists(path))
                 Assert.Ignore("HMOSColorEmojiCompat.ttf not present.");
 
-            Assert.That(EzOutlineFontProbe.CanRenderProbeEmojiFromFile(path), Is.False);
+            Assert.That(EzOutlineFontProbe.CanRenderProbeEmojiFromFile(path), Is.True);
             Assert.That(EzSystemEmojiFace.TryCreateListEntry(path, 0, "HarmonyOS Color Emoji (随包)"), Is.Not.Null);
+            Assert.That(EzSystemEmojiFace.TryCreateEntry(path, 0), Is.Not.Null);
         }
     }
 }

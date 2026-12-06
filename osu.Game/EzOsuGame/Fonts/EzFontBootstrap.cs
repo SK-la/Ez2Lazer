@@ -15,14 +15,16 @@ namespace osu.Game.EzOsuGame.Fonts
             ArgumentNullException.ThrowIfNull(ezConfig);
 
             EzUiFontBootstrap.RegisterLocalizedFallbacks(game, ezConfig);
-            EzUiFontBootstrap.RegisterSystemEmojiFallback(game, ezConfig);
             EzBundledFontBootstrap.Register(game);
-            EzBundledFontBootstrap.RegisterPackagedEmojiFallbacks(game);
+            EzEmojiFontChain.Register(game, ezConfig);
 
             game.Fonts.AddStore(new OsuIcon.OsuIconStore(game.Textures));
         }
 
         public static void ApplySettings(OsuGameBase game, Ez2ConfigManager ezConfig)
-            => EzUiFontBootstrap.Apply(game, ezConfig);
+        {
+            EzUiFontBootstrap.Apply(game, ezConfig);
+            EzEmojiFontChain.BindHotReload(game, ezConfig);
+        }
     }
 }

@@ -35,7 +35,7 @@ using osuTK;
 namespace osu.Game.EzOsuGame.Overlays
 {
     /// <summary>
-    /// Dialog for picking system fonts. Writes config only; applies on next launch.
+    /// Dialog for picking system fonts. UI slots apply on next launch; emoji applies to the global fallback chain at runtime.
     /// Visual style matches <see cref="osu.Game.Collections.ManageCollectionsDialog"/>.
     /// </summary>
     public partial class EzFontSettingsOverlay : OsuFocusedOverlayContainer

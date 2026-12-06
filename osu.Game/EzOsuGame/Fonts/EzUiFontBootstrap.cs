@@ -16,7 +16,6 @@ namespace osu.Game.EzOsuGame.Fonts
     /// </summary>
     public static class EzUiFontBootstrap
     {
-        private static bool systemEmojiRegistered;
         private static bool localizedFallbacksRegistered;
 
         /// <summary>
@@ -42,18 +41,11 @@ namespace osu.Game.EzOsuGame.Fonts
         }
 
         /// <summary>
-        /// Registers the platform / configured colour emoji font into the global FontStore fallback chain.
-        /// Must run before packaged colour emoji. Empty config = auto-detect; otherwise use the chosen family.
+        /// Resolves the configured or auto-detected colour emoji face for <see cref="EzUiFontIds.EMOJI"/>.
         /// </summary>
-        public static void RegisterSystemEmojiFallback(OsuGameBase game, Ez2ConfigManager ezConfig)
+        public static EzSystemFontEntry? ResolveConfiguredEmojiEntry(Ez2ConfigManager ezConfig)
         {
-            ArgumentNullException.ThrowIfNull(game);
             ArgumentNullException.ThrowIfNull(ezConfig);
-
-            if (systemEmojiRegistered)
-                return;
-
-            systemEmojiRegistered = true;
 
             string configured = ezConfig.Get<string>(Ez2Setting.UiFontEmoji);
             EzSystemFontEntry? entry = null;
@@ -71,23 +63,7 @@ namespace osu.Game.EzOsuGame.Fonts
                 }
             }
 
-            entry ??= EzSystemFontCatalog.FindSystemEmojiFont();
-
-            if (entry == null)
-            {
-                Logger.Log("Ez system emoji: no platform emoji font found; packaged emoji remains fallback.", Ez2ConfigManager.LOGGER_NAME);
-                return;
-            }
-
-            try
-            {
-                game.AddOutlineFontFromFile(entry.Value.Path, EzUiFontIds.EMOJI, entry.Value.FaceIndex);
-                Logger.Log($"Ez system emoji: {entry.Value.Family} -> {EzUiFontIds.EMOJI} ({entry.Value.Path})", Ez2ConfigManager.LOGGER_NAME);
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"Ez system emoji: failed to load '{entry.Value.Path}': {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
-            }
+            return entry ?? EzSystemFontCatalog.FindSystemEmojiFont();
         }
 
         /// <summary>

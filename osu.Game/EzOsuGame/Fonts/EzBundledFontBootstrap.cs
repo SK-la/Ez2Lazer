@@ -27,14 +27,6 @@ namespace osu.Game.EzOsuGame.Fonts
             registerHarmonySymbol(game);
         }
 
-        public static void RegisterPackagedEmojiFallbacks(OsuGameBase game)
-        {
-            ArgumentNullException.ThrowIfNull(game);
-
-            foreach (string assetName in EzBundledFontPaths.PACKAGED_OUTLINE_FALLBACKS)
-                tryAddPackagedOutline(game, assetName);
-        }
-
         private static void registerHarmonySansUi(OsuGameBase game)
         {
             if (!game.ResourcesContainFont(EzBundledFontPaths.HARMONY_SANS_SC))
@@ -77,26 +69,5 @@ namespace osu.Game.EzOsuGame.Fonts
             }
         }
 
-        private static void tryAddPackagedOutline(OsuGameBase game, string assetName)
-        {
-            if (!game.ResourcesContainFont(assetName))
-                return;
-
-            if (!EzOutlineFontProbe.CanRenderProbeEmojiFromResources(game.Resources, assetName))
-            {
-                Logger.Log($"Packaged outline skipped ({assetName}): cannot render probe emoji via outline store.", Ez2ConfigManager.LOGGER_NAME);
-                return;
-            }
-
-            try
-            {
-                game.AddOutlineFont(game.Resources, assetName);
-                Logger.Log($"Packaged outline registered ({assetName}).", Ez2ConfigManager.LOGGER_NAME);
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"Packaged outline skipped ({assetName}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
-            }
-        }
     }
 }
