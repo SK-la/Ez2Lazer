@@ -176,13 +176,8 @@ namespace osu.Game.Rulesets.Mania
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing)
-            {
-                if (turntableBindings != null)
-                    turntableBindings.BindingsChanged -= onTurntableBindingsChanged;
-
-                releaseInjected();
-            }
+            if (isDisposing && turntableBindings != null)
+                turntableBindings.BindingsChanged -= onTurntableBindingsChanged;
 
             base.Dispose(isDisposing);
         }

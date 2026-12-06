@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
+using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets;
@@ -66,7 +67,16 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         protected override void RestoreAdditionalBindings()
         {
             if (Ruleset.ShortName == "mania")
-                ezConfigStore.ManiaTurntableBindings.ClearVariant(variant);
+            {
+                try
+                {
+                    ezConfigStore.ManiaTurntableBindings.ClearVariant(variant);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "Failed to clear Mania turntable bindings");
+                }
+            }
         }
     }
 }

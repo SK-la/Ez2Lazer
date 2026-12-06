@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Input;
 using osu.Game.EzOsuGame.Layout;
@@ -162,7 +163,16 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         private void clearBinding()
         {
             stopListening();
-            bindings.ClearBinding(variant, keyNumber);
+
+            try
+            {
+                bindings.ClearBinding(variant, keyNumber);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to save Mania turntable binding");
+            }
+
             refresh();
         }
 
@@ -201,7 +211,16 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             var candidate = bestCandidate.Value;
             var binding = new ScratchAxisBinding(candidate.device, candidate.axis, candidate.name);
             stopListening();
-            bindings.SetBinding(variant, keyNumber, binding);
+
+            try
+            {
+                bindings.SetBinding(variant, keyNumber, binding);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to save Mania turntable binding");
+            }
+
             refresh();
         }
 
