@@ -11,15 +11,16 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
     public class EzSystemEmojiFaceTest
     {
         [Test]
-        public void TestCbdtHarmonyEmojiRejectedForSystemOutlineProbe()
+        public void TestCbdtHarmonyEmojiPassesSystemOutlineProbeWithLocalFramework()
         {
             string? path = resolveResourceFont("HMOSColorEmojiCompat.ttf");
 
             if (path == null)
                 Assert.Ignore("Sibling ez2lazer-resources HMOSColorEmojiCompat.ttf not present.");
 
-            Assert.That(EzSystemEmojiFace.IsOutlineUsable(path, 0), Is.False);
+            Assert.That(EzSystemEmojiFace.IsOutlineUsable(path, 0), Is.True);
             Assert.That(EzSystemEmojiFace.TryCreateListEntry(path, 0), Is.Not.Null);
+            Assert.That(EzSystemEmojiFace.TryCreateEntry(path, 0), Is.Not.Null);
         }
 
         [Test]

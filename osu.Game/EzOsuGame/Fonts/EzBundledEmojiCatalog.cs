@@ -45,8 +45,8 @@ namespace osu.Game.EzOsuGame.Fonts
 
             return key switch
             {
-                "HMOSColorEmojiCompat" => "HarmonyOS Color Emoji (随包)",
-                "HMOSColorEmojiFlags" => "HarmonyOS Color Emoji Flags (随包)",
+                "HMOSColorEmojiCompat" => "HarmonyOS Color Emoji",
+                "HMOSColorEmojiFlags" => "HarmonyOS Color Emoji Flags",
                 _ => key,
             };
         }
