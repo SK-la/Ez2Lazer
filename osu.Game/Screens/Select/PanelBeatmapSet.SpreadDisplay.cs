@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -53,6 +54,9 @@ namespace osu.Game.Screens.Select
 
             private FillFlowContainer flow = null!;
             private SpriteIcon icon = null!;
+            private bool initialContentAwaitingUpdate;
+            private bool initialContentPopulationScheduled;
+            private int contentGeneration;
 
             public SpreadDisplay()
             {
@@ -113,27 +117,81 @@ namespace osu.Game.Screens.Select
                 FinishTransforms(true);
             }
 
-            private void updateBeatmapSet()
+            public override bool UpdateSubTree()
+            {
+                bool updated = base.UpdateSubTree();
+
+                if (initialContentAwaitingUpdate
+                    && !initialContentPopulationScheduled
+                    && (flow.Count == 0 || flow.All(drawable => drawable.IsLoaded)))
+                {
+                    initialContentAwaitingUpdate = false;
+                    flow.FadeIn(transition_duration, Easing.OutQuint);
+                }
+
+                return updated;
+            }
+
+            private void updateBeatmapSet() => updateBeatmapSetContent();
+
+            private void updateBeatmapSetContent()
             {
                 if (BeatmapSet.Value == null)
                 {
+                    contentGeneration++;
+                    initialContentAwaitingUpdate = false;
+                    initialContentPopulationScheduled = false;
+                    Action = null;
+                    flow.ClearTransforms();
+                    flow.Clear();
                     this.FadeOut(transition_duration, Easing.OutQuint);
                     return;
                 }
 
+                int generation = ++contentGeneration;
+                BeatmapSetInfo beatmapSet = BeatmapSet.Value;
+                initialContentAwaitingUpdate = false;
+                initialContentPopulationScheduled = true;
+                Action = null;
+                flow.ClearTransforms();
                 flow.Clear();
 
+                RulesetInfo currentRuleset = ruleset.Value;
+                bool showConverted = showConvertedBeatmaps.Value;
+                HashSet<BeatmapInfo>? visibleBeatmaps = VisibleBeatmaps.Value;
+                List<Drawable> content = createInitialContent(beatmapSet, currentRuleset, showConverted, visibleBeatmaps);
+                this.FadeTo(content.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
+
+                Action = content.Count > 0 ? () => songSelect?.ScopeToBeatmapSet(beatmapSet) : null;
+
+                scheduleInitialContentPopulation(generation, () =>
+                {
+                    flow.Alpha = 0;
+                    flow.AddRange(content);
+                    updateEnabled();
+                });
+
+                if (content.Count == 0)
+                {
+                    initialContentPopulationScheduled = false;
+                    updateEnabled();
+                }
+            }
+
+            private List<Drawable> createInitialContent(BeatmapSetInfo beatmapSet, RulesetInfo currentRuleset, bool showConverted, HashSet<BeatmapInfo>? visibleBeatmaps)
+            {
                 const int max_difficulties_before_collapsing = 12;
 
-                var beatmaps = BeatmapSet.Value.Beatmaps
-                                         .Where(b => b.AllowGameplayWithRuleset(ruleset.Value, showConvertedBeatmaps.Value))
+                var beatmaps = beatmapSet.Beatmaps
+                                         .Where(b => b.AllowGameplayWithRuleset(currentRuleset, showConverted))
                                          .ToList();
-                this.FadeTo(beatmaps.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
+
+                List<Drawable> content = new List<Drawable>();
 
                 if (beatmaps.Count == 0)
-                    return;
+                    return content;
 
-                bool showVisible = VisibleBeatmaps.Value == null || VisibleBeatmaps.Value?.Count <= max_difficulties_before_collapsing;
+                bool showVisible = visibleBeatmaps == null || visibleBeatmaps.Count <= max_difficulties_before_collapsing;
                 bool showHidden = beatmaps.Count <= max_difficulties_before_collapsing;
 
                 var beatmapsByRuleset = beatmaps.GroupBy(beatmap => beatmap.Ruleset.OnlineID).OrderBy(group => group.Key);
@@ -142,11 +200,11 @@ namespace osu.Game.Screens.Select
                 {
                     int rulesetId = rulesetGrouping.Key;
                     var rulesetIcon = rulesets.GetRuleset(rulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-                    flow.Add(rulesetIcon.With(i =>
+                    content.Add(rulesetIcon.With(i =>
                     {
                         i.Size = new Vector2(14);
                         i.Anchor = i.Origin = Anchor.CentreLeft;
-                        i.Margin = new MarginPadding { Left = flow.Count > 0 ? 9 : 0 };
+                        i.Margin = new MarginPadding { Left = content.Count > 0 ? 9 : 0 };
                     }));
 
                     int overflowVisible = 0;
@@ -155,7 +213,7 @@ namespace osu.Game.Screens.Select
 
                     foreach (var beatmap in rulesetGrouping.OrderBy(beatmap => beatmap.StarRating))
                     {
-                        bool visible = VisibleBeatmaps.Value?.Contains(beatmap) != false;
+                        bool visible = visibleBeatmaps?.Contains(beatmap) != false;
 
                         if ((visible && showVisible) || (!visible && showHidden))
                         {
@@ -168,7 +226,7 @@ namespace osu.Game.Screens.Select
                                 Colour = colours.ForStarDifficulty(beatmap.StarRating),
                                 Margin = new MarginPadding { Left = lastBeatmapVisible != null && lastBeatmapVisible != visible ? 1 : 0 }
                             };
-                            flow.Add(circle);
+                            content.Add(circle);
 
                             lastBeatmapVisible = visible;
                         }
@@ -183,7 +241,7 @@ namespace osu.Game.Screens.Select
 
                     if (overflowVisible > 0)
                     {
-                        flow.Add(new OsuSpriteText
+                        content.Add(new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -194,7 +252,7 @@ namespace osu.Game.Screens.Select
 
                     if (overflowHidden > 0)
                     {
-                        flow.Add(new OsuSpriteText
+                        content.Add(new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -205,8 +263,20 @@ namespace osu.Game.Screens.Select
                     }
                 }
 
-                Action = () => songSelect?.ScopeToBeatmapSet(BeatmapSet.Value);
-                updateEnabled();
+                return content;
+            }
+
+            private void scheduleInitialContentPopulation(int generation, Action populate)
+            {
+                Scheduler.AddOnce(() =>
+                {
+                    if (IsDisposed || generation != contentGeneration)
+                        return;
+
+                    initialContentPopulationScheduled = false;
+                    initialContentAwaitingUpdate = true;
+                    populate();
+                });
             }
 
             private void updateEnabled()
