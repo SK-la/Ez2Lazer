@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using osu.Framework.Bindables;
 using osu.Framework.Logging;
 using osu.Framework.IO.Stores;
 using osu.Game.EzOsuGame.Configuration;
@@ -16,7 +17,7 @@ namespace osu.Game.EzOsuGame.Fonts
     internal static class EzEmojiFontChain
     {
         private static readonly List<OutlineGlyphStore> registeredStores = new List<OutlineGlyphStore>();
-        private static bool hotReloadBound;
+        private static Bindable<string>? emojiSetting;
 
         public static void Register(OsuGameBase game, Ez2ConfigManager ezConfig)
         {
@@ -33,12 +34,11 @@ namespace osu.Game.EzOsuGame.Fonts
             ArgumentNullException.ThrowIfNull(game);
             ArgumentNullException.ThrowIfNull(ezConfig);
 
-            if (hotReloadBound)
+            if (emojiSetting != null)
                 return;
 
-            hotReloadBound = true;
-
-            ezConfig.GetBindable<string>(Ez2Setting.UiFontEmoji).BindValueChanged(_ =>
+            emojiSetting = ezConfig.GetBindable<string>(Ez2Setting.UiFontEmoji);
+            emojiSetting.BindValueChanged(_ =>
             {
                 Register(game, ezConfig);
                 // Empty-name fallback and per-slot misses can pin the old emoji face until cleared.
