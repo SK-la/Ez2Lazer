@@ -26,6 +26,10 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         /// </summary>
         protected virtual bool AutoAdvanceTarget => false;
 
+        protected virtual void RestoreAdditionalBindings()
+        {
+        }
+
         protected IEnumerable<KeyBinding> Defaults { get; init; } = Array.Empty<KeyBinding>();
 
         [Resolved]
@@ -72,6 +76,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                                 r.Find<RealmKeyBinding>(currentBinding.ID)!.KeyCombinationString = defaultBinding.ToString();
                         }
                     });
+
+                    RestoreAdditionalBindings();
                     reloadAllBindings();
                 }
             });
