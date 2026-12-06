@@ -1,0 +1,167 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Courses.Models;
+using osu.Game.EzOsuGame.Courses.Storage;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
+
+namespace osu.Game.Tests.EzOsuGame.Courses
+{
+    [TestFixture]
+    public class CourseStoreTest
+    {
+        private static readonly Guid courseId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        private static readonly Guid otherCourseId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+
+        private static CourseDefinition createDefinition(Guid id) => new CourseDefinition
+        {
+            CourseId = id,
+            Name = "存档卡组",
+            Description = "读写往返",
+            CoverBeatmapMd5 = "cover",
+            ContentHash = "def-hash",
+            Tracks =
+            {
+                new CourseTrackEntry
+                {
+                    BeatmapMd5 = "md5-1",
+                    Snapshot = new CourseBeatmapSnapshot { RulesetShortName = "mania", Title = "曲目一", Artist = "曲师", Author = "谱师", DifficultyName = "Insane", StarRating = 4.2, Length = 95_000, Bpm = 180 },
+                },
+            },
+        };
+
+        [Test]
+        public void DefinitionRoundTrip()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DefinitionRoundTrip)}");
+            var store = new CourseStore(storage);
+            var definition = createDefinition(courseId);
+
+            store.SaveDefinition(definition);
+
+            var loaded = store.LoadDefinition(courseId);
+            Assert.That(loaded, Is.Not.Null);
+            Assert.That(loaded!.CourseId, Is.EqualTo(courseId));
+            Assert.That(loaded.Name, Is.EqualTo("存档卡组"));
+            Assert.That(loaded.CoverBeatmapMd5, Is.EqualTo("cover"));
+            Assert.That(loaded.Tracks, Has.Count.EqualTo(1));
+            Assert.That(loaded.Tracks[0].BeatmapMd5, Is.EqualTo("md5-1"));
+            Assert.That(loaded.Tracks[0].Snapshot.Title, Is.EqualTo("曲目一"));
+            Assert.That(loaded.Tracks[0].Snapshot.StarRating, Is.EqualTo(4.2));
+            Assert.That(store.LoadAllDefinitions(), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void RunResultRoundTripAndOutdatedMarking()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(RunResultRoundTripAndOutdatedMarking)}");
+            var store = new CourseStore(storage);
+            var run = new CourseRunResult
+            {
+                CourseId = courseId,
+                CourseName = "存档卡组",
+                ContentHash = "v1",
+                Aggregate = new CourseAggregateStatistics { TotalScore = 1_234_567, OverallAccuracy = 0.98, Rank = ScoreRank.S, EndHealth = 0.6 },
+                TrackResults =
+                {
+                    new CourseTrackResult
+                    {
+                        Order = 1,
+                        BeatmapMd5 = "md5-1",
+                        TotalScore = 1_234_567,
+                        Accuracy = 0.98,
+                        Rank = ScoreRank.S,
+                        Statistics = { { HitResult.Perfect, 100 } },
+                    },
+                },
+            };
+
+            store.SaveRunResult(run);
+
+            var sameVersion = store.LoadRunResults(courseId, "v1");
+            Assert.That(sameVersion, Has.Count.EqualTo(1));
+            Assert.That(sameVersion[0].Aggregate.TotalScore, Is.EqualTo(1_234_567));
+            Assert.That(sameVersion[0].Aggregate.Rank, Is.EqualTo(ScoreRank.S));
+            Assert.That(sameVersion[0].IsOutdatedVersion, Is.False);
+
+            var outdated = store.LoadRunResults(courseId, "v2");
+            Assert.That(outdated[0].IsOutdatedVersion, Is.True);
+        }
+
+        [Test]
+        public void LoadRunResultsFiltersByCourse()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(LoadRunResultsFiltersByCourse)}");
+            var store = new CourseStore(storage);
+
+            store.SaveRunResult(new CourseRunResult { CourseId = courseId });
+            store.SaveRunResult(new CourseRunResult { CourseId = otherCourseId });
+
+            Assert.That(store.LoadRunResults(courseId).Select(r => r.CourseId), Is.All.EqualTo(courseId));
+        }
+
+        [Test]
+        public void CorruptFilesAreSkippedWithoutCrashing()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(CorruptFilesAreSkippedWithoutCrashing)}");
+            var store = new CourseStore(storage);
+            store.SaveDefinition(createDefinition(courseId));
+            store.SaveRunResult(new CourseRunResult { CourseId = courseId });
+
+            // 分别向两个子目录写入垃圾内容。
+            writeGarbage(storage, CourseStore.DEFINITIONS_DIRECTORY);
+            writeGarbage(storage, CourseStore.RESULTS_DIRECTORY);
+
+            Assert.That(store.LoadAllDefinitions(), Has.Count.EqualTo(1));
+            Assert.That(store.LoadRunResults(courseId), Has.Count.EqualTo(1));
+            Assert.That(store.LoadDefinition(courseId), Is.Not.Null);
+        }
+
+        [Test]
+        public void BlankAndNullLiteralFilesAreSkipped()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(BlankAndNullLiteralFilesAreSkipped)}");
+            var store = new CourseStore(storage);
+            store.SaveDefinition(createDefinition(courseId));
+            store.SaveRunResult(new CourseRunResult { CourseId = courseId });
+
+            // 0 字节空文件与字面量 "null" 文件均按损坏处理跳过，不产生随机 Guid 的幽灵对象。
+            string root = storage.GetFullPath(CourseStore.ROOT_DIRECTORY);
+            File.WriteAllText(Path.Combine(root, CourseStore.DEFINITIONS_DIRECTORY, "blank.json"), string.Empty);
+            File.WriteAllText(Path.Combine(root, CourseStore.DEFINITIONS_DIRECTORY, "null-literal.json"), "null");
+            File.WriteAllText(Path.Combine(root, CourseStore.RESULTS_DIRECTORY, "blank.json"), string.Empty);
+            File.WriteAllText(Path.Combine(root, CourseStore.RESULTS_DIRECTORY, "null-literal.json"), "null");
+
+            Assert.That(store.LoadAllDefinitions(), Has.Count.EqualTo(1));
+            Assert.That(store.LoadAllDefinitions().Single().CourseId, Is.EqualTo(courseId));
+            Assert.That(store.LoadRunResults(courseId), Has.Count.EqualTo(1));
+            Assert.That(store.LoadDefinition(courseId), Is.Not.Null);
+        }
+
+        [Test]
+        public void FilesArePlacedInDualDirectories()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(FilesArePlacedInDualDirectories)}");
+            var store = new CourseStore(storage);
+
+            store.SaveDefinition(createDefinition(courseId));
+            store.SaveRunResult(new CourseRunResult { CourseId = courseId });
+
+            string root = storage.GetFullPath(CourseStore.ROOT_DIRECTORY);
+            Assert.That(Directory.GetFiles(Path.Combine(root, CourseStore.DEFINITIONS_DIRECTORY)), Has.Length.EqualTo(1));
+            Assert.That(Directory.GetFiles(Path.Combine(root, CourseStore.RESULTS_DIRECTORY)), Has.Length.EqualTo(1));
+        }
+
+        private static void writeGarbage(TemporaryNativeStorage storage, string subDirectory)
+        {
+            string path = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY), subDirectory, "corrupted.json");
+            File.WriteAllText(path, "{ this is not valid json !!!");
+        }
+    }
+}
