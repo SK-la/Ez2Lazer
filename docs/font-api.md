@@ -40,7 +40,7 @@ family/style override。未显式指定字重时使用 `Regular`，需要 `Mediu
 |----|------|------------|
 | **请求字重** | `GetFont(..., weight: …)` / `OsuFont.Default` 未写 weight → `FontWeight.Regular` | 同上，API 默认仍是 Regular |
 | **Lookup 名** | `FontUsage` 的 family 根 + 字重字符串 | 注册 `-Light` … `-Black` 及 `-BoldItalic` 等 VF 变体 |
-| **渲染轮廓** | FreeType 栅格字面 | Harmony VF：upright 用 named instance；italic 用 `wght`/`ital` 轴 |
+| **渲染轮廓** | FreeType 栅格字面 | 随包 Harmony 与设置槽相同：VF 用 `wght`/`ital` 轴（`CreateVariation`） |
 
 因此：「内置默认是 Regular」指 **API 未写 weight 时**；`OsuFont.Style.Tab` 等预设才固定 Medium。
 玩家在设置里选了本机字体后，family 根变为 `EzSys-UiDefault` 等，**请求字重与字面**才通常一致（见 `EzSystemFontVariantRegistry`）。
@@ -129,7 +129,7 @@ OsuGameBase 冷启动
   -> EzFontBootstrap.Initialise()
        1. EzUiFontBootstrap.RegisterLocalizedFallbacks
        2. EzUiFontBootstrap.RegisterSystemEmojiFallback (EzSys-Emoji)
-       3. EzBundledFontBootstrap.Register (Harmony VF + HMSymbol VF)
+       3. EzBundledFontBootstrap.Register (物化 resources TTF → RegisterFromPath，与设置槽相同)
        4. EzBundledFontBootstrap.RegisterPackagedEmojiFallbacks (outline 探针通过的随包 emoji)
        5. OsuIconStore
   -> EzFontBootstrap.ApplySettings() / EzUiFontBootstrap.Apply
@@ -145,7 +145,7 @@ FontUsage.FontName -> FontStore -> 空 family fallback 链（顺序同 AddStore�
 
 [`OsuGameBase.InitialiseFonts()`](../osu.Game/OsuGameBase.cs) 通过 `game.Resources` 读取资源包中的 TTF。资源注册逻辑见
 [EzBundledFontBootstrap](../osu.Game/EzOsuGame/Fonts/EzBundledFontBootstrap.cs)：从资源 DLL 的 `Fonts/` 根目录注册
-`HarmonyOS_Sans_SC` VF：每个 `EzSys-Bundled-*-{Weight}` 绑定 Harmony 内同名 OpenType named instance。随包 emoji 经 outline 探针后可选注册。
+内置与外置共用 [`EzSystemFontVariantRegistry.RegisterFromPath`](../osu.Game/EzOsuGame/Fonts/EzSystemFontVariantRegistry.cs)：VF 走 `wght`/`ital` 轴；多文件静态族在 `Register(family)` 中按 catalog 字面选取。
 
 `EzSys-UiDefault-*`（无 `Bundled`）仅在用户设置本机字体后出现，与内置随包键分开命名以免混淆。
 
