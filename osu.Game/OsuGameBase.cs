@@ -434,7 +434,7 @@ namespace osu.Game
             // The catalog scan opens every installed font; reuse the persisted name map when possible.
             EzSystemFontCatalog.AttachCache(Storage);
             InitialiseFonts();
-            EzUiFontBootstrap.Apply(this, Ez2ConfigManager);
+            EzFontBootstrap.ApplySettings(this, Ez2ConfigManager);
 
             addFilesWarning();
 
@@ -691,52 +691,22 @@ namespace osu.Game
 
         protected virtual void InitialiseFonts()
         {
-            EzBundledFontBootstrap.RegisterInter(this);
-
-            // Localized system outline faces must precede packaged Noto TTF in the empty-name fallback chain.
-            EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
-
-            EzBundledFontBootstrap.RegisterNotoOutlines(this);
-
-            // Emoji fallback (empty FontName): system colour emoji, then bundled colour and monochrome outlines.
-            EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
-
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/Twemoji.Mozilla");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoColorEmoji-Regular");
-            tryAddPackagedOutlineFont(@"Fonts/Emoji/NotoEmoji-Regular");
-
-            Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
+            EzFontBootstrap.Initialise(this, Ez2ConfigManager);
         }
 
         /// <summary>Whether an outline/bitmap font asset exists under <see cref="Resources"/> (probes common extensions).</summary>
         internal bool ResourcesContainFont(string assetName)
         {
-            // OutlineFont ResourceStore probes these extensions.
-            foreach (string ext in new[] { ".ttf", ".otf", ".ttc", ".woff", string.Empty })
-            {
-                using var stream = Resources.GetStream(assetName + ext);
-
-                if (stream != null)
-                    return true;
-            }
-
-            return false;
+            using var stream = TryOpenResourceFontStream(assetName);
+            return stream != null;
         }
 
-        private void tryAddPackagedOutlineFont(string assetName)
-        {
-            if (!ResourcesContainFont(assetName))
-                return;
+        /// <summary>Opens a packaged font stream from <see cref="Resources"/> if present.</summary>
+        internal Stream TryOpenResourceFontStream(string assetName)
+            => EzBundledFontMaterializer.OpenResourceFontStream(Resources, assetName);
 
-            try
-            {
-                AddOutlineFont(Resources, assetName);
-            }
-            catch
-            {
-                // Packaged colour/outline emoji is optional.
-            }
-        }
+        internal string MaterializeBundledFontToCache(string assetName)
+            => EzBundledFontMaterializer.MaterializeToCache(Storage, Resources, assetName);
 
         protected override void LoadComplete()
         {

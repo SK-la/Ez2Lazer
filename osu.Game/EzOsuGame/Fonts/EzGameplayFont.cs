@@ -15,7 +15,7 @@ namespace osu.Game.EzOsuGame.Fonts
         public static FontUsage GetFont(float size = OsuFont.DEFAULT_FONT_SIZE, bool fixedWidth = false)
             => systemFontRegistered
                 ? new FontUsage(EzUiFontIds.GAMEPLAY, size, weight: boldOverride ? nameof(FontWeight.Bold) : nameof(FontWeight.Regular), italics: italicOverride, fixedWidth: fixedWidth)
-                : OsuFont.GetBuiltInFont(Typeface.TorusAlternate, size, boldOverride ? FontWeight.Bold : FontWeight.Regular, italicOverride, fixedWidth);
+                : OsuFont.GetBuiltInFont(Typeface.UiDefault, size, boldOverride ? FontWeight.Bold : FontWeight.Regular, italicOverride, fixedWidth);
 
         internal static void Configure(bool registered, bool bold, bool italic)
         {

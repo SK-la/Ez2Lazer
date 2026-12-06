@@ -56,7 +56,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                     Origin = Anchor.Centre,
                     // Shear = -OsuGame.SHEAR,
                     Margin = new MarginPadding { Horizontal = 7, Vertical = 1.5f },
-                    Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
+                    Font = OsuFont.UiDefault.With(size: 12, weight: FontWeight.SemiBold),
                 },
             };
         }

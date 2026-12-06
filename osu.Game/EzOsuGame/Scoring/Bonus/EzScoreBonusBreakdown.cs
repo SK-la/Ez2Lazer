@@ -113,7 +113,7 @@ namespace osu.Game.EzOsuGame.Scoring.Bonus
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
                         Text = label,
-                        Font = OsuFont.Torus.With(size: 11, weight: FontWeight.SemiBold),
+                        Font = OsuFont.UiDefault.With(size: 11, weight: FontWeight.SemiBold),
                         Alpha = 0.6f,
                     },
                     valueText = new OsuSpriteText
@@ -121,7 +121,7 @@ namespace osu.Game.EzOsuGame.Scoring.Bonus
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
                         Colour = valueColour,
-                        Font = OsuFont.Torus.With(size: 15, weight: FontWeight.SemiBold, fixedWidth: true),
+                        Font = OsuFont.UiDefault.With(size: 15, weight: FontWeight.SemiBold, fixedWidth: true),
                     },
                 }
             };

@@ -70,8 +70,8 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         }
 
         /// <summary>
-        /// Picks the same outline family as default UI text so CJK / kaomoji are not left on Torus-Alternate + Noto.
-        /// Localized slot first (covers 颜文字); then the English UI remap; otherwise built-in Torus.
+        /// Picks the same outline family as default UI text so CJK / kaomoji are not left on title alternate without CJK fallback.
+        /// Localized slot first (covers 颜文字); then the English UI remap; otherwise built-in default UI.
         /// </summary>
         public static FontUsage ResolveFont(float size, string? uiFontDefault, string? uiFontDefaultLocalized, bool bold = false, bool italic = false)
         {
@@ -81,10 +81,10 @@ namespace osu.Game.EzOsuGame.Screens.Menu
             if (!string.IsNullOrWhiteSpace(uiFontDefaultLocalized))
                 return new FontUsage(EzUiFontIds.UI_DEFAULT_LOCALIZED, size, weight: weightName, italics: italic);
 
-            if (!string.IsNullOrWhiteSpace(uiFontDefault) && OsuFont.HasFamilyOverride(Typeface.Torus))
+            if (!string.IsNullOrWhiteSpace(uiFontDefault) && OsuFont.HasFamilyOverride(Typeface.UiDefault))
                 return new FontUsage(EzUiFontIds.UI_DEFAULT, size, weight: weightName, italics: italic);
 
-            return OsuFont.GetBuiltInFont(Typeface.Torus, size, weight);
+            return OsuFont.GetBuiltInFont(Typeface.UiDefault, size, weight, italic);
         }
 
         /// <summary>

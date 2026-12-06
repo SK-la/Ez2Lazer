@@ -54,7 +54,7 @@ namespace osu.Game.Overlays.Chat
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
                                 Text = ChatStrings.TitleCompact,
-                                Font = OsuFont.Torus.With(size: 16, weight: FontWeight.SemiBold),
+                                Font = OsuFont.UiDefault.With(size: 16, weight: FontWeight.SemiBold),
                                 Margin = new MarginPadding { Bottom = 2f },
                             },
                         },

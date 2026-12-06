@@ -99,7 +99,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
                 {
                     new OsuSpriteText
                     {
-                        Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
+                        Font = OsuFont.UiDefault.With(size: 12, weight: FontWeight.SemiBold),
                         Colour = Colour4.White,
                         Text = Division.StartRating.ToLocalisableString(@"N0"),
                     },

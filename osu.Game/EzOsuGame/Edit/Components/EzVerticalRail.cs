@@ -253,7 +253,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
                 Text = line,
-                Font = OsuFont.TorusAlternate.With(size: rail_button_text_size),
+                Font = OsuFont.TitleAlternate.With(size: rail_button_text_size),
             };
         }
     }

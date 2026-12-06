@@ -100,7 +100,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
                                                     {
                                                         Anchor = Anchor.Centre,
                                                         Origin = Anchor.Centre,
-                                                        Font = OsuFont.Torus.With(size: 24),
+                                                        Font = OsuFont.UiDefault.With(size: 24),
                                                     },
                                                     null,
                                                     new Container
@@ -140,7 +140,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
                                                             {
                                                                 Anchor = Anchor.TopCentre,
                                                                 Origin = Anchor.TopCentre,
-                                                                Font = OsuFont.Torus.With(size: 10),
+                                                                Font = OsuFont.UiDefault.With(size: 10),
                                                                 Margin = new MarginPadding { Top = 3 },
                                                             },
                                                         },

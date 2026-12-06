@@ -42,12 +42,12 @@ namespace osu.Game.Tests.Visual.UserInterface
 
         private void updateFont()
         {
-            FontUsage usage = useAlternates.Value ? OsuFont.TorusAlternate : OsuFont.Torus;
+            FontUsage usage = useAlternates.Value ? OsuFont.TitleAlternate : OsuFont.UiDefault;
             spriteText.Font = usage.With(size: 40, weight: weight.Value);
         }
 
         [Test]
-        public void TestTorusAlternates()
+        public void TestTitleAlternateGlyphs()
         {
             AddStep("set all ASCII letters", () => spriteText.Text = @"ABCDEFGHIJKLMNOPQRSTUVWXYZ
 abcdefghijklmnopqrstuvwxyz");

@@ -508,19 +508,19 @@ namespace osu.Game.Skinning
                                 // https://github.com/peppy/osu-stable-reference/blob/6b3838c41c4b8005cadf7db0b503ae967776d9f9/osu!/GameModes/Ranking/Ranking.cs#L807-L811
                                 artistTitleText?.Scale = new Vector2(22 * STABLE_MAGIC_SCALE_FACTOR / BeatmapAttributeText.DEFAULT_TEXT_SIZE);
                                 artistTitleText?.Template.Value = @"{Artist} - {Title} [{DifficultyName}]";
-                                artistTitleText?.Font.Value = Typeface.Inter;
+                                artistTitleText?.Font.Value = Typeface.UiDefault;
 
                                 // https://github.com/peppy/osu-stable-reference/blob/6b3838c41c4b8005cadf7db0b503ae967776d9f9/osu!/GameModes/Ranking/Ranking.cs#L813-L817
                                 creatorText?.Position = new Vector2(1, 20) * STABLE_MAGIC_SCALE_FACTOR;
                                 creatorText?.Scale = new Vector2(16 * STABLE_MAGIC_SCALE_FACTOR / BeatmapAttributeText.DEFAULT_TEXT_SIZE);
                                 creatorText?.Template.Value = @"Beatmap by {Creator}";
-                                creatorText?.Font.Value = Typeface.Inter;
+                                creatorText?.Font.Value = Typeface.UiDefault;
 
                                 // https://github.com/peppy/osu-stable-reference/blob/6b3838c41c4b8005cadf7db0b503ae967776d9f9/osu!/GameModes/Ranking/Ranking.cs#L819-L822
                                 playedByText?.Position = new Vector2(1, 34) * STABLE_MAGIC_SCALE_FACTOR;
                                 playedByText?.Scale = new Vector2(16 * STABLE_MAGIC_SCALE_FACTOR / ScoreAttributeText.DEFAULT_TEXT_SIZE);
                                 playedByText?.Template.Value = @"Played by {Username} on {Date}";
-                                playedByText?.Font.Value = Typeface.Inter;
+                                playedByText?.Font.Value = Typeface.UiDefault;
 
                                 // https://github.com/peppy/osu-stable-reference/blob/6b3838c41c4b8005cadf7db0b503ae967776d9f9/osu!/GameModes/Ranking/Ranking.cs#L671-L675
                                 rankingTitle?.SpriteName.Value = @"ranking-title";

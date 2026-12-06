@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 #nullable disable
@@ -138,7 +138,7 @@ namespace osu.Game.Overlays.Settings
                             {
                                 new OsuSpriteText
                                 {
-                                    Font = OsuFont.TorusAlternate.With(size: header_size),
+                                    Font = OsuFont.TitleAlternate.With(size: header_size),
                                     Text = Header,
                                     Margin = SettingsPanel.CONTENT_PADDING,
                                 },

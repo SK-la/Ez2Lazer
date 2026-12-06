@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -133,7 +133,7 @@ namespace osu.Game.Screens.Play
                             new OsuSpriteText
                             {
                                 Text = Header,
-                                Font = OsuFont.GetFont(typeface: Typeface.TorusAlternate, size: 48, weight: FontWeight.SemiBold),
+                                Font = OsuFont.GetFont(typeface: Typeface.TitleAlternate, size: 48, weight: FontWeight.SemiBold),
                                 Spacing = new Vector2(5),
                                 Origin = Anchor.Centre,
                                 Anchor = Anchor.Centre,

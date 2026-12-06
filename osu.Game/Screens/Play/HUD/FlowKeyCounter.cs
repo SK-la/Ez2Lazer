@@ -132,7 +132,7 @@ namespace osu.Game.Screens.Play.HUD
                                 Origin = Anchor.Centre,
                                 Colour = colours.Blue0,
                                 Text = Trigger.Name,
-                                Font = OsuFont.Torus.With(size: ArgonKeyCounter.LABEL_FONT_SIZE, weight: FontWeight.Bold),
+                                Font = OsuFont.UiDefault.With(size: ArgonKeyCounter.LABEL_FONT_SIZE, weight: FontWeight.Bold),
                             }
                         }
                     }

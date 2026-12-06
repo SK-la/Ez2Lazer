@@ -133,7 +133,7 @@ namespace osu.Game.Online.Chat
             public Action? Focus;
             public Action? FocusLost;
 
-            protected override FontUsage Font => OsuFont.Inter.With(size: FontSize);
+            protected override FontUsage Font => OsuFont.Default.With(size: FontSize);
 
             protected override bool OnKeyDown(KeyDownEvent e)
             {

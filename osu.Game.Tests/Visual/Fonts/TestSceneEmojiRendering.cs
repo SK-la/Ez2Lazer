@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -45,7 +46,7 @@ namespace osu.Game.Tests.Visual.Fonts
                     return new OsuSpriteText
                     {
                         Text = element,
-                        Font = new FontUsage("NotoEmoji-Regular", 48),
+                        Font = new FontUsage(EzBundledFontPaths.NOTO_EMOJI_REGULAR, 48),
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopLeft,
                     };
@@ -74,13 +75,13 @@ namespace osu.Game.Tests.Visual.Fonts
                         },
                         new OsuSpriteText
                         {
-                            Text = "OT-SVG NotoColorEmoji-Regular (when plutosvgft hooks available):",
+                            Text = "HMOS bundled colour emoji (Compat, CBDT):",
                             Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
                         },
                         new OsuSpriteText
                         {
                             Text = emojis,
-                            Font = new FontUsage("NotoColorEmoji-Regular", 48),
+                            Font = new FontUsage(EzBundledFontPaths.HMOS_EMOJI_COMPAT, 48),
                         },
                         new Box
                         {
@@ -101,7 +102,7 @@ namespace osu.Game.Tests.Visual.Fonts
                         },
                         inputPreview = new OsuSpriteText
                         {
-                            Font = new FontUsage("NotoEmoji-Regular", 48),
+                            Font = new FontUsage(EzBundledFontPaths.NOTO_EMOJI_REGULAR, 48),
                             Text = emojis,
                         },
                     }).ToArray()

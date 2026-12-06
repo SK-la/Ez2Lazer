@@ -50,7 +50,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
                         Origin = Anchor.Centre,
                         TextureInset = new MarginPadding { Left = 4, Right = 11 },
                     },
-                    textFlow = new OsuTextFlowContainer(p => p.Font = OsuFont.Torus.With(size: 12))
+                    textFlow = new OsuTextFlowContainer(p => p.Font = OsuFont.UiDefault.With(size: 12))
                     {
                         AutoSizeAxes = Axes.Both,
                         Anchor = Anchor.Centre,

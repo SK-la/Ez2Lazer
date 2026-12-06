@@ -17,7 +17,7 @@ namespace osu.Game.Overlays.Chat
 
         protected override bool ClearTextOnBackKey => false;
 
-        protected override FontUsage Font => OsuFont.Inter.With(size: FontSize);
+        protected override FontUsage Font => OsuFont.Default.With(size: FontSize);
 
         protected override void LoadComplete()
         {

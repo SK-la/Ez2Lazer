@@ -4,8 +4,7 @@
 namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
-    /// Stable <see cref="osu.Framework.Graphics.Sprites.FontUsage"/> family ids for system outline fonts.
-    /// English remaps are primary FontUsage; localized ids are empty-name fallbacks ahead of Noto CJK.
+    /// Stable <see cref="osu.Framework.Graphics.Sprites.FontUsage"/> family ids for FontStore lookup.
     /// </summary>
     public static class EzUiFontIds
     {
@@ -14,6 +13,10 @@ namespace osu.Game.EzOsuGame.Fonts
         public const string TITLE_ALTERNATE = "EzSys-TitleAlternate";
         public const string TITLE_ALTERNATE_LOCALIZED = "EzSys-TitleAlternate-Loc";
         public const string NUMERIC = "EzSys-Numeric";
+        public const string BUNDLED_UI_DEFAULT = "EzSys-Bundled-UiDefault";
+        public const string BUNDLED_TITLE_ALTERNATE = "EzSys-Bundled-TitleAlternate";
+        public const string BUNDLED_NUMERIC = "EzSys-Bundled-Numeric";
+        public const string BUNDLED_SYMBOL = "EzSys-Bundled-Symbol";
         public const string GAMEPLAY = "EzSys-Gameplay";
 
         /// <summary>

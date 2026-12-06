@@ -62,7 +62,7 @@ namespace osu.Game.Graphics.UserInterface
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Font = OsuFont.TorusAlternate.With(size: 17),
+                                Font = OsuFont.TitleAlternate.With(size: 17),
                             },
                         },
                         icon = new SpriteIcon

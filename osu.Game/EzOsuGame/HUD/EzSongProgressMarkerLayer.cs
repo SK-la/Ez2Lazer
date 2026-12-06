@@ -194,7 +194,7 @@ namespace osu.Game.EzOsuGame.HUD
                     Add(labelText = new OsuSpriteText
                     {
                         Text = label,
-                        Font = OsuFont.Torus.With(size: 11, weight: FontWeight.Bold),
+                        Font = OsuFont.UiDefault.With(size: 11, weight: FontWeight.Bold),
                         Colour = colour,
                         Anchor = Anchor.BottomCentre,
                         Origin = Anchor.BottomCentre,

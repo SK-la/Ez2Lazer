@@ -287,7 +287,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     uiEn,
                     bold: uiEnBold,
                     italic: uiEnItalic,
-                    fallbackTypeface: Typeface.Torus,
+                    fallbackTypeface: Typeface.UiDefault,
                     syncLocalized: uiLoc));
                 rows.Add(new FontSlotRow(
                     this,
@@ -296,7 +296,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleEn,
                     bold: titleEnBold,
                     italic: titleEnItalic,
-                    fallbackTypeface: Typeface.TorusAlternate,
+                    fallbackTypeface: Typeface.TitleAlternate,
                     syncLocalized: titleLoc));
             }
             else
@@ -308,7 +308,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     uiEn,
                     bold: uiEnBold,
                     italic: uiEnItalic,
-                    fallbackTypeface: Typeface.Torus));
+                    fallbackTypeface: Typeface.UiDefault));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_DEFAULT_LOC,
@@ -316,7 +316,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     uiLoc,
                     bold: uiEnBold,
                     italic: uiEnItalic,
-                    fallbackTypeface: Typeface.Torus));
+                    fallbackTypeface: Typeface.UiDefault));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_EN,
@@ -324,7 +324,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleEn,
                     bold: titleEnBold,
                     italic: titleEnItalic,
-                    fallbackTypeface: Typeface.TorusAlternate));
+                    fallbackTypeface: Typeface.TitleAlternate));
                 rows.Add(new FontSlotRow(
                     this,
                     EzSettingsStrings.UI_FONT_SLOT_TITLE_LOC,
@@ -332,7 +332,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     titleLoc,
                     bold: titleEnBold,
                     italic: titleEnItalic,
-                    fallbackTypeface: Typeface.TorusAlternate));
+                    fallbackTypeface: Typeface.TitleAlternate));
             }
 
             rows.Add(new FontSlotRow(
@@ -342,7 +342,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 gameplay,
                 bold: gameplayBold,
                 italic: gameplayItalic,
-                fallbackTypeface: Typeface.TorusAlternate));
+                fallbackTypeface: Typeface.TitleAlternate));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_NUMERIC,
@@ -350,7 +350,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 numeric,
                 bold: numericBold,
                 italic: numericItalic,
-                fallbackTypeface: Typeface.Venera));
+                fallbackTypeface: Typeface.Numeric));
             rows.Add(new FontSlotRow(
                 this,
                 EzSettingsStrings.UI_FONT_SLOT_EMOJI,
@@ -840,7 +840,7 @@ namespace osu.Game.EzOsuGame.Overlays
             private bool heldItalic;
             private int requestId;
 
-            public FontLease(EzFontSettingsOverlay owner, Action<FontUsage> applyFont, float size, Typeface fallbackTypeface = Typeface.Torus)
+            public FontLease(EzFontSettingsOverlay owner, Action<FontUsage> applyFont, float size, Typeface fallbackTypeface = Typeface.UiDefault)
             {
                 this.owner = owner;
                 this.applyFont = applyFont;
@@ -1056,7 +1056,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 Bindable<string> current,
                 Bindable<bool>? bold = null,
                 Bindable<bool>? italic = null,
-                Typeface fallbackTypeface = Typeface.Torus,
+                Typeface fallbackTypeface = Typeface.UiDefault,
                 Bindable<string>? syncLocalized = null,
                 LocalisableString? noneLabel = null,
                 bool emojiCatalog = false)

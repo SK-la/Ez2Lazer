@@ -63,7 +63,7 @@ namespace osu.Game.Skinning.Components
                 {
                     Text = Text,
                     // https://github.com/peppy/osu-stable-reference/blob/6b3838c41c4b8005cadf7db0b503ae967776d9f9/osu!/Graphics/UserInterface/pButton.cs#L53
-                    Font = OsuFont.Inter.With(size: 14 * Height / 18),
+                    Font = OsuFont.Default.With(size: 14 * Height / 18),
                     UseFullGlyphHeight = false,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,

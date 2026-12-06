@@ -61,8 +61,8 @@ namespace osu.Game.Tests.EzOsuGame.Screens.Menu
         [Test]
         public void TestResolveFontUsesDefaultUiRemapWhenLocalizedEmpty()
         {
-            string? previous = OsuFont.HasFamilyOverride(Typeface.Torus) ? OsuFont.GetFamilyString(Typeface.Torus) : null;
-            OsuFont.SetFamilyOverride(Typeface.Torus, EzUiFontIds.UI_DEFAULT);
+            string? previous = OsuFont.HasFamilyOverride(Typeface.UiDefault) ? OsuFont.GetFamilyString(Typeface.UiDefault) : null;
+            OsuFont.SetFamilyOverride(Typeface.UiDefault, EzUiFontIds.UI_DEFAULT);
 
             try
             {
@@ -71,25 +71,38 @@ namespace osu.Game.Tests.EzOsuGame.Screens.Menu
             }
             finally
             {
-                OsuFont.SetFamilyOverride(Typeface.Torus, previous);
+                OsuFont.SetFamilyOverride(Typeface.UiDefault, previous);
             }
         }
 
         [Test]
-        public void TestResolveFontFallsBackToBuiltInTorus()
+        public void TestResolveFontFallsBackToBuiltInUiDefault()
         {
-            string? previous = OsuFont.HasFamilyOverride(Typeface.Torus) ? OsuFont.GetFamilyString(Typeface.Torus) : null;
-            OsuFont.SetFamilyOverride(Typeface.Torus, null);
+            string? previous = OsuFont.HasFamilyOverride(Typeface.UiDefault) ? OsuFont.GetFamilyString(Typeface.UiDefault) : null;
+            OsuFont.SetFamilyOverride(Typeface.UiDefault, null);
 
             try
             {
                 var font = EzMenuLogoCentreText.ResolveFont(80, string.Empty, null);
-                Assert.That(font.Family, Is.EqualTo("Torus"));
+                Assert.That(font.Family, Is.EqualTo(EzUiFontIds.BUNDLED_UI_DEFAULT));
             }
             finally
             {
-                OsuFont.SetFamilyOverride(Typeface.Torus, previous);
+                OsuFont.SetFamilyOverride(Typeface.UiDefault, previous);
             }
+        }
+
+        [Test]
+        public void TestUndefinedTypefaceFallsBackToUiDefault()
+        {
+            Assert.That(OsuFont.GetFamilyString((Typeface)3), Is.EqualTo(EzUiFontIds.BUNDLED_UI_DEFAULT));
+        }
+
+        [Test]
+        public void TestWeightStringPassesThroughRequestedWeight()
+        {
+            Assert.That(OsuFont.GetWeightString(EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Medium), Is.EqualTo(nameof(FontWeight.Medium)));
+            Assert.That(OsuFont.GetWeightString(EzUiFontIds.UI_DEFAULT, FontWeight.Medium), Is.EqualTo(nameof(FontWeight.Medium)));
         }
     }
 }

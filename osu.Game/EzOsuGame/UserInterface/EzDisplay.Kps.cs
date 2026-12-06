@@ -59,7 +59,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
                                 Margin = new MarginPadding { Bottom = 1.5f },
-                                Font = OsuFont.Torus.With(size: 14.4f, weight: FontWeight.Bold, fixedWidth: true),
+                                Font = OsuFont.UiDefault.With(size: 14.4f, weight: FontWeight.Bold, fixedWidth: true),
                                 Shadow = false,
                                 Colour = Color4.LightSteelBlue,
                             },

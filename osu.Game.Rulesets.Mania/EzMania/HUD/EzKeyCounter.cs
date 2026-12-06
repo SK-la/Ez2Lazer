@@ -58,7 +58,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
                         {
                             Anchor = Anchor.TopCentre,
                             Origin = Anchor.TopCentre,
-                            Font = OsuFont.Torus.With(size: name_font_size * scale_factor, weight: FontWeight.Bold),
+                            Font = OsuFont.UiDefault.With(size: name_font_size * scale_factor, weight: FontWeight.Bold),
                             Colour = colours.Blue0,
                             // Text = ShowKeyName ? keyDisplayName : Trigger.Name
                             Text = Trigger.Name
@@ -67,7 +67,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
                         {
                             Anchor = Anchor.BottomCentre,
                             Origin = Anchor.BottomCentre,
-                            Font = OsuFont.Torus.With(size: count_font_size * scale_factor, weight: FontWeight.Bold),
+                            Font = OsuFont.UiDefault.With(size: count_font_size * scale_factor, weight: FontWeight.Bold),
                         },
                     }
                 },

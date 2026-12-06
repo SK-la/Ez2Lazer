@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
@@ -103,7 +103,7 @@ namespace osu.Game.Skinning
 
                                     if (spectatorList != null)
                                     {
-                                        spectatorList.HeaderFont.Value = Typeface.Venera;
+                                        spectatorList.HeaderFont.Value = Typeface.Numeric;
                                         spectatorList.HeaderColour.Value = new OsuColour().BlueLighter;
                                         spectatorList.Anchor = Anchor.BottomLeft;
                                         spectatorList.Origin = Anchor.BottomLeft;

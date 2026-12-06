@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
@@ -50,7 +50,7 @@ namespace osu.Game.Overlays.Mods
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
-                            Font = OsuFont.Torus.With(size: 16f, weight: FontWeight.SemiBold),
+                            Font = OsuFont.UiDefault.With(size: 16f, weight: FontWeight.SemiBold),
                             Colour = colourProvider.Content1,
                             UseFullGlyphHeight = false,
                             Text = mod.Name,
@@ -67,7 +67,7 @@ namespace osu.Game.Overlays.Mods
                     {
                         new TextFlowContainer(t =>
                         {
-                            t.Font = OsuFont.Torus.With(size: 12f, weight: FontWeight.SemiBold);
+                            t.Font = OsuFont.UiDefault.With(size: 12f, weight: FontWeight.SemiBold);
                         })
                         {
                             AutoSizeAxes = Axes.Both,
@@ -76,7 +76,7 @@ namespace osu.Game.Overlays.Mods
                         },
                         new TextFlowContainer(t =>
                         {
-                            t.Font = OsuFont.Torus.With(size: 12f, weight: FontWeight.SemiBold);
+                            t.Font = OsuFont.UiDefault.With(size: 12f, weight: FontWeight.SemiBold);
                         })
                         {
                             Anchor = Anchor.TopRight,
