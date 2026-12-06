@@ -42,8 +42,15 @@ namespace osu.Game.EzOsuGame.Configuration
 
             double baseHz = baseFrameLimiter.Value;
 
-            host.MaximumUpdateHz = updateFrameSync.ToUpdateHz(baseHz, host.AllowBenchmarkUnlimitedFrames);
-            host.MaximumDrawHz = drawFrameSync.ToDrawHz(baseHz, host.AllowBenchmarkUnlimitedFrames);
+            bool allowBenchmarkUnlimited = host.AllowBenchmarkUnlimitedFrames;
+
+            host.MaximumUpdateHz = updateFrameSync.ToUpdateHz(baseHz, allowBenchmarkUnlimited);
+            host.MaximumDrawHz = drawFrameSync.ToDrawHz(baseHz, allowBenchmarkUnlimited);
+
+            // GameHost defaults inactive threads to 120 Hz; align with Ez draw/update policy so focus blips do not cap draw at 120.
+            host.MaximumInactiveHz = Math.Max(
+                updateFrameSync.ToUpdateHz(baseHz, allowBenchmarkUnlimited),
+                drawFrameSync.ToDrawHz(baseHz, allowBenchmarkUnlimited));
         }
     }
 }

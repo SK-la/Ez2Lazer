@@ -266,6 +266,7 @@ namespace osu.Game
         private Bindable<FrameSync> ezUpdateFrameLimiter = null!;
         private Bindable<FrameSync> ezDrawFrameLimiter = null!;
         private Bindable<double> ezBaseFrameLimiter = null!;
+        private Bindable<ExecutionMode> ezExecutionMode = null!;
         private bool ezFrameLimiterDisplayModeBound;
 
         private Bindable<bool> ezAnalysisSqliteEnabled = null!;
@@ -766,10 +767,12 @@ namespace osu.Game
             ezUpdateFrameLimiter = ezConfig.GetBindable<FrameSync>(Ez2Setting.UpdateFrameLimiter);
             ezDrawFrameLimiter = frameworkConfig.GetBindable<FrameSync>(FrameworkSetting.FrameSync);
             ezBaseFrameLimiter = ezConfig.GetBindable<double>(Ez2Setting.FrameLimiterBase);
+            ezExecutionMode = frameworkConfig.GetBindable<ExecutionMode>(FrameworkSetting.ExecutionMode);
 
             ezUpdateFrameLimiter.BindValueChanged(_ => scheduleFrameLimiterApply(), true);
             ezDrawFrameLimiter.BindValueChanged(_ => scheduleFrameLimiterApply(), true);
             ezBaseFrameLimiter.BindValueChanged(_ => scheduleFrameLimiterApply(), true);
+            ezExecutionMode.BindValueChanged(_ => scheduleFrameLimiterApply(), true);
 
             ensureFrameLimiterDisplayModeBinding();
         }

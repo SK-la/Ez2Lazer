@@ -25,6 +25,13 @@ namespace osu.Game.EzOsuGame.Configuration
                     limiter = forDraw ? int.MaxValue : baseValue;
                     break;
 
+                case FrameSync.VSyncVRR:
+                {
+                    int drawCap = (int)Math.Min(baseValue * 0.985, Math.Max(baseValue - 2, 0));
+                    limiter = forDraw ? drawCap : drawCap * 4;
+                    break;
+                }
+
                 case FrameSync.Limit2x:
                     limiter = baseValue * 2;
                     break;
