@@ -462,8 +462,8 @@ namespace osu.Game.Screens.Menu
                 dialogOverlay != null
                 // if the dialog has already displayed and been accepted by the user, we are good.
                 && !exitConfirmedViaDialog
-                // Only require confirmation if there is either an ongoing operation or the user exited via a non-hold escape press.
-                && (sunnyRecomputePending || notifications.HasOngoingOperations || !exitConfirmedViaHoldOrClick);
+                // Only require confirmation if a restart, recompute, or operation is pending, or the user exited via a non-hold escape press.
+                && (Game.SoftRestartPending || sunnyRecomputePending || notifications.HasOngoingOperations || !exitConfirmedViaHoldOrClick);
 
             if (requiresConfirmation)
             {
@@ -476,6 +476,9 @@ namespace osu.Game.Screens.Menu
                 }
                 else if (dialogOverlay.CurrentDialog is ConfirmExitDialog exitDialog)
                 {
+                    // A new exit request (alt-f4 / hold) supersedes a pending soft restart.
+                    Game.CancelSoftRestart();
+
                     if (exitDialog.Buttons.OfType<PopupDialogOkButton>().FirstOrDefault() != null)
                         exitDialog.PerformOkAction();
                     else
@@ -485,25 +488,32 @@ namespace osu.Game.Screens.Menu
                 {
                     dialogOverlay.Push(new EzSunnyRecomputeExitDialog(() =>
                     {
+                        Game.ConfirmSoftRestart();
                         exitConfirmedViaDialog = true;
                         this.Exit();
                     }, () =>
                     {
                         holdToExitGameOverlay.Abort();
                         Game.CancelRestartOnExit();
+                        Game.CancelSoftRestart();
                     }));
                 }
                 else
                 {
-                    dialogOverlay.Push(new ConfirmExitDialog(() =>
-                    {
-                        exitConfirmedViaDialog = true;
-                        this.Exit();
-                    }, () =>
-                    {
-                        holdToExitGameOverlay.Abort();
-                        Game.CancelRestartOnExit();
-                    }));
+                    dialogOverlay.Push(new ConfirmExitDialog(
+                        () =>
+                        {
+                            Game.ConfirmSoftRestart();
+                            exitConfirmedViaDialog = true;
+                            this.Exit();
+                        },
+                        () =>
+                        {
+                            holdToExitGameOverlay.Abort();
+                            Game.CancelRestartOnExit();
+                            Game.CancelSoftRestart();
+                        },
+                        Game.SoftRestartPending));
                 }
 
                 return true;

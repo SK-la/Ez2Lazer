@@ -110,65 +110,82 @@ namespace osu.Desktop
             if (EzGcModeBootstrap.EnsureRequestedGcMode(gameName, args))
                 return;
 
-            var displayOutputMode = EzDisplayOutputBootstrap.ReadRequestedMode(gameName);
-            var displayOutputTone = EzDisplayOutputBootstrap.ReadStartupTone(gameName);
-            EzDisplayOutputBootstrap.ApplyRendererEnvironment(displayOutputMode);
+            string[] gameArgs = args;
+            bool softRestartRequested;
 
-            EzStartupTrace.LogDiagnostic("Host options resolved");
-
-            var hostOptions = new HostOptions
+            // A GameHost can only run once, so a soft restart creates a fresh host and game in this process.
+            do
             {
-                IPCPipeName = !tournamentClient ? OsuGame.IPC_PIPE_NAME : null,
-                FriendlyGameName = OsuGameBase.GAME_NAME,
-                DisplayOutputMode = displayOutputMode,
-                DisplayOutputSdrExposure = displayOutputTone.SdrExposure,
-                DisplayOutputHdrPaperWhiteNits = displayOutputTone.HdrPaperWhiteNits,
-            };
+                var displayOutputMode = EzDisplayOutputBootstrap.ReadRequestedMode(gameName);
+                var displayOutputTone = EzDisplayOutputBootstrap.ReadStartupTone(gameName);
+                EzDisplayOutputBootstrap.ApplyRendererEnvironment(displayOutputMode);
 
-            using (DesktopGameHost host = Host.GetSuitableDesktopHost(gameName, hostOptions))
-            {
-                if (!host.IsPrimaryInstance)
+                EzStartupTrace.LogDiagnostic("Host options resolved");
+
+                var hostOptions = new HostOptions
                 {
-                    if (trySendIPCMessage(host, cwd, args))
+                    IPCPipeName = !tournamentClient ? OsuGame.IPC_PIPE_NAME : null,
+                    FriendlyGameName = OsuGameBase.GAME_NAME,
+                    DisplayOutputMode = displayOutputMode,
+                    DisplayOutputSdrExposure = displayOutputTone.SdrExposure,
+                    DisplayOutputHdrPaperWhiteNits = displayOutputTone.HdrPaperWhiteNits,
+                };
+
+                softRestartRequested = false;
+
+                using (DesktopGameHost host = Host.GetSuitableDesktopHost(gameName, hostOptions))
+                {
+                    if (!host.IsPrimaryInstance)
+                    {
+                        if (trySendIPCMessage(host, cwd, gameArgs))
+                            return;
+
+                        // we want to allow multiple instances to be started when in debug.
+                        if (!DebugUtils.IsDebugBuild)
+                        {
+                            Logger.Log(@"Ez2Lazer does not support multiple running instances.", LoggingTarget.Runtime, LogLevel.Error);
+                            return;
+                        }
+                    }
+
+                    if (host.IsPrimaryInstance && legacyIpc == null)
+                    {
+                        try
+                        {
+                            Logger.Log("Starting legacy IPC provider...");
+                            legacyIpc = new LegacyTcpIpcProvider();
+                            legacyIpc.Bind();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Error(ex, "Failed to start legacy IPC provider");
+                        }
+                    }
+
+                    if (tournamentClient)
+                    {
+                        EzStartupTrace.LogDiagnostic("Host.Run begin (tournament)");
+                        host.Run(new TournamentGame());
                         return;
-
-                    // we want to allow multiple instances to be started when in debug.
-                    if (!DebugUtils.IsDebugBuild)
-                    {
-                        Logger.Log(@"Ez2Lazer does not support multiple running instances.", LoggingTarget.Runtime, LogLevel.Error);
-                        return;
                     }
-                }
 
-                if (host.IsPrimaryInstance)
-                {
-                    try
-                    {
-                        Logger.Log("Starting legacy IPC provider...");
-                        legacyIpc = new LegacyTcpIpcProvider();
-                        legacyIpc.Bind();
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Error(ex, "Failed to start legacy IPC provider");
-                    }
-                }
+                    bool isFirstGameRun = isFirstRun;
+                    isFirstRun = false;
 
-                if (tournamentClient)
-                {
-                    EzStartupTrace.LogDiagnostic("Host.Run begin (tournament)");
-                    host.Run(new TournamentGame());
-                }
-                else
-                {
                     EzStartupTrace.LogDiagnostic("Host.Run begin");
-                    host.Run(new OsuGameDesktop(args)
+                    var game = new OsuGameDesktop(gameArgs)
                     {
-                        IsFirstRun = isFirstRun,
+                        IsFirstRun = isFirstGameRun,
                         EnableWebSocketServer = Environment.GetEnvironmentVariable("OSU_WEBSOCKET_SERVER") == "1",
-                    });
+                    };
+
+                    host.Run(game);
+                    softRestartRequested = game.SoftRestartConfirmed;
                 }
-            }
+
+                // Command-line actions are process-start actions and should not be repeated after a soft restart.
+                gameArgs = Array.Empty<string>();
+            } while (softRestartRequested);
         }
 
         private static bool trySendIPCMessage(IIpcHost host, string cwd, string[] args)

@@ -1042,14 +1042,19 @@ namespace osu.Game
 
         public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null)
         {
+            performFromScreen(action, validScreens, null);
+        }
+
+        private void performFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens, Action onCancelled)
+        {
             performFromMainMenuTask?.Cancel();
-            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen));
+            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen, onCancelled));
         }
 
         public override void AttemptExit()
         {
             // The main menu exit implementation gives the user a chance to interrupt the exit process if needed.
-            PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) });
+            performFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) }, SoftRestartPending ? new Action(CancelSoftRestart) : null);
         }
 
         /// <summary>
