@@ -32,6 +32,21 @@ gameplayLabel.Font = EzGameplayFont.GetFont(size: 18);
 family/style override。未显式指定字重时使用 `Regular`，需要 `Medium` 等字重时显式传入。`OsuFont.Style.*` 和
 `OsuFont.Default` 是常用预设；`.With()` 用于在保留原字体 family 的前提下派生变化。
 
+### 内置默认字重（消歧义）
+
+容易混成一件事的三层：
+
+| 层 | 含义 | 内置随包时 |
+|----|------|------------|
+| **请求字重** | `GetFont(..., weight: …)` / `OsuFont.Default` 未写 weight → `FontWeight.Regular` | 同上，API 默认仍是 Regular |
+| **Lookup 名** | `FontUsage` 的 family 根 + 字重字符串 | 注册 `-Light` … `-Black` 及 `-BoldItalic` 等 VF 变体 |
+| **渲染轮廓** | FreeType 栅格字面 | Harmony VF：upright 用 named instance；italic 用 `wght`/`ital` 轴 |
+
+因此：「内置默认是 Regular」指 **API 未写 weight 时**；`OsuFont.Style.Tab` 等预设才固定 Medium。
+玩家在设置里选了本机字体后，family 根变为 `EzSys-UiDefault` 等，**请求字重与字面**才通常一致（见 `EzSystemFontVariantRegistry`）。
+
+新装配置里 `UiFont*Bold` 等默认 `false`，那是**设置项默认**，不是 `GetFont` 的 `weight` 参数。
+
 ```csharp
 Font = OsuFont.Style.Body;
 Font = OsuFont.UiDefault.With(size: 14, weight: FontWeight.Bold);
@@ -65,9 +80,9 @@ var usage = new FontUsage(
 
 | 角色             | `Typeface` / API                                      | 注册或回退说明                                                       |
 |------------------|-------------------------------------------------------|----------------------------------------------------------------------|
-| 默认 UI          | `Typeface.UiDefault` / `OsuFont.Default` / `UiDefault` | 内置 `EzUiFontIds.UI_DEFAULT`；设置可 remap；CJK 可走 localized fallback |
-| 标题 / Alternate | `Typeface.TitleAlternate` / `OsuFont.TitleAlternate`   | 内置 `EzUiFontIds.TITLE_ALTERNATE`；有独立 localized fallback        |
-| 数字             | `Typeface.Numeric` / `OsuFont.Numeric`                 | 内置 `EzUiFontIds.NUMERIC`；`OsuFont.Numeric` 本身固定请求 Bold      |
+| 默认 UI          | `Typeface.UiDefault` / `OsuFont.Default` / `UiDefault` | 内置 family 根 `EzUiFontIds.BUNDLED_UI_DEFAULT`；设置非空时 override 为 `UI_DEFAULT` |
+| 标题 / Alternate | `Typeface.TitleAlternate` / `OsuFont.TitleAlternate`   | 内置 `BUNDLED_TITLE_ALTERNATE`；设置非空时 override 为 `TITLE_ALTERNATE`          |
+| 数字             | `Typeface.Numeric` / `OsuFont.Numeric`                 | 内置 `BUNDLED_NUMERIC`；设置非空时 override 为 `NUMERIC`；`Numeric` 固定**请求** Bold |
 | 局内装饰纯文本   | `EzGameplayFont.GetFont()`                           | 独立于数字角色，供判定、默认 Combo 和选定的 HUD 文本使用             |
 | Emoji            | 无普通文本角色入口                                   | `EzUiFontBootstrap` 将平台/配置字体注册到全局 fallback 链            |
 
@@ -110,31 +125,29 @@ ID。
 运行时链路概览：
 
 ```text
-osu.Game.Resources TTF
-  -> OsuGameBase.InitialiseFonts()
-  -> EzBundledFontBootstrap 注册 HarmonyOS Sans / Symbol / 随包 emoji
-  -> FontStore
+OsuGameBase 冷启动
+  -> EzFontBootstrap.Initialise()
+       1. EzUiFontBootstrap.RegisterLocalizedFallbacks
+       2. EzUiFontBootstrap.RegisterSystemEmojiFallback (EzSys-Emoji)
+       3. EzBundledFontBootstrap.Register (Harmony VF + HMSymbol VF)
+       4. EzBundledFontBootstrap.RegisterPackagedEmojiFallbacks (outline 探针通过的随包 emoji)
+       5. OsuIconStore
+  -> EzFontBootstrap.ApplySettings() / EzUiFontBootstrap.Apply
+       - 本机 UI 槽 remap + OsuFont family/style override
+       - EzGameplayFont 局内槽
 
-字体设置 family
-  -> EzUiFontBootstrap.Apply()
-  -> EzSystemFontCatalog 解析目录与字面
-  -> EzSystemFontVariantRegistry 注册 family-weight-italic aliases
-  -> OsuFont 将 Typeface 映射到 EzSys-* family（设置覆盖或内置根 id）
-
-FontUsage.FontName
-  -> Framework FontStore 查完整名称
-  -> 再尝试 FontNameNoFamily 字重/斜体 fallback
-  -> 最后查全局空 family fallback（本地化字体、emoji 等）
+FontUsage.FontName -> FontStore -> 空 family fallback 链（顺序同 AddStore）
 ```
+
+随包 emoji：`SETTINGS_EMOJI_ASSETS` 仅进字体设置列表；`PACKAGED_OUTLINE_FALLBACKS` 才进运行时 fallback（当前为 Noto 单色）。
 
 **随包**（`EzBundledFontPaths` / `EzBundledFontBootstrap`）与**本机**（`EzSystemFontCatalog` + `EzSystemFontInstallPaths`）分开维护：前者只认 resources 清单；后者只扫 OS 安装目录，系统 emoji 经 `EzSystemEmojiFace` 试加载过滤，不再写死 Linux Noto 路径或文件名黑名单。
 
 [`OsuGameBase.InitialiseFonts()`](../osu.Game/OsuGameBase.cs) 通过 `game.Resources` 读取资源包中的 TTF。资源注册逻辑见
 [EzBundledFontBootstrap](../osu.Game/EzOsuGame/Fonts/EzBundledFontBootstrap.cs)：从资源 DLL 的 `Fonts/` 根目录注册
-`HarmonyOS_Sans_SC` 默认字体 face，并映射到 `EzSys-UiDefault-*`、`EzSys-TitleAlternate-*`、`EzSys-Numeric-*` lookup name；变量字重实例暂不启用，待确认资源字体与 FreeType named-instance 的兼容性。另注册
-`HMSymbolVF`、鸿蒙彩色 emoji（Compat/Flags）及保留的 Noto 单色 / Twemoji 回退。
+`HarmonyOS_Sans_SC` VF：每个 `EzSys-Bundled-*-{Weight}` 绑定 Harmony 内同名 OpenType named instance。随包 emoji 经 outline 探针后可选注册。
 
-例如数字预览所用的 `EzSys-Numeric-Regular` 是 HarmonyOS Sans SC 默认 face 的 Regular lookup alias；实际资源文件由 `osu.Game.Resources` 包提供。
+`EzSys-UiDefault-*`（无 `Bundled`）仅在用户设置本机字体后出现，与内置随包键分开命名以免混淆。
 
 ## 添加新字体调用
 

@@ -434,7 +434,7 @@ namespace osu.Game
             // The catalog scan opens every installed font; reuse the persisted name map when possible.
             EzSystemFontCatalog.AttachCache(Storage);
             InitialiseFonts();
-            EzUiFontBootstrap.Apply(this, Ez2ConfigManager);
+            EzFontBootstrap.ApplySettings(this, Ez2ConfigManager);
 
             addFilesWarning();
 
@@ -691,16 +691,7 @@ namespace osu.Game
 
         protected virtual void InitialiseFonts()
         {
-            EzBundledFontBootstrap.Register(this);
-
-            // Localized system outline faces must precede packaged HarmonyOS TTF in the empty-name fallback chain.
-            EzUiFontBootstrap.RegisterLocalizedFallbacks(this, Ez2ConfigManager);
-
-            // System colour emoji (EzSys-Emoji) before packaged outline fallbacks.
-            EzUiFontBootstrap.RegisterSystemEmojiFallback(this, Ez2ConfigManager);
-            EzBundledFontBootstrap.RegisterPackagedEmojiFallbacks(this);
-
-            Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
+            EzFontBootstrap.Initialise(this, Ez2ConfigManager);
         }
 
         /// <summary>Whether an outline/bitmap font asset exists under <see cref="Resources"/> (probes common extensions).</summary>
@@ -712,17 +703,10 @@ namespace osu.Game
 
         /// <summary>Opens a packaged font stream from <see cref="Resources"/> if present.</summary>
         internal Stream TryOpenResourceFontStream(string assetName)
-        {
-            foreach (string ext in new[] { ".ttf", ".otf", ".ttc", ".woff", string.Empty })
-            {
-                Stream stream = Resources.GetStream(assetName + ext);
+            => EzBundledFontMaterializer.OpenResourceFontStream(Resources, assetName);
 
-                if (stream != null)
-                    return stream;
-            }
-
-            return null;
-        }
+        internal string MaterializeBundledFontToCache(string assetName)
+            => EzBundledFontMaterializer.MaterializeToCache(Storage, Resources, assetName);
 
         protected override void LoadComplete()
         {

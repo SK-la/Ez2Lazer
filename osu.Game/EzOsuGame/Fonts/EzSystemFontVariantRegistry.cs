@@ -36,8 +36,6 @@ namespace osu.Game.EzOsuGame.Fonts
             if (regularFace.Entry.Path == null)
                 regularFace = new EzSystemFontStyleFace(selected.Value, EzSystemFontFaceInfoReader.Read(selected.Value.Path, selected.Value.FaceIndex));
 
-            registerFace(game, regularFace, rootLookupId, 400, italic: false);
-
             foreach (var weight in new[] { FontWeight.Light, FontWeight.Regular, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.Black })
             {
                 registerVariant(game, family!, rootLookupId, regularFace, weight, italic: false);

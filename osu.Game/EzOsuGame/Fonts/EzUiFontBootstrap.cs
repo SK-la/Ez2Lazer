@@ -102,7 +102,7 @@ namespace osu.Game.EzOsuGame.Fonts
             bool gameplayBold = ezConfig.Get<bool>(Ez2Setting.UiFontGameplayBold);
             bool gameplayItalic = ezConfig.Get<bool>(Ez2Setting.UiFontGameplayItalic);
 
-            EzGameplayFont.Configure(false, gameplayBold, italic: false);
+            EzGameplayFont.Configure(false, gameplayBold, gameplayItalic);
             OsuFont.ClearFamilyOverrides();
             OsuFont.ClearFontStyleOverrides();
 
@@ -119,15 +119,15 @@ namespace osu.Game.EzOsuGame.Fonts
             OsuFont.SetFontStyleOverride(
                 Typeface.Torus,
                 ezConfig.Get<bool>(Ez2Setting.UiFontDefaultBold),
-                defaultFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontDefaultItalic));
+                ezConfig.Get<bool>(Ez2Setting.UiFontDefaultItalic));
             OsuFont.SetFontStyleOverride(
                 Typeface.TorusAlternate,
                 ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateBold),
-                titleFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateItalic));
+                ezConfig.Get<bool>(Ez2Setting.UiFontTitleAlternateItalic));
             OsuFont.SetFontStyleOverride(
                 Typeface.Venera,
                 ezConfig.Get<bool>(Ez2Setting.UiFontNumericBold),
-                numericFontResolved && ezConfig.Get<bool>(Ez2Setting.UiFontNumericItalic));
+                ezConfig.Get<bool>(Ez2Setting.UiFontNumericItalic));
 
             if (tryRegisterGameplayFont(game,
                     ezConfig.Get<string>(Ez2Setting.UiFontGameplay),

@@ -2,8 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using osu.Framework.Graphics.Rendering;
-using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Text;
@@ -14,25 +12,23 @@ namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
     /// Registers bundled outline fonts from <c>osu.Game.Resources</c> (<see cref="EzBundledFontPaths"/>).
-    /// HarmonyOS Sans is registered under <see cref="EzUiFontIds"/> lookup names for <see cref="Typeface"/> roles.
     /// </summary>
     public static class EzBundledFontBootstrap
     {
-        /// <summary>Registers bundled UI fonts from the resources assembly.</summary>
         public static void Register(OsuGameBase game)
         {
             ArgumentNullException.ThrowIfNull(game);
 
             registerHarmonySansUi(game);
+            registerHarmonySymbol(game);
         }
 
-        /// <summary>
-        /// Registers outline-capable packaged emoji fallbacks. Call after <see cref="EzUiFontBootstrap.RegisterSystemEmojiFallback"/>.
-        /// </summary>
         public static void RegisterPackagedEmojiFallbacks(OsuGameBase game)
         {
             ArgumentNullException.ThrowIfNull(game);
-            registerPackagedOutlines(game);
+
+            foreach (string assetName in EzBundledFontPaths.PACKAGED_OUTLINE_FALLBACKS)
+                tryAddPackagedOutline(game, assetName);
         }
 
         private static void registerHarmonySansUi(OsuGameBase game)
@@ -43,37 +39,85 @@ namespace osu.Game.EzOsuGame.Fonts
                 return;
             }
 
-            var sans = new EzBundledFontStore(game.FontRenderer, game.Resources, EzBundledFontPaths.HARMONY_SANS_SC);
-            game.Fonts.AddStore(sans);
+            OutlineFontStore sans = game.AddVariableFont(game.Resources, EzBundledFontPaths.HARMONY_SANS_SC);
 
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Light);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Regular);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.SemiBold);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_UI_DEFAULT, FontWeight.Bold);
+            registerUiRole(sans, EzUiFontIds.BUNDLED_UI_DEFAULT);
+            registerUiRole(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE);
+            registerNumericRole(sans, EzUiFontIds.BUNDLED_NUMERIC);
+            registerBundledItalicVariants(game, sans);
 
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Light);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Regular);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.SemiBold);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, FontWeight.Bold);
-
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Light);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Regular);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Bold);
-            addUiRoleAliases(sans, EzUiFontIds.BUNDLED_NUMERIC, FontWeight.Black);
-
-            Logger.Log("Bundled HarmonyOS Sans SC registered using its default face; variable instances are disabled pending compatibility verification.", Ez2ConfigManager.LOGGER_NAME);
+            Logger.Log("Bundled HarmonyOS Sans SC VF registered (named instances per FontWeight).", Ez2ConfigManager.LOGGER_NAME);
         }
 
-        private static void registerPackagedOutlines(OsuGameBase game)
+        private static void registerHarmonySymbol(OsuGameBase game)
         {
-            foreach (string assetName in EzBundledFontPaths.PACKAGED_OUTLINE_FALLBACKS)
-                tryAddPackagedOutline(game, assetName);
+            if (!game.ResourcesContainFont(EzBundledFontPaths.HARMONY_SYMBOL_VF))
+                return;
+
+            try
+            {
+                OutlineFontStore symbol = game.AddVariableFont(game.Resources, EzBundledFontPaths.HARMONY_SYMBOL_VF);
+                symbol.AddInstance("Regular", "HMSymbol-Regular");
+                symbol.AddInstance("Bold", "HMSymbol-Bold");
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Bundled HMSymbolVF skipped ({EzBundledFontPaths.HARMONY_SYMBOL_VF}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
+            }
         }
 
-        private static void addUiRoleAliases(EzBundledFontStore store, string rootLookupId, FontWeight weight)
+        private static void registerBundledItalicVariants(OsuGameBase game, OutlineFontStore sans)
+        {
+            string? path = game.MaterializeBundledFontToCache(EzBundledFontPaths.HARMONY_SANS_SC);
+
+            if (path == null)
+                return;
+
+            EzSystemFontFaceInfo info = EzSystemFontFaceInfoReader.Read(path, faceIndex: 0);
+
+            if (!info.SupportsItalic)
+                return;
+
+            foreach (string root in new[] { EzUiFontIds.BUNDLED_UI_DEFAULT, EzUiFontIds.BUNDLED_TITLE_ALTERNATE, EzUiFontIds.BUNDLED_NUMERIC })
+            {
+                addItalicVariant(sans, info, root, FontWeight.Light);
+                addItalicVariant(sans, info, root, FontWeight.Regular);
+                addItalicVariant(sans, info, root, FontWeight.Medium);
+                addItalicVariant(sans, info, root, FontWeight.SemiBold);
+                addItalicVariant(sans, info, root, FontWeight.Bold);
+                addItalicVariant(sans, info, root, FontWeight.Black);
+            }
+        }
+
+        private static void addItalicVariant(OutlineFontStore store, EzSystemFontFaceInfo info, string rootLookupId, FontWeight weight)
+        {
+            string lookup = EzSystemFontVariantRegistry.GetLookupId(rootLookupId, weight, italic: true);
+            FontVariation variation = info.CreateVariation((int)weight, italic: true);
+            store.AddInstance(variation, lookup);
+        }
+
+        private static void registerUiRole(OutlineFontStore store, string rootLookupId)
+        {
+            addNamedInstance(store, rootLookupId, FontWeight.Light, "Light");
+            addNamedInstance(store, rootLookupId, FontWeight.Regular, "Regular");
+            addNamedInstance(store, rootLookupId, FontWeight.Medium, "Medium");
+            addNamedInstance(store, rootLookupId, FontWeight.SemiBold, "SemiBold");
+            addNamedInstance(store, rootLookupId, FontWeight.Bold, "Bold");
+        }
+
+        private static void registerNumericRole(OutlineFontStore store, string rootLookupId)
+        {
+            addNamedInstance(store, rootLookupId, FontWeight.Light, "Light");
+            addNamedInstance(store, rootLookupId, FontWeight.Regular, "Regular");
+            addNamedInstance(store, rootLookupId, FontWeight.Medium, "Medium");
+            addNamedInstance(store, rootLookupId, FontWeight.Bold, "Bold");
+            addNamedInstance(store, rootLookupId, FontWeight.Black, "Black");
+        }
+
+        private static void addNamedInstance(OutlineFontStore store, string rootLookupId, FontWeight weight, string namedInstance)
         {
             string lookup = EzSystemFontVariantRegistry.GetLookupId(rootLookupId, weight, italic: false);
-            store.AddInstance(lookup);
+            store.AddInstance(namedInstance, lookup);
         }
 
         private static void tryAddPackagedOutline(OsuGameBase game, string assetName)
@@ -95,38 +139,6 @@ namespace osu.Game.EzOsuGame.Fonts
             catch (Exception ex)
             {
                 Logger.Log($"Packaged outline skipped ({assetName}): {ex.Message}", Ez2ConfigManager.LOGGER_NAME);
-            }
-        }
-
-        private sealed class EzBundledFontStore : FontStore
-        {
-            private readonly OutlineFont font;
-
-            public EzBundledFontStore(IRenderer renderer, IResourceStore<byte[]> resources, string fontName)
-                : base(renderer, null, 100, TextureFilteringMode.Linear)
-            {
-                font = new OutlineFont(resources, fontName, 0)
-                {
-                    Resolution = 100
-                };
-            }
-
-            public void AddInstance(string name)
-            {
-                AddTextureSource(new OutlineGlyphStore(font, (FontVariation?)null, name));
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                try
-                {
-                    base.Dispose(disposing);
-                }
-                finally
-                {
-                    if (disposing)
-                        font.Dispose();
-                }
             }
         }
     }

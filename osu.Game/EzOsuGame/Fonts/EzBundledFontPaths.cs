@@ -13,13 +13,16 @@ namespace osu.Game.EzOsuGame.Fonts
         public const string HARMONY_SYMBOL_VF = @"Fonts/HMSymbolVF";
         public const string HMOS_EMOJI_COMPAT = @"Fonts/HMOSColorEmojiCompat";
         public const string HMOS_EMOJI_FLAGS = @"Fonts/HMOSColorEmojiFlags";
-        public const string TWEMOJI_MOZILLA = @"Fonts/Twemoji.Mozilla";
         public const string NOTO_EMOJI_REGULAR = @"Fonts/NotoEmoji-Regular";
 
-        /// <summary>
-        /// Packaged emoji faces registered into the empty-name fallback chain after <see cref="EzUiFontIds.EMOJI"/>.
-        /// CBDT / colour bitmap fonts (HMOS, Twemoji) are settings-only until Framework has a bitmap emoji path.
-        /// </summary>
+        /// <summary>Colour emoji assets listed in font settings when outline-raster probe passes.</summary>
+        public static readonly string[] SETTINGS_EMOJI_ASSETS =
+        {
+            HMOS_EMOJI_COMPAT,
+            HMOS_EMOJI_FLAGS,
+        };
+
+        /// <summary>Outline emoji fallbacks in the global store after <see cref="EzUiFontIds.EMOJI"/>.</summary>
         public static readonly string[] PACKAGED_OUTLINE_FALLBACKS =
         {
             NOTO_EMOJI_REGULAR,
