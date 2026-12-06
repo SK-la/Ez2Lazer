@@ -71,7 +71,7 @@ namespace osu.Game.EzOsuGame.Overlays.Toolbar
                 Name = "Progress",
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                Width = progress_width,
+                Width = progress_width / progress_area_width,
                 Height = 6,
                 FillColour = colours.Yellow,
                 BackgroundColour = colours.YellowDarker.Opacity(0.5f),
