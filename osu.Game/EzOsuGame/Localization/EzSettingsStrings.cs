@@ -762,6 +762,22 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString SCRATCH_AXIS_R = new EzLocalizationManager.EzLocalisableString("R-Scratch 轴", "R-Scratch Axis");
 
+        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "正在听轴… 转动转盘以绑定",
+            "Listening… rotate a turntable to bind");
+
+        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
+            "未绑定",
+            "None");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴：{0}",
+            "Turntable axis: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
+            "转盘轴（已关闭）：{0}",
+            "Turntable axis (disabled): {0}");
+
         public static readonly LocalisableString SCRATCH_AXIS_BIND_HINT = new EzLocalizationManager.EzLocalisableString(
             "转动转盘以绑定…（再点取消 / Esc）",
             "Spin turntable to bind… (click again / Esc to cancel)");
