@@ -16,6 +16,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Input.Events;
 using osu.Game.Rulesets;
 using osu.Framework.Input.Bindings;
+using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 
@@ -169,7 +170,7 @@ namespace osu.Game.Overlays.Toolbar
                                             new ToolbarBeatmapListingButton(),
                                             new ToolbarChatButton(),
                                             new ToolbarSocialButton(),
-                                            new ToolbarMusicButton(),
+                                            new EzToolbarMusicButton(),
                                             //new ToolbarButton
                                             //{
                                             //    Icon = FontAwesome.Solid.search
