@@ -161,9 +161,6 @@ namespace osu.Game.Screens.Select
                     return;
                 }
 
-                preceding.Clear();
-                succeeding.Clear();
-
                 spreadUpdateCancellationSource?.Cancel();
                 spreadUpdateCancellationSource?.Dispose();
                 spreadUpdateCancellationSource = new CancellationTokenSource();
@@ -173,7 +170,7 @@ namespace osu.Game.Screens.Select
                 var beatmapSetId = beatmap.BeatmapSet!.ID;
                 var beatmapId = beatmap.ID;
                 var selectedRuleset = ruleset.Value;
-                var allowConversion = showConvertedBeatmaps.Value;
+                bool allowConversion = showConvertedBeatmaps.Value;
                 double currentStars = StarDifficulty.Value.Stars;
 
                 realm.RunAsync(r =>
@@ -205,6 +202,9 @@ namespace osu.Game.Screens.Select
 
             private void applySpreadFromStars(List<double> otherStarDifficulties, double currentStars)
             {
+                preceding.Clear();
+                succeeding.Clear();
+
                 this.FadeTo(otherStarDifficulties.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
 
                 if (otherStarDifficulties.Count == 0)
