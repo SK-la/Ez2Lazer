@@ -16,9 +16,9 @@ using osu.Framework.Bindables;
 using osu.Framework.Input.Events;
 using osu.Game.Rulesets;
 using osu.Framework.Input.Bindings;
+using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
-using osu.Game.EzOsuGame.Overlays.Toolbar;
 
 namespace osu.Game.Overlays.Toolbar
 {

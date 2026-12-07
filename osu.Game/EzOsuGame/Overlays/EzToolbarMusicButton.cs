@@ -21,7 +21,7 @@ using osu.Game.Overlays.Toolbar;
 using osuTK;
 using osuTK.Input;
 
-namespace osu.Game.EzOsuGame.Overlays.Toolbar
+namespace osu.Game.EzOsuGame.Overlays
 {
     /// <summary>
     /// Ez toolbar music controls with the original player button retained as style A.
@@ -257,8 +257,10 @@ namespace osu.Game.EzOsuGame.Overlays.Toolbar
         {
             base.Dispose(isDisposing);
 
-            if (musicController != null)
-                musicController.TrackChanged -= trackChanged;
+            if (!IsLoaded)
+                return;
+
+            musicController.TrackChanged -= trackChanged;
         }
 
         private partial class MusicControlButton : ToolbarButton

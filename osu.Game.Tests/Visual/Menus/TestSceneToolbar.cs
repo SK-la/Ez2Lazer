@@ -16,7 +16,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
-using osu.Game.EzOsuGame.Overlays.Toolbar;
+using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics.Containers;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
