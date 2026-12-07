@@ -117,7 +117,8 @@ namespace osu.Game.Overlays
                 new GraphicsSection(),
                 new OnlineSection(),
                 new MaintenanceSection(),
-                new DebugSection()
+                new DebugSection(),
+                new ExitRestartSection()
             });
 
             var today = DateTimeOffset.Now;

@@ -71,9 +71,8 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
             if (TooltipText != default)
             {
-                // Use a space to pad the icon drawable, so that it does not have
-                // an awkward left margin if it gets pushed to a new line.
-                textFlow.AddText(" ", t => t.Width = 5);
+                // Pad before the icon so it does not hug the caption awkwardly when wrapped to a new line.
+                textFlow.AddArbitraryDrawable(new Container { Width = 5, Height = 1 });
                 textFlow.AddArbitraryDrawable(new SpriteIcon
                 {
                     Anchor = Anchor.BottomLeft,
