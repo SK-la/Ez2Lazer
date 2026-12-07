@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -44,6 +45,9 @@ namespace osu.Game.EzOsuGame.Material
         private Color4 tint = Color4.Transparent;
 
         private bool materialVisible;
+        private bool lastShownForCapture;
+
+        private Action? capturePresentationMonitor;
 
         private EzMaterialUiMode ownMode = EzMaterialUiMode.Default;
 
@@ -105,7 +109,7 @@ namespace osu.Game.EzOsuGame.Material
         /// </summary>
         public bool MaterialEnabled => resolvedMode != EzMaterialUiMode.Default;
 
-        public bool WantsMaterialCapture => MaterialEnabled && MaterialVisible;
+        public bool WantsMaterialCapture => MaterialEnabled && materialVisible && isShownForMaterialCapture();
 
         /// <summary>
         /// 模糊强度（屏幕像素）。两种材质共用。
@@ -223,7 +227,58 @@ namespace osu.Game.EzOsuGame.Material
             materialUiMode!.BindValueChanged(_ => applyMaterialState(), true);
         }
 
-        public void SyncMaterialCaptureState() => applyMaterialState();
+        public void SyncMaterialCaptureState()
+        {
+            lastShownForCapture = isShownForMaterialCapture();
+            applyMaterialState();
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            lastShownForCapture = isShownForMaterialCapture();
+            applyMaterialState();
+
+            capturePresentationMonitor = syncCapturePresentationIfChanged;
+            registrar?.RegisterCapturePresentationMonitor(capturePresentationMonitor);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (registrar != null)
+                return;
+
+            syncCapturePresentationIfChanged();
+        }
+
+        private void syncCapturePresentationIfChanged()
+        {
+            bool shown = isShownForMaterialCapture();
+
+            if (shown == lastShownForCapture)
+                return;
+
+            lastShownForCapture = shown;
+            applyMaterialState();
+        }
+
+        private static bool isShownForMaterialCapture(Drawable drawable)
+        {
+            if (!drawable.IsLoaded)
+                return false;
+
+            for (var cursor = drawable; cursor != null; cursor = cursor.Parent)
+            {
+                if (!cursor.IsPresent)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool isShownForMaterialCapture() => isShownForMaterialCapture(this);
 
         /// <summary>
         /// 把配置项与宿主形状合进玻璃参数。圆角由宿主给出，其余取自设置。
@@ -262,14 +317,14 @@ namespace osu.Game.EzOsuGame.Material
         private void applyMaterialState()
         {
             EzMaterialUiMode mode = resolvedMode;
-            bool wants = mode != EzMaterialUiMode.Default && MaterialVisible;
+            bool wantsCapture = mode != EzMaterialUiMode.Default && materialVisible && isShownForMaterialCapture();
 
             acrylic.BlurSigma = blurSigma;
             glass.BlurSigma = blurSigma;
 
-            captureController?.Sync(wants);
+            captureController?.Sync(wantsCapture);
 
-            bool draw = wants && (captureController?.CanDraw ?? true);
+            bool draw = wantsCapture && (captureController?.CanDraw ?? true);
 
             acrylic.EffectEnabled = draw && mode == EzMaterialUiMode.Acrylic;
             glass.EffectEnabled = draw && mode == EzMaterialUiMode.LiquidGlass;
@@ -278,7 +333,12 @@ namespace osu.Game.EzOsuGame.Material
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
+                if (capturePresentationMonitor != null)
+                    registrar?.UnregisterCapturePresentationMonitor(capturePresentationMonitor);
+
                 captureController?.Dispose();
+            }
 
             base.Dispose(isDisposing);
         }

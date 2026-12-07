@@ -39,6 +39,7 @@ using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
+using osu.Game.EzOsuGame.Startup;
 using osu.Game.Screens.Select.Filter;
 using Realms;
 
@@ -1189,16 +1190,21 @@ namespace osu.Game.Screens.Select
 
         #region Drawable pooling
 
-        private readonly DrawablePool<PanelBeatmap> beatmapPanelPool = new DrawablePool<PanelBeatmap>(100);
-        private readonly DrawablePool<PanelBeatmapStandalone> standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(250);
-        private readonly DrawablePool<PanelBeatmapSet> setPanelPool = new DrawablePool<PanelBeatmapSet>(100);
-        private readonly DrawablePool<PanelGroup> groupPanelPool = new DrawablePool<PanelGroup>(100);
+        private DrawablePool<PanelBeatmap> beatmapPanelPool = null!;
+        private DrawablePool<PanelBeatmapStandalone> standalonePanelPool = null!;
+        private DrawablePool<PanelBeatmapSet> setPanelPool = null!;
+        private DrawablePool<PanelGroup> groupPanelPool = null!;
         private readonly DrawablePool<PanelGroupStarDifficulty> starsGroupPanelPool = new DrawablePool<PanelGroupStarDifficulty>(11);
         private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(9);
         private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(8);
 
         private void setupPools()
         {
+            beatmapPanelPool = new DrawablePool<PanelBeatmap>(EzStartupTuning.SongSelectBeatmapPanelPoolInitialSize);
+            standalonePanelPool = new DrawablePool<PanelBeatmapStandalone>(EzStartupTuning.SongSelectStandalonePanelPoolInitialSize);
+            setPanelPool = new DrawablePool<PanelBeatmapSet>(EzStartupTuning.SongSelectBeatmapSetPanelPoolInitialSize);
+            groupPanelPool = new DrawablePool<PanelGroup>(EzStartupTuning.SongSelectGroupPanelPoolInitialSize);
+
             AddInternal(statusGroupPanelPool);
             AddInternal(ranksGroupPanelPool);
             AddInternal(starsGroupPanelPool);

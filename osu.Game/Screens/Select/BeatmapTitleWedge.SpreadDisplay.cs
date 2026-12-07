@@ -2,9 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -12,6 +15,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -46,12 +50,17 @@ namespace osu.Game.Screens.Select
             [Resolved]
             private OsuColour colours { get; set; } = null!;
 
+            [Resolved]
+            private RealmAccess realm { get; set; } = null!;
+
             private FillFlowContainer preceding = null!;
             public Circle Current { get; private set; } = null!;
             private FillFlowContainer succeeding = null!;
 
             private OsuSpriteText countText = null!;
             private SpriteIcon icon = null!;
+
+            private CancellationTokenSource? spreadUpdateCancellationSource;
 
             public SpreadDisplay()
             {
@@ -147,19 +156,55 @@ namespace osu.Game.Screens.Select
             {
                 if (Beatmap.Value == null)
                 {
+                    spreadUpdateCancellationSource?.Cancel();
                     this.FadeOut(transition_duration, Easing.OutQuint);
                     return;
                 }
 
+                spreadUpdateCancellationSource?.Cancel();
+                spreadUpdateCancellationSource?.Dispose();
+                spreadUpdateCancellationSource = new CancellationTokenSource();
+
+                var token = spreadUpdateCancellationSource.Token;
+                var beatmap = Beatmap.Value;
+                var beatmapSetId = beatmap.BeatmapSet!.ID;
+                var beatmapId = beatmap.ID;
+                var selectedRuleset = ruleset.Value;
+                bool allowConversion = showConvertedBeatmaps.Value;
+                double currentStars = StarDifficulty.Value.Stars;
+
+                realm.RunAsync(r =>
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    if (r.Find<BeatmapSetInfo>(beatmapSetId) is not { DeletePending: false } beatmapSet)
+                        return new List<double>();
+
+                    return beatmapSet.Beatmaps
+                                     .Where(b => !b.Hidden && b.ID != beatmapId)
+                                     .AsEnumerable()
+                                     .Detach()
+                                     .Where(b => b.AllowGameplayWithRuleset(selectedRuleset, allowConversion))
+                                     .Select(b => b.StarRating)
+                                     .OrderBy(s => s)
+                                     .ToList();
+                }, token).ContinueWith(task =>
+                {
+                    Schedule(() =>
+                    {
+                        if (token.IsCancellationRequested || Beatmap.Value?.ID != beatmapId)
+                            return;
+
+                        applySpreadFromStars(task.GetResultSafely(), currentStars);
+                    });
+                }, token);
+            }
+
+            private void applySpreadFromStars(List<double> otherStarDifficulties, double currentStars)
+            {
                 preceding.Clear();
                 succeeding.Clear();
 
-                var otherStarDifficulties = Beatmap.Value.BeatmapSet!.Beatmaps
-                                                   .Except([Beatmap.Value])
-                                                   .Where(b => b.AllowGameplayWithRuleset(ruleset.Value, showConvertedBeatmaps.Value))
-                                                   .OrderBy(b => b.StarRating)
-                                                   .Select(b => b.StarRating)
-                                                   .ToList();
                 this.FadeTo(otherStarDifficulties.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
 
                 if (otherStarDifficulties.Count == 0)
@@ -177,7 +222,7 @@ namespace osu.Game.Screens.Select
                 }
                 else
                 {
-                    startIndex = otherStarDifficulties.BinarySearch(StarDifficulty.Value.Stars);
+                    startIndex = otherStarDifficulties.BinarySearch(currentStars);
                     if (startIndex < 0)
                         startIndex = ~startIndex - 1;
 
@@ -188,7 +233,7 @@ namespace osu.Game.Screens.Select
                 for (int i = startIndex; i <= endIndex; i++)
                 {
                     double otherStarDifficulty = otherStarDifficulties[i];
-                    var target = otherStarDifficulty < StarDifficulty.Value.Stars ? preceding : succeeding;
+                    var target = otherStarDifficulty < currentStars ? preceding : succeeding;
 
                     var circle = new Circle
                     {
@@ -261,6 +306,18 @@ namespace osu.Game.Screens.Select
                 preceding.FadeTo(isInteractable ? 1 : 0.5f, transition_duration, Easing.OutQuint);
                 succeeding.FadeTo(isInteractable ? 1 : 0.5f, transition_duration, Easing.OutQuint);
                 icon.FadeTo(isInteractable ? 1 : 0, transition_duration, Easing.OutQuint);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (isDisposing)
+                {
+                    spreadUpdateCancellationSource?.Cancel();
+                    spreadUpdateCancellationSource?.Dispose();
+                    spreadUpdateCancellationSource = null;
+                }
+
+                base.Dispose(isDisposing);
             }
         }
     }
