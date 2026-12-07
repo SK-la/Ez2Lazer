@@ -462,6 +462,9 @@ namespace osu.Game.Screens.Menu
             {
                 if (dialogOverlay.CurrentDialog is EzSunnyRecomputeExitDialog recomputeDialog)
                 {
+                    // A new exit request (alt-f4 / hold) supersedes a pending soft restart.
+                    Game.CancelSoftRestart();
+
                     if (recomputeDialog.Buttons.OfType<PopupDialogOkButton>().FirstOrDefault() != null)
                         recomputeDialog.PerformOkAction();
                     else
