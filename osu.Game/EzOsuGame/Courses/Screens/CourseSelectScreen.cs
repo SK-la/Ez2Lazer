@@ -472,21 +472,15 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
         private void openHistory(CourseDefinition? course)
         {
+            hideWarningBanner();
+
             if (hooks.HistoryScreenFactory != null)
             {
                 this.Push(hooks.HistoryScreenFactory(course, courseStore));
                 return;
             }
 
-            string message = course == null
-                ? "历史成绩总览页将在成绩结算模块接入后启用。"
-                : $"「{course.Name}」当前共有 {courseStore.LoadRunResults(course.CourseId, course.ContentHash).Count} 条本地通关记录（历史详情页待结算模块接入）。";
-
-            notifications?.Post(new SimpleNotification
-            {
-                Text = message,
-                Icon = FontAwesome.Solid.History,
-            });
+            this.Push(new CourseHistoryScreen(course, courseStore));
         }
 
         private void showWarning(string message)

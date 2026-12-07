@@ -62,7 +62,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private List<CourseTrackEntry> missingTracks = new List<CourseTrackEntry>();
         private RulesetInfo? maniaRuleset;
         private float lastStageWidth;
-        private bool isShowingClearedBanner;
 
         private CourseStageHandOfCards cardHand = null!;
         private Container handScaleContainer = null!;
@@ -124,8 +123,10 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             coordinator = new CourseCoordinator(runPersister: this.courseStore.SaveRunResult)
             {
                 Navigation = this,
-                TrackResultsScreenFactory = this.hooks.TrackResultsScreenFactory,
             };
+
+            coordinator.TrackResultsScreenFactory = score =>
+                this.hooks.TrackResultsScreenFactory?.Invoke(score) ?? new CourseTrackResultsScreen(coordinator, score);
 
             FooterContent.Value = ScreenFooterContent.Argon();
         }
@@ -694,8 +695,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 return;
             }
 
-            if (!isShowingClearedBanner)
-                hideBanner();
+            hideBanner();
         }
 
         private void stripDisabledMods()
@@ -744,7 +744,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             {
                 string summary = CourseBeatmapLookup.FormatMissingTrackSummary(missingTracks);
                 string message = $"无法启动 Course：缺少 {missingTracks.Count} 首谱面（{summary}）";
-                isShowingClearedBanner = false;
                 showBanner(message, Color4Extensions.FromHex(@"5C1B22").Opacity(0.95f), showStripModsButton: false);
                 postNotification(message, FontAwesome.Solid.ExclamationTriangle, Color4Extensions.FromHex(@"FF7B7F"));
                 refreshStageUi();
@@ -759,13 +758,11 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 if (offending != null)
                 {
                     string message = $"无法启动：Course 禁用的 Mod 为 {offending.Name}（{offending.Acronym}）。";
-                    isShowingClearedBanner = false;
                     showBanner(message, Color4Extensions.FromHex(@"6B3A12").Opacity(0.95f), showStripModsButton: true);
                     postNotification(message, FontAwesome.Solid.Ban, Color4Extensions.FromHex(@"FBBF24"));
                     return;
                 }
 
-                isShowingClearedBanner = false;
                 hideBanner();
                 coordinator.BeginSession(definition, stageMods.Value, maniaRuleset);
             }
@@ -826,17 +823,28 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
         public void EnterCourseResults(CourseSession session, CourseRunResult run)
         {
-            if (hooks.CourseResultsScreenFactory != null)
+            var customFactory = hooks.CourseResultsScreenFactory;
+
+            if (customFactory != null)
             {
-                Schedule(() => this.Push(hooks.CourseResultsScreenFactory(session, run)));
+                Schedule(() =>
+                {
+                    if (!this.IsCurrentScreen())
+                        return;
+
+                    this.Push(customFactory(session, run));
+                });
                 return;
             }
 
-            isShowingClearedBanner = true;
-            string clearedMessage = $"Course 通关！总分 {run.Aggregate.TotalScore:N0} · 总准度 {run.Aggregate.OverallAccuracy:P2} · 评级 {run.Aggregate.Rank}（成绩已保存）";
-            showBanner(clearedMessage, Color4Extensions.FromHex(@"1B4D36").Opacity(0.95f), showStripModsButton: false);
-            postNotification(clearedMessage, FontAwesome.Solid.Trophy, Color4Extensions.FromHex(@"4ADE80"));
-            refreshStageUi();
+            ValidForResume = false;
+            Schedule(() =>
+            {
+                if (!this.IsCurrentScreen())
+                    return;
+
+                this.Push(new CourseResultsScreen(session, run));
+            });
         }
 
         public override void OnEntering(ScreenTransitionEvent e)

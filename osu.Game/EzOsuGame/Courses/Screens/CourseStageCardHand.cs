@@ -49,6 +49,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private OsuSpriteText completedStatsText = null!;
         private Container activeBadge = null!;
         private Box orderBadgeBg = null!;
+        private bool overlaysAttached;
+        private (bool Completed, bool IsCurrent, CourseTrackResult? Result)? pendingTrackState;
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
@@ -85,6 +87,13 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
             CompleteCardReveal();
             attachStageOverlays();
+            overlaysAttached = true;
+
+            if (pendingTrackState is { } state)
+            {
+                pendingTrackState = null;
+                applyTrackStateVisuals(state.Completed, state.IsCurrent, state.Result);
+            }
         }
 
         private void attachStageOverlays()
@@ -196,9 +205,18 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         {
             IsCompleted = completed;
 
-            if (!IsLoaded)
+            if (!overlaysAttached)
+            {
+                pendingTrackState = (completed, isCurrent, result);
                 return;
+            }
 
+            pendingTrackState = null;
+            applyTrackStateVisuals(completed, isCurrent, result);
+        }
+
+        private void applyTrackStateVisuals(bool completed, bool isCurrent, CourseTrackResult? result)
+        {
             if (completed)
             {
                 SongPreviewEnabled.Value = false;
