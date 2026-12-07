@@ -139,10 +139,10 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
             resolveCourseBeatmaps();
 
-            modSelectOverlay = new UserModSelectOverlay(OverlayColourScheme.Blue)
+            LoadComponent(modSelectOverlay = new UserModSelectOverlay(OverlayColourScheme.Blue)
             {
                 IsValidMod = mod => !CourseModValidator.IsDisabled(mod),
-            };
+            });
 
             InternalChildren = new Drawable[]
             {
@@ -186,7 +186,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                         },
                     },
                 },
-                modSelectOverlay,
             };
 
             cardHand.StateChanged += enforceSingleActivePreview;
