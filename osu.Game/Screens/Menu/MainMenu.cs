@@ -33,7 +33,6 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.IO;
 using osu.Game.Localisation;
-using osu.Game.Online.API;
 using osu.Game.Online.Matchmaking;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
@@ -78,13 +77,7 @@ namespace osu.Game.Screens.Menu
         private MusicController musicController { get; set; }
 
         [Resolved]
-        private IAPIProvider api { get; set; }
-
-        [Resolved]
         private Storage storage { get; set; }
-
-        [Resolved(canBeNull: true)]
-        private LoginOverlay login { get; set; }
 
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
