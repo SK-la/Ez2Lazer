@@ -9,6 +9,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
@@ -19,10 +20,12 @@ using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
@@ -47,6 +50,21 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private readonly Action? onBack;
         private readonly CourseStore? storeOverride;
         private readonly APIUser? userOverride;
+
+        private CourseStore? resolvedStore;
+        private bool ownsStore;
+
+        [Resolved(canBeNull: true)]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay? notifications { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseDatabase? courseDatabase { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseScoreIndex? courseScoreIndex { get; set; }
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
@@ -89,7 +107,19 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         {
             Padding = new MarginPadding { Bottom = EzUIStyleV1.FOOTER_HEIGHT };
 
-            bool isOutdated = resolveIsOutdatedVersion(storage);
+            if (storeOverride != null)
+            {
+                resolvedStore = storeOverride;
+            }
+            else if (storage != null)
+            {
+                resolvedStore = courseDatabase != null
+                    ? new CourseStore(storage, courseDatabase, courseScoreIndex)
+                    : new CourseStore(storage);
+                ownsStore = true;
+            }
+
+            bool isOutdated = resolveIsOutdatedVersion();
             var (mods, modAcronyms) = resolveModsForDisplay();
 
             InternalChildren = new Drawable[]
@@ -163,20 +193,52 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         {
         }
 
-        private bool resolveIsOutdatedVersion(FrameworkStorage? storage)
+        private bool resolveIsOutdatedVersion()
         {
             if (run.IsOutdatedVersion)
                 return true;
 
             string? expectedHash = currentCourseContentHash;
             if (string.IsNullOrEmpty(expectedHash) && run.CourseId != Guid.Empty)
-            {
-                var store = storeOverride ?? (storage != null ? new CourseStore(storage) : null);
-                expectedHash = store?.LoadDefinition(run.CourseId)?.ContentHash;
-            }
+                expectedHash = resolvedStore?.LoadDefinition(run.CourseId)?.ContentHash;
 
             return !string.IsNullOrEmpty(expectedHash)
                    && !string.Equals(run.ContentHash, expectedHash, StringComparison.Ordinal);
+        }
+
+        private void confirmDeleteRun()
+        {
+            if (resolvedStore == null || !this.IsCurrentScreen())
+                return;
+
+            void performDelete()
+            {
+                resolvedStore.DeleteRun(run.RunId);
+
+                notifications?.Post(new SimpleNotification
+                {
+                    Text = "已删除该条段位成绩。",
+                    Icon = FontAwesome.Solid.Trash,
+                });
+
+                if (onBack != null)
+                    onBack();
+                else if (this.IsCurrentScreen())
+                    this.Exit();
+            }
+
+            if (dialogOverlay != null)
+                dialogOverlay.Push(new DeleteCourseRunDialog(run, performDelete));
+            else
+                performDelete();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && ownsStore)
+                resolvedStore?.Dispose();
+
+            base.Dispose(isDisposing);
         }
 
         private (IReadOnlyList<Mod> Mods, IReadOnlyList<string> Acronyms) resolveModsForDisplay()
@@ -321,18 +383,39 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                 Origin = Anchor.CentreRight,
                                 AutoSizeAxes = Axes.Both,
                                 Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(26, 0),
-                                Children = new Drawable[]
-                                {
-                                    createStatBlock("总分", run.Aggregate.TotalScore.ToString("N0"), Color4.White),
-                                    createStatBlock("总准度", run.Aggregate.OverallAccuracy.FormatAccuracy().ToString(), Color4Extensions.FromHex("#38BDF8")),
-                                    createHealthStatBlock(clampedHealth, healthColour),
-                                },
+                                Spacing = new Vector2(22, 0),
+                                Children = createOverviewRightChildren(clampedHealth, healthColour),
                             },
                         },
                     },
                 },
             };
+        }
+
+        private Drawable[] createOverviewRightChildren(double clampedHealth, Color4 healthColour)
+        {
+            var items = new List<Drawable>
+            {
+                createStatBlock("总分", run.Aggregate.TotalScore.ToString("N0"), Color4.White),
+                createStatBlock("总准度", run.Aggregate.OverallAccuracy.FormatAccuracy().ToString(), Color4Extensions.FromHex("#38BDF8")),
+                createHealthStatBlock(clampedHealth, healthColour),
+            };
+
+            if (resolvedStore != null && run.RunId != Guid.Empty)
+            {
+                items.Add(new RoundedButton
+                {
+                    Width = 92,
+                    Height = 36,
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = "删除成绩",
+                    BackgroundColour = Color4Extensions.FromHex("#8B2635"),
+                    Action = confirmDeleteRun,
+                });
+            }
+
+            return items.ToArray();
         }
 
         private static Drawable createStatBlock(string label, string value, Color4 valueColour) => new FillFlowContainer

@@ -25,6 +25,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
@@ -65,6 +66,15 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         [Resolved(canBeNull: true)]
         private INotificationOverlay? notifications { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseDatabase? courseDatabase { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseScoreIndex? courseScoreIndex { get; set; }
+
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
 
@@ -77,7 +87,9 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         [BackgroundDependencyLoader]
         private void load()
         {
-            courseStore = new CourseStore(storage);
+            courseStore = courseDatabase != null
+                ? new CourseStore(storage, courseDatabase, courseScoreIndex)
+                : new CourseStore(storage);
 
             InternalChild = new Container
             {
@@ -441,7 +453,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                     entry.ClearCount,
                     onLaunch: _ => tryLaunchCourse(entry),
                     onEdit: openBuilder,
-                    onHistory: openHistory));
+                    onHistory: openHistory,
+                    onDelete: _ => confirmDeleteCourse(entry)));
             }
         }
 
@@ -483,6 +496,30 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             this.Push(new CourseHistoryScreen(course, courseStore));
         }
 
+        private void confirmDeleteCourse(CourseLobbyEntry entry)
+        {
+            string courseName = string.IsNullOrWhiteSpace(entry.Definition.Name) ? "未命名段位" : entry.Definition.Name;
+
+            void performDelete()
+            {
+                courseStore.DeleteCourse(entry.Definition.CourseId);
+                loadedEntries.RemoveAll(e => e.Definition.CourseId == entry.Definition.CourseId);
+                hideWarningBanner();
+                rebuildCardList();
+
+                notifications?.Post(new SimpleNotification
+                {
+                    Text = $"已删除段位「{courseName}」。",
+                    Icon = FontAwesome.Solid.Trash,
+                });
+            }
+
+            if (dialogOverlay != null)
+                dialogOverlay.Push(new DeleteCourseDialog(courseName, entry.ClearCount, performDelete));
+            else
+                performDelete();
+        }
+
         private void showWarning(string message)
         {
             warningText.Text = message;
@@ -508,6 +545,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 loadCts?.Cancel();
                 loadCts?.Dispose();
                 loadCts = null;
+                courseStore?.Dispose();
             }
 
             base.Dispose(isDisposing);
@@ -518,5 +556,17 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             BeatmapInfo? CoverBeatmap,
             IReadOnlyList<CourseTrackEntry> MissingTracks,
             int ClearCount);
+
+        private sealed partial class DeleteCourseDialog : DeletionDialog
+        {
+            public DeleteCourseDialog(string courseName, int clearCount, Action onConfirm)
+            {
+                HeaderText = $"确认删除段位「{courseName}」？";
+                BodyText = clearCount > 0
+                    ? $"将同时移除该段位的 {clearCount} 条历史段位成绩（不会删除主曲库中的单曲成绩与回放）。"
+                    : "将永久删除该段位定义（不会删除主曲库中的单曲成绩与回放）。";
+                DangerousAction = onConfirm;
+            }
+        }
     }
 }

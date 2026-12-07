@@ -160,6 +160,41 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 IndexChanged?.Invoke();
         }
 
+        /// <summary>批量从内存索引中移除多条连打的所有单曲映射，仅触发一次变更事件。</summary>
+        public void RemoveRuns(IEnumerable<Guid> runIds)
+        {
+            ArgumentNullException.ThrowIfNull(runIds);
+
+            var idSet = runIds as HashSet<Guid> ?? new HashSet<Guid>(runIds);
+
+            if (idSet.Count == 0)
+                return;
+
+            bool changed = false;
+
+            lock (writeLock)
+            {
+                var next = new Dictionary<Guid, CourseScoreBadge>(badges.Count);
+
+                foreach (var (scoreId, badge) in badges)
+                {
+                    if (idSet.Contains(badge.RunId))
+                    {
+                        changed = true;
+                        continue;
+                    }
+
+                    next[scoreId] = badge;
+                }
+
+                if (changed)
+                    badges = next;
+            }
+
+            if (changed)
+                IndexChanged?.Invoke();
+        }
+
         /// <summary>按曲目顺序生成状态掩码（如 <c>⭕⭕❌⭕</c>）。</summary>
         public static string BuildStatusMask(IEnumerable<CourseTrackState> states)
         {

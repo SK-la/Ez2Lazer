@@ -9,6 +9,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
@@ -18,9 +19,12 @@ using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
 using osu.Game.Utils;
@@ -42,9 +46,22 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private readonly Func<CourseRunResult, CourseDefinition?, OsuScreen>? resultsScreenFactory;
 
         private CourseStore? resolvedStore;
+        private bool ownsStore;
         private FillFlowContainer rowsFlow = null!;
         private OsuSpriteText summaryText = null!;
         private Container emptyPlaceholder = null!;
+
+        [Resolved(canBeNull: true)]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay? notifications { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseDatabase? courseDatabase { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseScoreIndex? courseScoreIndex { get; set; }
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
@@ -71,7 +88,18 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private void load(FrameworkStorage? storage)
         {
             Padding = new MarginPadding { Bottom = EzUIStyleV1.FOOTER_HEIGHT };
-            resolvedStore = storeOverride ?? (storage != null ? new CourseStore(storage) : null);
+
+            if (storeOverride != null)
+            {
+                resolvedStore = storeOverride;
+            }
+            else if (storage != null)
+            {
+                resolvedStore = courseDatabase != null
+                    ? new CourseStore(storage, courseDatabase, courseScoreIndex)
+                    : new CourseStore(storage);
+                ownsStore = true;
+            }
 
             string titleText = targetCourse != null && !string.IsNullOrWhiteSpace(targetCourse.Name)
                 ? $"{targetCourse.Name} · 历史成绩"
@@ -194,6 +222,12 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             Reload();
         }
 
+        public override void OnResuming(ScreenTransitionEvent e)
+        {
+            base.OnResuming(e);
+            Reload();
+        }
+
         /// <summary>重新从本地 <see cref="CourseStore"/> 读取并按时间倒序刷新历史列表。</summary>
         public void Reload()
         {
@@ -214,7 +248,10 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
             foreach (var (run, definition) in entries)
             {
-                rowsFlow.Add(new CourseHistoryRow(run, () => openRunResults(run, definition)));
+                rowsFlow.Add(new CourseHistoryRow(
+                    run,
+                    () => openRunResults(run, definition),
+                    resolvedStore != null ? () => confirmDeleteRun(run) : null));
             }
         }
 
@@ -283,6 +320,37 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             this.Push(screen);
         }
 
+        private void confirmDeleteRun(CourseRunResult run)
+        {
+            if (resolvedStore == null)
+                return;
+
+            void performDelete()
+            {
+                resolvedStore.DeleteRun(run.RunId);
+                Reload();
+
+                notifications?.Post(new SimpleNotification
+                {
+                    Text = "已删除该条段位成绩。",
+                    Icon = FontAwesome.Solid.Trash,
+                });
+            }
+
+            if (dialogOverlay != null)
+                dialogOverlay.Push(new DeleteCourseRunDialog(run, performDelete));
+            else
+                performDelete();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && ownsStore)
+                resolvedStore?.Dispose();
+
+            base.Dispose(isDisposing);
+        }
+
         private sealed partial class CourseHistoryRow : OsuClickableContainer
         {
             private static readonly Color4 idle_colour = Color4Extensions.FromHex("#181E29").Opacity(0.92f);
@@ -290,7 +358,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
             private readonly Box background;
 
-            public CourseHistoryRow(CourseRunResult run, Action onClick)
+            public CourseHistoryRow(CourseRunResult run, Action onClick, Action? onDelete = null)
             {
                 Anchor = Anchor.TopLeft;
                 Origin = Anchor.TopLeft;
@@ -418,13 +486,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                 Origin = Anchor.CentreRight,
                                 AutoSizeAxes = Axes.Both,
                                 Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(24, 0),
-                                Children = new Drawable[]
-                                {
-                                    createMetricColumn("总分", run.Aggregate.TotalScore.ToString("N0"), Color4.White),
-                                    createMetricColumn("总准度", run.Aggregate.OverallAccuracy.FormatAccuracy().ToString(), Color4Extensions.FromHex("#38BDF8")),
-                                    createMetricColumn("余血", $"{clampedHealth * 100:0.0}%", healthColour),
-                                },
+                                Spacing = new Vector2(20, 0),
+                                Children = createRightChildren(run, clampedHealth, healthColour, onDelete),
                             },
                         },
                     },
@@ -441,6 +504,32 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             {
                 background.FadeColour(idle_colour, 140, Easing.OutQuint);
                 base.OnHoverLost(e);
+            }
+
+            private static Drawable[] createRightChildren(CourseRunResult run, double clampedHealth, Color4 healthColour, Action? onDelete)
+            {
+                var items = new List<Drawable>
+                {
+                    createMetricColumn("总分", run.Aggregate.TotalScore.ToString("N0"), Color4.White),
+                    createMetricColumn("总准度", run.Aggregate.OverallAccuracy.FormatAccuracy().ToString(), Color4Extensions.FromHex("#38BDF8")),
+                    createMetricColumn("余血", $"{clampedHealth * 100:0.0}%", healthColour),
+                };
+
+                if (onDelete != null)
+                {
+                    items.Add(new RoundedButton
+                    {
+                        Width = 72,
+                        Height = 32,
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = "删除",
+                        BackgroundColour = Color4Extensions.FromHex("#8B2635"),
+                        Action = onDelete,
+                    });
+                }
+
+                return items.ToArray();
             }
 
             private static Drawable createMetricColumn(string label, string value, Color4 colour) => new FillFlowContainer
@@ -485,6 +574,19 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
                 return acronyms.Length > 0 ? string.Join('+', acronyms) : string.Empty;
             }
+        }
+    }
+
+    /// <summary>删除单条段位成绩的二次确认弹窗（仅清理 Course 成绩，不影响主 Realm 单曲成绩与回放）。</summary>
+    internal sealed partial class DeleteCourseRunDialog : DeletionDialog
+    {
+        public DeleteCourseRunDialog(CourseRunResult run, Action onConfirm)
+        {
+            string courseName = string.IsNullOrWhiteSpace(run.CourseName) ? "Course" : run.CourseName;
+            string dateText = run.Date != default ? run.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
+            HeaderText = $"确认删除「{courseName}」的这条段位成绩？";
+            BodyText = $"记录时间：{dateText} · 总分 {run.Aggregate.TotalScore:N0}。删除后不可恢复，但不会删除主曲库中的单曲成绩与回放。";
+            DangerousAction = onConfirm;
         }
     }
 }

@@ -182,5 +182,55 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(byScore, Is.Not.Null);
             Assert.That(byScore!.Value.Track.Order, Is.EqualTo(2));
         }
+
+        [Test]
+        public void DeleteRunsByCourseRemovesOnlyTargetCourseRows()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseDatabaseTest)}-{nameof(DeleteRunsByCourseRemovesOnlyTargetCourseRows)}");
+            using var db = new CourseDatabase(storage);
+            var store = new CourseSqliteStore(db);
+
+            Guid targetCourse = Guid.NewGuid();
+            Guid keepCourse = Guid.NewGuid();
+
+            var targetRun = new CourseRunResult
+            {
+                CourseId = targetCourse,
+                CourseName = "待删段位",
+                TrackResults =
+                {
+                    new CourseTrackResult { Order = 1, BeatmapMd5 = "t1", ScoreId = Guid.NewGuid(), State = CourseTrackState.Passed },
+                    new CourseTrackResult { Order = 2, BeatmapMd5 = "t2", ScoreId = Guid.NewGuid(), State = CourseTrackState.Passed },
+                },
+            };
+            var keepRun = new CourseRunResult
+            {
+                CourseId = keepCourse,
+                CourseName = "保留段位",
+                TrackResults =
+                {
+                    new CourseTrackResult { Order = 1, BeatmapMd5 = "k1", ScoreId = Guid.NewGuid(), State = CourseTrackState.Passed },
+                },
+            };
+
+            store.SaveRunResult(targetRun);
+            store.SaveRunResult(keepRun);
+
+            var deleted = store.DeleteRunsByCourse(targetCourse);
+            Assert.That(deleted, Is.EqualTo(new[] { targetRun.RunId }));
+            Assert.That(store.LoadRun(targetRun.RunId), Is.Null);
+            Assert.That(store.LoadRun(keepRun.RunId), Is.Not.Null);
+
+            long remainingTracks = db.Read(conn =>
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM course_run_tracks;";
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            });
+            Assert.That(remainingTracks, Is.EqualTo(1));
+
+            // 对不存在的卡组重复删除保持幂等。
+            Assert.That(store.DeleteRunsByCourse(targetCourse), Is.Empty);
+        }
     }
 }

@@ -124,5 +124,59 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(events, Is.EqualTo(100));
             Assert.That(index.IsCourseScore(scoreId), Is.False);
         }
+
+        [Test]
+        public void RemoveRunsRemovesMultipleRunsWithSingleEvent()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(RemoveRunsRemovesMultipleRunsWithSingleEvent)}");
+            using var db = new CourseDatabase(storage);
+            var store = new CourseSqliteStore(db);
+            var index = new CourseScoreIndex(store);
+
+            Guid s1 = Guid.NewGuid();
+            Guid s2 = Guid.NewGuid();
+            Guid s3 = Guid.NewGuid();
+
+            var run1 = new CourseRunResult
+            {
+                RunId = Guid.NewGuid(),
+                CourseId = Guid.NewGuid(),
+                CourseName = "段位A",
+                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s1, ScoreHash = "h1", State = CourseTrackState.Passed } },
+            };
+            var run2 = new CourseRunResult
+            {
+                RunId = Guid.NewGuid(),
+                CourseId = run1.CourseId,
+                CourseName = "段位A",
+                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s2, ScoreHash = "h2", State = CourseTrackState.Passed } },
+            };
+            var run3 = new CourseRunResult
+            {
+                RunId = Guid.NewGuid(),
+                CourseId = Guid.NewGuid(),
+                CourseName = "段位B",
+                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s3, ScoreHash = "h3", State = CourseTrackState.Passed } },
+            };
+
+            index.UpsertRun(run1);
+            index.UpsertRun(run2);
+            index.UpsertRun(run3);
+
+            int events = 0;
+            index.IndexChanged += () => events++;
+
+            index.RemoveRuns(new[] { run1.RunId, run2.RunId });
+
+            Assert.That(events, Is.EqualTo(1));
+            Assert.That(index.IsCourseScore(s1), Is.False);
+            Assert.That(index.IsCourseScore(s2), Is.False);
+            Assert.That(index.IsCourseScore(s3), Is.True);
+
+            // 移除不存在的 ID 与空集合均不触发额外事件。
+            index.RemoveRuns(new[] { Guid.NewGuid() });
+            index.RemoveRuns(Array.Empty<Guid>());
+            Assert.That(events, Is.EqualTo(1));
+        }
     }
 }

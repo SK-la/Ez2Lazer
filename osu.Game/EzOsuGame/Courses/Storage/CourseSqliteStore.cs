@@ -368,6 +368,55 @@ namespace osu.Game.EzOsuGame.Courses.Storage
         }
 
         /// <summary>
+        /// 在单事务内按 <c>course_id</c> 删除指定卡组的全部历史连打记录及轨道行，
+        /// 返回被删除的 <c>run_id</c> 列表以便同步清理 <see cref="CourseScoreIndex"/>。
+        /// </summary>
+        public List<Guid> DeleteRunsByCourse(Guid courseId)
+        {
+            return database.Write((connection, transaction) =>
+            {
+                string courseIdText = formatGuid(courseId);
+                var deletedRunIds = new List<Guid>();
+
+                using (var selectRuns = connection.CreateCommand())
+                {
+                    selectRuns.Transaction = transaction;
+                    selectRuns.CommandText = "SELECT run_id FROM course_runs WHERE course_id = $course_id;";
+                    selectRuns.Parameters.AddWithValue("$course_id", courseIdText);
+
+                    using var reader = selectRuns.ExecuteReader();
+
+                    while (reader.Read())
+                    {
+                        if (Guid.TryParseExact(reader.GetString(0), "N", out Guid runId))
+                            deletedRunIds.Add(runId);
+                    }
+                }
+
+                using (var delTracks = connection.CreateCommand())
+                {
+                    delTracks.Transaction = transaction;
+                    delTracks.CommandText = """
+                                            DELETE FROM course_run_tracks
+                                            WHERE run_id IN (SELECT run_id FROM course_runs WHERE course_id = $course_id);
+                                            """;
+                    delTracks.Parameters.AddWithValue("$course_id", courseIdText);
+                    delTracks.ExecuteNonQuery();
+                }
+
+                using (var delRuns = connection.CreateCommand())
+                {
+                    delRuns.Transaction = transaction;
+                    delRuns.CommandText = "DELETE FROM course_runs WHERE course_id = $course_id;";
+                    delRuns.Parameters.AddWithValue("$course_id", courseIdText);
+                    delRuns.ExecuteNonQuery();
+                }
+
+                return deletedRunIds;
+            });
+        }
+
+        /// <summary>
         /// 首次建库时幂等迁移既有 <c>EzCourses/Results/*.json</c> 历史成绩至 SQLite；
         /// 损坏/空白文件跳过记日志，已存在的 <c>run_id</c> 忽略不覆写，不删除源 JSON 文件。
         /// </summary>

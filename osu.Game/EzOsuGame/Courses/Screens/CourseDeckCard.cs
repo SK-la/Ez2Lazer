@@ -76,6 +76,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private readonly Action<CourseDefinition> onLaunch;
         private readonly Action<CourseDefinition> onEdit;
         private readonly Action<CourseDefinition> onHistory;
+        private readonly Action<CourseDefinition>? onDelete;
 
         private Box hoverBox = null!;
         private Container cardFrame = null!;
@@ -87,7 +88,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             int clearCount,
             Action<CourseDefinition> onLaunch,
             Action<CourseDefinition> onEdit,
-            Action<CourseDefinition> onHistory)
+            Action<CourseDefinition> onHistory,
+            Action<CourseDefinition>? onDelete = null)
         {
             this.definition = definition;
             this.coverBeatmap = coverBeatmap;
@@ -96,6 +98,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             this.onLaunch = onLaunch;
             this.onEdit = onEdit;
             this.onHistory = onHistory;
+            this.onDelete = onDelete;
 
             RelativeSizeAxes = Axes.X;
             Height = 132;
@@ -195,45 +198,67 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                     Origin = Anchor.CentreRight,
                                     Direction = FillDirection.Horizontal,
                                     Spacing = new Vector2(8, 0),
-                                    Children = new Drawable[]
-                                    {
-                                        new RoundedButton
-                                        {
-                                            Width = 86,
-                                            Height = 36,
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = "编辑",
-                                            BackgroundColour = Color4Extensions.FromHex(@"30384D"),
-                                            Action = () => onEdit(definition),
-                                        },
-                                        new RoundedButton
-                                        {
-                                            Width = 96,
-                                            Height = 36,
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = "历史成绩",
-                                            BackgroundColour = Color4Extensions.FromHex(@"2B4657"),
-                                            Action = () => onHistory(definition),
-                                        },
-                                        new RoundedButton
-                                        {
-                                            Width = 96,
-                                            Height = 36,
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = hasMissing ? "缺曲阻断" : "进入舞台",
-                                            BackgroundColour = hasMissing ? missing_border_colour.Darken(0.15f) : Color4Extensions.FromHex(@"4D6EF5"),
-                                            Action = () => onLaunch(definition),
-                                        },
-                                    },
+                                    Children = createActionButtons(hasMissing),
                                 },
                             },
                         },
                     },
                 },
             };
+        }
+
+        private Drawable[] createActionButtons(bool hasMissing)
+        {
+            var buttons = new List<Drawable>
+            {
+                new RoundedButton
+                {
+                    Width = 86,
+                    Height = 36,
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = "编辑",
+                    BackgroundColour = Color4Extensions.FromHex(@"30384D"),
+                    Action = () => onEdit(definition),
+                },
+                new RoundedButton
+                {
+                    Width = 96,
+                    Height = 36,
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = "历史成绩",
+                    BackgroundColour = Color4Extensions.FromHex(@"2B4657"),
+                    Action = () => onHistory(definition),
+                },
+            };
+
+            if (onDelete != null)
+            {
+                buttons.Add(new RoundedButton
+                {
+                    Width = 76,
+                    Height = 36,
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = "删除",
+                    BackgroundColour = Color4Extensions.FromHex(@"8B2635"),
+                    Action = () => onDelete(definition),
+                });
+            }
+
+            buttons.Add(new RoundedButton
+            {
+                Width = 96,
+                Height = 36,
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Text = hasMissing ? "缺曲阻断" : "进入舞台",
+                BackgroundColour = hasMissing ? missing_border_colour.Darken(0.15f) : Color4Extensions.FromHex(@"4D6EF5"),
+                Action = () => onLaunch(definition),
+            });
+
+            return buttons.ToArray();
         }
 
         private Drawable[] createTitleBadges(string courseName, bool hasMissing)

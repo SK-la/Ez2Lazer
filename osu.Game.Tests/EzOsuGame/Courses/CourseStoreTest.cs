@@ -258,6 +258,135 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(secondStore.LoadRunResults(courseId), Has.Count.EqualTo(1));
         }
 
+        [Test]
+        public void DeleteCourseRemovesDefinitionSqliteRunsLegacyJsonAndIndexEntries()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DeleteCourseRemovesDefinitionSqliteRunsLegacyJsonAndIndexEntries)}");
+            using var db = new CourseDatabase(storage);
+            var sqlite = new CourseSqliteStore(db);
+            var index = new CourseScoreIndex(sqlite);
+            var store = new CourseStore(storage, db, index);
+
+            Guid targetScore1 = Guid.NewGuid();
+            Guid targetScore2 = Guid.NewGuid();
+            Guid otherScore = Guid.NewGuid();
+
+            store.SaveDefinition(createDefinition(courseId));
+            store.SaveDefinition(createDefinition(otherCourseId));
+
+            var targetRun1 = new CourseRunResult
+            {
+                CourseId = courseId,
+                CourseName = "目标段位",
+                TrackResults = { new CourseTrackResult { Order = 1, BeatmapMd5 = "m1", ScoreId = targetScore1, ScoreHash = "h1", State = CourseTrackState.Passed } },
+            };
+            var targetRun2 = new CourseRunResult
+            {
+                CourseId = courseId,
+                CourseName = "目标段位",
+                TrackResults = { new CourseTrackResult { Order = 1, BeatmapMd5 = "m2", ScoreId = targetScore2, ScoreHash = "h2", State = CourseTrackState.Passed } },
+            };
+            var otherRun = new CourseRunResult
+            {
+                CourseId = otherCourseId,
+                CourseName = "保留段位",
+                TrackResults = { new CourseTrackResult { Order = 1, BeatmapMd5 = "m3", ScoreId = otherScore, ScoreHash = "h3", State = CourseTrackState.Passed } },
+            };
+
+            store.SaveRunResult(targetRun1);
+            store.SaveRunResult(targetRun2);
+            store.SaveRunResult(otherRun);
+
+            string resultsDir = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY, true), CourseStore.RESULTS_DIRECTORY);
+            Directory.CreateDirectory(resultsDir);
+            string targetLegacyPath = Path.Combine(resultsDir, $"{targetRun1.RunId}.json");
+            string otherLegacyPath = Path.Combine(resultsDir, $"{otherRun.RunId}.json");
+            File.WriteAllText(targetLegacyPath, CourseJson.Serialize(targetRun1));
+            File.WriteAllText(otherLegacyPath, CourseJson.Serialize(otherRun));
+
+            int indexChanges = 0;
+            index.IndexChanged += () => indexChanges++;
+
+            store.DeleteCourse(courseId);
+
+            Assert.That(store.LoadDefinition(courseId), Is.Null);
+            Assert.That(store.LoadAllDefinitions().Select(d => d.CourseId), Is.EqualTo(new[] { otherCourseId }));
+            Assert.That(store.LoadRunResults(courseId), Is.Empty);
+            Assert.That(store.LoadRunResults(otherCourseId), Has.Count.EqualTo(1));
+            Assert.That(File.Exists(targetLegacyPath), Is.False);
+            Assert.That(File.Exists(otherLegacyPath), Is.True);
+            Assert.That(index.IsCourseScore(targetScore1), Is.False);
+            Assert.That(index.IsCourseScore(targetScore2), Is.False);
+            Assert.That(index.IsCourseScore(otherScore), Is.True);
+            Assert.That(indexChanges, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void DeleteRunRemovesSingleRunLegacyJsonAndIndexEntry()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DeleteRunRemovesSingleRunLegacyJsonAndIndexEntry)}");
+            using var db = new CourseDatabase(storage);
+            var sqlite = new CourseSqliteStore(db);
+            var index = new CourseScoreIndex(sqlite);
+            var store = new CourseStore(storage, db, index);
+
+            Guid score1 = Guid.NewGuid();
+            Guid score2 = Guid.NewGuid();
+
+            store.SaveDefinition(createDefinition(courseId));
+
+            var run1 = new CourseRunResult
+            {
+                CourseId = courseId,
+                CourseName = "存档卡组",
+                TrackResults = { new CourseTrackResult { Order = 1, BeatmapMd5 = "m1", ScoreId = score1, ScoreHash = "h1", State = CourseTrackState.Passed } },
+            };
+            var run2 = new CourseRunResult
+            {
+                CourseId = courseId,
+                CourseName = "存档卡组",
+                TrackResults = { new CourseTrackResult { Order = 1, BeatmapMd5 = "m2", ScoreId = score2, ScoreHash = "h2", State = CourseTrackState.Passed } },
+            };
+
+            store.SaveRunResult(run1);
+            store.SaveRunResult(run2);
+
+            string resultsDir = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY, true), CourseStore.RESULTS_DIRECTORY);
+            Directory.CreateDirectory(resultsDir);
+            string run1LegacyPath = Path.Combine(resultsDir, $"{run1.RunId}.json");
+            File.WriteAllText(run1LegacyPath, CourseJson.Serialize(run1));
+
+            int indexChanges = 0;
+            index.IndexChanged += () => indexChanges++;
+
+            store.DeleteRun(run1.RunId);
+
+            Assert.That(store.LoadDefinition(courseId), Is.Not.Null);
+            Assert.That(store.LoadRunResults(courseId).Select(r => r.RunId), Is.EqualTo(new[] { run2.RunId }));
+            Assert.That(sqlite.LoadRun(run1.RunId), Is.Null);
+            Assert.That(File.Exists(run1LegacyPath), Is.False);
+            Assert.That(index.IsCourseScore(score1), Is.False);
+            Assert.That(index.IsCourseScore(score2), Is.True);
+            Assert.That(indexChanges, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void DeleteNonExistentCourseAndRunAreIdempotent()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DeleteNonExistentCourseAndRunAreIdempotent)}");
+            using var db = new CourseDatabase(storage);
+            var sqlite = new CourseSqliteStore(db);
+            var index = new CourseScoreIndex(sqlite);
+            var store = new CourseStore(storage, db, index);
+
+            int indexChanges = 0;
+            index.IndexChanged += () => indexChanges++;
+
+            Assert.DoesNotThrow(() => store.DeleteCourse(Guid.NewGuid()));
+            Assert.DoesNotThrow(() => store.DeleteRun(Guid.NewGuid()));
+            Assert.That(indexChanges, Is.EqualTo(0));
+        }
+
         private static void writeGarbage(TemporaryNativeStorage storage, string subDirectory)
         {
             string path = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY), subDirectory, "corrupted.json");

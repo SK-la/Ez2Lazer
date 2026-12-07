@@ -90,6 +90,23 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
         public List<CourseDefinition> LoadAllDefinitions() => loadAll(definitionsStorage, CourseJson.Parse<CourseDefinition>);
 
+        /// <summary>
+        /// 删除指定段位定义文件，并在 SQLite 单事务内清理该段位的全部历史连打记录（含残留旧版结果 JSON），
+        /// 同时刷新内存 <see cref="CourseScoreIndex"/>；绝不触碰主 Realm 单曲成绩与回放文件。
+        /// </summary>
+        public void DeleteCourse(Guid courseId)
+        {
+            sqliteStore.MigrateLegacyResultsIfNeeded(resultsStorage);
+
+            deleteDefinitionFiles(courseId);
+
+            var deletedRunIds = sqliteStore.DeleteRunsByCourse(courseId);
+            deleteLegacyResultFilesByCourse(courseId);
+
+            if (deletedRunIds.Count > 0)
+                scoreIndex?.RemoveRuns(deletedRunIds);
+        }
+
         #endregion
 
         #region 通关成绩
@@ -99,6 +116,18 @@ namespace osu.Game.EzOsuGame.Courses.Storage
             sqliteStore.MigrateLegacyResultsIfNeeded(resultsStorage);
             sqliteStore.SaveRunResult(run);
             scoreIndex?.UpsertRun(run);
+        }
+
+        /// <summary>
+        /// 删除单条段位历史成绩（含残留旧版结果 JSON）并同步刷新 <see cref="CourseScoreIndex"/>；
+        /// 绝不触碰主 Realm 单曲成绩与回放文件。
+        /// </summary>
+        public void DeleteRun(Guid runId)
+        {
+            sqliteStore.MigrateLegacyResultsIfNeeded(resultsStorage);
+            sqliteStore.DeleteRun(runId);
+            deleteLegacyResultFileByRun(runId);
+            scoreIndex?.RemoveRun(runId);
         }
 
         /// <summary>
@@ -118,6 +147,118 @@ namespace osu.Game.EzOsuGame.Courses.Storage
         #endregion
 
         private static string fileNameFor(Guid id) => $"{id}{extension}";
+
+        private void deleteDefinitionFiles(Guid courseId)
+        {
+            string exactFile = fileNameFor(courseId);
+            tryDeleteFile(definitionsStorage, exactFile);
+
+            foreach (string file in definitionsStorage.GetFiles(string.Empty, "*" + extension))
+            {
+                if (string.Equals(file, exactFile, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool matches = false;
+
+                try
+                {
+                    using var stream = definitionsStorage.GetStream(file);
+
+                    if (stream == null)
+                        continue;
+
+                    using var reader = new StreamReader(stream);
+                    var definition = CourseJson.Parse<CourseDefinition>(reader.ReadToEnd());
+                    matches = definition.CourseId == courseId;
+                }
+                catch
+                {
+                    // 损坏的定义文件保持跳过，不影响正常删除流程。
+                }
+
+                if (matches)
+                    tryDeleteFile(definitionsStorage, file);
+            }
+        }
+
+        private void deleteLegacyResultFilesByCourse(Guid courseId)
+        {
+            foreach (string file in resultsStorage.GetFiles(string.Empty, "*" + extension))
+            {
+                bool matches = false;
+
+                try
+                {
+                    using var stream = resultsStorage.GetStream(file);
+
+                    if (stream == null)
+                        continue;
+
+                    using var reader = new StreamReader(stream);
+                    var run = CourseJson.Parse<CourseRunResult>(reader.ReadToEnd());
+                    matches = run.CourseId == courseId;
+                }
+                catch
+                {
+                    // 损坏的历史成绩 JSON 跳过，不阻断删除。
+                }
+
+                if (matches)
+                    tryDeleteFile(resultsStorage, file);
+            }
+        }
+
+        private void deleteLegacyResultFileByRun(Guid runId)
+        {
+            string exactFile = fileNameFor(runId);
+
+            if (tryDeleteFile(resultsStorage, exactFile))
+                return;
+
+            foreach (string file in resultsStorage.GetFiles(string.Empty, "*" + extension))
+            {
+                bool matches = false;
+
+                try
+                {
+                    using var stream = resultsStorage.GetStream(file);
+
+                    if (stream == null)
+                        continue;
+
+                    using var reader = new StreamReader(stream);
+                    var run = CourseJson.Parse<CourseRunResult>(reader.ReadToEnd());
+                    matches = run.RunId == runId;
+                }
+                catch
+                {
+                    // 损坏的历史成绩 JSON 跳过，不阻断删除。
+                }
+
+                if (matches)
+                {
+                    tryDeleteFile(resultsStorage, file);
+                    return;
+                }
+            }
+        }
+
+        private static bool tryDeleteFile(FrameworkStorage storage, string fileName)
+        {
+            if (!storage.Exists(fileName))
+                return false;
+
+            try
+            {
+                storage.Delete(fileName);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logger.Log($"[Ez] Course 存档 {fileName} 删除失败：{e.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+                return false;
+            }
+        }
 
         private void writeJson<T>(FrameworkStorage storage, string fileName, T value)
         {
