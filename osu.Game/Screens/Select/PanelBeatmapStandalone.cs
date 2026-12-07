@@ -452,7 +452,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 beatmapBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(b);
-            }, beatmap, 50);
+            }, beatmap, BackgroundRetrievalDelayMs);
 
             titleText.Text = new RomanisableString(beatmap.Metadata.TitleUnicode, beatmap.Metadata.Title);
             artistText.Text = new RomanisableString(beatmap.Metadata.ArtistUnicode, beatmap.Metadata.Artist);
@@ -736,7 +736,7 @@ namespace osu.Game.Screens.Select
         private void applyHeldReadouts()
         {
             // 只画已经算出的结果，不画难度缓存的 NoMod 种子星。
-            if (starDifficultyBindable != null && starDifficultyBindable.Value.DifficultyAttributes != null)
+            if (starDifficultyBindable?.Value.DifficultyAttributes != null)
                 applyPanelDifficulty(starDifficultyBindable.Value);
 
             if (ezAnalysisBindable != null)

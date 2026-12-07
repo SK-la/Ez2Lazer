@@ -250,7 +250,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 setBackground.Beatmap = beatmaps.GetWorkingBeatmapIfNotCached(s.Beatmaps.MinBy(b => b.OnlineID));
-            }, beatmapSet, 50);
+            }, beatmapSet, BackgroundRetrievalDelayMs);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
