@@ -32,6 +32,10 @@ namespace osu.Game.EzOsuGame.Courses.Models
         [JsonPropertyName("description")]
         public string Description { get; set; } = string.Empty;
 
+        /// <summary>卡组固定游玩环境预设；null = 跟随全局（兼容存量卡组），不参与内容哈希。</summary>
+        [JsonPropertyName("danPreset")]
+        public CourseDanPreset? DanPreset { get; set; }
+
         /// <summary>组内封面引用（指向 <see cref="Tracks"/> 中某一曲的 MD5）；空表示无封面。</summary>
         [JsonPropertyName("coverBeatmapMd5")]
         public string? CoverBeatmapMd5 { get; set; }

@@ -58,6 +58,48 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         }
 
         [Test]
+        public void DanPresetRoundTripOmitsFollowGlobal()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DanPresetRoundTripOmitsFollowGlobal)}");
+            var store = new CourseStore(storage);
+            var withPreset = createDefinition(courseId);
+            withPreset.DanPreset = CourseDanPreset.IIDX;
+            store.SaveDefinition(withPreset);
+
+            Assert.That(store.LoadDefinition(courseId)!.DanPreset, Is.EqualTo(CourseDanPreset.IIDX));
+            string definitionsDir = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY), CourseStore.DEFINITIONS_DIRECTORY);
+            Assert.That(File.ReadAllText(Path.Combine(definitionsDir, $"{courseId}.json")), Does.Contain("\"danPreset\": \"IIDX\""));
+
+            store.SaveDefinition(createDefinition(courseId));
+            Assert.That(File.ReadAllText(Path.Combine(definitionsDir, $"{courseId}.json")), Does.Not.Contain("danPreset"));
+            Assert.That(store.LoadDefinition(courseId)!.DanPreset, Is.Null);
+        }
+
+        [Test]
+        public void LegacyJsonWithoutDanPresetLoadsAsNull()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(LegacyJsonWithoutDanPresetLoadsAsNull)}");
+            var store = new CourseStore(storage);
+            string path = Path.Combine(storage.GetFullPath(CourseStore.ROOT_DIRECTORY), CourseStore.DEFINITIONS_DIRECTORY, $"{courseId}.json");
+            File.WriteAllText(path, "{\"schemaVersion\":1,\"courseId\":\"44444444-4444-4444-4444-444444444444\",\"name\":\"旧卡组\",\"contentHash\":\"legacy\",\"tracks\":[]}");
+
+            var loaded = store.LoadDefinition(courseId);
+
+            Assert.That(loaded!.DanPreset, Is.Null);
+            Assert.That(loaded.Name, Is.EqualTo("旧卡组"));
+        }
+
+        [Test]
+        public void DanPresetDoesNotChangeContentHash()
+        {
+            var definition = createDefinition(courseId);
+            definition.ContentHash = CourseContentHash.Compute(definition);
+            definition.DanPreset = CourseDanPreset.IIDX;
+
+            Assert.That(CourseContentHash.Compute(definition), Is.EqualTo(definition.ContentHash));
+        }
+
+        [Test]
         public void RunResultRoundTripAndOutdatedMarking()
         {
             using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(RunResultRoundTripAndOutdatedMarking)}");

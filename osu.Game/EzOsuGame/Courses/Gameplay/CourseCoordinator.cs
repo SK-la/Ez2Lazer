@@ -4,9 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
-using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
@@ -77,7 +77,8 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                 throw new InvalidOperationException($"Course 禁用的 Mod：{offending.Name}（{offending.Acronym}）。");
 
             // 冻结游玩环境与 Mods：局内一律读冻结值，不再回读全局配置（GameplayEnvironment 为不可变 record）。
-            var environment = environmentProvider?.Invoke() ?? GlobalConfigStore.EzConfig.GetGameplayEnvironment(ruleset);
+            var baseEnvironment = environmentProvider?.Invoke() ?? GlobalConfigStore.EzConfig.GetGameplayEnvironment(ruleset);
+            var environment = CourseDanPresetResolver.ApplyTo(baseEnvironment, definition.DanPreset);
             var frozenMods = requestedMods.Select(m => m.DeepClone()).ToArray();
 
             Session = new CourseSession(definition, environment, frozenMods);

@@ -5,12 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Gameplay;
 using osu.Game.EzOsuGame.Courses.Models;
-using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
-using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Mania.Mods;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Tests.EzOsuGame.Courses
@@ -85,6 +85,41 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             // 冻结 Mod 与外部请求隔离：不同实例（Mod.Equals 为值语义，须用引用比对）、同 acronym。
             Assert.That(session.FrozenMods.Single(), Is.Not.SameAs(requested.Single()));
             Assert.That(session.FrozenMods.Single().Acronym, Is.EqualTo(requested.Single().Acronym));
+        }
+
+        [Test]
+        public void BeginSessionAppliesIIDXPresetToFrozenEnvironment()
+        {
+            var definition = createDefinition();
+            definition.DanPreset = CourseDanPreset.IIDX;
+            var (coordinator, _, _) = createCoordinator();
+
+            var session = coordinator.BeginSession(definition, Array.Empty<Mod>());
+
+            Assert.That(session.FrozenEnvironment.JudgeMode, Is.EqualTo(EzEnumJudgeMode.IIDX_HD));
+            Assert.That(session.FrozenEnvironment.HealthMode, Is.EqualTo(EzEnumHealthMode.IIDX_HD));
+            Assert.That(session.FrozenEnvironment.DanHealthMode, Is.True);
+            // 预设只覆盖判定档 / 血量档 / Dan 扣血三件套，玩家其余环境字段保持基线全局值。
+            Assert.That(session.FrozenEnvironment.OffsetPlusMania, Is.EqualTo(0.25).Within(1e-9));
+            Assert.That(session.FrozenEnvironment.JudgePrecedence, Is.EqualTo(EzEnumJudgePrecedence.Combo));
+        }
+
+        [Test]
+        public void BeginSessionKeepsBaselineWithoutDanPreset()
+        {
+            // null 与 FollowGlobal：保持基线全局设置，且钉死 Dan 扣血关闭。
+            foreach (var preset in new CourseDanPreset?[] { null, CourseDanPreset.FollowGlobal })
+            {
+                var baseline = createEnvironment() with { DanHealthMode = true };
+                var definition = createDefinition();
+                definition.DanPreset = preset;
+                var (coordinator, _, _) = createCoordinator(baseline);
+
+                var session = coordinator.BeginSession(definition, Array.Empty<Mod>());
+
+                Assert.That(session.FrozenEnvironment, Is.EqualTo(createEnvironment()));
+                Assert.That(session.FrozenEnvironment.DanHealthMode, Is.False);
+            }
         }
 
         [Test]

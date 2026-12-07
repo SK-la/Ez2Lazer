@@ -62,6 +62,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private int visibleChartLimit = initial_page_size;
         private BuilderFocusPane focusPane = BuilderFocusPane.List;
         private BuilderSortMode sortMode = BuilderSortMode.StarAscending;
+        private CourseDanPreset selectedDanPreset = CourseDanPreset.FollowGlobal;
 
         private readonly Bindable<string> searchQuery = new Bindable<string>(string.Empty);
         private CancellationTokenSource? loadCts;
@@ -70,6 +71,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private OsuTextBox nameBox = null!;
         private OsuTextBox descriptionBox = null!;
         private RoundedButton sortButton = null!;
+        private RoundedButton danPresetButton = null!;
         private OsuSpriteText listHeaderText = null!;
         private OsuSpriteText deckHeaderText = null!;
         private OsuSpriteText validationText = null!;
@@ -127,6 +129,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
                 selectedCoverMd5 = existingCourse.CoverBeatmapMd5;
             }
+
+            selectedDanPreset = existingCourse?.DanPreset ?? CourseDanPreset.FollowGlobal;
 
             FooterContent.Value = ScreenFooterContent.Argon();
         }
@@ -471,6 +475,14 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                         RelativeSizeAxes = Axes.X,
                                         Height = 32,
                                         PlaceholderText = "备注（可选，不改变段位内容哈希）...",
+                                    },
+                                    danPresetButton = new RoundedButton
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Height = 32,
+                                        Text = CourseDanPresetResolver.GetSummary(selectedDanPreset),
+                                        BackgroundColour = Color4Extensions.FromHex(@"2B3650"),
+                                        Action = cycleDanPreset,
                                     },
                                 },
                             },
@@ -1029,6 +1041,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 Name = name,
                 Description = descriptionBox.Text.Trim(),
                 CoverBeatmapMd5 = coverMd5,
+                DanPreset = selectedDanPreset == CourseDanPreset.FollowGlobal ? null : selectedDanPreset,
                 Tracks = selectedTracks.ToList(),
             };
 
@@ -1069,6 +1082,13 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             BuilderSortMode.BpmDescending => "排序：BPM ↓",
             _ => "排序：星数 ↑",
         };
+
+        private void cycleDanPreset()
+        {
+            var values = Enum.GetValues<CourseDanPreset>();
+            selectedDanPreset = values[(Array.IndexOf(values, selectedDanPreset) + 1) % values.Length];
+            danPresetButton.Text = CourseDanPresetResolver.GetSummary(selectedDanPreset);
+        }
 
         private void updatePaneFocusVisuals()
         {
