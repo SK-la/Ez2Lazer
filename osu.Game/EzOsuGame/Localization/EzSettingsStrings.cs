@@ -351,6 +351,22 @@ namespace osu.Game.EzOsuGame.Localization
             "选择系统字体：英文主字体 + 本地化缺字回退 + 系统 emoji（空=平台自动）。英语界面时英/本地化合一。更改下次启动生效。",
             "Pick system fonts: English primary + localized fallback + system emoji (empty = platform auto). English UI merges EN/localized. Applies on next launch.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString GLYPH_RENDERING_MODE =
+            new EzLocalizationManager.EzLocalisableString("字形渲染模式", "Glyph rendering mode");
+
+        public static readonly EzLocalizationManager.EzLocalisableString GLYPH_RENDERING_MODE_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "控制 SpriteText 字形的纹理存储方式。RGBA 为传统逐字形纹理；R8 在支持的渲染器上优先使用共享单色图集；自动由框架按渲染器选择。",
+            "How SpriteText stores glyph coverage. RGBA uses per-glyph textures; R8 prefers a shared monochrome atlas when supported; Automatic lets the framework choose by renderer.");
+
+        public static readonly EzLocalizationManager.EzLocalisableString GLYPH_RENDERING_MODE_AUTOMATIC =
+            new EzLocalizationManager.EzLocalisableString("自动", "Automatic");
+
+        public static readonly EzLocalizationManager.EzLocalisableString GLYPH_RENDERING_MODE_RGBA =
+            new EzLocalizationManager.EzLocalisableString("RGBA 字形", "RGBA glyph");
+
+        public static readonly EzLocalizationManager.EzLocalisableString GLYPH_RENDERING_MODE_R8 =
+            new EzLocalizationManager.EzLocalisableString("R8 字形图集", "R8 glyph atlas");
+
         public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_DIALOG_HEADER =
             new EzLocalizationManager.EzLocalisableString("字体设置", "Font settings");
 

@@ -1105,6 +1105,7 @@ namespace osu.Game
                 { FrameworkSetting.VolumeMusic, 0.6 },
                 { FrameworkSetting.VolumeEffect, 0.6 },
                 { FrameworkSetting.AudioUseExperimentalWasapi, false }, // Ez2Lazer 默认使用传统音频，针对 ASIO / BASS 设备调优
+                { FrameworkSetting.GlyphRenderingMode, GlyphRenderingMode.RGBAGlyph },
             };
         }
 
