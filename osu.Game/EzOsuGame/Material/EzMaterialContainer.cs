@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -45,6 +46,8 @@ namespace osu.Game.EzOsuGame.Material
 
         private bool materialVisible;
         private bool lastShownForCapture;
+
+        private Action? capturePresentationMonitor;
 
         private EzMaterialUiMode ownMode = EzMaterialUiMode.Default;
 
@@ -224,19 +227,34 @@ namespace osu.Game.EzOsuGame.Material
             materialUiMode!.BindValueChanged(_ => applyMaterialState(), true);
         }
 
-        public void SyncMaterialCaptureState() => applyMaterialState();
+        public void SyncMaterialCaptureState()
+        {
+            lastShownForCapture = isShownForMaterialCapture();
+            applyMaterialState();
+        }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
             lastShownForCapture = isShownForMaterialCapture();
             applyMaterialState();
+
+            capturePresentationMonitor = syncCapturePresentationIfChanged;
+            registrar?.RegisterCapturePresentationMonitor(capturePresentationMonitor);
         }
 
         protected override void Update()
         {
             base.Update();
 
+            if (registrar != null)
+                return;
+
+            syncCapturePresentationIfChanged();
+        }
+
+        private void syncCapturePresentationIfChanged()
+        {
             bool shown = isShownForMaterialCapture();
 
             if (shown == lastShownForCapture)
@@ -315,7 +333,12 @@ namespace osu.Game.EzOsuGame.Material
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
+                if (capturePresentationMonitor != null)
+                    registrar?.UnregisterCapturePresentationMonitor(capturePresentationMonitor);
+
                 captureController?.Dispose();
+            }
 
             base.Dispose(isDisposing);
         }

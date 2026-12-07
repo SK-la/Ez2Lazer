@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
@@ -43,6 +44,8 @@ namespace osu.Game.EzOsuGame.Material
 
         private ScheduledDelegate? pendingDeactivation;
 
+        private readonly List<Action> capturePresentationMonitors = new();
+
         public MaterialCaptureScope(Drawable content)
         {
             RelativeSizeAxes = Axes.Both;
@@ -68,6 +71,20 @@ namespace osu.Game.EzOsuGame.Material
                 return;
 
             scheduleDeactivation();
+        }
+
+        public void RegisterCapturePresentationMonitor(Action sync)
+            => capturePresentationMonitors.Add(sync);
+
+        public void UnregisterCapturePresentationMonitor(Action sync)
+            => capturePresentationMonitors.Remove(sync);
+
+        protected override void Update()
+        {
+            base.Update();
+
+            for (int i = 0; i < capturePresentationMonitors.Count; i++)
+                capturePresentationMonitors[i]();
         }
 
         private void scheduleDeactivation()
