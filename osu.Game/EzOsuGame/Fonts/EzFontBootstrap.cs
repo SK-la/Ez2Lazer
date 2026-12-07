@@ -14,6 +14,9 @@ namespace osu.Game.EzOsuGame.Fonts
             ArgumentNullException.ThrowIfNull(game);
             ArgumentNullException.ThrowIfNull(ezConfig);
 
+            // Soft restart keeps the process alive but creates a new host, renderer, and font stores.
+            prepareForNewGameInstance();
+
             EzUiFontBootstrap.RegisterLocalizedFallbacks(game, ezConfig);
             EzBundledFontBootstrap.Register(game);
             EzEmojiFontChain.Register(game, ezConfig);
@@ -25,6 +28,13 @@ namespace osu.Game.EzOsuGame.Fonts
         {
             EzUiFontBootstrap.Apply(game, ezConfig);
             EzEmojiFontChain.BindHotReload(game, ezConfig);
+        }
+
+        private static void prepareForNewGameInstance()
+        {
+            EzUiFontBootstrap.PrepareForNewGameInstance();
+            EzSystemFontVariantRegistry.PrepareForNewGameInstance();
+            EzEmojiFontChain.PrepareForNewGameInstance();
         }
     }
 }

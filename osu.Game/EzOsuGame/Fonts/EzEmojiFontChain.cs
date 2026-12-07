@@ -4,8 +4,8 @@
 using System;
 using System.Collections.Generic;
 using osu.Framework.Bindables;
-using osu.Framework.Logging;
 using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Configuration;
 
 namespace osu.Game.EzOsuGame.Fonts
@@ -18,6 +18,12 @@ namespace osu.Game.EzOsuGame.Fonts
     {
         private static readonly List<OutlineGlyphStore> registeredStores = new List<OutlineGlyphStore>();
         private static Bindable<string>? emojiSetting;
+
+        internal static void PrepareForNewGameInstance()
+        {
+            emojiSetting = null;
+            registeredStores.Clear();
+        }
 
         public static void Register(OsuGameBase game, Ez2ConfigManager ezConfig)
         {

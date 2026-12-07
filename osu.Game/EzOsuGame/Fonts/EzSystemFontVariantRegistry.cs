@@ -29,6 +29,12 @@ namespace osu.Game.EzOsuGame.Fonts
         private static readonly Dictionary<string, EzSystemFontFaceStore> face_stores = new Dictionary<string, EzSystemFontFaceStore>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> registered_aliases = new HashSet<string>(StringComparer.Ordinal);
 
+        internal static void PrepareForNewGameInstance()
+        {
+            registered_aliases.Clear();
+            face_stores.Clear();
+        }
+
         public static string GetLookupId(string rootLookupId, FontWeight weight, bool italic)
             => $"{rootLookupId}-{weight}{(italic ? "Italic" : string.Empty)}";
 

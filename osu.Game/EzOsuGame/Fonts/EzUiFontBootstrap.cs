@@ -18,6 +18,11 @@ namespace osu.Game.EzOsuGame.Fonts
     {
         private static bool localizedFallbacksRegistered;
 
+        internal static void PrepareForNewGameInstance()
+        {
+            localizedFallbacksRegistered = false;
+        }
+
         /// <summary>
         /// Registers localized (CJK etc.) outline fonts into the empty-name fallback chain.
         /// Must run before packaged HarmonyOS TTF so missing glyphs prefer the user's system localized face.
