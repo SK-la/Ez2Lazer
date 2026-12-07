@@ -38,24 +38,24 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep("capture loaded baselines", () =>
             {
-                ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+                ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
                 loadedEzAnalysisTrackedBindables = ezAnalysisCache.GetTrackedBindableCount();
                 loadedStarDifficultyTrackedBindables = difficultyCache.GetTrackedBindableCount();
                 peakEzAnalysisTrackedBindables = loadedEzAnalysisTrackedBindables;
                 peakStarDifficultyTrackedBindables = loadedStarDifficultyTrackedBindables;
             });
 
-            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.default_cycle_count);
-            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
+            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear mods", () => SelectedMods.SetDefault());
-            AddWaitStep("wait after clearing mods", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait after clearing mods", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
 
             AddAssert("peak ez analysis tracked bindables remain bounded",
                 () => peakEzAnalysisTrackedBindables,
-                () => Is.LessThanOrEqualTo(loadedEzAnalysisTrackedBindables + ManiaModStressSteps.default_cycle_count * ManiaModStressSteps.song_select_bindable_slack_per_cycle));
+                () => Is.LessThanOrEqualTo(loadedEzAnalysisTrackedBindables + ManiaModStressSteps.DEFAULT_CYCLE_COUNT * ManiaModStressSteps.SONG_SELECT_BINDABLE_SLACK_PER_CYCLE));
             AddAssert("peak star difficulty tracked bindables remain bounded",
                 () => peakStarDifficultyTrackedBindables,
-                () => Is.LessThanOrEqualTo(loadedStarDifficultyTrackedBindables + ManiaModStressSteps.default_cycle_count * ManiaModStressSteps.song_select_bindable_slack_per_cycle));
+                () => Is.LessThanOrEqualTo(loadedStarDifficultyTrackedBindables + ManiaModStressSteps.DEFAULT_CYCLE_COUNT * ManiaModStressSteps.SONG_SELECT_BINDABLE_SLACK_PER_CYCLE));
         }
 
         [Test]
@@ -67,17 +67,17 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep("capture pre-load baselines", () =>
             {
-                baselineManagedMemory = ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+                baselineManagedMemory = ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
                 preLoadEzAnalysisTrackedBindables = ezAnalysisCache.GetTrackedBindableCount();
                 preLoadStarDifficultyTrackedBindables = difficultyCache.GetTrackedBindableCount();
             });
 
             prepareSongSelect();
 
-            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.default_cycle_count * 2);
-            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.DEFAULT_CYCLE_COUNT * 2);
+            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear mods", () => SelectedMods.SetDefault());
-            AddWaitStep("wait after clearing mods", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait after clearing mods", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
 
             AddStep("exit song select", () =>
             {
@@ -88,10 +88,10 @@ namespace osu.Game.Tests.Visual.SongSelect
             WaitForSuspension();
             AddStep("collect and log", () =>
             {
-                ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+                ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
                 long managed = GC.GetTotalMemory(true);
                 Logger.Log(
-                    $"SongSelect mod stress | peak ez tracked: {peakEzAnalysisTrackedBindables} (loaded {loadedEzAnalysisTrackedBindables}, pre-load {preLoadEzAnalysisTrackedBindables}) | peak star tracked: {peakStarDifficultyTrackedBindables} (loaded {loadedStarDifficultyTrackedBindables}, pre-load {preLoadStarDifficultyTrackedBindables}) | post-exit ez: {ezAnalysisCache.GetTrackedBindableCount()} | post-exit star: {difficultyCache.GetTrackedBindableCount()} | managed delta: {ManiaModStressSteps.formatMemoryDelta(managed - baselineManagedMemory)}");
+                    $"SongSelect mod stress | peak ez tracked: {peakEzAnalysisTrackedBindables} (loaded {loadedEzAnalysisTrackedBindables}, pre-load {preLoadEzAnalysisTrackedBindables}) | peak star tracked: {peakStarDifficultyTrackedBindables} (loaded {loadedStarDifficultyTrackedBindables}, pre-load {preLoadStarDifficultyTrackedBindables}) | post-exit ez: {ezAnalysisCache.GetTrackedBindableCount()} | post-exit star: {difficultyCache.GetTrackedBindableCount()} | managed delta: {ManiaModStressSteps.FormatMemoryDelta(managed - baselineManagedMemory)}");
             });
         }
 
@@ -108,7 +108,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         private void changeBeatmapAndCycleMods()
         {
             selectNextManiaBeatmap();
-            ManiaModStressSteps.performFullModCycle(SelectedMods);
+            ManiaModStressSteps.PerformFullModCycle(SelectedMods);
 
             peakEzAnalysisTrackedBindables = Math.Max(peakEzAnalysisTrackedBindables, ezAnalysisCache.GetTrackedBindableCount());
             peakStarDifficultyTrackedBindables = Math.Max(peakStarDifficultyTrackedBindables, difficultyCache.GetTrackedBindableCount());

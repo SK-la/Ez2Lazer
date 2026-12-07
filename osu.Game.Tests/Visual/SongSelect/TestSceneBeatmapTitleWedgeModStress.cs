@@ -98,27 +98,27 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void TestWedgeManiaModToggleDoesNotLeakReferences()
         {
             AddStep("reset diagnostics", resetDiagnostics);
-            AddRepeatStep("cycle PS/SB mod toggles", performFullModCycle, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("cycle PS/SB mod toggles", performFullModCycle, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishWedgeStress();
-            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.collectAndCount(wedgeWeakReferences) == 0);
+            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.CollectAndCount(wedgeWeakReferences) == 0);
         }
 
         [Test]
         public void TestWedgeManiaModToggleWithBeatmapChangeDoesNotLeakReferences()
         {
             AddStep("reset diagnostics", resetDiagnostics);
-            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishWedgeStress();
-            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.collectAndCount(wedgeWeakReferences) == 0);
+            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.CollectAndCount(wedgeWeakReferences) == 0);
         }
 
         [Test]
         public void TestWedgeRecreationWithManiaModToggleDoesNotLeakReferences()
         {
             AddStep("reset diagnostics", resetDiagnostics);
-            AddRepeatStep("recreate wedge and cycle PS/SB mods", recreateWedgeWithModCycle, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("recreate wedge and cycle PS/SB mods", recreateWedgeWithModCycle, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishWedgeStress();
-            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.collectAndCount(wedgeWeakReferences) == 0);
+            AddUntilStep("no leaked wedges", () => ManiaModStressSteps.CollectAndCount(wedgeWeakReferences) == 0);
         }
 
         [Test]
@@ -126,7 +126,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void TestWedgeManiaModToggleMemoryDiagnostics()
         {
             AddStep("reset diagnostics", resetDiagnostics);
-            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("change beatmap and cycle PS/SB mods", changeBeatmapAndCycleMods, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishWedgeStress();
             AddStep("collect and summarise", () => updateSummary(createWedgeSummary("Wedge mod toggle + beatmap change")));
             AddAssert("summary available", () => summaryText.Text.ToString().Length, () => Is.GreaterThan(0));
@@ -134,11 +134,11 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private void finishWedgeStress()
         {
-            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear mods", () => SelectedMods.SetDefault());
-            AddWaitStep("wait after clearing mods", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait after clearing mods", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("destroy wedge", destroyWedge);
-            AddStep("collect", () => ManiaModStressSteps.forceCollectionAndGetManagedMemory());
+            AddStep("collect", () => ManiaModStressSteps.ForceCollectionAndGetManagedMemory());
             AddUntilStep("ez analysis tracked bindables return to baseline",
                 () => ezAnalysisCache.GetTrackedBindableCount() <= baselineEzAnalysisTrackedBindables);
             AddUntilStep("star difficulty tracked bindables return to baseline",
@@ -169,8 +169,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             wedgeWeakReferences = new WeakList<BeatmapTitleWedge>();
             beatmapIndex = 0;
             SelectedMods.SetDefault();
-            ManiaModStressSteps.forceCollectionAndGetManagedMemory();
-            baselineManagedMemory = ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+            ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
+            baselineManagedMemory = ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
             baselineEzAnalysisTrackedBindables = ezAnalysisCache.GetTrackedBindableCount();
             baselineStarDifficultyTrackedBindables = difficultyCache.GetTrackedBindableCount();
 
@@ -192,7 +192,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             return wedge;
         }
 
-        private void performFullModCycle() => ManiaModStressSteps.performFullModCycle(SelectedMods);
+        private void performFullModCycle() => ManiaModStressSteps.PerformFullModCycle(SelectedMods);
 
         private void changeBeatmapAndCycleMods()
         {
@@ -227,9 +227,9 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private string createWedgeSummary(string scenario)
         {
-            long managed = ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+            long managed = ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
 
-            return $"{scenario} | wedge survivors: {ManiaModStressSteps.countAlive(wedgeWeakReferences)} | ez tracked: {ezAnalysisCache.GetTrackedBindableCount()} (baseline {baselineEzAnalysisTrackedBindables}) | star tracked: {difficultyCache.GetTrackedBindableCount()} (baseline {baselineStarDifficultyTrackedBindables}) | managed delta: {ManiaModStressSteps.formatMemoryDelta(managed - baselineManagedMemory)}";
+            return $"{scenario} | wedge survivors: {ManiaModStressSteps.CountAlive(wedgeWeakReferences)} | ez tracked: {ezAnalysisCache.GetTrackedBindableCount()} (baseline {baselineEzAnalysisTrackedBindables}) | star tracked: {difficultyCache.GetTrackedBindableCount()} (baseline {baselineStarDifficultyTrackedBindables}) | managed delta: {ManiaModStressSteps.FormatMemoryDelta(managed - baselineManagedMemory)}";
         }
 
         private void updateSummary(string summary)

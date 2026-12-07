@@ -93,7 +93,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("reset diagnostics", resetDiagnostics);
             AddStep("create reusable panel", createReusablePanel);
-            AddRepeatStep("cycle PS/SB mod toggles", performFullModCycle, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("cycle PS/SB mod toggles", performFullModCycle, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishModStressAndSummarise("Mod toggle");
         }
 
@@ -103,7 +103,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("reset diagnostics", resetDiagnostics);
             AddStep("create reusable panel", createReusablePanel);
-            AddRepeatStep("swap beatmap and cycle PS/SB mods", swapBeatmapAndCycleMods, ManiaModStressSteps.default_cycle_count);
+            AddRepeatStep("swap beatmap and cycle PS/SB mods", swapBeatmapAndCycleMods, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
             finishModStressAndSummarise("Mod toggle + beatmap swap");
         }
 
@@ -139,13 +139,13 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("reset diagnostics", resetDiagnostics);
             AddStep("setup panel scenario", setupStep);
-            AddRepeatStep("cycle PS/SB mod toggles", stressStep, ManiaModStressSteps.default_cycle_count);
-            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddRepeatStep("cycle PS/SB mod toggles", stressStep, ManiaModStressSteps.DEFAULT_CYCLE_COUNT);
+            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear mods", () => SelectedMods.SetDefault());
-            AddWaitStep("wait after clearing mods", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait after clearing mods", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear host", clearScenarioHost);
-            AddUntilStep("no leaked panels", () => ManiaModStressSteps.collectAndCount(panelWeakReferences) == 0);
-            AddUntilStep("no leaked items", () => ManiaModStressSteps.collectAndCount(panelItemWeakReferences) == 0);
+            AddUntilStep("no leaked panels", () => ManiaModStressSteps.CollectAndCount(panelWeakReferences) == 0);
+            AddUntilStep("no leaked items", () => ManiaModStressSteps.CollectAndCount(panelItemWeakReferences) == 0);
             AddUntilStep("ez analysis tracked bindables return to baseline",
                 () => ezAnalysisCache.GetTrackedBindableCount() <= baselineEzAnalysisTrackedBindables);
             AddUntilStep("star difficulty tracked bindables return to baseline",
@@ -154,9 +154,9 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private void finishModStressAndSummarise(string scenario)
         {
-            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait for analysis to settle", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear mods", () => SelectedMods.SetDefault());
-            AddWaitStep("wait after clearing mods", ManiaModStressSteps.analysis_settle_wait_steps);
+            AddWaitStep("wait after clearing mods", ManiaModStressSteps.ANALYSIS_SETTLE_WAIT_STEPS);
             AddStep("clear host", clearScenarioHost);
             AddStep("collect and summarise", () => updateSummary(createModToggleSummary(scenario)));
             AddAssert("mod toggle summary available", () => summaryText.Text.ToString().Length, () => Is.GreaterThan(0));
@@ -189,7 +189,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             clearScenarioHost();
             SelectedMods.SetDefault();
-            baselineManagedMemory = ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+            baselineManagedMemory = ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
             baselineEzAnalysisTrackedBindables = ezAnalysisCache.GetTrackedBindableCount();
             baselineStarDifficultyTrackedBindables = difficultyCache.GetTrackedBindableCount();
             updateSummary("Mod stress diagnostics reset. Managed baseline captured.");
@@ -199,8 +199,8 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private void performFullModCycle()
         {
-            ManiaModStressSteps.performFullModCycle(SelectedMods);
-            updateSummary($"Mod toggle cycle {ManiaModStressSteps.countAlive(panelWeakReferences)} running...");
+            ManiaModStressSteps.PerformFullModCycle(SelectedMods);
+            updateSummary($"Mod toggle cycle {ManiaModStressSteps.CountAlive(panelWeakReferences)} running...");
         }
 
         private void swapBeatmapAndCycleMods()
@@ -251,7 +251,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             reusablePanel.Selected.Value = true;
             reusablePanel.KeyboardSelected.Value = true;
 
-            updateSummary($"Panel swap iteration {ManiaModStressSteps.countAlive(panelItemWeakReferences)} running...");
+            updateSummary($"Panel swap iteration {ManiaModStressSteps.CountAlive(panelItemWeakReferences)} running...");
         }
 
         private void clearScenarioHost()
@@ -271,9 +271,9 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private string createModToggleSummary(string scenario)
         {
-            long managed = ManiaModStressSteps.forceCollectionAndGetManagedMemory();
+            long managed = ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
 
-            return $"{scenario} diagnostics | panel survivors: {ManiaModStressSteps.countAlive(panelWeakReferences)} | item survivors: {ManiaModStressSteps.countAlive(panelItemWeakReferences)} | ez tracked: {ezAnalysisCache.GetTrackedBindableCount()} (baseline {baselineEzAnalysisTrackedBindables}) | star tracked: {difficultyCache.GetTrackedBindableCount()} (baseline {baselineStarDifficultyTrackedBindables}) | managed delta: {ManiaModStressSteps.formatMemoryDelta(managed - baselineManagedMemory)}";
+            return $"{scenario} diagnostics | panel survivors: {ManiaModStressSteps.CountAlive(panelWeakReferences)} | item survivors: {ManiaModStressSteps.CountAlive(panelItemWeakReferences)} | ez tracked: {ezAnalysisCache.GetTrackedBindableCount()} (baseline {baselineEzAnalysisTrackedBindables}) | star tracked: {difficultyCache.GetTrackedBindableCount()} (baseline {baselineStarDifficultyTrackedBindables}) | managed delta: {ManiaModStressSteps.FormatMemoryDelta(managed - baselineManagedMemory)}";
         }
 
         private void updateSummary(string summary)

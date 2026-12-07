@@ -12,32 +12,32 @@ namespace osu.Game.Tests.Visual.SongSelect
 {
     internal static class ManiaModStressSteps
     {
-        public const int default_cycle_count = 12;
-        public const int analysis_settle_wait_steps = 30;
+        public const int DEFAULT_CYCLE_COUNT = 12;
+        public const int ANALYSIS_SETTLE_WAIT_STEPS = 30;
 
         /// <summary>
         /// Allow wedge + a few carousel panels to retain live bindables after stress.
         /// </summary>
-        public const int max_live_cache_bindables_slack = 4;
+        public const int MAX_LIVE_CACHE_BINDABLES_SLACK = 4;
 
         /// <summary>
         /// Full SongSelect carousel may retain multiple bindables per beatmap change.
         /// </summary>
-        public const int song_select_bindable_slack_per_cycle = 5;
+        public const int SONG_SELECT_BINDABLE_SLACK_PER_CYCLE = 5;
 
-        public static readonly IReadOnlyList<Mod> pattern_shift_mods = new Mod[] { new ManiaModPatternShift() };
-        public static readonly IReadOnlyList<Mod> space_body_mods = new Mod[] { new ManiaModSpaceBody() };
+        public static readonly IReadOnlyList<Mod> PATTERN_SHIFT_MODS = new Mod[] { new ManiaModPatternShift() };
+        public static readonly IReadOnlyList<Mod> SPACE_BODY_MODS = new Mod[] { new ManiaModSpaceBody() };
 
-        public static void performFullModCycle(Bindable<IReadOnlyList<Mod>> selectedMods)
+        public static void PerformFullModCycle(Bindable<IReadOnlyList<Mod>> selectedMods)
         {
             selectedMods.SetDefault();
-            selectedMods.Value = pattern_shift_mods;
+            selectedMods.Value = PATTERN_SHIFT_MODS;
             selectedMods.SetDefault();
-            selectedMods.Value = space_body_mods;
+            selectedMods.Value = SPACE_BODY_MODS;
             selectedMods.SetDefault();
         }
 
-        public static int countAlive<T>(WeakList<T> weakList)
+        public static int CountAlive<T>(WeakList<T> weakList)
             where T : class
         {
             int count = 0;
@@ -48,20 +48,20 @@ namespace osu.Game.Tests.Visual.SongSelect
             return count;
         }
 
-        public static int collectAndCount<T>(WeakList<T> weakList)
+        public static int CollectAndCount<T>(WeakList<T> weakList)
             where T : class
         {
-            forceCollectionAndGetManagedMemory();
-            return countAlive(weakList);
+            ForceCollectionAndGetManagedMemory();
+            return CountAlive(weakList);
         }
 
-        public static string formatMemoryDelta(long delta)
+        public static string FormatMemoryDelta(long delta)
         {
             double kiloBytes = delta / 1024.0;
             return $"{kiloBytes:+0.0;-0.0;0.0} KB";
         }
 
-        public static long forceCollectionAndGetManagedMemory()
+        public static long ForceCollectionAndGetManagedMemory()
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
