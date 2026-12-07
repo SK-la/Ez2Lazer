@@ -103,7 +103,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         public void RunResultRoundTripAndOutdatedMarking()
         {
             using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(RunResultRoundTripAndOutdatedMarking)}");
-            var store = new CourseStore(storage);
+            using var store = new CourseStore(storage);
             var run = new CourseRunResult
             {
                 CourseId = courseId,
@@ -140,7 +140,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         public void LoadRunResultsFiltersByCourse()
         {
             using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(LoadRunResultsFiltersByCourse)}");
-            var store = new CourseStore(storage);
+            using var store = new CourseStore(storage);
 
             store.SaveRunResult(new CourseRunResult { CourseId = courseId });
             store.SaveRunResult(new CourseRunResult { CourseId = otherCourseId });
@@ -152,7 +152,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         public void CorruptFilesAreSkippedWithoutCrashing()
         {
             using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(CorruptFilesAreSkippedWithoutCrashing)}");
-            var store = new CourseStore(storage);
+            using var store = new CourseStore(storage);
             store.SaveDefinition(createDefinition(courseId));
             store.SaveRunResult(new CourseRunResult { CourseId = courseId });
 
@@ -169,7 +169,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         public void BlankAndNullLiteralFilesAreSkipped()
         {
             using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(BlankAndNullLiteralFilesAreSkipped)}");
-            var store = new CourseStore(storage);
+            using var store = new CourseStore(storage);
             store.SaveDefinition(createDefinition(courseId));
             store.SaveRunResult(new CourseRunResult { CourseId = courseId });
 
@@ -187,17 +187,75 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         }
 
         [Test]
-        public void FilesArePlacedInDualDirectories()
+        public void DefinitionsInJsonAndResultsInSqlite()
         {
-            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(FilesArePlacedInDualDirectories)}");
-            var store = new CourseStore(storage);
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(DefinitionsInJsonAndResultsInSqlite)}");
+            using var store = new CourseStore(storage);
 
             store.SaveDefinition(createDefinition(courseId));
             store.SaveRunResult(new CourseRunResult { CourseId = courseId });
 
             string root = storage.GetFullPath(CourseStore.ROOT_DIRECTORY);
             Assert.That(Directory.GetFiles(Path.Combine(root, CourseStore.DEFINITIONS_DIRECTORY)), Has.Length.EqualTo(1));
-            Assert.That(Directory.GetFiles(Path.Combine(root, CourseStore.RESULTS_DIRECTORY)), Has.Length.EqualTo(1));
+            Assert.That(File.Exists(Path.Combine(root, CourseDatabase.DATABASE_FILENAME)), Is.True);
+            Assert.That(Directory.GetFiles(Path.Combine(root, CourseStore.RESULTS_DIRECTORY)), Is.Empty);
+        }
+
+        [Test]
+        public void LegacyResultsJsonMigratedIdempotently()
+        {
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseStoreTest)}-{nameof(LegacyResultsJsonMigratedIdempotently)}");
+            string root = storage.GetFullPath(CourseStore.ROOT_DIRECTORY, true);
+            string resultsDir = Path.Combine(root, CourseStore.RESULTS_DIRECTORY);
+            Directory.CreateDirectory(resultsDir);
+
+            Guid legacyRunId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+            string legacyJson = """
+                                {
+                                  "schemaVersion": 1,
+                                  "runId": "77777777-7777-7777-7777-777777777777",
+                                  "courseId": "44444444-4444-4444-4444-444444444444",
+                                  "courseName": "旧版段位",
+                                  "contentHash": "legacy-hash",
+                                  "date": "2026-01-02T03:04:05+00:00",
+                                  "aggregate": {
+                                    "totalScore": 987654,
+                                    "overallAccuracy": 0.96,
+                                    "rank": "S",
+                                    "endHealth": 0.72
+                                  },
+                                  "trackResults": [
+                                    {
+                                      "order": 1,
+                                      "beatmapMd5": "legacy-md5-1",
+                                      "totalScore": 987654,
+                                      "accuracy": 0.96,
+                                      "rank": "S",
+                                      "endHealth": 0.72
+                                    }
+                                  ]
+                                }
+                                """;
+            File.WriteAllText(Path.Combine(resultsDir, $"{legacyRunId}.json"), legacyJson);
+            File.WriteAllText(Path.Combine(resultsDir, "corrupted.json"), "{ invalid");
+
+            using var db = new CourseDatabase(storage);
+            var store = new CourseStore(storage, db);
+
+            var firstLoad = store.LoadRunResults(courseId, "legacy-hash");
+            Assert.That(firstLoad, Has.Count.EqualTo(1));
+            Assert.That(firstLoad[0].RunId, Is.EqualTo(legacyRunId));
+            Assert.That(firstLoad[0].CourseName, Is.EqualTo("旧版段位"));
+            Assert.That(firstLoad[0].Status, Is.EqualTo(CourseRunStatus.Cleared));
+            Assert.That(firstLoad[0].DanHash, Is.Not.Empty);
+            Assert.That(firstLoad[0].IsOutdatedVersion, Is.False);
+            Assert.That(firstLoad[0].TrackResults, Has.Count.EqualTo(1));
+            Assert.That(firstLoad[0].TrackResults[0].State, Is.EqualTo(CourseTrackState.Passed));
+
+            // 第二次打开相同目录，幂等迁移不会重复导入。
+            var secondStore = new CourseStore(storage, db);
+            Assert.That(secondStore.SqliteStore.MigrateLegacyResultsIfNeeded(storage.GetStorageForDirectory(CourseStore.ROOT_DIRECTORY).GetStorageForDirectory(CourseStore.RESULTS_DIRECTORY)), Is.EqualTo(0));
+            Assert.That(secondStore.LoadRunResults(courseId), Has.Count.EqualTo(1));
         }
 
         private static void writeGarbage(TemporaryNativeStorage storage, string subDirectory)

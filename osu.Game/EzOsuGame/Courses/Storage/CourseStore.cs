@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
@@ -15,14 +14,15 @@ using FrameworkStorage = osu.Framework.Platform.Storage;
 namespace osu.Game.EzOsuGame.Courses.Storage
 {
     /// <summary>
-    /// 独立 Course 的磁盘存储：游戏数据目录下双子目录
-    /// <c>EzCourses/Definitions/&lt;course-guid&gt;.json</c> 与 <c>EzCourses/Results/&lt;run-guid&gt;.json</c>。
+    /// 独立 Course 的磁盘存储：卡组定义存于 <c>EzCourses/Definitions/&lt;course-guid&gt;.json</c>，
+    /// 通关成绩委托至独立 SQLite（<c>EzCourses/courses.sqlite</c>），首次建库时幂等迁移旧版
+    /// <c>EzCourses/Results/*.json</c> 历史成绩。
     /// </summary>
     /// <remarks>
-    /// 持久化范式沿用 <see cref="Presets.EzSettingsPresetStore"/>（CreateFileSafely 原子写入 +
-    /// 损坏文件跳过记日志），不触碰 Realm Schema。
+    /// 卡组定义沿用 <see cref="Presets.EzSettingsPresetStore"/>（CreateFileSafely 原子写入 +
+    /// 损坏文件跳过记日志）；成绩存储不触碰主 <c>client.realm</c> Schema。
     /// </remarks>
-    public class CourseStore
+    public class CourseStore : IDisposable
     {
         /// <summary>根目录名，位于游戏数据目录（存放 <c>Ez2game.ini</c> 的同级）。</summary>
         public const string ROOT_DIRECTORY = "EzCourses";
@@ -34,13 +34,40 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
         private readonly FrameworkStorage definitionsStorage;
         private readonly FrameworkStorage resultsStorage;
+        private readonly CourseDatabase? ownedDatabase;
+        private readonly CourseSqliteStore sqliteStore;
+        private readonly CourseScoreIndex? scoreIndex;
 
         public CourseStore(FrameworkStorage storage)
+            : this(storage, new CourseDatabase(storage), null, ownsDatabase: true)
         {
+        }
+
+        public CourseStore(FrameworkStorage storage, CourseDatabase database, CourseScoreIndex? scoreIndex = null)
+            : this(storage, database, scoreIndex, ownsDatabase: false)
+        {
+        }
+
+        private CourseStore(FrameworkStorage storage, CourseDatabase database, CourseScoreIndex? scoreIndex, bool ownsDatabase)
+        {
+            ArgumentNullException.ThrowIfNull(storage);
+            ArgumentNullException.ThrowIfNull(database);
+
             var root = storage.GetStorageForDirectory(ROOT_DIRECTORY);
             definitionsStorage = root.GetStorageForDirectory(DEFINITIONS_DIRECTORY);
             resultsStorage = root.GetStorageForDirectory(RESULTS_DIRECTORY);
+            ownedDatabase = ownsDatabase ? database : null;
+            sqliteStore = new CourseSqliteStore(database);
+            this.scoreIndex = scoreIndex;
         }
+
+        public void Dispose()
+        {
+            ownedDatabase?.Dispose();
+        }
+
+        /// <summary>底层 SQLite 成绩仓储（供两阶段事务与双 Hash 查询使用）。</summary>
+        public CourseSqliteStore SqliteStore => sqliteStore;
 
         #region 卡组定义
 
@@ -69,7 +96,9 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
         public void SaveRunResult(CourseRunResult run)
         {
-            writeJson(resultsStorage, fileNameFor(run.RunId), run);
+            sqliteStore.MigrateLegacyResultsIfNeeded(resultsStorage);
+            sqliteStore.SaveRunResult(run);
+            scoreIndex?.UpsertRun(run);
         }
 
         /// <summary>
@@ -82,17 +111,8 @@ namespace osu.Game.EzOsuGame.Courses.Storage
         /// </param>
         public List<CourseRunResult> LoadRunResults(Guid courseId, string? currentContentHash = null)
         {
-            var results = loadAll(resultsStorage, CourseJson.Parse<CourseRunResult>)
-                          .Where(run => run.CourseId == courseId)
-                          .ToList();
-
-            if (!string.IsNullOrEmpty(currentContentHash))
-            {
-                foreach (var run in results)
-                    run.IsOutdatedVersion = !string.Equals(run.ContentHash, currentContentHash, StringComparison.Ordinal);
-            }
-
-            return results.OrderByDescending(run => run.Date).ToList();
+            sqliteStore.MigrateLegacyResultsIfNeeded(resultsStorage);
+            return sqliteStore.LoadRunResults(courseId, currentContentHash);
         }
 
         #endregion
