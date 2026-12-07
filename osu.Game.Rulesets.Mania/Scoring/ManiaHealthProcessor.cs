@@ -24,6 +24,11 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// </remarks>
         public EzEnumHealthMode ActiveHealthMode { get; private set; } = EzEnumHealthMode.Lazer;
 
+        /// <summary>
+        /// 本局是否启用段位（Dan）扣血表：与 <see cref="ActiveHealthMode"/> 独立记录，当前仅 IIDX_HD 有专属 Dan 行。
+        /// </summary>
+        public bool ActiveDanHealthMode { get; private set; }
+
         private int row = HealthModeHelper.GetRow(EzEnumHealthMode.Lazer);
 
         public ManiaHealthProcessor(double drainStartTime)
@@ -43,16 +48,17 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// 注入血量档。无头路径（成绩图表用同一份 replay 推演血量）直接调用，不读全局配置。
         /// </summary>
         /// <remarks>必须在 <see cref="JudgementProcessor.ApplyBeatmap"/> 之前调用。</remarks>
-        internal void SetActiveHealthMode(EzEnumHealthMode healthMode)
+        internal void SetActiveHealthMode(EzEnumHealthMode healthMode, bool danHealthMode = false)
         {
             ActiveHealthMode = healthMode;
-            row = HealthModeHelper.GetRow(healthMode);
+            ActiveDanHealthMode = danHealthMode;
+            row = HealthModeHelper.GetRow(healthMode, danHealthMode);
         }
 
         // [Ez] Player 注入的快照覆盖 ApplyEzGameplayEnvironment 刚读入的全局血量档：
         // Player 在全局读取之后、ApplyBeatmap 之前完成转发。
         void Player.IEzGameplaySnapshotConsumer.ApplyEzGameplayEnvironmentSnapshot(GameplayEnvironment snapshot)
-            => SetActiveHealthMode(snapshot.HealthMode);
+            => SetActiveHealthMode(snapshot.HealthMode, snapshot.DanHealthMode);
 
         protected override double ComputeDrainRate()
         {

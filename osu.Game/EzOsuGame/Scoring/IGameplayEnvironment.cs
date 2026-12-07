@@ -31,5 +31,10 @@ namespace osu.Game.EzOsuGame.Scoring
         bool BmsPoorHitResultEnable { get; }
 
         bool ApplyInputOffsetViaReplayFrameShift { get; }
+
+        /// <summary>
+        /// 本局是否启用段位（Dan）扣血表。常规单曲恒为 false，仅 Course / 环境快照路径按预设驱动。
+        /// </summary>
+        bool DanHealthMode { get; }
     }
 }
