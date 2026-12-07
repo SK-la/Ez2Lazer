@@ -32,7 +32,7 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString SETTINGS_TITLE = new EzLocalizationManager.EzLocalisableString("设置", "Settings");
         public static readonly EzLocalizationManager.EzLocalisableString SAVE_BUTTON = new EzLocalizationManager.EzLocalisableString("保存", "Save");
         public static readonly EzLocalizationManager.EzLocalisableString CANCEL_BUTTON = new EzLocalizationManager.EzLocalisableString("取消", "Cancel");
-        public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_SECTION_HEADER = new EzLocalizationManager.EzLocalisableString("软重启", "Soft restart");
+        public static readonly EzLocalizationManager.EzLocalisableString EXIT_RESTART_SECTION_HEADER = new EzLocalizationManager.EzLocalisableString("关闭&重启", "Exit & Restart");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_BUTTON = new EzLocalizationManager.EzLocalisableString("重启游戏...", "Restart game...");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_CONFIRM_HEADER = new EzLocalizationManager.EzLocalisableString("确认软重启游戏？", "Restart the game in-process?");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_CONFIRM_BODY = new EzLocalizationManager.EzLocalisableString(

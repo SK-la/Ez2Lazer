@@ -9,9 +9,9 @@ using osu.Game.EzOsuGame.Localization;
 
 namespace osu.Game.Overlays.Settings.Sections
 {
-    public partial class SoftRestartSection : SettingsSection
+    public partial class ExitRestartSection : SettingsSection
     {
-        public override LocalisableString Header => EzSettingsStrings.SOFT_RESTART_SECTION_HEADER;
+        public override LocalisableString Header => EzSettingsStrings.EXIT_RESTART_SECTION_HEADER;
 
         public override Drawable CreateIcon() => new SpriteIcon
         {
