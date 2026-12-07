@@ -2,10 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Ez2LazerSkillAnalyzer;
 using osu.Game.Beatmaps;
@@ -13,6 +13,9 @@ using osu.Game.EzOsuGame.Skills.Mina;
 using osu.Game.EzOsuGame.Skills.SkillTag;
 using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.EzOsuGame.Statistics;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Objects.Types;
+using ManiaNoteAbi = Ez2LazerSkillAnalyzer.ManiaNote;
 
 namespace osu.Game.EzOsuGame.Skills
 {
@@ -47,7 +50,6 @@ namespace osu.Game.EzOsuGame.Skills
         public static SrBreakdown SunnySr(EzManiaChartInput chart, int keyCount, double overallDifficulty, double clockRate, EzSSRTuning tuning)
         {
             ArgumentNullException.ThrowIfNull(chart);
-            _ = overallDifficulty;
             _ = tuning;
 
             if (CrossMatrixProvider.GetMatrix(keyCount) == null)
@@ -58,7 +60,12 @@ namespace osu.Game.EzOsuGame.Skills
 
             try
             {
-                ChartSystemPack pack = SkillAnalyzer.Ssr(encodeChart(chart, resolveBpm(chart)), normalizeRate(clockRate));
+                using var notes = rentedAnalyzerNotes(chart.Notes);
+                ChartSystemPack pack = SkillAnalyzer.Ssr(
+                    notes.Span,
+                    keyCount,
+                    overallDifficulty,
+                    normalizeRate(clockRate));
                 return new SrBreakdown(
                     pack.StarRating ?? 0,
                     axisValue(pack, "bracket"),
@@ -100,8 +107,15 @@ namespace osu.Game.EzOsuGame.Skills
             }
 
             double bpm = resolveBpm(chart);
-            byte[] beatmap = encodeChart(chart, bpm);
-            CsiAnalysis analysis = SkillAnalyzer.Csi(beatmap, bpm, double.IsFinite(rate) && rate > 0 ? rate : 1);
+            using var notes = rentedAnalyzerNotes(chart.Notes);
+            Span<TimingPoint> timing = stackalloc TimingPoint[Math.Max(1, chart.TimingPoints.Count)];
+            int timingCount = fillAnalyzerTiming(chart, bpm, timing);
+            CsiAnalysis analysis = SkillAnalyzer.Csi(
+                notes.Span,
+                chart.KeyCount,
+                bpm,
+                timing[..timingCount],
+                double.IsFinite(rate) && rate > 0 ? rate : 1);
             EzChartFeatureMetrics metrics = mapMetrics(analysis);
 
             features = new EzChartFeatureExtraction
@@ -115,13 +129,15 @@ namespace osu.Game.EzOsuGame.Skills
         }
 
         /// <summary>
-        /// Chart-baseline Mina pack. Rows are re-encoded as a mania chart because the package reads `.osu` bytes.
+        /// Chart-baseline Mina pack via typed MinaCalc rows (no `.osu` encode/parse).
         /// </summary>
         public static SystemPackResult MinaChartPack(ReadOnlySpan<EzCalcNote> notes, int keyCount, float rate)
         {
             try
             {
-                return fromPack(SkillAnalyzer.Mina(encodeRows(notes, keyCount), normalizeRate(rate)));
+                // EzCalcNote (mask, seconds) matches MinaRow ABI layout.
+                ReadOnlySpan<MinaRow> rows = MemoryMarshal.Cast<EzCalcNote, MinaRow>(notes);
+                return fromPack(SkillAnalyzer.Mina(rows, keyCount, normalizeRate(rate)));
             }
             catch (Exception e) when (isUnrateable(e))
             {
@@ -157,7 +173,14 @@ namespace osu.Game.EzOsuGame.Skills
 
             try
             {
-                return fromPack(SkillAnalyzer.KeyPattern(encodeChart(chart, resolveBpm(chart)), normalizeRate(rate)));
+                using var notes = rentedAnalyzerNotes(chart.Notes);
+                Span<TimingPoint> timing = stackalloc TimingPoint[Math.Max(1, chart.TimingPoints.Count)];
+                int timingCount = fillAnalyzerTiming(chart, resolveBpm(chart), timing);
+                return fromPack(SkillAnalyzer.KeyPattern(
+                    notes.Span,
+                    chart.KeyCount,
+                    timing[..timingCount],
+                    normalizeRate(rate)));
             }
             catch (Exception e) when (isUnrateable(e))
             {
@@ -176,6 +199,13 @@ namespace osu.Game.EzOsuGame.Skills
 
             try
             {
+                int targetRuleset = rulesetId >= 0 ? rulesetId : beatmap.BeatmapInfo.Ruleset.OnlineID;
+                if (targetRuleset == 3 && tryRentManiaNotes(beatmap, out RentedBuffer<ManiaNoteAbi> notes, out int keyCount))
+                {
+                    using (notes)
+                        return fromPack(SkillAnalyzer.PppMania(notes.Span, keyCount, normalizeRate(rate)));
+                }
+
                 return fromPack(SkillAnalyzer.Ppp(encodePlayable(beatmap), normalizeRate(rate), rulesetId));
             }
             catch (Exception e) when (isUnrateable(e))
@@ -189,6 +219,85 @@ namespace osu.Game.EzOsuGame.Skills
         }
 
         public static byte[] EncodePlayable(IBeatmap beatmap) => encodePlayable(beatmap);
+
+        private readonly struct RentedBuffer<T> : IDisposable
+        {
+            private readonly T[] buffer;
+            private readonly int length;
+
+            public RentedBuffer(T[] buffer, int length)
+            {
+                this.buffer = buffer;
+                this.length = length;
+            }
+
+            public ReadOnlySpan<T> Span => buffer.AsSpan(0, length);
+
+            public void Dispose() => ArrayPool<T>.Shared.Return(buffer);
+        }
+
+        private static RentedBuffer<ManiaNoteAbi> rentedAnalyzerNotes(IReadOnlyList<EzManiaNote> notes)
+        {
+            ManiaNoteAbi[] result = ArrayPool<ManiaNoteAbi>.Shared.Rent(notes.Count);
+
+            for (int i = 0; i < notes.Count; i++)
+            {
+                EzManiaNote note = notes[i];
+                double end = note.IsHold ? note.EndTimeMs : note.TimeMs;
+                result[i] = new ManiaNoteAbi(note.TimeMs, end, note.Column);
+            }
+
+            return new RentedBuffer<ManiaNoteAbi>(result, notes.Count);
+        }
+
+        private static int fillAnalyzerTiming(EzManiaChartInput chart, double bpm, Span<TimingPoint> destination)
+        {
+            int count = 0;
+
+            for (int i = 0; i < chart.TimingPoints.Count; i++)
+            {
+                EzManiaTimingPoint point = chart.TimingPoints[i];
+
+                if (point.BeatLengthMs <= 0)
+                    continue;
+
+                destination[count++] = new TimingPoint(point.TimeMs, point.BeatLengthMs);
+            }
+
+            if (count == 0)
+                destination[count++] = new TimingPoint(0, 60000.0 / bpm);
+
+            return count;
+        }
+
+        private static bool tryRentManiaNotes(IBeatmap beatmap, out RentedBuffer<ManiaNoteAbi> notes, out int keyCount)
+        {
+            notes = default;
+            keyCount = EzHoldMetrics.ResolveKeyCount(beatmap);
+            if (keyCount < 1 || beatmap.HitObjects.Count == 0)
+                return false;
+
+            ManiaNoteAbi[] buffer = ArrayPool<ManiaNoteAbi>.Shared.Rent(beatmap.HitObjects.Count);
+            int count = 0;
+
+            foreach (HitObject hitObject in beatmap.HitObjects)
+            {
+                if (hitObject is not IHasColumn columnObj)
+                {
+                    ArrayPool<ManiaNoteAbi>.Shared.Return(buffer);
+                    return false;
+                }
+
+                double start = hitObject.StartTime;
+                double end = hitObject is IHasDuration duration && duration.Duration > 0
+                    ? duration.EndTime
+                    : start;
+                buffer[count++] = new ManiaNoteAbi(start, end, columnObj.Column);
+            }
+
+            notes = new RentedBuffer<ManiaNoteAbi>(buffer, count);
+            return count > 0;
+        }
 
         private static SystemPackResult fromPack(ChartSystemPack pack)
         {
@@ -436,112 +545,5 @@ namespace osu.Game.EzOsuGame.Skills
             _ => null,
         };
 
-        private static byte[] encodeChart(EzManiaChartInput chart, double bpm)
-        {
-            var text = new StringBuilder(256 + chart.Notes.Count * 32);
-            appendHeader(text, chart.KeyCount);
-            text.Append("[TimingPoints]\n");
-
-            bool wroteTiming = false;
-
-            for (int i = 0; i < chart.TimingPoints.Count; i++)
-            {
-                EzManiaTimingPoint point = chart.TimingPoints[i];
-
-                if (point.BeatLengthMs <= 0)
-                    continue;
-
-                appendTiming(text, point.TimeMs, point.BeatLengthMs);
-                wroteTiming = true;
-            }
-
-            if (!wroteTiming)
-                appendTiming(text, 0, 60000.0 / bpm);
-
-            text.Append("[HitObjects]\n");
-
-            for (int i = 0; i < chart.Notes.Count; i++)
-                appendNote(text, chart.KeyCount, chart.Notes[i].Column, chart.Notes[i].TimeMs, chart.Notes[i].IsHold ? chart.Notes[i].EndTimeMs : chart.Notes[i].TimeMs, chart.Notes[i].IsHold);
-
-            return Encoding.UTF8.GetBytes(text.ToString());
-        }
-
-        private static byte[] encodeRows(ReadOnlySpan<EzCalcNote> notes, int keyCount)
-        {
-            int objects = 0;
-
-            for (int i = 0; i < notes.Length; i++)
-                objects += BitOperationsCount(notes[i].Notes, keyCount);
-
-            var text = new StringBuilder(128 + objects * 24);
-            appendHeader(text, keyCount);
-            text.Append("[HitObjects]\n");
-
-            for (int i = 0; i < notes.Length; i++)
-            {
-                uint mask = notes[i].Notes;
-                double timeMs = notes[i].RowTime * 1000.0;
-
-                for (int column = 0; column < keyCount; column++)
-                {
-                    if ((mask & (1u << column)) == 0)
-                        continue;
-
-                    appendNote(text, keyCount, column, timeMs, timeMs, false);
-                }
-            }
-
-            return Encoding.UTF8.GetBytes(text.ToString());
-        }
-
-        private static int BitOperationsCount(uint mask, int keyCount)
-        {
-            int count = 0;
-            uint bits = keyCount >= 32 ? mask : mask & ((1u << keyCount) - 1u);
-
-            while (bits != 0)
-            {
-                bits &= bits - 1;
-                count++;
-            }
-
-            return count;
-        }
-
-        private static void appendHeader(StringBuilder text, int keyCount)
-        {
-            text.Append("osu file format v14\n[General]\nMode:3\n[Difficulty]\nCircleSize:");
-            text.Append(keyCount.ToString(CultureInfo.InvariantCulture));
-            text.Append('\n');
-        }
-
-        private static void appendTiming(StringBuilder text, double timeMs, double beatLengthMs)
-        {
-            text.Append(timeMs.ToString("0.#####", CultureInfo.InvariantCulture));
-            text.Append(',');
-            text.Append(beatLengthMs.ToString("0.#####", CultureInfo.InvariantCulture));
-            text.Append(",4,1,0,100,1,0\n");
-        }
-
-        private static void appendNote(StringBuilder text, int keyCount, int column, double startMs, double endMs, bool hold)
-        {
-            if (column < 0 || column >= keyCount)
-                return;
-
-            int x = (int)Math.Round((column + 0.5) * 512.0 / keyCount);
-            text.Append(x.ToString(CultureInfo.InvariantCulture));
-            text.Append(",192,");
-            text.Append(startMs.ToString("0.###", CultureInfo.InvariantCulture));
-
-            if (!hold || endMs <= startMs)
-            {
-                text.Append(",1,0\n");
-                return;
-            }
-
-            text.Append(",128,0,");
-            text.Append(endMs.ToString("0.###", CultureInfo.InvariantCulture));
-            text.Append(":0:0:0:0:\n");
-        }
     }
 }

@@ -82,7 +82,7 @@
     <PackageReference Include="Live2DCSharpSDK" Version="1.0.0.6"/>
     <!-- Player-goal Mina stays on Wasmtime. Chart Mina/SSR/KeyPattern/PPP packs and CSI use Ez2LazerSkillAnalyzer. -->
     <PackageReference Include="Wasmtime" Version="50.0.1"/>
-    <PackageReference Include="Ez2LazerSkillAnalyzer" Version="0.1.0-preview.2"/>
+    <PackageReference Include="Ez2LazerSkillAnalyzer" Version="0.1.0-preview.3"/>
 
     <!-- Required since Veldrid references a library that depends on Microsoft.DotNet.PlatformAbstractions (2.0.3), which doesn't play nice with Realm. -->
     <PackageReference Include="System.IO.FileSystem.Primitives" Version="4.3.0">
