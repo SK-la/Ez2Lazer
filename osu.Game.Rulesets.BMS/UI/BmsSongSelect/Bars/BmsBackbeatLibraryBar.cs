@@ -29,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 return Array.Empty<BmsBar>();
 
             string? query = string.IsNullOrWhiteSpace(searchText) ? context.ListFilterText : searchText;
-            return createPageBars(context.BackbeatStore, query, 0, includePrevious: false);
+            return CreatePageBars(context.BackbeatStore, query, 0, includePrevious: false);
         }
 
         public override BmsBarPage GetPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
@@ -41,8 +41,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             int offset = int.TryParse(after?.FilterCursor, out int parsedOffset) ? Math.Max(0, parsedOffset) : 0;
             BmsBackbeatBundlePage page = context.BackbeatStore.GetInstalledBmsBundlePage(offset, limit, query);
             var bars = page.Bundles
-                            .Select(bundle => (BmsBar)new BmsSongBar(BmsBackbeatChartSummaryFactory.FromBundle(bundle)))
-                            .ToList();
+                           .Select(bundle => (BmsBar)new BmsSongBar(BmsBackbeatChartSummaryFactory.FromBundle(bundle)))
+                           .ToList();
             BmsBarPageCursor? next = page.NextOffset == null
                 ? null
                 : new BmsBarPageCursor(null, page.NextOffset.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -50,7 +50,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             return new BmsBarPage(bars, next);
         }
 
-        internal static IReadOnlyList<BmsBar> createPageBars(BmsBackbeatStoreRepository repository, string? query, int offset, bool includePrevious)
+        internal static IReadOnlyList<BmsBar> CreatePageBars(BmsBackbeatStoreRepository repository, string? query, int offset, bool includePrevious)
         {
             const int page_size = 150;
             BmsBackbeatBundlePage page = repository.GetInstalledBmsBundlePage(offset, page_size, query);
@@ -89,6 +89,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         public override IReadOnlyList<BmsBar> GetChildren(BmsBarContext context)
             => context.BackbeatStore == null
                 ? Array.Empty<BmsBar>()
-                : BmsBackbeatLibraryBar.createPageBars(context.BackbeatStore, query ?? context.ListFilterText, offset, includePrevious: true);
+                : BmsBackbeatLibraryBar.CreatePageBars(context.BackbeatStore, query ?? context.ListFilterText, offset, includePrevious: true);
     }
 }

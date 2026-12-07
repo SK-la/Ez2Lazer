@@ -34,7 +34,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         /// Guards <see cref="keysoundCache"/>, <see cref="folderIndex"/> and the preload bookkeeping: the preload
         /// task and the update thread both resolve samples.
         /// </summary>
-        private readonly object syncRoot = new object();
+        private readonly Lock syncRoot = new Lock();
 
         private readonly Dictionary<string, ISample> keysoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
         private BmsFolderSampleIndex? folderIndex;

@@ -707,9 +707,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private IBmsDifficultyTableProvider createTableProvider()
         {
             if (librarySourceMode == BmsLibrarySourceMode.Backbeat)
+            {
                 return backbeatStore != null
                     ? new BmsBackbeatDifficultyTableRegistry(backbeatStore)
                     : new BmsEmptyDifficultyTableProvider();
+            }
 
             return new BmsDifficultyTableRegistry(tableStore);
         }

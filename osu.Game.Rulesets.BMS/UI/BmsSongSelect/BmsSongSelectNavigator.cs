@@ -278,7 +278,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (ActiveTable != null || currentDirectory != null)
             {
                 Reset();
-                return;
             }
         }
 
@@ -395,12 +394,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             bool serverFiltered = dir is BmsBackbeatLibraryBar or BmsBackbeatLibraryPageBar;
 
             if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
-                && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))
+                                && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
             else if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
-                     && SourceKind is BmsSongSelectSourceKind.Folder or BmsSongSelectSourceKind.Filter or BmsSongSelectSourceKind.Search)
+                                     && SourceKind is BmsSongSelectSourceKind.Folder or BmsSongSelectSourceKind.Filter or BmsSongSelectSourceKind.Search)
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }

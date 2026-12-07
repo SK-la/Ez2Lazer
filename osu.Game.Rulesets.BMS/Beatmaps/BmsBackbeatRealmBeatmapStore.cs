@@ -3,7 +3,6 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.Database;
-using osu.Game.Rulesets;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -12,7 +11,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static BeatmapInfo Ensure(RealmAccess realm, BmsChartSummary summary, RulesetInfo bmsRulesetInfo, string chartMd5)
         {
             BmsChartSourceReference source = summary.Source
-                                            ?? throw new ArgumentException("A Backbeat source reference is required.", nameof(summary));
+                                             ?? throw new ArgumentException("A Backbeat source reference is required.", nameof(summary));
 
             if (source.Kind != BmsChartSourceKind.Backbeat)
                 throw new ArgumentException("The chart source is not Backbeat.", nameof(summary));
@@ -24,15 +23,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (managedRuleset == null)
                     throw new InvalidOperationException("BMS ruleset is not available in Realm.");
 
-                BeatmapInfo? beatmap = r.Find<BeatmapInfo>(source.BeatmapId);
-
-                if (beatmap == null)
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(source.BeatmapId) ?? new BeatmapInfo(managedRuleset)
                 {
-                    beatmap = new BeatmapInfo(managedRuleset)
-                    {
-                        ID = source.BeatmapId,
-                    };
-                }
+                    ID = source.BeatmapId,
+                };
 
                 beatmap.Ruleset = managedRuleset;
                 beatmap.Hash = source.ScoreHash;

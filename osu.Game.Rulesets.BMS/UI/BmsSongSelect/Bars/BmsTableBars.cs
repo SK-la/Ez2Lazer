@@ -87,18 +87,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 Tag = "Backbeat",
                 SourcePath = sourceTable.Url,
                 Levels = sourceTable.Levels
-                                        .Select(level => new BmsTableLevel
+                                    .Select(level => new BmsTableLevel
+                                    {
+                                        Name = level.Name,
+                                        Entries = level.Charts.Select(chart => new BmsTableEntry
                                         {
-                                            Name = level.Name,
-                                            Entries = level.Charts.Select(chart => new BmsTableEntry
-                                            {
-                                                Sha256 = chart.Bundle.ChartSha256,
-                                                Title = chart.Description,
-                                                Level = level.Name,
-                                                BackbeatBundleId = chart.Bundle.Id,
-                                            }).ToList(),
-                                        })
-                                        .ToList(),
+                                            Sha256 = chart.Bundle.ChartSha256,
+                                            Title = chart.Description,
+                                            Level = level.Name,
+                                            BackbeatBundleId = chart.Bundle.Id,
+                                        }).ToList(),
+                                    })
+                                    .ToList(),
             };
             return table;
         }

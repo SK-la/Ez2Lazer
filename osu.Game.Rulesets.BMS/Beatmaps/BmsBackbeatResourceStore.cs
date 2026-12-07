@@ -75,17 +75,19 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return declared;
 
             foreach (string stem in background_stems)
-            foreach (string extension in image_extensions)
             {
-                string? candidate = resourcePaths.FirstOrDefault(path =>
+                foreach (string extension in image_extensions)
                 {
-                    string fileName = Path.GetFileName(path);
-                    return fileName.Contains(stem, StringComparison.OrdinalIgnoreCase)
-                           && fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
-                });
+                    string? candidate = resourcePaths.FirstOrDefault(path =>
+                    {
+                        string fileName = Path.GetFileName(path);
+                        return fileName.Contains(stem, StringComparison.OrdinalIgnoreCase)
+                               && fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+                    });
 
-                if (candidate != null)
-                    return candidate;
+                    if (candidate != null)
+                        return candidate;
+                }
             }
 
             return null;

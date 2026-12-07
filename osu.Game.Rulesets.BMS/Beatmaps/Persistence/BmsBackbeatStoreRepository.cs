@@ -40,7 +40,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         public const long DEFAULT_CHART_CACHE_CAPACITY = 64 * 1024 * 1024;
         public const long MAX_CHART_UNCOMPRESSED_SIZE = 64 * 1024 * 1024;
 
-        private static readonly object sharedRepositoryLock = new object();
+        private static readonly Lock shared_repository_lock = new Lock();
         private static string? sharedRepositoryPath;
         private static WeakReference<BmsBackbeatStoreRepository>? sharedRepository;
 
@@ -55,12 +55,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             "pms",
         };
 
-        private readonly string storeDirectory;
-        private readonly string databasePath;
         private readonly string connectionString;
         private readonly long chartCacheCapacity;
 
-        private readonly object cacheLock = new object();
+        private readonly Lock cacheLock = new Lock();
         private readonly Dictionary<string, LinkedListNode<(string Sha256, byte[] Data)>> chartCache = new Dictionary<string, LinkedListNode<(string Sha256, byte[] Data)>>(StringComparer.OrdinalIgnoreCase);
         private readonly LinkedList<(string Sha256, byte[] Data)> chartCacheLru = new LinkedList<(string Sha256, byte[] Data)>();
         private long chartCacheBytes;
@@ -71,19 +69,19 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             ArgumentException.ThrowIfNullOrWhiteSpace(storeDirectory);
             ArgumentOutOfRangeException.ThrowIfNegative(chartCacheCapacity);
 
-            this.storeDirectory = Path.GetFullPath(storeDirectory);
-            databasePath = Path.Combine(this.storeDirectory, database_file_name);
+            StoreDirectory = Path.GetFullPath(storeDirectory);
+            string databasePath1 = Path.Combine(StoreDirectory, database_file_name);
             this.chartCacheCapacity = chartCacheCapacity;
 
-            if (!Directory.Exists(this.storeDirectory))
-                throw new DirectoryNotFoundException($"Backbeat store directory was not found: {this.storeDirectory}");
+            if (!Directory.Exists(StoreDirectory))
+                throw new DirectoryNotFoundException($"Backbeat store directory was not found: {StoreDirectory}");
 
-            if (!File.Exists(databasePath))
-                throw new FileNotFoundException("Backbeat database was not found in the selected store directory.", databasePath);
+            if (!File.Exists(databasePath1))
+                throw new FileNotFoundException("Backbeat database was not found in the selected store directory.", databasePath1);
 
             var builder = new SqliteConnectionStringBuilder
             {
-                DataSource = databasePath,
+                DataSource = databasePath1,
                 Mode = SqliteOpenMode.ReadOnly,
                 Cache = SqliteCacheMode.Private,
                 Pooling = false,
@@ -99,11 +97,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             ArgumentException.ThrowIfNullOrWhiteSpace(storeDirectory);
             string fullPath = Path.GetFullPath(storeDirectory);
 
-            lock (sharedRepositoryLock)
+            lock (shared_repository_lock)
             {
                 if (string.Equals(sharedRepositoryPath, fullPath, StringComparison.OrdinalIgnoreCase)
                     && sharedRepository?.TryGetTarget(out BmsBackbeatStoreRepository? existing) == true
-                    && existing != null
                     && !existing.disposed)
                 {
                     return existing;
@@ -116,7 +113,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             }
         }
 
-        public string StoreDirectory => storeDirectory;
+        public string StoreDirectory { get; }
 
         public int CachedChartCount
         {
@@ -740,7 +737,7 @@ LIMIT 1;";
 
         private string getAssetPath(string sha256)
         {
-            string assetRoot = Path.Combine(storeDirectory, assets_directory_name);
+            string assetRoot = Path.Combine(StoreDirectory, assets_directory_name);
             return Path.Combine(assetRoot, sha256[..2], sha256.Substring(2, 2), sha256[4..]);
         }
 

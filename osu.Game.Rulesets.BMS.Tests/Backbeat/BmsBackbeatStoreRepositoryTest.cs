@@ -138,13 +138,13 @@ namespace osu.Game.Rulesets.BMS.Tests.Backbeat
         public void TestOpenAssetFromFanoutFileInlineDataAndMissingPath()
         {
             string storeDirectory = createStore(out string databasePath);
-            string externalAsset = "large audio payload";
-            string inlineAsset = "small image payload";
-            string externalHash = hash(externalAsset);
-            string inlineHash = hash(inlineAsset);
+            const string external_asset = "large audio payload";
+            const string inline_asset = "small image payload";
+            string externalHash = hash(external_asset);
+            string inlineHash = hash(inline_asset);
             string assetFilePath = getAssetPath(storeDirectory, externalHash);
             Directory.CreateDirectory(Path.GetDirectoryName(assetFilePath)!);
-            File.WriteAllText(assetFilePath, externalAsset, Encoding.UTF8);
+            File.WriteAllText(assetFilePath, external_asset, Encoding.UTF8);
 
             try
             {
@@ -162,7 +162,7 @@ INSERT INTO asset_map (combined_assets_id, path, sha256) VALUES
 INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline_data);";
                     command.Parameters.AddWithValue("$external_hash", externalHash);
                     command.Parameters.AddWithValue("$inline_hash", inlineHash);
-                    command.Parameters.AddWithValue("$inline_data", Encoding.UTF8.GetBytes(inlineAsset));
+                    command.Parameters.AddWithValue("$inline_data", Encoding.UTF8.GetBytes(inline_asset));
                     command.ExecuteNonQuery();
                 }
 
@@ -175,9 +175,9 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
                 Assert.That(large, Is.Not.Null);
                 Assert.That(small, Is.Not.Null);
                 Assert.That(resolvedThroughResourceStore, Is.Not.Null);
-                Assert.That(readAll(large!), Is.EqualTo(externalAsset));
-                Assert.That(readAll(small!), Is.EqualTo(inlineAsset));
-                Assert.That(readAll(resolvedThroughResourceStore!), Is.EqualTo(externalAsset));
+                Assert.That(readAll(large!), Is.EqualTo(external_asset));
+                Assert.That(readAll(small!), Is.EqualTo(inline_asset));
+                Assert.That(readAll(resolvedThroughResourceStore!), Is.EqualTo(external_asset));
                 Assert.That(repository.TryOpenAsset("bundle-assets", "missing.wav"), Is.Null);
             }
             finally
@@ -190,8 +190,8 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
         public void TestChartCacheIsBoundedAndEvictsLeastRecentlyUsed()
         {
             string storeDirectory = createStore(out string databasePath);
-            string chartA = "first";
-            string chartB = "second";
+            const string chart_a = "first";
+            const string chart_b = "second";
             string shaA = "01" + new string('4', 62);
             string shaB = "02" + new string('5', 62);
 
@@ -200,8 +200,8 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
                 using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
                 {
                     connection.Open();
-                    insertChart(connection, "bundle-a", shaA, "set-a", "a.bms", "bms", "A", chartA);
-                    insertChart(connection, "bundle-b", shaB, "set-b", "b.bms", "bms", "B", chartB);
+                    insertChart(connection, "bundle-a", shaA, "set-a", "a.bms", "bms", "A", chart_a);
+                    insertChart(connection, "bundle-b", shaB, "set-b", "b.bms", "bms", "B", chart_b);
                 }
 
                 using var repository = new BmsBackbeatStoreRepository(storeDirectory, chartCacheCapacity: 8);
@@ -215,10 +215,10 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
                 }
 
                 Assert.That(repository.CachedChartCount, Is.EqualTo(1));
-                Assert.That(repository.CachedChartBytes, Is.EqualTo(Encoding.UTF8.GetByteCount(chartB)));
+                Assert.That(repository.CachedChartBytes, Is.EqualTo(Encoding.UTF8.GetByteCount(chart_b)));
 
                 using Stream firstAgain = repository.OpenChart("bundle-a");
-                Assert.That(readAll(firstAgain), Is.EqualTo(chartA));
+                Assert.That(readAll(firstAgain), Is.EqualTo(chart_a));
                 Assert.That(repository.CachedChartBytes, Is.LessThanOrEqualTo(8));
             }
             finally
@@ -231,7 +231,7 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
         public void TestRejectsOversizedOrMismatchedChartPayloads()
         {
             string storeDirectory = createStore(out string databasePath);
-            string chartText = "chart-payload";
+            const string chart_text = "chart-payload";
             string mismatchSha = "31" + new string('6', 62);
             string oversizedSha = "32" + new string('7', 62);
 
@@ -240,8 +240,8 @@ INSERT INTO downloaded_asset (sha256, inline_data) VALUES ($inline_hash, $inline
                 using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
                 {
                     connection.Open();
-                    insertChart(connection, "bundle-mismatch", mismatchSha, "set-a", "mismatch.bms", "bms", "Mismatch", chartText);
-                    insertChart(connection, "bundle-oversized", oversizedSha, "set-b", "oversized.bms", "bms", "Oversized", chartText);
+                    insertChart(connection, "bundle-mismatch", mismatchSha, "set-a", "mismatch.bms", "bms", "Mismatch", chart_text);
+                    insertChart(connection, "bundle-oversized", oversizedSha, "set-b", "oversized.bms", "bms", "Oversized", chart_text);
 
                     using var command = connection.CreateCommand();
                     command.CommandText = @"
@@ -253,7 +253,7 @@ END
 WHERE sha256 IN ($mismatch_sha, $oversized_sha);";
                     command.Parameters.AddWithValue("$mismatch_sha", mismatchSha);
                     command.Parameters.AddWithValue("$oversized_sha", oversizedSha);
-                    command.Parameters.AddWithValue("$mismatch_size", Encoding.UTF8.GetByteCount(chartText) - 1);
+                    command.Parameters.AddWithValue("$mismatch_size", Encoding.UTF8.GetByteCount(chart_text) - 1);
                     command.Parameters.AddWithValue("$oversized_size", BmsBackbeatStoreRepository.MAX_CHART_UNCOMPRESSED_SIZE + 1);
                     command.ExecuteNonQuery();
                 }
@@ -389,6 +389,7 @@ INSERT INTO course_chart (url, entry, id, desc) VALUES ('course-url', 0, $md5_id
                 Assert.Throws<FileNotFoundException>(() => new BmsBackbeatStoreRepository(root));
 
                 string databasePath = Path.Combine(root, "backbeat.db");
+
                 using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWriteCreate"))
                 {
                     connection.Open();
