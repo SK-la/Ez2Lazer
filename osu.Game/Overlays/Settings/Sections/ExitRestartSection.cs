@@ -27,6 +27,13 @@ namespace osu.Game.Overlays.Settings.Sections
                 Keywords = new[] { "restart", "relaunch", "重启", "软重启" },
                 Action = game.RequestSoftRestart
             });
+
+            Add(new SettingsButtonV2
+            {
+                Text = EzSettingsStrings.EXIT_GAME_BUTTON,
+                Keywords = new[] { "exit", "quit", "close", "退出", "关闭" },
+                Action = game.AttemptExit
+            });
         }
     }
 }

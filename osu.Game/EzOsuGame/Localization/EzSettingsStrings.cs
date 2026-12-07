@@ -34,6 +34,7 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString CANCEL_BUTTON = new EzLocalizationManager.EzLocalisableString("取消", "Cancel");
         public static readonly EzLocalizationManager.EzLocalisableString EXIT_RESTART_SECTION_HEADER = new EzLocalizationManager.EzLocalisableString("关闭&重启", "Exit & Restart");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_BUTTON = new EzLocalizationManager.EzLocalisableString("重启游戏...", "Restart game...");
+        public static readonly EzLocalizationManager.EzLocalisableString EXIT_GAME_BUTTON = new EzLocalizationManager.EzLocalisableString("退出游戏...", "Exit game...");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_CONFIRM_HEADER = new EzLocalizationManager.EzLocalisableString("确认软重启游戏？", "Restart the game in-process?");
         public static readonly EzLocalizationManager.EzLocalisableString SOFT_RESTART_CONFIRM_BODY = new EzLocalizationManager.EzLocalisableString(
             "游戏窗口会关闭并重新加载，但程序进程会保持运行。",
