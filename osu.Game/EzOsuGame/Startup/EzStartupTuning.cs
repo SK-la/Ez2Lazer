@@ -80,6 +80,27 @@ namespace osu.Game.EzOsuGame.Startup
         public static int SongSelectInitialPanelCreationBudgetPerUpdate { get; set; } = 2;
 
         /// <summary>
+        /// Pre-warmed standalone beatmap panels per carousel when sets are not grouped.
+        /// Covers roughly one viewport plus off-screen preload distance; the pool expands on demand.
+        /// </summary>
+        public static int SongSelectStandalonePanelPoolInitialSize { get; set; } = 40;
+
+        /// <summary>
+        /// Pre-warmed per-difficulty panels when beatmap sets are grouped.
+        /// </summary>
+        public static int SongSelectBeatmapPanelPoolInitialSize { get; set; } = 32;
+
+        /// <summary>
+        /// Pre-warmed beatmap-set row panels.
+        /// </summary>
+        public static int SongSelectBeatmapSetPanelPoolInitialSize { get; set; } = 32;
+
+        /// <summary>
+        /// Pre-warmed group header panels.
+        /// </summary>
+        public static int SongSelectGroupPanelPoolInitialSize { get; set; } = 24;
+
+        /// <summary>
         /// Delay before the deferred Song Select details area is made present.
         /// </summary>
         public static double SongSelectDetailsAreaInitialisationDelayMs { get; set; } = 100;
