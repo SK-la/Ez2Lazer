@@ -392,13 +392,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             IReadOnlyList<BmsBar> children = dir.GetChildren(context);
             IEnumerable<BmsBar> filtered = children;
+            bool serverFiltered = dir is BmsBackbeatLibraryBar or BmsBackbeatLibraryPageBar;
 
-            if (!string.IsNullOrEmpty(listFilterText)
+            if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
                 && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
-            else if (!string.IsNullOrEmpty(listFilterText)
+            else if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
                      && SourceKind is BmsSongSelectSourceKind.Folder or BmsSongSelectSourceKind.Filter or BmsSongSelectSourceKind.Search)
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
