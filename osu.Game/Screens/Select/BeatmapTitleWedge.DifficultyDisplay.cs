@@ -59,7 +59,6 @@ namespace osu.Game.Screens.Select
             private StarRatingDisplay starRatingDisplay => dualDifficultyDisplay.Official;
 
             private EzDualDifficultyDisplay dualDifficultyDisplay = null!;
-            private EzMetricVariantChip variantChip = null!;
             private FillFlowContainer nameLine = null!;
             private OsuSpriteText difficultyText = null!;
             private OsuSpriteText mappedByText = null!;
@@ -72,7 +71,6 @@ namespace osu.Game.Screens.Select
             private GridContainer ratingAndNameContainer = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
-            private EzSongSelectWedgeBackground difficultyWedgeBackground = null!;
 
             private CancellationTokenSource? cancellationSource;
 
@@ -102,7 +100,7 @@ namespace osu.Game.Screens.Select
 
                 InternalChildren = new Drawable[]
                 {
-                    difficultyWedgeBackground = new EzSongSelectWedgeBackground { DeferMaterialCapture = true },
+                    new EzSongSelectWedgeBackground(),
                     new FillFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
@@ -181,7 +179,7 @@ namespace osu.Game.Screens.Select
                                             Margin = new MarginPadding { Left = 8f, Right = 10f },
                                         },
                                         Empty(),
-                                        variantChip = new EzMetricVariantChip
+                                        new EzMetricVariantChip
                                         {
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
@@ -345,9 +343,6 @@ namespace osu.Game.Screens.Select
 
                 applyVariantPerformance(beatmap.Value.BeatmapInfo, starDifficulty);
             }
-
-            internal void SetDeferredMaterialCapture(bool active)
-                => difficultyWedgeBackground.SetMaterialCaptureActive(active);
 
             public void ApplyKpcMetrics(in EzSongSelectAnalysisDisplay.PanelMetrics metrics, double? skillStar)
             {
