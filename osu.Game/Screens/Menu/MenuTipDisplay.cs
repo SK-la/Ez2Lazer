@@ -102,7 +102,7 @@ namespace osu.Game.Screens.Menu
             textFlow.AddIcon(FontAwesome.Solid.Lightbulb, icon =>
             {
                 icon.Colour = colours.Pink0;
-                icon.Size = new Vector2(16);
+                icon.Font = icon.Font.With(size: 16);
             });
             textFlow.AddText(" ");
             textFlow.AddText(MenuTipStrings.MenuTipTitle.ToSentence(), formatSemiBold);

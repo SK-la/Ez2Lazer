@@ -27,7 +27,24 @@ namespace osu.Game.Graphics.Containers
         {
             private readonly IHasLineBaseHeight? lineBaseHeightSource;
 
-            public float LineBaseHeight => lineBaseHeightSource?.LineBaseHeight ?? DrawHeight;
+            public float LineBaseHeight
+            {
+                get
+                {
+                    if (lineBaseHeightSource == null)
+                        return DrawHeight;
+
+                    try
+                    {
+                        return lineBaseHeightSource.LineBaseHeight;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A nested SpriteText has multiple internal lines (e.g. explicit \n). Fall back to drawable height for flow alignment.
+                        return DrawHeight;
+                    }
+                }
+            }
 
             public ArbitraryDrawableWrapper(Drawable drawable)
             {
