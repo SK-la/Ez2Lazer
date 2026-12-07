@@ -14,7 +14,6 @@ using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
-using osu.Game.EzOsuGame.Identity;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
@@ -38,6 +37,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
     {
         private const float card_scale = 0.84f;
         private const float top_headroom = 56f;
+        private const float score_panel_expanded_height = 586f;
         private const float slot_spacing = 18f;
         private const float scroll_horizontal_padding = 40f;
 
@@ -93,9 +93,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             if (resolver == null && beatmaps != null)
                 resolver = md5 => string.IsNullOrEmpty(md5) ? null : beatmaps.QueryBeatmap(b => b.MD5Hash == md5);
 
-            APIUser? effectiveUser = userOverride;
-            if (effectiveUser == null && ezConfig != null && api != null)
-                effectiveUser = EzLocalIdentity.CreateEffectiveUser(ezConfig, api);
+            APIUser? effectiveUser = userOverride ?? api?.LocalUser.Value;
 
             InternalChild = scroll = new OsuScrollContainer(Direction.Horizontal)
             {
@@ -283,7 +281,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
                     Scale = new Vector2(card_scale),
-                    DisplayIndex = displayIndex,
+                    ScorePosition = { Value = order },
                     State = initialState,
                 };
 
@@ -377,7 +375,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             private static Vector2 hostSizeFor(PanelState state)
             {
                 float rawWidth = state == PanelState.Expanded ? ScorePanel.EXPANDED_WIDTH : ScorePanel.CONTRACTED_WIDTH;
-                float rawHeight = (state == PanelState.Expanded ? ScorePanel.EXPANDED_HEIGHT : ScorePanel.CONTRACTED_HEIGHT) + top_headroom;
+                float rawHeight = (state == PanelState.Expanded ? score_panel_expanded_height : ScorePanel.CONTRACTED_HEIGHT) + top_headroom;
                 return new Vector2(rawWidth * card_scale, rawHeight * card_scale);
             }
 

@@ -16,7 +16,6 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Gameplay;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
-using osu.Game.EzOsuGame.Identity;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -42,6 +41,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
     {
         private const float panel_scale = 0.88f;
         private const float panel_top_headroom = 56f;
+        private const float score_panel_expanded_height = 586f;
 
         private readonly CourseCoordinator coordinator;
         private readonly ScoreInfo? rawScore;
@@ -87,9 +87,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 ? md5 => string.IsNullOrEmpty(md5) ? null : beatmaps.QueryBeatmap(b => b.MD5Hash == md5)
                 : null;
 
-            APIUser? effectiveUser = rawScore?.User;
-            if (effectiveUser == null && ezConfig != null && api != null)
-                effectiveUser = EzLocalIdentity.CreateEffectiveUser(ezConfig, api);
+            APIUser? effectiveUser = rawScore?.User ?? api?.LocalUser.Value;
 
             var displayScore = CourseScoreInfoHydrator.Hydrate(trackResult, resolver, effectiveUser);
 
@@ -114,7 +112,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
                 Scale = new Vector2(panel_scale),
-                DisplayIndex = Math.Max(completedOrder - 1, 0),
+                ScorePosition = { Value = completedOrder },
                 State = PanelState.Expanded,
             };
 
@@ -132,7 +130,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                         Margin = new MarginPadding { Top = 36 },
                         Size = new Vector2(
                             ScorePanel.EXPANDED_WIDTH * panel_scale,
-                            (ScorePanel.EXPANDED_HEIGHT + panel_top_headroom) * panel_scale),
+                            (score_panel_expanded_height + panel_top_headroom) * panel_scale),
                         Child = scorePanel,
                     },
                 },
