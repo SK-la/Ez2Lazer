@@ -341,6 +341,9 @@ namespace osu.Game.EzOsuGame.Localization
             "边缘带的饱和度提升量，制造厚玻璃的体积感。0 表示不改变饱和度。",
             "Extra saturation along the edge band, giving the glass its thickness. 0 leaves saturation unchanged.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_SUBSECTION_HEADER =
+            new EzLocalizationManager.EzLocalisableString("字体", "Font");
+
         public static readonly EzLocalizationManager.EzLocalisableString UI_FONT_MODIFY =
             new EzLocalizationManager.EzLocalisableString("修改字体", "Modify fonts");
 
