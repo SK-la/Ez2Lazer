@@ -99,6 +99,7 @@ namespace osu.Game.Screens.Select
         private EzSongSelectAnalysisDisplay.PanelMetrics lastWedgeMetrics;
 
         private FillFlowContainer statisticsFlow = null!;
+        private EzSongSelectWedgeBackground titleWedgeBackground = null!;
 
         public BeatmapTitleWedge()
         {
@@ -114,7 +115,7 @@ namespace osu.Game.Screens.Select
 
             InternalChildren = new Drawable[]
             {
-                new EzSongSelectWedgeBackground(),
+                titleWedgeBackground = new EzSongSelectWedgeBackground { DeferMaterialCapture = true },
                 new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
@@ -266,18 +267,31 @@ namespace osu.Game.Screens.Select
 
             statisticsFlow.AutoSizeDuration = 100;
             statisticsFlow.AutoSizeEasing = Easing.OutQuint;
+
+            if (State.Value == Visibility.Visible)
+                setDeferredMaterialCapture(true);
         }
 
         protected override void PopIn()
         {
+            setDeferredMaterialCapture(true);
+
             this.MoveToX(0, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeIn(SongSelect.ENTER_DURATION / 3, Easing.In);
         }
 
         protected override void PopOut()
         {
+            setDeferredMaterialCapture(false);
+
             this.MoveToX(-150, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeOut(SongSelect.ENTER_DURATION / 3, Easing.In);
+        }
+
+        private void setDeferredMaterialCapture(bool active)
+        {
+            titleWedgeBackground.SetMaterialCaptureActive(active);
+            difficultyDisplay.SetDeferredMaterialCapture(active);
         }
 
         private void updateDisplay()

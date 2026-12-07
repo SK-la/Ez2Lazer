@@ -72,6 +72,7 @@ namespace osu.Game.Screens.Select
             private GridContainer ratingAndNameContainer = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
+            private EzSongSelectWedgeBackground difficultyWedgeBackground = null!;
 
             private CancellationTokenSource? cancellationSource;
 
@@ -101,7 +102,7 @@ namespace osu.Game.Screens.Select
 
                 InternalChildren = new Drawable[]
                 {
-                    new EzSongSelectWedgeBackground(),
+                    difficultyWedgeBackground = new EzSongSelectWedgeBackground { DeferMaterialCapture = true },
                     new FillFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
@@ -344,6 +345,9 @@ namespace osu.Game.Screens.Select
 
                 applyVariantPerformance(beatmap.Value.BeatmapInfo, starDifficulty);
             }
+
+            internal void SetDeferredMaterialCapture(bool active)
+                => difficultyWedgeBackground.SetMaterialCaptureActive(active);
 
             public void ApplyKpcMetrics(in EzSongSelectAnalysisDisplay.PanelMetrics metrics, double? skillStar)
             {

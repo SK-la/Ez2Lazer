@@ -27,6 +27,13 @@ namespace osu.Game.EzOsuGame.UI
 
         public bool WantsMaterialCapture => materialContainer.WantsMaterialCapture;
 
+        /// <summary>
+        /// When set, backdrop capture stays off until <see cref="SetMaterialCaptureActive"/> (used while the wedge is hidden).
+        /// </summary>
+        public bool DeferMaterialCapture { get; init; }
+
+        private bool materialCaptureActive;
+
         private EzMaterialContainer materialContainer = null!;
         private Box darkVeil = null!;
         private WedgeBackground wedgeBackground = null!;
@@ -81,9 +88,15 @@ namespace osu.Game.EzOsuGame.UI
         public void SyncMaterialCaptureState()
             => syncMaterialState();
 
+        public void SetMaterialCaptureActive(bool active)
+        {
+            materialCaptureActive = active;
+            syncMaterialState();
+        }
+
         private void syncMaterialState()
         {
-            materialContainer.MaterialVisible = true;
+            materialContainer.MaterialVisible = !DeferMaterialCapture || materialCaptureActive;
             materialContainer.BlurSigma = new Vector2((float)materialUiBlur.Value);
             materialContainer.SyncMaterialCaptureState();
         }
