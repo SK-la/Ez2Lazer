@@ -412,10 +412,10 @@ namespace osu.Game.Screens.Select
 
             Task.Run(() =>
             {
-                var beatmapInfo = working.Value.BeatmapInfo;
                 // This can take time as it is a synchronous task.
                 var beatmap = working.Value.Beatmap;
                 var selectedMods = mods.Value;
+                bool useClassicLengthFormat = selectedMods.Any(mod => mod is IUseClassicBeatmapLength);
 
                 double rate = ModUtils.CalculateRateWithMods(selectedMods);
 
@@ -424,7 +424,8 @@ namespace osu.Game.Screens.Select
                 int mostCommonBPM = FormatUtils.RoundBPM(60000 / beatmap.GetMostCommonBeatLength(), rate);
 
                 double drainLength = Math.Round(beatmap.CalculateDrainLength() / rate);
-                double hitLength = Math.Round(beatmapInfo.Length / rate);
+                double rawHitLength = (beatmap.HitObjects.LastOrDefault()?.StartTime ?? 0) / rate;
+                double hitLength = Math.Round(rawHitLength);
                 double audioLength = working.Value.TrackLoaded ? Math.Round(working.Value.Track.Length / rate) : hitLength;
 
                 Schedule(() =>
@@ -432,7 +433,9 @@ namespace osu.Game.Screens.Select
                     if (token.IsCancellationRequested)
                         return;
 
-                    lengthStatistic.Text = hitLength.ToFormattedDuration();
+                    lengthStatistic.Text = useClassicLengthFormat
+                        ? formatClassicLength(rawHitLength)
+                        : hitLength.ToFormattedDuration();
                     lengthStatistic.TooltipText = BeatmapsetsStrings.ShowStatsTotalLength(drainLength.ToFormattedDuration());
 
                     bpmStatistic.Text = bpmMin == bpmMax
@@ -449,6 +452,15 @@ namespace osu.Game.Screens.Select
                     Scheduler.Add(updateKPSGraphSize);
                 });
             }, token);
+        }
+
+        private static string formatClassicLength(double milliseconds)
+        {
+            int time = unchecked((int)milliseconds);
+            int minutes = time / 60000;
+            int seconds = time % 60000 / 1000;
+
+            return $"{minutes}:{seconds:D2}";
         }
 
         private void updateKPSGraphSize()

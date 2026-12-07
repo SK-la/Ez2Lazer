@@ -12,6 +12,7 @@ using System.Threading;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Game.Beatmaps.Legacy;
+using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.Osu.Beatmaps
 {
@@ -51,6 +52,17 @@ namespace osu.Game.Rulesets.Osu.Beatmaps
                         SliderVelocityMultiplier = sliderVelocityData?.SliderVelocityMultiplier ?? 1,
                     }.Yield();
 
+                case IHasLegacyHitObjectType { LegacyType: LegacyHitObjectType.Hold } and IHasDuration holdData:
+                    return new HoldCircle
+                    {
+                        StartTime = original.StartTime,
+                        Samples = original.Samples,
+                        Duration = holdData.EndTime - original.StartTime,
+                        Position = positionData?.Position ?? Vector2.Zero,
+                        NewCombo = comboData?.NewCombo ?? false,
+                        ComboOffset = comboData?.ComboOffset ?? 0,
+                    }.Yield();
+
                 case IHasDuration endTimeData:
                     return new Spinner
                     {
@@ -75,5 +87,12 @@ namespace osu.Game.Rulesets.Osu.Beatmaps
         }
 
         protected override Beatmap<OsuHitObject> CreateBeatmap() => new OsuBeatmap();
+
+        private sealed class HoldCircle : HitCircle, IHasDuration
+        {
+            public double Duration { get; set; }
+
+            public double EndTime => StartTime + Duration;
+        }
     }
 }

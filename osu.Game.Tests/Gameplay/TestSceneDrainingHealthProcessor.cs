@@ -234,6 +234,31 @@ namespace osu.Game.Tests.Gameplay
         }
 
         [Test]
+        public void TestDrainBoundsUseTheLatestObjectEndTime()
+        {
+            var beatmap = new Beatmap
+            {
+                HitObjects =
+                {
+                    new JudgeableLongHitObject
+                    {
+                        StartTime = -1000,
+                        Duration = 6000,
+                    },
+                    new JudgeableLongHitObject
+                    {
+                        StartTime = 1000,
+                        Duration = -3000,
+                    },
+                }
+            };
+
+            createProcessor(beatmap);
+            setTime(0);
+            assertHealthEqualTo(1);
+        }
+
+        [Test]
         public void TestNoBreakDrainRate()
         {
             DrainingHealthProcessor hp = new DrainingHealthProcessor(-1000);

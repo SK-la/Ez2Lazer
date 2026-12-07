@@ -12,7 +12,9 @@ using osu.Framework.Screens;
 using osu.Game.EzOsuGame.HUD.MusicPlayer;
 using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osuTK;
@@ -354,6 +356,12 @@ namespace osu.Game.EzOsuGame.Layout
         {
             var container = new EzLayoutContainer(Store, layoutFile, ruleset);
 
+            if (layoutFile == EzLayoutFiles.MAIN_HUD && player.GameplayState.Mods.Any(mod => mod is IUseClassicGameplayProgress))
+            {
+                container.OnComponentsLoaded += _ => hideClassicProgress(container);
+                hideClassicProgress(container);
+            }
+
             if (canAttachGameplayLayout(player))
             {
                 var donor = player.Dependencies!.Get(typeof(HUDOverlay)) as CompositeDrawable ?? player;
@@ -362,6 +370,15 @@ namespace osu.Game.EzOsuGame.Layout
 
             AddInternal(container);
             return container;
+        }
+
+        private static void hideClassicProgress(EzLayoutContainer container)
+        {
+            if (!container.ComponentsLoaded)
+                return;
+
+            foreach (SongProgress component in container.Components.OfType<SongProgress>())
+                component.Hide();
         }
 
         private void expireGameplayContainers()
