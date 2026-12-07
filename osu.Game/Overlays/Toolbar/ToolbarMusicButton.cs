@@ -23,12 +23,28 @@ namespace osu.Game.Overlays.Toolbar
     {
         private Box volumeBar;
 
+        protected FillFlowContainer MusicButtonFlow { get; }
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         public ToolbarMusicButton()
         {
             Hotkey = GlobalAction.ToggleNowPlaying;
             ButtonContent.AutoSizeAxes = Axes.X;
+
+            ButtonContent.Remove(Flow, false);
+            MusicButtonFlow = new FillFlowContainer
+            {
+                Direction = FillDirection.Horizontal,
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Y,
+                AutoSizeAxes = Axes.X,
+            };
+            MusicButtonFlow.Add(Flow);
+            ButtonContent.Add(MusicButtonFlow);
+            Flow.Anchor = Anchor.CentreLeft;
+            Flow.Origin = Anchor.CentreLeft;
         }
 
         [BackgroundDependencyLoader(true)]

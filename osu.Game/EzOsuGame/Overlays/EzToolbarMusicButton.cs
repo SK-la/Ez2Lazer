@@ -4,7 +4,6 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -13,6 +12,7 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
@@ -46,7 +46,6 @@ namespace osu.Game.EzOsuGame.Overlays
         private MusicControlButton playButton = null!;
         private MusicControlButton nextButton = null!;
         private MusicControlButton styleButton = null!;
-        private MusicControlButton originalStyleButton = null!;
         private MusicControlButton expandButton = null!;
         private bool? lastIsRunning;
         private double? lastSeekTime;
@@ -72,9 +71,12 @@ namespace osu.Game.EzOsuGame.Overlays
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Width = progress_width / progress_area_width,
-                Height = 6,
-                FillColour = colours.Yellow,
-                BackgroundColour = colours.YellowDarker.Opacity(0.5f),
+                Height = 0.25f,
+                RelativeSizeAxes = Axes.Both,
+                CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
+                Masking = true,
+                FillColour = EzUIStyleV1.FORE,
+                BackgroundColour = EzUIStyleV1.BACKGROUND1,
                 OnSeek = onSeek,
                 OnCommit = onCommit,
             };
@@ -90,15 +92,14 @@ namespace osu.Game.EzOsuGame.Overlays
             previousButton = new MusicControlButton(this, "Previous track", FontAwesome.Solid.StepBackward, EzMusicStrings.PREVIOUS_TRACK, () => musicController.PreviousTrack());
             playButton = new MusicControlButton(this, "Play or pause", FontAwesome.Regular.PlayCircle, EzMusicStrings.PLAY_PAUSE, () => musicController.TogglePause());
             nextButton = new MusicControlButton(this, "Next track", FontAwesome.Solid.StepForward, EzMusicStrings.NEXT_TRACK, () => musicController.NextTrack());
-            styleButton = new MusicControlButton(this, "Switch style", FontAwesome.Solid.Random, EzMusicStrings.SWITCH_PLAYER_STYLE, cycleStyle);
-            originalStyleButton = new MusicControlButton(this, "Switch style in A", FontAwesome.Solid.Random, EzMusicStrings.SWITCH_PLAYER_STYLE, cycleStyle);
-            expandButton = new MusicControlButton(this, "Expand player", FontAwesome.Solid.Expand, EzMusicStrings.OPEN_PLAYER, () => StateContainer?.ToggleVisibility());
+            styleButton = new MusicControlButton(this, "Switch style", FontAwesome.Solid.CircleNotch, EzMusicStrings.SWITCH_PLAYER_STYLE, cycleStyle);
+            expandButton = new MusicControlButton(this, "Expand player", FontAwesome.Solid.AngleDown, EzMusicStrings.OPEN_PLAYER, () => StateContainer?.ToggleVisibility());
 
             directControls = new FillFlowContainer
             {
                 Name = "Direct music controls",
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
                 Direction = FillDirection.Horizontal,
                 RelativeSizeAxes = Axes.Y,
                 AutoSizeAxes = Axes.X,
@@ -108,13 +109,14 @@ namespace osu.Game.EzOsuGame.Overlays
                     previousButton,
                     playButton,
                     nextButton,
-                    styleButton,
                     expandButton,
                 },
             };
 
-            ButtonContent.Add(directControls);
-            Flow.Add(originalStyleButton);
+            MusicButtonFlow.Add(directControls);
+            styleButton.Anchor = Anchor.CentreLeft;
+            styleButton.Origin = Anchor.CentreLeft;
+            MusicButtonFlow.Add(styleButton);
 
             style.BindValueChanged(_ => updateStyle(), true);
         }
@@ -189,7 +191,6 @@ namespace osu.Game.EzOsuGame.Overlays
             };
 
             styleButton.TooltipSub = currentStyle;
-            originalStyleButton.TooltipSub = currentStyle;
         }
 
         private void updateEnabledStates()

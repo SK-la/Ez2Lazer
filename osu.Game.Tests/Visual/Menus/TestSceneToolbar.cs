@@ -251,8 +251,7 @@ namespace osu.Game.Tests.Visual.Menus
 
         private void clickStyleButton(EzToolbarMusicButton musicButton)
         {
-            string buttonName = musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.A ? "Switch style in A" : "Switch style";
-            var styleButton = musicButton.ChildrenOfType<ToolbarButton>().Single(button => button.Name == buttonName);
+            var styleButton = musicButton.ChildrenOfType<ToolbarButton>().Single(button => button.Name == "Switch style");
             InputManager.MoveMouseTo(styleButton);
             InputManager.Click(MouseButton.Left);
         }

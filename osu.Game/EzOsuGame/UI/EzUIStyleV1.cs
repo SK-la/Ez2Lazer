@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Extensions.Color4Extensions;
 using osuTK;
 using osuTK.Graphics;
 
@@ -75,5 +76,9 @@ namespace osu.Game.EzOsuGame.UI
 
         /// <summary>Control height for a scene-bar vertical gap (applied top and bottom).</summary>
         public static float SceneBarControlHeight(float gap = SCENE_BAR_GAP) => SCENE_BAR_HEIGHT - gap * 2;
+
+        public static readonly Color4 BACKGROUND1 = Color4Extensions.FromHex("303d47");
+
+        public static readonly Color4 FORE = Color4.LightSteelBlue;
     }
 }
