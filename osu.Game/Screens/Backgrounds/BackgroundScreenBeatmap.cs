@@ -8,15 +8,17 @@ using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Performance;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Screens.Play;
 using osuTK;
+using AtmosphereEffectContainer = osu.Framework.Graphics.Containers.WeatherEffectContainer;
+using AtmosphereEffectScope = osu.Framework.Graphics.Containers.WeatherEffectScope;
 
 namespace osu.Game.Screens.Backgrounds
 {
@@ -57,28 +59,28 @@ namespace osu.Game.Screens.Backgrounds
         internal readonly Bindable<bool> IsBreakTime = new Bindable<bool>();
 
         private readonly DimmableBackground dimmable;
-        private readonly WeatherEffectContainer weatherContainer;
-        private readonly BackgroundWeatherUsage weatherUsage;
-        private WeatherEffectSettingsBinding weatherSettings;
+        private readonly AtmosphereEffectContainer atmosphereContainer;
+        private readonly BackgroundAtmosphereUsage atmosphereUsage;
+        private AtmosphereEffectSettingsBinding atmosphereSettings;
 
-        public Drawable CaptureSource => weatherContainer;
+        public Drawable CaptureSource => atmosphereContainer;
 
         protected virtual DimmableBackground CreateFadeContainer() => new DimmableBackground { RelativeSizeAxes = Axes.Both };
 
         public BackgroundScreenBeatmap(WorkingBeatmap beatmap = null)
-            : this(beatmap, BackgroundWeatherUsage.None)
+            : this(beatmap, BackgroundAtmosphereUsage.None)
         {
         }
 
-        internal BackgroundScreenBeatmap(WorkingBeatmap beatmap, BackgroundWeatherUsage weatherUsage)
+        internal BackgroundScreenBeatmap(WorkingBeatmap beatmap, BackgroundAtmosphereUsage atmosphereUsage)
         {
-            this.weatherUsage = weatherUsage;
+            this.atmosphereUsage = atmosphereUsage;
             Beatmap = beatmap;
 
-            InternalChild = weatherContainer = new WeatherEffectContainer
+            InternalChild = atmosphereContainer = new AtmosphereEffectContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                Scope = WeatherEffectScope.NonGameplay,
+                Scope = AtmosphereEffectScope.NonGameplay,
                 IsGameplay = false,
                 Child = dimmable = CreateFadeContainer(),
             };
@@ -91,16 +93,14 @@ namespace osu.Game.Screens.Backgrounds
         }
 
         [BackgroundDependencyLoader]
-        private void load(Ez2ConfigManager ezConfig)
+        private void load(EzConfigStore configStore)
         {
-            if (weatherUsage == BackgroundWeatherUsage.SongSelect)
+            if (atmosphereUsage == BackgroundAtmosphereUsage.SongSelect)
             {
-                weatherSettings = new WeatherEffectSettingsBinding(
-                    weatherContainer,
-                    ezConfig,
-                    Ez2Setting.BackgroundWeatherEffect,
-                    Ez2Setting.BackgroundWeatherIntensity,
-                    Ez2Setting.BackgroundWeatherAnimationSpeed);
+                atmosphereSettings = new AtmosphereEffectSettingsBinding(
+                    atmosphereContainer,
+                    configStore.Atmosphere,
+                    AtmosphereConfigScope.Background);
             }
 
             var background = new BeatmapBackground(beatmap);
@@ -248,7 +248,7 @@ namespace osu.Game.Screens.Backgrounds
 
         protected override void Dispose(bool isDisposing)
         {
-            weatherSettings?.Dispose();
+            atmosphereSettings?.Dispose();
             base.Dispose(isDisposing);
         }
     }

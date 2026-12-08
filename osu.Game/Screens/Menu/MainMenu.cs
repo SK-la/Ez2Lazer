@@ -270,7 +270,7 @@ namespace osu.Game.Screens.Menu
             double enterBegin = Clock.CurrentTime;
 
             base.OnEntering(e);
-            setBackgroundWeatherContext(isMainMenu: true);
+            setBackgroundAtmosphereContext(isMainMenu: true);
 
             NotifyMainMenuEnteredForStartup();
             startupWorkCoordinator?.OnMainMenuEntered(this);
@@ -403,7 +403,7 @@ namespace osu.Game.Screens.Menu
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
-            setBackgroundWeatherContext(isMainMenu: false);
+            setBackgroundAtmosphereContext(isMainMenu: false);
             base.OnSuspending(e);
 
             Buttons.State = ButtonSystemState.EnteringMode;
@@ -424,7 +424,7 @@ namespace osu.Game.Screens.Menu
         public override void OnResuming(ScreenTransitionEvent e)
         {
             base.OnResuming(e);
-            setBackgroundWeatherContext(isMainMenu: true);
+            setBackgroundAtmosphereContext(isMainMenu: true);
 
             // Ensures any playing `ButtonSystem` samples are stopped when returning to MainMenu (as to not overlap with the 'back' sample)
             Buttons.StopSamplePlayback();
@@ -575,7 +575,7 @@ namespace osu.Game.Screens.Menu
                 this.Push(new SoloSongSelect());
         }
 
-        private void setBackgroundWeatherContext(bool isMainMenu)
+        private void setBackgroundAtmosphereContext(bool isMainMenu)
         {
             if (CurrentBackgroundScreen is BackgroundScreenDefault background)
                 background.SetMainMenuContext(isMainMenu);
