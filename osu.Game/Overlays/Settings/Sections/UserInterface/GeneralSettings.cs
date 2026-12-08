@@ -6,6 +6,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 
@@ -16,7 +18,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
         protected override LocalisableString Header => CommonStrings.General;
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config)
+        private void load(OsuConfigManager config, Ez2ConfigManager ezConfig)
         {
             Children = new Drawable[]
             {
@@ -52,6 +54,23 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 {
                     Keywords = [@"delay"],
                     ApplyClassicDefault = c => ((IHasCurrentValue<double>)c).Current.Value = 0,
+                },
+                new SettingsItemV2(new FormEnumDropdown<EzNotificationBehaviour>
+                {
+                    Caption = EzSettingsStrings.NOTIFICATION_BEHAVIOUR,
+                    HintText = EzSettingsStrings.NOTIFICATION_BEHAVIOUR_TOOLTIP,
+                    Current = ezConfig.GetBindable<EzNotificationBehaviour>(Ez2Setting.NotificationBehaviour),
+                })
+                {
+                    Keywords = new[] { "notification", "toast", "alert", "sound", "ui", "gameplay" }
+                },
+                new SettingsItemV2(new FormEnumDropdown<EzScreenshotAction>
+                {
+                    Caption = EzSettingsStrings.SCREENSHOT_ACTION,
+                    Current = ezConfig.GetBindable<EzScreenshotAction>(Ez2Setting.ScreenshotAction),
+                })
+                {
+                    Keywords = new[] { "screenshot", "clipboard", "capture", "image", "ui" }
                 },
             };
         }

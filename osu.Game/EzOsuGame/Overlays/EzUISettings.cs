@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Configuration;
@@ -15,9 +16,36 @@ namespace osu.Game.EzOsuGame.Overlays
     {
         protected override LocalisableString Header => EzSettingsStrings.EZ_UI_SETTINGS_HEADER;
 
+        private Bindable<EzMaterialUiMode> materialMode = null!;
+
         [BackgroundDependencyLoader]
         private void load(Ez2ConfigManager ezConfig)
         {
+            materialMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+
+            Children = new Drawable[]
+            {
+                new SettingsItemV2(new FormEnumDropdown<EzMaterialUiMode>
+                {
+                    Caption = EzSettingsStrings.MATERIAL_UI_MODE,
+                    HintText = EzSettingsStrings.MATERIAL_UI_MODE_TOOLTIP,
+                    Current = materialMode,
+                })
+                {
+                    Keywords = new[] { "acrylic", "glass", "blur", "song select", "ui", "毛玻璃", "液态玻璃" }
+                },
+                new SettingsItemV2(new FormSliderBar<double>
+                {
+                    Caption = EzSettingsStrings.MATERIAL_UI_BLUR,
+                    HintText = EzSettingsStrings.MATERIAL_UI_BLUR_TOOLTIP,
+                    Current = ezConfig.GetBindable<double>(Ez2Setting.MaterialUiBlur),
+                    KeyboardStep = 1,
+                })
+                {
+                    Keywords = new[] { "acrylic", "blur", "strength", "song select", "ui", "虚化" }
+                }
+            };
+
             // 液态玻璃专属项：只在对应档位下出现，避免在亚克力/默认档留一堆无效滑条。
             SettingsItemV2[] glassItems =
             {
@@ -88,66 +116,13 @@ namespace osu.Game.EzOsuGame.Overlays
                 },
             };
 
-            var materialMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
-
             materialMode.BindValueChanged(mode =>
             {
                 foreach (var item in glassItems)
                     item.CanBeShown.Value = mode.NewValue == EzMaterialUiMode.LiquidGlass;
             }, true);
 
-            Add(new SettingsItemV2(new FormEnumDropdown<EzMaterialUiMode>
-            {
-                Caption = EzSettingsStrings.MATERIAL_UI_MODE,
-                HintText = EzSettingsStrings.MATERIAL_UI_MODE_TOOLTIP,
-                Current = materialMode,
-            })
-            {
-                Keywords = new[] { "acrylic", "glass", "blur", "song select", "ui", "毛玻璃", "液态玻璃" }
-            });
-
-            Add(new SettingsItemV2(new FormSliderBar<double>
-            {
-                Caption = EzSettingsStrings.MATERIAL_UI_BLUR,
-                HintText = EzSettingsStrings.MATERIAL_UI_BLUR_TOOLTIP,
-                Current = ezConfig.GetBindable<double>(Ez2Setting.MaterialUiBlur),
-                KeyboardStep = 1,
-            })
-            {
-                Keywords = new[] { "acrylic", "blur", "strength", "song select", "ui", "虚化" }
-            });
-
             AddRange(glassItems);
-
-            AddRange(new Drawable[]
-            {
-                new SettingsItemV2(new FormEnumDropdown<EzNotificationBehaviour>
-                {
-                    Caption = EzSettingsStrings.NOTIFICATION_BEHAVIOUR,
-                    HintText = EzSettingsStrings.NOTIFICATION_BEHAVIOUR_TOOLTIP,
-                    Current = ezConfig.GetBindable<EzNotificationBehaviour>(Ez2Setting.NotificationBehaviour),
-                })
-                {
-                    Keywords = new[] { "notification", "toast", "alert", "sound", "ui", "gameplay" }
-                },
-                new SettingsItemV2(new FormEnumDropdown<EzScreenshotAction>
-                {
-                    Caption = EzSettingsStrings.SCREENSHOT_ACTION,
-                    Current = ezConfig.GetBindable<EzScreenshotAction>(Ez2Setting.ScreenshotAction),
-                })
-                {
-                    Keywords = new[] { "screenshot", "clipboard", "capture", "image", "ui" }
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = EzSettingsStrings.HIDE_MAIN_MENU_ONLINE_BANNER,
-                    HintText = EzSettingsStrings.HIDE_MAIN_MENU_ONLINE_BANNER_TOOLTIP,
-                    Current = ezConfig.GetBindable<bool>(Ez2Setting.HideMainMenuOnlineBanner),
-                })
-                {
-                    Keywords = new[] { "main menu", "banner", "news", "advertisement", "ui" }
-                },
-            });
         }
     }
 }

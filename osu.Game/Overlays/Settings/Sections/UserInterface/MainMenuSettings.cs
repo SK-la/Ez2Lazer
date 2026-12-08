@@ -72,6 +72,15 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 }),
                 new SettingsItemV2(new FormCheckBox
                 {
+                    Caption = EzSettingsStrings.HIDE_MAIN_MENU_ONLINE_BANNER,
+                    HintText = EzSettingsStrings.HIDE_MAIN_MENU_ONLINE_BANNER_TOOLTIP,
+                    Current = ezConfig.GetBindable<bool>(Ez2Setting.HideMainMenuOnlineBanner),
+                })
+                {
+                    Keywords = new[] { "main menu", "banner", "news", "advertisement", "ui" }
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
                     Caption = UserInterfaceStrings.InterfaceVoices,
                     Current = config.GetBindable<bool>(OsuSetting.MenuVoice)
                 })

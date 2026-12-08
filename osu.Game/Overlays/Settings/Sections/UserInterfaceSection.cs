@@ -27,8 +27,10 @@ namespace osu.Game.Overlays.Settings.Sections
                 new GeneralSettings(),
                 new EzUIFontSettings(),
                 new MainMenuSettings(),
-                new SongSelectSettings(),
                 new EzAtmosphereSettings(),
+                new EzUISettings(),
+                new EzPetSettings(),
+                new SongSelectSettings(),
             };
         }
     }
