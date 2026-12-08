@@ -3,6 +3,7 @@
 
 using System;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 
 namespace osu.Game.EzOsuGame.Configuration
 {
@@ -13,6 +14,9 @@ namespace osu.Game.EzOsuGame.Configuration
         Underwater,
         OvercastRain,
         UnderwaterLightCurtain,
+        RisingParticles,
+        Fireflies,
+        RainOnWater,
     }
 
     public sealed class AtmosphereConfig
@@ -127,10 +131,107 @@ namespace osu.Game.EzOsuGame.Configuration
             MaxValue = 1,
         };
 
+        public BindableNumber<double> RisingParticlesDensity { get; } = new BindableDouble(0.35)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> RisingParticlesSwayAmplitude { get; } = new BindableDouble(16)
+        {
+            MinValue = 0,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> RisingParticlesMinSize { get; } = new BindableDouble(1)
+        {
+            MinValue = 0.5,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> RisingParticlesMaxSize { get; } = new BindableDouble(3.5)
+        {
+            MinValue = 0.5,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> RisingParticlesBreathingAmplitude { get; } = new BindableDouble(0.3)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableColour4 RisingParticlesBaseColour { get; } = new BindableColour4(new Colour4(0.65f, 0.9f, 0.72f, 0.8f));
+
+        public BindableNumber<double> RisingParticlesColourVariation { get; } = new BindableDouble(0.15)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> FirefliesDensity { get; } = new BindableDouble(0.15)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> FirefliesMovementRadius { get; } = new BindableDouble(24)
+        {
+            MinValue = 0,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> FirefliesMinSize { get; } = new BindableDouble(1)
+        {
+            MinValue = 0.5,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> FirefliesMaxSize { get; } = new BindableDouble(3.5)
+        {
+            MinValue = 0.5,
+            MaxValue = 32,
+        };
+
+        public BindableNumber<double> FirefliesBreathingAmplitude { get; } = new BindableDouble(0.7)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableColour4 FirefliesBaseColour { get; } = new BindableColour4(new Colour4(0.95f, 1, 0.45f, 1));
+
+        public BindableNumber<double> FirefliesColourVariation { get; } = new BindableDouble(0.2)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> RainOnWaterDensity { get; } = new BindableDouble(0.35)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> RainOnWaterRippleSize { get; } = new BindableDouble(60)
+        {
+            MinValue = 1,
+            MaxValue = 80,
+        };
+
+        public BindableNumber<double> RainOnWaterRefractionStrength { get; } = new BindableDouble(0.35)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
         internal event Action? Changed;
 
         public AtmosphereConfig()
         {
+            bindParticleSizeRange(RisingParticlesMinSize, RisingParticlesMaxSize);
+            bindParticleSizeRange(FirefliesMinSize, FirefliesMaxSize);
+
             bind(BackgroundEffect);
             bind(BackgroundIntensity);
             bind(MainMenuAtmosphereEnabled);
@@ -151,12 +252,44 @@ namespace osu.Game.EzOsuGame.Configuration
             bind(UnderwaterLightCurtainBrightness);
             bind(UnderwaterLightCurtainFalloff);
             bind(UnderwaterLightCurtainSway);
+            bind(RisingParticlesDensity);
+            bind(RisingParticlesSwayAmplitude);
+            bind(RisingParticlesMinSize);
+            bind(RisingParticlesMaxSize);
+            bind(RisingParticlesBreathingAmplitude);
+            bind(RisingParticlesBaseColour);
+            bind(RisingParticlesColourVariation);
+            bind(FirefliesDensity);
+            bind(FirefliesMovementRadius);
+            bind(FirefliesMinSize);
+            bind(FirefliesMaxSize);
+            bind(FirefliesBreathingAmplitude);
+            bind(FirefliesBaseColour);
+            bind(FirefliesColourVariation);
+            bind(RainOnWaterDensity);
+            bind(RainOnWaterRippleSize);
+            bind(RainOnWaterRefractionStrength);
         }
 
         internal void ApplyDocument(AtmosphereConfigDocument? document) => document?.ApplyTo(this);
 
         private void bind<T>(Bindable<T> bindable) =>
             bindable.BindValueChanged(_ => Changed?.Invoke(), false);
+
+        private static void bindParticleSizeRange(BindableNumber<double> minSize, BindableNumber<double> maxSize)
+        {
+            minSize.BindValueChanged(change =>
+            {
+                if (change.NewValue > maxSize.Value)
+                    maxSize.Value = change.NewValue;
+            }, false);
+
+            maxSize.BindValueChanged(change =>
+            {
+                if (change.NewValue < minSize.Value)
+                    minSize.Value = change.NewValue;
+            }, false);
+        }
     }
 
     internal sealed class AtmosphereConfigDocument
@@ -201,6 +334,40 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public double? UnderwaterLightCurtainSway { get; set; }
 
+        public double? RisingParticlesDensity { get; set; }
+
+        public double? RisingParticlesSwayAmplitude { get; set; }
+
+        public double? RisingParticlesMinSize { get; set; }
+
+        public double? RisingParticlesMaxSize { get; set; }
+
+        public double? RisingParticlesBreathingAmplitude { get; set; }
+
+        public string? RisingParticlesBaseColour { get; set; }
+
+        public double? RisingParticlesColourVariation { get; set; }
+
+        public double? FirefliesDensity { get; set; }
+
+        public double? FirefliesMovementRadius { get; set; }
+
+        public double? FirefliesMinSize { get; set; }
+
+        public double? FirefliesMaxSize { get; set; }
+
+        public double? FirefliesBreathingAmplitude { get; set; }
+
+        public string? FirefliesBaseColour { get; set; }
+
+        public double? FirefliesColourVariation { get; set; }
+
+        public double? RainOnWaterDensity { get; set; }
+
+        public double? RainOnWaterRippleSize { get; set; }
+
+        public double? RainOnWaterRefractionStrength { get; set; }
+
         public static AtmosphereConfigDocument From(AtmosphereConfig config) => new AtmosphereConfigDocument
         {
             BackgroundEffect = config.BackgroundEffect.Value.ToString(),
@@ -223,6 +390,23 @@ namespace osu.Game.EzOsuGame.Configuration
             UnderwaterLightCurtainBrightness = config.UnderwaterLightCurtainBrightness.Value,
             UnderwaterLightCurtainFalloff = config.UnderwaterLightCurtainFalloff.Value,
             UnderwaterLightCurtainSway = config.UnderwaterLightCurtainSway.Value,
+            RisingParticlesDensity = config.RisingParticlesDensity.Value,
+            RisingParticlesSwayAmplitude = config.RisingParticlesSwayAmplitude.Value,
+            RisingParticlesMinSize = config.RisingParticlesMinSize.Value,
+            RisingParticlesMaxSize = config.RisingParticlesMaxSize.Value,
+            RisingParticlesBreathingAmplitude = config.RisingParticlesBreathingAmplitude.Value,
+            RisingParticlesBaseColour = config.RisingParticlesBaseColour.Value.ToHex(),
+            RisingParticlesColourVariation = config.RisingParticlesColourVariation.Value,
+            FirefliesDensity = config.FirefliesDensity.Value,
+            FirefliesMovementRadius = config.FirefliesMovementRadius.Value,
+            FirefliesMinSize = config.FirefliesMinSize.Value,
+            FirefliesMaxSize = config.FirefliesMaxSize.Value,
+            FirefliesBreathingAmplitude = config.FirefliesBreathingAmplitude.Value,
+            FirefliesBaseColour = config.FirefliesBaseColour.Value.ToHex(),
+            FirefliesColourVariation = config.FirefliesColourVariation.Value,
+            RainOnWaterDensity = config.RainOnWaterDensity.Value,
+            RainOnWaterRippleSize = config.RainOnWaterRippleSize.Value,
+            RainOnWaterRefractionStrength = config.RainOnWaterRefractionStrength.Value,
         };
 
         public void ApplyTo(AtmosphereConfig config)
@@ -247,11 +431,43 @@ namespace osu.Game.EzOsuGame.Configuration
             config.UnderwaterLightCurtainBrightness.Value = UnderwaterLightCurtainBrightness ?? config.UnderwaterLightCurtainBrightness.Value;
             config.UnderwaterLightCurtainFalloff.Value = UnderwaterLightCurtainFalloff ?? config.UnderwaterLightCurtainFalloff.Value;
             config.UnderwaterLightCurtainSway.Value = UnderwaterLightCurtainSway ?? config.UnderwaterLightCurtainSway.Value;
+            config.RisingParticlesDensity.Value = RisingParticlesDensity ?? config.RisingParticlesDensity.Value;
+            config.RisingParticlesSwayAmplitude.Value = RisingParticlesSwayAmplitude ?? config.RisingParticlesSwayAmplitude.Value;
+            config.RisingParticlesMinSize.Value = RisingParticlesMinSize ?? config.RisingParticlesMinSize.Value;
+            config.RisingParticlesMaxSize.Value = RisingParticlesMaxSize ?? config.RisingParticlesMaxSize.Value;
+            config.RisingParticlesBreathingAmplitude.Value = RisingParticlesBreathingAmplitude ?? config.RisingParticlesBreathingAmplitude.Value;
+            config.RisingParticlesBaseColour.Value = parseColour(RisingParticlesBaseColour, config.RisingParticlesBaseColour.Value);
+            config.RisingParticlesColourVariation.Value = RisingParticlesColourVariation ?? config.RisingParticlesColourVariation.Value;
+            config.FirefliesDensity.Value = FirefliesDensity ?? config.FirefliesDensity.Value;
+            config.FirefliesMovementRadius.Value = FirefliesMovementRadius ?? config.FirefliesMovementRadius.Value;
+            config.FirefliesMinSize.Value = FirefliesMinSize ?? config.FirefliesMinSize.Value;
+            config.FirefliesMaxSize.Value = FirefliesMaxSize ?? config.FirefliesMaxSize.Value;
+            config.FirefliesBreathingAmplitude.Value = FirefliesBreathingAmplitude ?? config.FirefliesBreathingAmplitude.Value;
+            config.FirefliesBaseColour.Value = parseColour(FirefliesBaseColour, config.FirefliesBaseColour.Value);
+            config.FirefliesColourVariation.Value = FirefliesColourVariation ?? config.FirefliesColourVariation.Value;
+            config.RainOnWaterDensity.Value = RainOnWaterDensity ?? config.RainOnWaterDensity.Value;
+            config.RainOnWaterRippleSize.Value = RainOnWaterRippleSize ?? config.RainOnWaterRippleSize.Value;
+            config.RainOnWaterRefractionStrength.Value = RainOnWaterRefractionStrength ?? config.RainOnWaterRefractionStrength.Value;
         }
 
         private static AtmosphereEffect parseEffect(string? value) =>
             Enum.TryParse(value, out AtmosphereEffect effect) && Enum.IsDefined(effect)
                 ? effect
                 : AtmosphereEffect.None;
+
+        private static Colour4 parseColour(string? value, Colour4 fallback)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return fallback;
+
+            try
+            {
+                return Colour4.FromHex(value);
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
     }
 }

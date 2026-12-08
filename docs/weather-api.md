@@ -4,13 +4,17 @@
 
 ## 当前状态
 
-天气着色器及 `WeatherEffectContainer` 位于 `ez2lazer-framework`。Ez2Lazer 目前提供背景与 Playfield 的手动视觉效果入口。框架组件只对调用方提供的子树绘制视觉效果；它不请求天气数据、不选择或调度天气、不保存用户设置，也不实现玩法判定。Ez2Lazer
+天气着色器及 `WeatherEffectContainer` 位于 `ez2lazer-framework`。Ez2Lazer 目前提供背景与 Playfield
+的手动视觉效果入口。框架组件只对调用方提供的子树绘制视觉效果；它不请求天气数据、不选择或调度天气、不保存用户设置，也不实现玩法判定。Ez2Lazer
 决定何时启用效果、包裹哪个场景子树，并显式设置玩法范围。框架说明见本地相邻仓库的 [
 `weather-effects.md`](../../ez2lazer-framework/docs/weather-effects.md)。
 
-天气设置位于 Ez 设置的“天气环境”分组，背景与 Playfield 效果默认关闭，可分别选择效果、强度和动画速度。关闭“主界面也使用背景天气”后，选歌背景仍可应用效果。选择任一非关闭效果后，会显示对应参数微调项；天气类型参数由背景和 Playfield 共用，Playfield 效果只作用于 `DrawableRuleset` 子树。所有入口均为手动视觉效果，不会读取天气预报或影响判定、分数与回放。
+氛围设置位于 Ez 设置“用户界面”分组末尾，背景与 Playfield
+效果默认关闭，可分别选择效果、强度和动画速度。关闭“主界面也使用背景氛围”后，选歌背景仍可应用效果。选择任一非关闭效果后，会显示对应参数微调项；效果参数由背景和
+Playfield 共用，Playfield 效果只作用于 `DrawableRuleset` 子树。所有入口均为手动视觉效果，不会读取天气预报或影响判定、分数与回放。
 
-框架目前提供 `DesertHeat`、`Underwater`、`OvercastRain`、`UnderwaterLightCurtain` 等效果，以及 `Intensity`、`AnimationSpeed`、
+框架目前提供 `DesertHeat`、`Underwater`、`OvercastRain`、`UnderwaterLightCurtain`、`RisingParticles`、`Fireflies`、
+`RainOnWater` 等效果，以及 `Intensity`、`AnimationSpeed`、
 `PreviewTime`、`Scope` 等参数。它们是渲染效果，不是气象类别；例如水下效果不应自动解释为当地天气。接入时应确认所用 framework
 版本的接口与参数范围，并在 update 线程修改容器属性。
 

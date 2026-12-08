@@ -146,6 +146,33 @@ namespace osu.Game.EzOsuGame.Overlays
                     createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_LIGHT_CURTAIN_FALLOFF, atmosphere.UnderwaterLightCurtainFalloff, 0.1f, "light curtain", "falloff"),
                     createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_LIGHT_CURTAIN_SWAY, atmosphere.UnderwaterLightCurtainSway, 0.01f, "light curtain", "sway"),
                 }),
+                (AtmosphereEffect.RisingParticles, new SettingsItemV2[]
+                {
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_DENSITY, atmosphere.RisingParticlesDensity, 0.01f, "rising particles", "density"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_SWAY_AMPLITUDE, atmosphere.RisingParticlesSwayAmplitude, 1, "rising particles", "sway"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_MIN_SIZE, atmosphere.RisingParticlesMinSize, 0.5f, "rising particles", "minimum size"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_MAX_SIZE, atmosphere.RisingParticlesMaxSize, 0.5f, "rising particles", "maximum size"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_BREATHING, atmosphere.RisingParticlesBreathingAmplitude, 0.01f, "rising particles", "breathing"),
+                    createScopedAtmosphereColour(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_BASE_COLOUR, atmosphere.RisingParticlesBaseColour, "rising particles", "base colour"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RISING_PARTICLES_COLOUR_VARIATION, atmosphere.RisingParticlesColourVariation, 0.01f, "rising particles",
+                        "colour variation"),
+                }),
+                (AtmosphereEffect.Fireflies, new SettingsItemV2[]
+                {
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_DENSITY, atmosphere.FirefliesDensity, 0.01f, "fireflies", "density"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_MOVEMENT_RADIUS, atmosphere.FirefliesMovementRadius, 1, "fireflies", "movement radius"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_MIN_SIZE, atmosphere.FirefliesMinSize, 0.5f, "fireflies", "minimum size"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_MAX_SIZE, atmosphere.FirefliesMaxSize, 0.5f, "fireflies", "maximum size"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_BREATHING, atmosphere.FirefliesBreathingAmplitude, 0.01f, "fireflies", "breathing"),
+                    createScopedAtmosphereColour(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_BASE_COLOUR, atmosphere.FirefliesBaseColour, "fireflies", "base colour"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_FIREFLIES_COLOUR_VARIATION, atmosphere.FirefliesColourVariation, 0.01f, "fireflies", "colour variation"),
+                }),
+                (AtmosphereEffect.RainOnWater, new SettingsItemV2[]
+                {
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RAIN_ON_WATER_DENSITY, atmosphere.RainOnWaterDensity, 0.01f, "rain on water", "density"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RAIN_ON_WATER_RIPPLE_SIZE, atmosphere.RainOnWaterRippleSize, 1, "rain on water", "ripple size"),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RAIN_ON_WATER_REFRACTION, atmosphere.RainOnWaterRefractionStrength, 0.01f, "rain on water", "refraction"),
+                }),
             };
         }
 
@@ -164,6 +191,19 @@ namespace osu.Game.EzOsuGame.Overlays
         {
             LocalisableString scopedCaption = LocalisableString.Interpolate($"{scope} · {caption}");
             return createAtmosphereSlider(scopedCaption, current, keyboardStep, keywords);
+        }
+
+        private static SettingsItemV2 createScopedAtmosphereColour(LocalisableString scope, LocalisableString caption, Bindable<Colour4> current, params string[] keywords)
+        {
+            LocalisableString scopedCaption = LocalisableString.Interpolate($"{scope} · {caption}");
+            return new SettingsItemV2(new EzFormColour
+            {
+                Caption = scopedCaption,
+                Current = current,
+            })
+            {
+                Keywords = keywords,
+            };
         }
 
         private static SettingsItemV2 createAtmosphereSlider(LocalisableString caption, Bindable<double> current, float keyboardStep, params string[] keywords) => new SettingsItemV2(
@@ -187,6 +227,9 @@ namespace osu.Game.EzOsuGame.Overlays
             AtmosphereEffect.Underwater => EzSettingsStrings.ATMOSPHERE_EFFECT_UNDERWATER,
             AtmosphereEffect.OvercastRain => EzSettingsStrings.ATMOSPHERE_EFFECT_OVERCAST_RAIN,
             AtmosphereEffect.UnderwaterLightCurtain => EzSettingsStrings.ATMOSPHERE_EFFECT_LIGHT_CURTAIN,
+            AtmosphereEffect.RisingParticles => EzSettingsStrings.ATMOSPHERE_EFFECT_RISING_PARTICLES,
+            AtmosphereEffect.Fireflies => EzSettingsStrings.ATMOSPHERE_EFFECT_FIREFLIES,
+            AtmosphereEffect.RainOnWater => EzSettingsStrings.ATMOSPHERE_EFFECT_RAIN_ON_WATER,
             _ => base.GenerateItemText(item),
         };
     }

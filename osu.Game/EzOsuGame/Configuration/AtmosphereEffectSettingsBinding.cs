@@ -96,6 +96,32 @@ namespace osu.Game.EzOsuGame.Configuration
                 Falloff = (float)config.UnderwaterLightCurtainFalloff.Value,
                 Sway = (float)config.UnderwaterLightCurtainSway.Value,
             };
+            atmosphereContainer.RisingParticles = RisingParticlesSettings.Default with
+            {
+                Density = (float)config.RisingParticlesDensity.Value,
+                SwayAmplitude = (float)config.RisingParticlesSwayAmplitude.Value,
+                MinSize = (float)config.RisingParticlesMinSize.Value,
+                MaxSize = (float)config.RisingParticlesMaxSize.Value,
+                BreathingAmplitude = (float)config.RisingParticlesBreathingAmplitude.Value,
+                BaseColour = config.RisingParticlesBaseColour.Value,
+                ColourVariation = (float)config.RisingParticlesColourVariation.Value,
+            };
+            atmosphereContainer.Fireflies = FirefliesSettings.Default with
+            {
+                Density = (float)config.FirefliesDensity.Value,
+                MovementRadius = (float)config.FirefliesMovementRadius.Value,
+                MinSize = (float)config.FirefliesMinSize.Value,
+                MaxSize = (float)config.FirefliesMaxSize.Value,
+                BreathingAmplitude = (float)config.FirefliesBreathingAmplitude.Value,
+                BaseColour = config.FirefliesBaseColour.Value,
+                ColourVariation = (float)config.FirefliesColourVariation.Value,
+            };
+            atmosphereContainer.RainOnWater = RainOnWaterSettings.Default with
+            {
+                Density = (float)config.RainOnWaterDensity.Value,
+                RippleSize = (float)config.RainOnWaterRippleSize.Value,
+                RefractionStrength = (float)config.RainOnWaterRefractionStrength.Value,
+            };
         }
 
         private static FrameworkAtmosphereEffect toFrameworkEffect(AtmosphereEffect effect) => effect switch
@@ -105,6 +131,9 @@ namespace osu.Game.EzOsuGame.Configuration
             AtmosphereEffect.Underwater => FrameworkAtmosphereEffect.Underwater,
             AtmosphereEffect.OvercastRain => FrameworkAtmosphereEffect.OvercastRain,
             AtmosphereEffect.UnderwaterLightCurtain => FrameworkAtmosphereEffect.UnderwaterLightCurtain,
+            AtmosphereEffect.RisingParticles => FrameworkAtmosphereEffect.RisingParticles,
+            AtmosphereEffect.Fireflies => FrameworkAtmosphereEffect.Fireflies,
+            AtmosphereEffect.RainOnWater => FrameworkAtmosphereEffect.RainOnWater,
             _ => FrameworkAtmosphereEffect.None,
         };
     }

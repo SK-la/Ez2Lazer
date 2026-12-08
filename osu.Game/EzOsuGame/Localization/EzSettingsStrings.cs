@@ -154,6 +154,15 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_LIGHT_CURTAIN =
             new EzLocalizationManager.EzLocalisableString("深海光幕", "Underwater light curtain");
 
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_RISING_PARTICLES =
+            new EzLocalizationManager.EzLocalisableString("上升粒子", "Rising particles");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_FIREFLIES =
+            new EzLocalizationManager.EzLocalisableString("萤火虫", "Fireflies");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_RAIN_ON_WATER =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪", "Rain on water");
+
         public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_EFFECT =
             new EzLocalizationManager.EzLocalisableString("Playfield 氛围效果", "Playfield atmosphere effect");
 
@@ -205,6 +214,57 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_LIGHT_CURTAIN_SWAY =
             new EzLocalizationManager.EzLocalisableString("深海光幕摆动", "Light curtain sway");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("上升粒子密度", "Rising particle density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_SWAY_AMPLITUDE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子摆动幅度", "Rising particle sway amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_MIN_SIZE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子最小尺寸", "Rising particle minimum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_MAX_SIZE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子最大尺寸", "Rising particle maximum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_BREATHING =
+            new EzLocalizationManager.EzLocalisableString("上升粒子呼吸幅度", "Rising particle breathing amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_BASE_COLOUR =
+            new EzLocalizationManager.EzLocalisableString("上升粒子基础颜色", "Rising particle base colour");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_COLOUR_VARIATION =
+            new EzLocalizationManager.EzLocalisableString("上升粒子颜色变化", "Rising particle colour variation");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("萤火虫密度", "Firefly density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MOVEMENT_RADIUS =
+            new EzLocalizationManager.EzLocalisableString("萤火虫移动半径", "Firefly movement radius");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MIN_SIZE =
+            new EzLocalizationManager.EzLocalisableString("萤火虫最小尺寸", "Firefly minimum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MAX_SIZE =
+            new EzLocalizationManager.EzLocalisableString("萤火虫最大尺寸", "Firefly maximum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_BREATHING =
+            new EzLocalizationManager.EzLocalisableString("萤火虫呼吸幅度", "Firefly breathing amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_BASE_COLOUR =
+            new EzLocalizationManager.EzLocalisableString("萤火虫基础颜色", "Firefly base colour");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_COLOUR_VARIATION =
+            new EzLocalizationManager.EzLocalisableString("萤火虫颜色变化", "Firefly colour variation");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪密度", "Water ripple density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_RIPPLE_SIZE =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪尺寸", "Water ripple size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_REFRACTION =
+            new EzLocalizationManager.EzLocalisableString("水面折射强度", "Water refraction strength");
 
         public static readonly EzLocalizationManager.EzLocalisableString HIDE_MAIN_MENU_ONLINE_BANNER =
             new EzLocalizationManager.EzLocalisableString("屏蔽主界面底部新闻广告", "Hide main menu bottom news banner");
