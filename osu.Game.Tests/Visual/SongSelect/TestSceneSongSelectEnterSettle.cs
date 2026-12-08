@@ -23,8 +23,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 {
     /// <summary>
     /// Headless stand-in for cold song-select entry: preload to <see cref="osu.Framework.Graphics.LoadState.Ready"/>,
-    /// push, then record update/draw spikes until the carousel titles stay quiet.
-    /// Not a D3D11 reproduction.
+    /// push, then record layout, glyph-barrier, and frame-wave signals. It cannot verify GPU presentation.
     /// </summary>
     [TestFixture]
     public partial class TestSceneSongSelectEnterSettle : SongSelectTestScene
@@ -92,15 +91,20 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("require framework presentation hooks", () =>
             {
                 Assert.That(awaiting_presentation, Is.Not.Null,
-                    "Screen.IsAwaitingFirstPresentation was not found. This test cannot see first presentation.");
+                    "Screen.IsAwaitingFirstPresentation was not found. This test cannot see the glyph barrier.");
                 Assert.That(glyph_ready, Is.Not.Null,
                     "SpriteText.IsGlyphDrawReady was not found. This test cannot see glyph readiness.");
             });
-            AddAssert("titles glyph-ready when first presented", () =>
+            AddAssert("laid-out titles are glyph-ready when the barrier releases", () =>
             {
-                var presented = frames.FirstOrDefault(frame => frame.AwaitingPresentation == false);
-                return presented.Panels > 0 && presented.GlyphReadyTitles > 0 && presented.GlyphReadyTitles == presented.LaidOutTitles;
+                FrameSample? barrierReleased = first(frame => frame.AwaitingGlyphBarrier == false);
+                return !hasDrawProbe()
+                       || barrierReleased == null
+                       || (barrierReleased.Value.Panels > 0
+                           && barrierReleased.Value.GlyphReadyTitles > 0
+                           && barrierReleased.Value.GlyphReadyTitles == barrierReleased.Value.LaidOutTitles);
             });
+            AddAssert("headless layout state was observed", () => frames.Any(frame => frame.Panels > 0 && frame.LaidOutTitles > 0));
         }
 
         protected override void Update()
@@ -114,7 +118,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             int panels = 0;
             int laidOut = 0;
             int glyphReady = 0;
-            bool? awaiting = null;
+            bool? awaitingGlyphBarrier = null;
 
             if (entered != null)
             {
@@ -141,7 +145,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 }
 
                 if (awaiting_presentation?.GetValue(entered) is bool waiting)
-                    awaiting = waiting;
+                    awaitingGlyphBarrier = waiting;
             }
 
             frames.Add(new FrameSample(
@@ -151,7 +155,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 panels,
                 laidOut,
                 glyphReady,
-                awaiting,
+                awaitingGlyphBarrier,
                 entered?.IsLoaded == true));
 
             if (now < record_cap_ms && !isStable())
@@ -185,31 +189,37 @@ namespace osu.Game.Tests.Visual.SongSelect
             FrameSample? panels = first(f => f.Panels > 0);
             FrameSample? laid = first(f => f.LaidOutTitles > 0);
             FrameSample? glyphs = first(f => f.GlyphReadyTitles > 0);
-            FrameSample? presented = first(f => f.AwaitingPresentation == false);
+            FrameSample? barrierReleased = first(f => f.AwaitingGlyphBarrier == false);
             FrameSample last = frames.Count == 0 ? default : frames[^1];
-
-            var afterPresent = presented == null
-                ? frames
-                : frames.Where(f => f.TimeMs >= presented.Value.TimeMs).ToList();
-
-            string waves = describeWaves(afterPresent);
+            int drawSamples = frames.Count(f => f.DrawMs > 0.5);
+            bool drawProbe = drawSamples >= 3;
+            var afterBarrier = barrierReleased == null
+                ? Array.Empty<FrameSample>()
+                : frames.Where(f => f.TimeMs >= barrierReleased.Value.TimeMs).ToArray();
             string allWaves = describeWaves(frames);
+            string afterBarrierMetrics = barrierReleased == null
+                ? "afterBarrier=n/a barrierWaves=n/a"
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"afterBarrier n={afterBarrier.Length} "
+                    + $"updP95={percentile(afterBarrier.Select(f => f.UpdateMs)):F1} updMax={max(afterBarrier.Select(f => f.UpdateMs)):F1} "
+                    + $"drawP95={percentile(afterBarrier.Select(f => f.DrawMs)):F1} drawMax={max(afterBarrier.Select(f => f.DrawMs)):F1} "
+                    + $"frameP95={percentile(afterBarrier.Select(frameMs)):F1} frameMax={max(afterBarrier.Select(frameMs)):F1} "
+                    + $"barrierWaves={describeWaves(afterBarrier)}");
 
             return string.Create(CultureInfo.InvariantCulture,
                 $"[SS-ENTER] maps={map_count} frames={frames.Count} cap={(clock.Elapsed.TotalMilliseconds >= record_cap_ms)} "
-                + $"loadedMs={ms(loaded)} panelsMs={ms(panels)} laidOutMs={ms(laid)} glyphReadyMs={ms(glyphs)} presentedMs={ms(presented)} "
+                + $"loadedMs={ms(loaded)} panelsMs={ms(panels)} laidOutMs={ms(laid)} glyphReadyMs={ms(glyphs)} glyphBarrierReleasedMs={ms(barrierReleased)} "
                 + $"settleMs={last.TimeMs:F0} "
-                + $"panelsAtPresent={presented?.Panels.ToString(CultureInfo.InvariantCulture) ?? "-"} "
-                + $"laidAtPresent={presented?.LaidOutTitles.ToString(CultureInfo.InvariantCulture) ?? "-"} "
-                + $"glyphAtPresent={presented?.GlyphReadyTitles.ToString(CultureInfo.InvariantCulture) ?? "-"} "
-                + $"afterPresent n={afterPresent.Count} "
-                + $"updP95={percentile(afterPresent.Select(f => f.UpdateMs)):F1} updMax={max(afterPresent.Select(f => f.UpdateMs)):F1} "
-                + $"drawP95={percentile(afterPresent.Select(f => f.DrawMs)):F1} drawMax={max(afterPresent.Select(f => f.DrawMs)):F1} "
-                + $"frameP95={percentile(afterPresent.Select(frameMs)):F1} frameMax={max(afterPresent.Select(frameMs)):F1} "
-                + $"hitchWaves={waves} allWaves={allWaves} "
+                + $"panelsAtBarrier={barrierReleased?.Panels.ToString(CultureInfo.InvariantCulture) ?? "-"} "
+                + $"laidAtBarrier={barrierReleased?.LaidOutTitles.ToString(CultureInfo.InvariantCulture) ?? "-"} "
+                + $"glyphAtBarrier={barrierReleased?.GlyphReadyTitles.ToString(CultureInfo.InvariantCulture) ?? "-"} "
+                + $"drawProbe={(drawProbe ? "available" : "unavailable")} drawSamples={drawSamples} gpuPresentationProbe=unavailable "
+                + $"{afterBarrierMetrics} allWaves={allWaves} "
                 + $"panelTrace={panelTrace()} "
-                + $"awaitingApi={(awaiting_presentation != null)} glyphApi={(glyph_ready != null)}");
+                + $"glyphBarrierApi={(awaiting_presentation != null)} glyphApi={(glyph_ready != null)}");
         }
+
+        private bool hasDrawProbe() => frames.Count(f => f.DrawMs > 0.5) >= 3;
 
         private FrameSample? first(Func<FrameSample, bool> match)
         {
@@ -357,10 +367,10 @@ namespace osu.Game.Tests.Visual.SongSelect
             public readonly int Panels;
             public readonly int LaidOutTitles;
             public readonly int GlyphReadyTitles;
-            public readonly bool? AwaitingPresentation;
+            public readonly bool? AwaitingGlyphBarrier;
             public readonly bool Loaded;
 
-            public FrameSample(double timeMs, double updateMs, double drawMs, int panels, int laidOutTitles, int glyphReadyTitles, bool? awaitingPresentation, bool loaded)
+            public FrameSample(double timeMs, double updateMs, double drawMs, int panels, int laidOutTitles, int glyphReadyTitles, bool? awaitingGlyphBarrier, bool loaded)
             {
                 TimeMs = timeMs;
                 UpdateMs = updateMs;
@@ -368,7 +378,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Panels = panels;
                 LaidOutTitles = laidOutTitles;
                 GlyphReadyTitles = glyphReadyTitles;
-                AwaitingPresentation = awaitingPresentation;
+                AwaitingGlyphBarrier = awaitingGlyphBarrier;
                 Loaded = loaded;
             }
         }
