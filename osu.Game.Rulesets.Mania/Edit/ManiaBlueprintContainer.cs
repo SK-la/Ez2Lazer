@@ -8,6 +8,7 @@ using osu.Game.Rulesets.Edit;
 using osu.Game.Rulesets.Edit.Tools;
 using osu.Game.Rulesets.Mania.Edit.Blueprints;
 using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Screens.Edit.Compose.Components;
 using osuTK;
@@ -69,6 +70,12 @@ namespace osu.Game.Rulesets.Mania.Edit
         {
             holdHandleDragDeferred = e.Button == MouseButton.Left && shouldDeferHoldHandleDrag(e.ScreenSpaceMouseDownPosition);
 
+            if (!holdHandleDragDeferred && e.Button == MouseButton.Left && CurrentTool is SelectTool
+                && Composer.Playfield.GetColumnByPosition(e.ScreenSpaceMouseDownPosition) is Column column)
+            {
+                Composer.SelectPlayfieldCell(column, e.ScreenSpaceMouseDownPosition);
+            }
+
             return !holdHandleDragDeferred && base.OnMouseDown(e);
         }
 
@@ -87,16 +94,16 @@ namespace osu.Game.Rulesets.Mania.Edit
         {
             var content = Composer.PlayfieldContent;
 
-                Vector2? mouse = GetContainingInputManager()?.CurrentState.Mouse.Position;
+            Vector2? mouse = GetContainingInputManager()?.CurrentState.Mouse.Position;
 
-                // Ctrl+A acts on the region the pointer is over, matching the playfield's own behaviour of acting on what is
-                // in front of the user rather than on a hidden selection. A dock selection left behind by earlier work
-                // must not redirect the playfield's Ctrl+A.
-                if (content != null && mouse != null && content.ContainsExtensionColumns(mouse.Value))
-                {
-                    content.ExtensionOverlay.SelectAllNotes();
-                    return;
-                }
+            // Ctrl+A acts on the region the pointer is over, matching the playfield's own behaviour of acting on what is
+            // in front of the user rather than on a hidden selection. A dock selection left behind by earlier work
+            // must not redirect the playfield's Ctrl+A.
+            if (content != null && mouse != null && content.ContainsExtensionColumns(mouse.Value))
+            {
+                content.ExtensionOverlay.SelectAllNotes();
+                return;
+            }
 
             base.SelectAll();
         }
