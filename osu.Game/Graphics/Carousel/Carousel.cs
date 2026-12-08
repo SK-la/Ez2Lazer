@@ -963,17 +963,18 @@ namespace osu.Game.Graphics.Carousel
 
             updateVisibleBounds();
 
+            // 进场后这几帧自己倒数。只在选中项失效时才减的话，计数会留着，之后用户切歌也会被立刻滚过去。
+            bool immediateEntryScroll = initialImmediateScrollUpdates > 0;
+            if (immediateEntryScroll)
+                initialImmediateScrollUpdates--;
+
             if (!selectionValid.IsValid)
             {
                 refreshAfterSelection();
 
                 // 选中项变了就滚过去。只有高度变化时留下用户自己滚到的位置。
-                // 进选歌后的前几次布局失效也立刻滚，避免动画滚动在画面出来之后再换一批面板。
                 if (centreOnSelection || !Scroll.UserScrolling)
-                    ScrollToSelection(immediate: initialImmediateScrollUpdates > 0);
-
-                if (initialImmediateScrollUpdates > 0)
-                    initialImmediateScrollUpdates--;
+                    ScrollToSelection(immediate: immediateEntryScroll);
 
                 centreOnSelection = false;
                 selectionValid.Validate();
@@ -1106,7 +1107,7 @@ namespace osu.Game.Graphics.Carousel
 
         private void updateVisibleBounds()
         {
-            float height = DrawHeight > 1 ? DrawHeight : 1080;
+            float height = DrawHeight;
 
             visibleBottomBound = (float)(Scroll.Current + height + BleedBottom);
             visibleUpperBound = (float)(Scroll.Current - BleedTop);

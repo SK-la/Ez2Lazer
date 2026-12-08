@@ -1223,6 +1223,10 @@ namespace osu.Game.Screens.Select
             if (initialCarouselFilterBound || pendingInitialCriteria == null)
                 return;
 
+            // 高度还没排出来时用真实值，不能拿一个假的屏幕高度去居中。下一帧布局有效后再绑首屏。
+            if (carousel.DrawHeight <= 1)
+                return;
+
             // Consume the main-menu enter defer. The initial filter itself is no longer scheduled.
             onEzGetFilterScheduleDelay(true);
 

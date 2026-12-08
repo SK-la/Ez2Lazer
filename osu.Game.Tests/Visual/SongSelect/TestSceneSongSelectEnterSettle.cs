@@ -89,7 +89,15 @@ namespace osu.Game.Tests.Visual.SongSelect
             });
 
             AddAssert("report written", () => report.Contains("[SS-ENTER]", StringComparison.Ordinal));
-            AddAssert("cold title laid out", () => frames.Any(f => f.LaidOutTitles > 0));
+            AddStep("require framework presentation hooks", () =>
+            {
+                Assert.That(awaiting_presentation, Is.Not.Null,
+                    "Screen.IsAwaitingFirstPresentation was not found. This test cannot see first presentation.");
+                Assert.That(glyph_ready, Is.Not.Null,
+                    "SpriteText.IsGlyphDrawReady was not found. This test cannot see glyph readiness.");
+            });
+            AddAssert("panels and titles ready when first shown", () =>
+                frames.Any(frame => frame.AwaitingPresentation == false && frame.Panels > 0 && frame.LaidOutTitles > 0));
         }
 
         protected override void Update()
