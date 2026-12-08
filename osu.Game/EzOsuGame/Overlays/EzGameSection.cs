@@ -46,7 +46,6 @@ namespace osu.Game.EzOsuGame.Overlays
             subsections = new SettingsSubsection[]
             {
                 new EzUISettings(),
-                new EzWeatherSettings(),
                 new EzPetSettings(),
                 new EzGameplaySettings(),
                 new EzEditorSettings(),
