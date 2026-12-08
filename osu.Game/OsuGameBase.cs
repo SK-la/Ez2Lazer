@@ -759,6 +759,7 @@ namespace osu.Game
                 ? new DevelopmentOsuConfigManager(Storage)
                 : new OsuConfigManager(Storage);
 
+            host.ExternalFrameRateLimitControl = true;
             host.ExceptionThrown += onExceptionThrown;
         }
 
