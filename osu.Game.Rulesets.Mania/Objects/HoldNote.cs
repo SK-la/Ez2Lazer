@@ -23,6 +23,8 @@ namespace osu.Game.Rulesets.Mania.Objects
     /// </summary>
     public class HoldNote : ManiaHitObject, IHasDuration
     {
+        public override bool IsAutoplayPressable => true;
+
         public double EndTime
         {
             get => StartTime + Duration;

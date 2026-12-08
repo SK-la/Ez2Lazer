@@ -10,6 +10,7 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
@@ -487,6 +488,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                                 return;
                             }
                         }
+                    }
+                    else if (target is ManiaModBombDrop.BombNote bomb)
+                    {
+                        bomb.WasTriggered = true;
+                        result = bomb.ShouldMissOnPress ? HitResult.Miss : HitResult.Poor;
                     }
                     else if (bms != null && target.HitWindows is ManiaHitWindows bmsWindows)
                     {
@@ -1777,11 +1783,16 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             => eventTime - target.GetEndTime();
 
         /// <summary>
-        /// 被动 / 强制 Miss 落判时该用的档位：StableClassic 的 LN 头绑定 <c>IgnoreJudgement</c>，
-        /// 只能落 Ignore 档位（与局内头判定的降级一致），否则统计里会多出一枚假的 Miss。
+        /// 被动 / 强制落判时使用的结果。炸弹用中性的 Poor 收束判定，不把未触发炸弹计为 Miss。
+        /// StableClassic 的 LN 头绑定 <c>IgnoreJudgement</c>，只能落 Ignore 档位。
         /// </summary>
         internal static HitResult ResolveForcedMissResult(HitObject target, EzEnumJudgeMode judgeMode)
-            => target is HeadNote && StableClassicJudgeModeJudgement.IsSelected(judgeMode) ? HitResult.IgnoreMiss : HitResult.Miss;
+            => target switch
+            {
+                ManiaModBombDrop.BombNote => HitResult.Poor,
+                HeadNote when StableClassicJudgeModeJudgement.IsSelected(judgeMode) => HitResult.IgnoreMiss,
+                _ => HitResult.Miss
+            };
 
         internal static double ResolveMissStoredOffset(
             HitObject target,

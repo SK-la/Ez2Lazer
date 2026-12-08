@@ -11,6 +11,8 @@ namespace osu.Game.Rulesets.Mania.Objects
     /// </summary>
     public class Note : ManiaHitObject
     {
+        public override bool IsAutoplayPressable => true;
+
         public override Judgement CreateJudgement() => new ManiaJudgement();
     }
 }

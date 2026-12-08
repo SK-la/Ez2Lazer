@@ -8,11 +8,13 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Tests.Beatmaps;
 
 namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
 {
@@ -40,6 +42,50 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             Assert.That(hitEvents.Single(e => e.HitObject.StartTime == 1000).Result.IsHit(), Is.True);
             Assert.That(hitEvents.Single(e => e.HitObject.StartTime == 2000).Result.IsHit(), Is.True);
             Assert.That(hitEvents, Has.All.Matches<HitEvent>(e => e.GameplayRate != null));
+        }
+
+        [Test]
+        public void TestUntriggeredBombCompletesWithoutMiss()
+        {
+            var (score, beatmap, environment) = LazerTapReplayFixtures.CreateTwoNoteColumnTap();
+            var bomb = new ManiaModBombDrop.BombNote { StartTime = 1000, Column = 1 };
+            var testBeatmap = (TestBeatmap)beatmap;
+            var hitObjects = testBeatmap.HitObjects.ToList();
+            hitObjects.Add(bomb);
+            testBeatmap.HitObjects = hitObjects;
+            bomb.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+
+            var hitEvents = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
+            var bombEvent = hitEvents.Single(e => e.HitObject == bomb);
+            var sessionScore = ManiaReplaySession.Run(score, beatmap, environment);
+
+            Assert.That(bombEvent.Result, Is.EqualTo(HitResult.Poor));
+            Assert.That(hitEvents.Count(e => e.Result == HitResult.Miss), Is.Zero);
+            Assert.That(sessionScore.ScoreInfo.Statistics.GetValueOrDefault(HitResult.Miss), Is.Zero);
+            Assert.That(sessionScore.ScoreInfo.Statistics.GetValueOrDefault(HitResult.Poor), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestReplaceBombPressProducesMiss()
+        {
+            var (score, beatmap, environment) = LazerTapReplayFixtures.CreateTwoNoteColumnTap();
+            var bomb = new ManiaModBombDrop.BombNote
+            {
+                StartTime = 1000,
+                Column = 0,
+                ShouldMissOnPress = true
+            };
+            var testBeatmap = (TestBeatmap)beatmap;
+            var hitObjects = testBeatmap.HitObjects.ToList();
+            hitObjects[0] = bomb;
+            testBeatmap.HitObjects = hitObjects;
+            bomb.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+
+            var hitEvents = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
+            var bombEvent = hitEvents.Single(e => e.HitObject == bomb);
+
+            Assert.That(bombEvent.Result, Is.EqualTo(HitResult.Miss));
+            Assert.That(hitEvents.Count(e => e.Result == HitResult.Miss), Is.EqualTo(1));
         }
 
         [Test]

@@ -6,6 +6,7 @@ using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Replays;
 using osu.Game.Rulesets.Replays;
@@ -80,6 +81,17 @@ namespace osu.Game.Rulesets.Mania.Tests
             ClassicAssert.AreEqual(1000 + ManiaAutoGenerator.RELEASE_DELAY, generated.Frames[frame_offset + 1].Time, "Incorrect release time");
             ClassicAssert.True(checkContains(generated.Frames[frame_offset], ManiaAction.Key1, ManiaAction.Key2), "Key1 & Key2 have not been pressed");
             ClassicAssert.False(checkContains(generated.Frames[frame_offset + 1], ManiaAction.Key1, ManiaAction.Key2), "Key1 & Key2 have not been released");
+        }
+
+        [Test]
+        public void TestBombNoteDoesNotGenerateAutoplayInput()
+        {
+            var beatmap = new ManiaBeatmap(new StageDefinition(2));
+            beatmap.HitObjects.Add(new ManiaModBombDrop.BombNote { StartTime = 1000 });
+
+            var generated = new ManiaAutoGenerator(beatmap).Generate();
+
+            ClassicAssert.AreEqual(0, generated.Frames.Count, "Bomb notes must not generate autoplay input");
         }
 
         [Test]

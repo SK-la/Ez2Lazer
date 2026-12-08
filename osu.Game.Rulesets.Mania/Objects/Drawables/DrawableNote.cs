@@ -40,6 +40,8 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
 
         protected virtual bool UseColorization => true;
 
+        protected virtual bool DisplayNotePiece => true;
+
         private Drawable headPiece;
 
         private bool displayColourBound;
@@ -62,8 +64,12 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             var skinnable = new SkinnableDrawable(new ManiaSkinComponentLookup(Component), _ => new DefaultNotePiece())
             {
                 RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y
+                AutoSizeAxes = Axes.Y,
+                Colour = Color4.White
             };
+
+            if (!DisplayNotePiece)
+                skinnable.Colour = Color4.Transparent;
 
             skinnable.OnSkinChanged += updateSnapColour;
             AddInternal(headPiece = skinnable);
@@ -185,6 +191,12 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         {
             if (headPiece == null)
                 return;
+
+            if (!DisplayNotePiece)
+            {
+                headPiece.Colour = Color4.Transparent;
+                return;
+            }
 
             if (!receivesDisplayColour() || noteDisplayTint == null || column == null
                 || headPiece is SkinnableDrawable skin && skinOwnsDisplayColour(skin))
