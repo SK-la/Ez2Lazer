@@ -847,7 +847,7 @@ namespace osu.Game.Screens.Select
         {
             onEzSongSelectEntering(e);
             base.OnEntering(e);
-            setBackgroundWeatherContext(isMainMenu: false);
+            setBackgroundAtmosphereContext(isMainMenu: false);
 
             this.FadeIn();
             onArrivingAtScreen();
@@ -856,7 +856,7 @@ namespace osu.Game.Screens.Select
         public override void OnResuming(ScreenTransitionEvent e)
         {
             base.OnResuming(e);
-            setBackgroundWeatherContext(isMainMenu: false);
+            setBackgroundAtmosphereContext(isMainMenu: false);
 
             this.FadeIn(fade_duration, Easing.OutQuint);
             onArrivingAtScreen();
@@ -1140,10 +1140,10 @@ namespace osu.Game.Screens.Select
 
             return useEzBackground.Value
                 ? new BackgroundScreenDefault()
-                : new BackgroundScreenBeatmap(Beatmap.Value, BackgroundWeatherUsage.SongSelect);
+                : new BackgroundScreenBeatmap(Beatmap.Value, BackgroundAtmosphereUsage.SongSelect);
         }
 
-        private void setBackgroundWeatherContext(bool isMainMenu)
+        private void setBackgroundAtmosphereContext(bool isMainMenu)
         {
             if (CurrentBackgroundScreen is BackgroundScreenDefault background)
                 background.SetMainMenuContext(isMainMenu);

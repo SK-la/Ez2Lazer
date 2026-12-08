@@ -55,11 +55,11 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly EzLocalizationManager.EzLocalisableString EZ_GAMEPLAY_SETTINGS_HEADER = new EzLocalizationManager.EzLocalisableString("Ez Gameplay", "Ez Gameplay");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_ENVIRONMENT_HEADER = new EzLocalizationManager.EzLocalisableString("天气环境", "Weather environment");
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_SETTINGS_HEADER = new EzLocalizationManager.EzLocalisableString("氛围", "Atmosphere");
 
-        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_WEATHER_SCOPE = new EzLocalizationManager.EzLocalisableString("背景", "Background");
+        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_SCOPE = new EzLocalizationManager.EzLocalisableString("背景", "Background");
 
-        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_WEATHER_SCOPE = new EzLocalizationManager.EzLocalisableString("Playfield", "Playfield");
+        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_SCOPE = new EzLocalizationManager.EzLocalisableString("Playfield", "Playfield");
 
         public static readonly EzLocalizationManager.EzLocalisableString FRAME_LIMITER_BASE =
             new EzLocalizationManager.EzLocalisableString("帧率基数", "Frame limiter");
@@ -119,92 +119,152 @@ namespace osu.Game.EzOsuGame.Localization
             "开启后，选歌界面沿用主页背景，不再单独铺当前谱面的背景。主页来源是图片、视频或 Pixiv 时，选歌看到的是同一套。",
             "When enabled, song select keeps the main menu background instead of loading the current beatmap background. Picture, video and Pixiv sources match the menu.");
 
-        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_WEATHER_EFFECT =
-            new EzLocalizationManager.EzLocalisableString("背景天气效果", "Background weather effect");
+        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_ATMOSPHERE_EFFECT =
+            new EzLocalizationManager.EzLocalisableString("背景氛围效果", "Background atmosphere effect");
 
-        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_WEATHER_EFFECT_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
-            "手动选择应用于选歌背景的视觉效果。微调参数与 Playfield 共用。",
-            "Manually selects a visual effect for the song select background. Fine-tuning values are shared with the playfield.");
+        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_ATMOSPHERE_EFFECT_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "手动选择应用于选歌背景的氛围效果。微调参数与 Playfield 共用。",
+            "Manually selects an atmosphere effect for the song select background. Fine-tuning values are shared with the playfield.");
 
-        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_WEATHER_INTENSITY =
-            new EzLocalizationManager.EzLocalisableString("背景天气强度", "Background weather intensity");
+        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_ATMOSPHERE_INTENSITY =
+            new EzLocalizationManager.EzLocalisableString("背景氛围强度", "Background atmosphere intensity");
 
-        public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_WEATHER_ENABLED =
-            new EzLocalizationManager.EzLocalisableString("主界面也使用背景天气", "Also use background weather on the main menu");
+        public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_ATMOSPHERE_ENABLED =
+            new EzLocalizationManager.EzLocalisableString("主界面也使用背景氛围", "Also use background atmosphere on the main menu");
 
-        public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_WEATHER_ENABLED_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
-            "关闭后，天气效果仍应用于选歌背景。",
-            "When disabled, the weather effect remains active on the song select background.");
+        public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_ATMOSPHERE_ENABLED_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "关闭后，氛围效果仍应用于选歌背景。",
+            "When disabled, the atmosphere effect remains active on the song select background.");
 
-        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_WEATHER_ANIMATION_SPEED =
-            new EzLocalizationManager.EzLocalisableString("背景天气动画速度", "Background weather animation speed");
+        public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_ATMOSPHERE_ANIMATION_SPEED =
+            new EzLocalizationManager.EzLocalisableString("背景氛围动画速度", "Background atmosphere animation speed");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_EFFECT_NONE =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_NONE =
             new EzLocalizationManager.EzLocalisableString("关闭", "Off");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_EFFECT_DESERT_HEAT =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_DESERT_HEAT =
             new EzLocalizationManager.EzLocalisableString("沙漠热浪", "Desert heat");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_EFFECT_UNDERWATER =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_UNDERWATER =
             new EzLocalizationManager.EzLocalisableString("水下", "Underwater");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_EFFECT_OVERCAST_RAIN =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_OVERCAST_RAIN =
             new EzLocalizationManager.EzLocalisableString("阴雨", "Overcast rain");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_EFFECT_LIGHT_CURTAIN =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_LIGHT_CURTAIN =
             new EzLocalizationManager.EzLocalisableString("深海光幕", "Underwater light curtain");
 
-        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_WEATHER_EFFECT =
-            new EzLocalizationManager.EzLocalisableString("Playfield 天气效果", "Playfield weather effect");
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_RISING_PARTICLES =
+            new EzLocalizationManager.EzLocalisableString("上升粒子", "Rising particles");
 
-        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_WEATHER_EFFECT_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_FIREFLIES =
+            new EzLocalizationManager.EzLocalisableString("萤火虫", "Fireflies");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_RAIN_ON_WATER =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪", "Rain on water");
+
+        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_EFFECT =
+            new EzLocalizationManager.EzLocalisableString("Playfield 氛围效果", "Playfield atmosphere effect");
+
+        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_EFFECT_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
             "只改变 Playfield 的画面，不影响判定、分数或 HUD。微调参数与背景共用。",
-            "Changes playfield visuals without affecting judgement, score or HUD. Fine-tuning values are shared with backgrounds.");
+            "Changes playfield atmosphere without affecting judgement, score or HUD. Fine-tuning values are shared with backgrounds.");
 
-        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_WEATHER_INTENSITY =
-            new EzLocalizationManager.EzLocalisableString("Playfield 天气强度", "Playfield weather intensity");
+        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_INTENSITY =
+            new EzLocalizationManager.EzLocalisableString("Playfield 氛围强度", "Playfield atmosphere intensity");
 
-        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_WEATHER_ANIMATION_SPEED =
-            new EzLocalizationManager.EzLocalisableString("Playfield 天气动画速度", "Playfield weather animation speed");
+        public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_ANIMATION_SPEED =
+            new EzLocalizationManager.EzLocalisableString("Playfield 氛围动画速度", "Playfield atmosphere animation speed");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_DESERT_HEAT_AMPLITUDE =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_DESERT_HEAT_AMPLITUDE =
             new EzLocalizationManager.EzLocalisableString("沙漠热浪振幅", "Desert heat amplitude");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_DESERT_HEAT_SCALE =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_DESERT_HEAT_SCALE =
             new EzLocalizationManager.EzLocalisableString("沙漠热浪尺度", "Desert heat scale");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_DESERT_HEAT_TINT =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_DESERT_HEAT_TINT =
             new EzLocalizationManager.EzLocalisableString("沙漠热浪色调", "Desert heat tint");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_UNDERWATER_SCALE =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_UNDERWATER_SCALE =
             new EzLocalizationManager.EzLocalisableString("水下焦散尺度", "Underwater scale");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_UNDERWATER_BRIGHTNESS =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_UNDERWATER_BRIGHTNESS =
             new EzLocalizationManager.EzLocalisableString("水下亮度", "Underwater brightness");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_UNDERWATER_TINT =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_UNDERWATER_TINT =
             new EzLocalizationManager.EzLocalisableString("水下色调", "Underwater tint");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_OVERCAST_RAIN_DENSITY =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_OVERCAST_RAIN_DENSITY =
             new EzLocalizationManager.EzLocalisableString("阴雨密度", "Rain density");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_OVERCAST_RAIN_WIND =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_OVERCAST_RAIN_WIND =
             new EzLocalizationManager.EzLocalisableString("阴雨风向", "Rain wind");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_OVERCAST_RAIN_CLOUDINESS =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_OVERCAST_RAIN_CLOUDINESS =
             new EzLocalizationManager.EzLocalisableString("阴雨阴云程度", "Rain cloudiness");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_LIGHT_CURTAIN_SCALE =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_LIGHT_CURTAIN_SCALE =
             new EzLocalizationManager.EzLocalisableString("深海光幕尺度", "Light curtain scale");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_LIGHT_CURTAIN_BRIGHTNESS =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_LIGHT_CURTAIN_BRIGHTNESS =
             new EzLocalizationManager.EzLocalisableString("深海光幕亮度", "Light curtain brightness");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_LIGHT_CURTAIN_FALLOFF =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_LIGHT_CURTAIN_FALLOFF =
             new EzLocalizationManager.EzLocalisableString("深海光幕衰减", "Light curtain falloff");
 
-        public static readonly EzLocalizationManager.EzLocalisableString WEATHER_LIGHT_CURTAIN_SWAY =
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_LIGHT_CURTAIN_SWAY =
             new EzLocalizationManager.EzLocalisableString("深海光幕摆动", "Light curtain sway");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("上升粒子密度", "Rising particle density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_SWAY_AMPLITUDE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子摆动幅度", "Rising particle sway amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_MIN_SIZE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子最小尺寸", "Rising particle minimum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_MAX_SIZE =
+            new EzLocalizationManager.EzLocalisableString("上升粒子最大尺寸", "Rising particle maximum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_BREATHING =
+            new EzLocalizationManager.EzLocalisableString("上升粒子呼吸幅度", "Rising particle breathing amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_BASE_COLOUR =
+            new EzLocalizationManager.EzLocalisableString("上升粒子基础颜色", "Rising particle base colour");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RISING_PARTICLES_COLOUR_VARIATION =
+            new EzLocalizationManager.EzLocalisableString("上升粒子颜色变化", "Rising particle colour variation");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("萤火虫密度", "Firefly density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MOVEMENT_RADIUS =
+            new EzLocalizationManager.EzLocalisableString("萤火虫移动半径", "Firefly movement radius");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MIN_SIZE =
+            new EzLocalizationManager.EzLocalisableString("萤火虫最小尺寸", "Firefly minimum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_MAX_SIZE =
+            new EzLocalizationManager.EzLocalisableString("萤火虫最大尺寸", "Firefly maximum size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_BREATHING =
+            new EzLocalizationManager.EzLocalisableString("萤火虫呼吸幅度", "Firefly breathing amplitude");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_BASE_COLOUR =
+            new EzLocalizationManager.EzLocalisableString("萤火虫基础颜色", "Firefly base colour");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_FIREFLIES_COLOUR_VARIATION =
+            new EzLocalizationManager.EzLocalisableString("萤火虫颜色变化", "Firefly colour variation");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_DENSITY =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪密度", "Water ripple density");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_RIPPLE_SIZE =
+            new EzLocalizationManager.EzLocalisableString("水面涟漪尺寸", "Water ripple size");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_REFRACTION =
+            new EzLocalizationManager.EzLocalisableString("水面折射强度", "Water refraction strength");
 
         public static readonly EzLocalizationManager.EzLocalisableString HIDE_MAIN_MENU_ONLINE_BANNER =
             new EzLocalizationManager.EzLocalisableString("屏蔽主界面底部新闻广告", "Hide main menu bottom news banner");

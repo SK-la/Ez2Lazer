@@ -1,0 +1,98 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using NUnit.Framework;
+using osu.Framework.Graphics;
+using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Layout;
+
+namespace osu.Game.Tests.NonVisual
+{
+    [TestFixture]
+    public class EzAtmosphereConfigStoreTest
+    {
+        [Test]
+        public void TestRoundTripsAtmosphereSettings()
+        {
+            using var storage = new TemporaryNativeStorage("ez-atmosphere-config");
+            var store = new EzConfigStore(storage);
+            var atmosphere = store.Atmosphere;
+
+            atmosphere.BackgroundEffect.Value = AtmosphereEffect.OvercastRain;
+            atmosphere.BackgroundIntensity.Value = 0.35;
+            atmosphere.MainMenuAtmosphereEnabled.Value = false;
+            atmosphere.PlayfieldEffect.Value = AtmosphereEffect.UnderwaterLightCurtain;
+            atmosphere.PlayfieldAnimationSpeed.Value = 2.5;
+            atmosphere.OvercastRainWind.Value = -3.25;
+            atmosphere.UnderwaterLightCurtainSway.Value = 0.65;
+            atmosphere.RisingParticlesDensity.Value = 0.55;
+            atmosphere.RisingParticlesMinSize.Value = 2.5;
+            atmosphere.RisingParticlesMaxSize.Value = 5.5;
+            atmosphere.RisingParticlesBaseColour.Value = Colour4.FromHex("#7ACD88E6");
+            atmosphere.FirefliesDensity.Value = 0.8;
+            atmosphere.FirefliesBaseColour.Value = Colour4.FromHex("#FFE070FF");
+            atmosphere.RainOnWaterRippleSize.Value = 72;
+            atmosphere.RainOnWaterRefractionStrength.Value = 0.62;
+            store.Save();
+
+            AtmosphereConfig loaded = new EzConfigStore(storage).Atmosphere;
+
+            Assert.That(loaded.BackgroundEffect.Value, Is.EqualTo(AtmosphereEffect.OvercastRain));
+            Assert.That(loaded.BackgroundIntensity.Value, Is.EqualTo(0.35).Within(0.001));
+            Assert.That(loaded.MainMenuAtmosphereEnabled.Value, Is.False);
+            Assert.That(loaded.PlayfieldEffect.Value, Is.EqualTo(AtmosphereEffect.UnderwaterLightCurtain));
+            Assert.That(loaded.PlayfieldAnimationSpeed.Value, Is.EqualTo(2.5).Within(0.001));
+            Assert.That(loaded.OvercastRainWind.Value, Is.EqualTo(-3.25).Within(0.001));
+            Assert.That(loaded.UnderwaterLightCurtainSway.Value, Is.EqualTo(0.65).Within(0.001));
+            Assert.That(loaded.RisingParticlesDensity.Value, Is.EqualTo(0.55).Within(0.001));
+            Assert.That(loaded.RisingParticlesMinSize.Value, Is.EqualTo(2.5).Within(0.001));
+            Assert.That(loaded.RisingParticlesMaxSize.Value, Is.EqualTo(5.5).Within(0.001));
+            Assert.That(loaded.RisingParticlesBaseColour.Value.ToHex(), Is.EqualTo("#7ACD88E6"));
+            Assert.That(loaded.FirefliesDensity.Value, Is.EqualTo(0.8).Within(0.001));
+            Assert.That(loaded.FirefliesBaseColour.Value.ToHex(), Is.EqualTo("#FFE070"));
+            Assert.That(loaded.RainOnWaterRippleSize.Value, Is.EqualTo(72).Within(0.001));
+            Assert.That(loaded.RainOnWaterRefractionStrength.Value, Is.EqualTo(0.62).Within(0.001));
+        }
+
+        [TestCase(AtmosphereEffect.RisingParticles)]
+        [TestCase(AtmosphereEffect.Fireflies)]
+        [TestCase(AtmosphereEffect.RainOnWater)]
+        public void TestRoundTripsNewEffect(AtmosphereEffect effect)
+        {
+            using var storage = new TemporaryNativeStorage($"ez-atmosphere-effect-{effect}");
+            var store = new EzConfigStore(storage);
+            store.Atmosphere.BackgroundEffect.Value = effect;
+            store.Save();
+
+            Assert.That(new EzConfigStore(storage).Atmosphere.BackgroundEffect.Value, Is.EqualTo(effect));
+        }
+
+        [Test]
+        public void TestParticleSizeSettingsStayOrdered()
+        {
+            var atmosphere = new AtmosphereConfig();
+
+            atmosphere.RisingParticlesMinSize.Value = 10;
+            Assert.That(atmosphere.RisingParticlesMaxSize.Value, Is.EqualTo(10));
+
+            atmosphere.RisingParticlesMaxSize.Value = 2;
+            Assert.That(atmosphere.RisingParticlesMinSize.Value, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestMissingFileUsesDefaults()
+        {
+            using var storage = new TemporaryNativeStorage("ez-atmosphere-config-missing");
+            AtmosphereConfig atmosphere = new EzConfigStore(storage).Atmosphere;
+
+            Assert.That(atmosphere.BackgroundEffect.Value, Is.EqualTo(AtmosphereEffect.None));
+            Assert.That(atmosphere.BackgroundIntensity.Value, Is.EqualTo(1));
+            Assert.That(atmosphere.MainMenuAtmosphereEnabled.Value, Is.True);
+            Assert.That(atmosphere.PlayfieldEffect.Value, Is.EqualTo(AtmosphereEffect.None));
+            Assert.That(atmosphere.RisingParticlesDensity.Value, Is.EqualTo(0.35));
+            Assert.That(atmosphere.FirefliesDensity.Value, Is.EqualTo(0.15));
+            Assert.That(atmosphere.RainOnWaterDensity.Value, Is.EqualTo(0.35));
+        }
+    }
+}
