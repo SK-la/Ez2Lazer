@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
@@ -65,6 +66,21 @@ namespace osu.Game.Rulesets.Mania.Scoring
         // 特别强调：血量机制异常时会导致无法进入Gameplay，无限加载。
         protected override double GetHealthIncreaseFor(HitObject hitObject, HitResult result)
         {
+            if (hitObject is ManiaModBombDrop.BombNote bomb)
+            {
+                if (result is HitResult.None or HitResult.Miss)
+                    return 0;
+
+                double damage = Health.Value > ManiaModBombDrop.HEALTH_ZONE_THRESHOLD
+                    ? bomb.HighZoneDamage
+                    : bomb.LowZoneDamage;
+                double maximumDamage = Health.Value > ManiaModBombDrop.HEALTH_ZONE_THRESHOLD
+                    ? (1 - ManiaModBombDrop.HEALTH_ZONE_THRESHOLD) * 0.5
+                    : ManiaModBombDrop.HEALTH_ZONE_THRESHOLD * 0.5;
+
+                return -Math.Clamp(damage, 0, maximumDamage);
+            }
+
             double increase = 0;
 
             if (ActiveHealthMode == EzEnumHealthMode.Lazer)
