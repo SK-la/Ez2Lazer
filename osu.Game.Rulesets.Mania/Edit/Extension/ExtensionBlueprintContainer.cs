@@ -9,7 +9,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
 using osu.Game.Rulesets.Edit;
-using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Screens.Edit;
@@ -490,7 +489,12 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
 
             base.DragOperationCompleted();
 
-            var column = playfield.GetColumnByPosition(GetContainingInputManager().CurrentState.Mouse.Position);
+            var inputManager = GetContainingInputManager();
+
+            if (inputManager == null)
+                return;
+
+            var column = playfield.GetColumnByPosition(inputManager.CurrentState.Mouse.Position);
 
             if (column == null)
                 return;
@@ -520,25 +524,7 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
 
             foreach (var note in notes)
             {
-                HitObject hitObject;
-
-                if (note.Duration > 0)
-                {
-                    hitObject = new HoldNote
-                    {
-                        Column = target.Index,
-                        StartTime = note.Time,
-                        EndTime = note.Time + note.Duration,
-                    };
-                }
-                else
-                {
-                    hitObject = new Note
-                    {
-                        Column = target.Index,
-                        StartTime = note.Time,
-                    };
-                }
+                HitObject hitObject = ExtensionNoteConversion.ToPlayfieldObject(note, target.Index, note.Time);
 
                 editorBeatmap.Add(hitObject);
                 added.Add(hitObject);

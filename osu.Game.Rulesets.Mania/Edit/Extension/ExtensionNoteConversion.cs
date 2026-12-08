@@ -1,7 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
+using osu.Game.Audio;
 using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Objects.Legacy;
+using osu.Game.Storyboards;
 
 namespace osu.Game.Rulesets.Mania.Edit.Extension
 {
@@ -9,8 +13,8 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
     /// Converts notes between the extension note model (<see cref="ExtensionNote"/>) and the playfield model.
     /// </summary>
     /// <remarks>
-    /// The two models only overlap in time and length: an extension column has no playfield column, and an extension note carries no
-    /// samples. Conversions therefore preserve length and identity, not skin or audio metadata.
+    /// Extension columns have no playfield column. Conversions preserve timing and samples while leaving the destination
+    /// column to the caller.
     /// </remarks>
     public static class ExtensionNoteConversion
     {
@@ -18,14 +22,42 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         /// Creates the playfield object an extension note maps to.
         /// </summary>
         public static ManiaHitObject ToPlayfieldObject(ExtensionNote note, int column, double startTime)
-            => note.Duration > 0
+        {
+            ManiaHitObject hitObject = note.Duration > 0
                 ? new HoldNote { Column = column, StartTime = startTime, Duration = note.Duration }
                 : new Note { Column = column, StartTime = startTime };
+
+            hitObject.Samples.Clear();
+
+            foreach (var sample in note.Samples)
+                hitObject.Samples.Add(sample);
+
+            return hitObject;
+        }
 
         /// <summary>
         /// Creates the extension note a playfield object maps to, keeping the object's start time and length.
         /// </summary>
         public static ExtensionNote ToExtensionNote(ManiaHitObject hitObject)
-            => new ExtensionNote(hitObject.StartTime, hitObject is HoldNote hold ? hold.Duration : 0);
+        {
+            var note = new ExtensionNote(hitObject.StartTime, hitObject is HoldNote hold ? hold.Duration : 0);
+            note.Samples.AddRange(hitObject.Samples);
+            return note;
+        }
+
+        /// <summary>
+        /// Creates an extension note from a beatmap storyboard sample.
+        /// </summary>
+        public static ExtensionNote ToExtensionNote(StoryboardSampleInfo sample)
+        {
+            var note = new ExtensionNote(sample.StartTime);
+            note.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo(sample.Path, sample.Volume));
+            return note;
+        }
+
+        /// <summary>
+        /// Gets the legacy path used to persist a sample event.
+        /// </summary>
+        public static string ToStoryboardPath(HitSampleInfo sample) => sample.LookupNames.FirstOrDefault() ?? string.Empty;
     }
 }
