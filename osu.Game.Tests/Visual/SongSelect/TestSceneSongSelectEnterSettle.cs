@@ -96,8 +96,11 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Assert.That(glyph_ready, Is.Not.Null,
                     "SpriteText.IsGlyphDrawReady was not found. This test cannot see glyph readiness.");
             });
-            AddAssert("panels and titles ready when first shown", () =>
-                frames.Any(frame => frame.AwaitingPresentation == false && frame.Panels > 0 && frame.LaidOutTitles > 0));
+            AddAssert("titles glyph-ready when first presented", () =>
+            {
+                var presented = frames.FirstOrDefault(frame => frame.AwaitingPresentation == false);
+                return presented.Panels > 0 && presented.GlyphReadyTitles > 0 && presented.GlyphReadyTitles == presented.LaidOutTitles;
+            });
         }
 
         protected override void Update()
