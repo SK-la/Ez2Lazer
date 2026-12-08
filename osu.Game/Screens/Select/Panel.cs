@@ -38,6 +38,8 @@ namespace osu.Game.Screens.Select
 
         protected float PanelXOffset { get; init; }
 
+        internal int BackgroundRetrievalDelayMs { get; set; } = 50;
+
         private Container backgroundContainer = null!;
         private Container iconContainer = null!;
 

@@ -1077,6 +1077,49 @@ namespace osu.Game.Screens.Select
                 Filter(criteria, true);
         });
 
+        private bool bindingInitialDisplay;
+
+        // 筛选器的 await 都是 ConfigureAwait(false)，在更新线程上等到完成不会把自己卡死。
+        // 后面的筛选仍走异步。这里只负责第一次，好让首屏文字赶在画面放行前登记。
+        internal void PresentInitialFilterSynchronously(FilterCriteria criteria)
+        {
+            Criteria = criteria;
+
+            bool resetDisplay = grouping.BeatmapSetsGroupedTogether != BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
+            long started = Stopwatch.GetTimestamp();
+
+            List<CarouselItem> items;
+
+            if (Items.Count == 0)
+                items = new List<CarouselItem>();
+            else
+            {
+                using var cts = new CancellationTokenSource();
+                items = new CarouselItemSnapshot(Items.Select(m => new CarouselItem(m)));
+
+                foreach (var filter in Filters)
+                    items = filter.Run(items, cts.Token).ConfigureAwait(false).GetAwaiter().GetResult();
+            }
+
+            PrepareVisibleBounds();
+            PrepareManualFilter(resetDisplay);
+            ApplyFilterResult(items);
+
+            bindingInitialDisplay = true;
+
+            try
+            {
+                RematerialiseAfterFilterSideEffects();
+            }
+            finally
+            {
+                bindingInitialDisplay = false;
+            }
+
+            EzStartupTrace.LogDiagnostic(
+                $"SongSelect.initialPanels panels={Scroll.Panels.Count} items={items.Count} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}");
+        }
+
         public void Filter(FilterCriteria criteria, bool showLoadingImmediately = false)
         {
             bool resetDisplay = grouping.BeatmapSetsGroupedTogether != BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
@@ -1256,33 +1299,46 @@ namespace osu.Game.Screens.Select
 
         protected override Drawable GetDrawableForDisplay(CarouselItem item)
         {
+            Drawable drawable;
+
             switch (item.Model)
             {
                 case RankedStatusGroupDefinition:
-                    return statusGroupPanelPool.Get();
+                    drawable = statusGroupPanelPool.Get();
+                    break;
 
                 case StarDifficultyGroupDefinition:
-                    return starsGroupPanelPool.Get();
+                    drawable = starsGroupPanelPool.Get();
+                    break;
 
                 case RankDisplayGroupDefinition:
-                    return ranksGroupPanelPool.Get();
+                    drawable = ranksGroupPanelPool.Get();
+                    break;
 
                 case GroupDefinition:
-                    return groupPanelPool.Get();
+                    drawable = groupPanelPool.Get();
+                    break;
 
                 case GroupedBeatmap:
-                    if (!grouping.BeatmapSetsGroupedTogether)
-                        return standalonePanelPool.Get();
-
-                    return beatmapPanelPool.Get();
+                    drawable = !grouping.BeatmapSetsGroupedTogether
+                        ? standalonePanelPool.Get()
+                        : beatmapPanelPool.Get();
+                    break;
 
                 case GroupedBeatmapSet groupedBeatmapSet:
                     var setPanel = setPanelPool.Get();
                     updateVisibleBeatmaps(groupedBeatmapSet, setPanel);
-                    return setPanel;
+                    drawable = setPanel;
+                    break;
+
+                default:
+                    throw new InvalidOperationException();
             }
 
-            throw new InvalidOperationException();
+            if (drawable is Panel panel)
+                panel.BackgroundRetrievalDelayMs = bindingInitialDisplay ? 0 : 50;
+
+            return drawable;
         }
 
         private void updateVisibleBeatmaps(GroupedBeatmapSet groupedBeatmapSet, PanelBeatmapSet setPanel)
