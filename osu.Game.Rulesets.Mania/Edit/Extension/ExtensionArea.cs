@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -235,6 +236,11 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         /// The scrolling surfaces of the currently displayed columns.
         /// </summary>
         public IEnumerable<ExtensionLane> Lanes => lanes.Values;
+
+        /// <summary>
+        /// The drawable surface for <paramref name="column"/>, if it is currently displayed.
+        /// </summary>
+        internal DrawableExtensionColumn? DrawableOf(ExtensionColumn column) => columnFlow.FirstOrDefault(drawable => drawable.Column == column);
 
         /// <summary>
         /// The column whose area contains <paramref name="screenSpacePosition"/>, if any.

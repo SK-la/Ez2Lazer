@@ -574,11 +574,28 @@ namespace osu.Game.Rulesets.Edit
 
         public readonly Ruleset Ruleset;
 
+        /// <summary>
+        /// Raised when ruleset-owned selection changes whether it can contribute clipboard data.
+        /// </summary>
+        public event Action? ClipboardAvailabilityChanged;
+
         protected HitObjectComposer(Ruleset ruleset)
         {
             Ruleset = ruleset;
             RelativeSizeAxes = Axes.Both;
         }
+
+        public virtual bool CanCopyAdditionalContent => false;
+
+        public virtual void CopyAdditionalContent(ClipboardContent content)
+        {
+        }
+
+        public virtual bool CutAdditionalContent() => false;
+
+        public virtual bool PasteAdditionalContent(ClipboardContent content) => false;
+
+        protected void NotifyClipboardAvailabilityChanged() => ClipboardAvailabilityChanged?.Invoke();
 
         /// <summary>
         /// The target ruleset's playfield.

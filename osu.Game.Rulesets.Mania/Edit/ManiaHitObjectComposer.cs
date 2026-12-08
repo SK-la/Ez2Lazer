@@ -6,12 +6,14 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
+using osu.Game.Audio;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
@@ -22,6 +24,7 @@ using osu.Game.Rulesets.Mania.Edit.Extension;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Screens.Edit;
@@ -79,6 +82,8 @@ namespace osu.Game.Rulesets.Mania.Edit
         public new ManiaPlayfield Playfield => drawableRuleset.Playfield;
 
         public IScrollingInfo ScrollingInfo => drawableRuleset.ScrollingInfo;
+
+        public override bool CanCopyAdditionalContent => PlayfieldContent?.ExtensionOverlay.HasSelection == true;
 
         protected override Playfield PlayfieldAtScreenSpacePosition(Vector2 screenSpacePosition) =>
             Playfield.GetColumnByPosition(screenSpacePosition);
@@ -138,6 +143,203 @@ namespace osu.Game.Rulesets.Mania.Edit
                 EditorBeatmap.Remove(hitObject);
 
             return true;
+        }
+
+        internal void SelectPlayfieldCell(Column column, Vector2 screenSpacePosition)
+        {
+            double time = BeatSnapProvider.SnapTime(column.TimeAtScreenSpacePosition(screenSpacePosition));
+            PlayfieldContent?.SetSelectedCell(new ManiaEditorPlayfieldContent.CellTarget(false, column.Index, time));
+        }
+
+        public override void CopyAdditionalContent(ClipboardContent content)
+        {
+            ManiaClipboardPayload? payload = createClipboardPayload();
+
+            if (payload != null)
+                content.RulesetSpecificContent = JsonConvert.SerializeObject(payload);
+        }
+
+        public override bool CutAdditionalContent()
+        {
+            if (PlayfieldContent?.ExtensionOverlay.HasSelection != true)
+                return false;
+
+            PlayfieldContent.ExtensionOverlay.DeleteSelection();
+            PlayfieldContent.ExtensionOverlay.ClearSelection();
+            NotifyClipboardAvailabilityChanged();
+            return true;
+        }
+
+        public override bool PasteAdditionalContent(ClipboardContent content)
+        {
+            if (BlueprintContainer.CurrentTool is not SelectTool
+                || string.IsNullOrEmpty(content.RulesetSpecificContent)
+                || PlayfieldContent?.SelectedCell is not ManiaEditorPlayfieldContent.CellTarget selectedCell)
+                return false;
+
+            ManiaClipboardPayload? payload;
+
+            try
+            {
+                payload = JsonConvert.DeserializeObject<ManiaClipboardPayload>(content.RulesetSpecificContent);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+
+            if (payload == null || payload.Version != 1 || payload.ColumnCount <= 0 || payload.Notes.Count == 0)
+                return false;
+
+            if (payload.Notes.Any(note => note.ColumnOffset < 0
+                                          || note.ColumnOffset >= payload.ColumnCount
+                                          || !double.IsFinite(note.TimeOffset)
+                                          || !double.IsFinite(note.Duration)
+                                          || note.Duration < 0))
+                return false;
+
+            var targetCell = selectedCell;
+            var inputManager = GetContainingInputManager();
+
+            if (inputManager != null && PlayfieldContent.TryGetHoveredCell(inputManager.CurrentState.Mouse.Position, out var hoveredCell))
+            {
+                targetCell = hoveredCell;
+                PlayfieldContent.SetSelectedCell(hoveredCell);
+            }
+
+            targetCell = targetCell with { Time = BeatSnapProvider.SnapTime(targetCell.Time) };
+
+            if (targetCell.IsExtension)
+                pasteIntoExtensionColumns(payload, targetCell);
+            else
+                pasteIntoPlayfield(payload, targetCell);
+
+            return true;
+        }
+
+        private ManiaClipboardPayload? createClipboardPayload()
+        {
+            var sourceNotes = new List<ClipboardNoteSource>();
+            var selectedExtensionNotes = PlayfieldContent?.ExtensionOverlay.SelectedNotes;
+
+            if (selectedExtensionNotes is { Count: > 0 } && PlayfieldContent != null)
+            {
+                foreach (var note in selectedExtensionNotes)
+                {
+                    if (note.Column == null)
+                        continue;
+
+                    sourceNotes.Add(new ClipboardNoteSource(
+                        PlayfieldContent.ColumnSet.Columns.IndexOf(note.Column),
+                        note.Time,
+                        note.Duration,
+                        note.Samples));
+                }
+            }
+            else
+            {
+                foreach (var hitObject in EditorBeatmap.SelectedHitObjects.OfType<ManiaHitObject>())
+                {
+                    sourceNotes.Add(new ClipboardNoteSource(
+                        hitObject.Column,
+                        hitObject.StartTime,
+                        hitObject is HoldNote hold ? hold.Duration : 0,
+                        hitObject.Samples));
+                }
+            }
+
+            if (sourceNotes.Count == 0)
+                return null;
+
+            bool scrollsDown = ScrollingInfo.Direction.Value is ScrollingDirection.Down or ScrollingDirection.Right;
+            int firstColumn = sourceNotes.Min(note => note.Column);
+            int lastColumn = sourceNotes.Max(note => note.Column);
+            double anchorTime = scrollsDown
+                ? sourceNotes.Min(note => note.Time)
+                : sourceNotes.Max(note => note.Time + note.Duration);
+
+            return new ManiaClipboardPayload
+            {
+                ColumnCount = lastColumn - firstColumn + 1,
+                Notes = sourceNotes.Select(note => new ManiaClipboardNote
+                {
+                    ColumnOffset = note.Column - firstColumn,
+                    TimeOffset = note.Time - anchorTime,
+                    Duration = note.Duration,
+                    Samples = note.Samples.Select(ManiaClipboardSample.From).ToList(),
+                }).ToList(),
+            };
+        }
+
+        private void pasteIntoExtensionColumns(ManiaClipboardPayload payload, ManiaEditorPlayfieldContent.CellTarget targetCell)
+        {
+            if (PlayfieldContent == null)
+                return;
+
+            var columnSet = PlayfieldContent.ColumnSet;
+            int firstColumn = Math.Clamp(targetCell.ColumnIndex, 0, ExtensionColumnSet.MAX_COLUMN_COUNT - 1);
+            long requestedLastColumn = (long)firstColumn + payload.ColumnCount - 1;
+            int lastColumn = (int)Math.Min(requestedLastColumn, ExtensionColumnSet.MAX_COLUMN_COUNT - 1);
+
+            changeHandler?.BeginChange();
+
+            while (columnSet.Columns.Count <= lastColumn)
+                columnSet.Append();
+
+            var addedNotes = new List<ExtensionNote>();
+
+            foreach (var clipboardNote in payload.Notes)
+            {
+                long requestedColumn = (long)firstColumn + clipboardNote.ColumnOffset;
+
+                if (requestedColumn > lastColumn)
+                    continue;
+
+                int columnIndex = (int)requestedColumn;
+                var note = columnSet.AddNote(
+                    columnSet.Columns[columnIndex],
+                    targetCell.Time + clipboardNote.TimeOffset,
+                    clipboardNote.Duration);
+
+                foreach (var sample in clipboardNote.Samples)
+                    note.Samples.Add(sample.ToHitSampleInfo());
+
+                addedNotes.Add(note);
+            }
+
+            changeHandler?.EndChange();
+
+            EditorBeatmap.SelectedHitObjects.Clear();
+            PlayfieldContent.ExtensionOverlay.SelectNotes(addedNotes);
+        }
+
+        private void pasteIntoPlayfield(ManiaClipboardPayload payload, ManiaEditorPlayfieldContent.CellTarget targetCell)
+        {
+            var addedObjects = new List<ManiaHitObject>();
+
+            EditorBeatmap.BeginChange();
+            EditorBeatmap.SelectedHitObjects.Clear();
+
+            foreach (var clipboardNote in payload.Notes)
+            {
+                long requestedColumn = (long)targetCell.ColumnIndex + clipboardNote.ColumnOffset;
+
+                if (requestedColumn < 0 || requestedColumn >= Playfield.TotalColumns)
+                    continue;
+
+                int column = (int)requestedColumn;
+                var note = new ExtensionNote(targetCell.Time + clipboardNote.TimeOffset, clipboardNote.Duration);
+
+                foreach (var sample in clipboardNote.Samples)
+                    note.Samples.Add(sample.ToHitSampleInfo());
+
+                var hitObject = ExtensionNoteConversion.ToPlayfieldObject(note, column, note.Time);
+                EditorBeatmap.Add(hitObject);
+                addedObjects.Add(hitObject);
+            }
+
+            EditorBeatmap.SelectedHitObjects.AddRange(addedObjects);
+            EditorBeatmap.EndChange();
         }
 
         protected override IReadOnlyList<CompositionTool<ManiaAction>> CompositionTools => new CompositionTool<ManiaAction>[]
@@ -252,11 +454,99 @@ namespace osu.Game.Rulesets.Mania.Edit
 
         private void onExtensionSelectionChanged()
         {
+            NotifyClipboardAvailabilityChanged();
+
             if (PlayfieldContent?.ExtensionOverlay.HasSelection != true)
                 return;
 
             SetSelectTool();
             EditorBeatmap.SelectedHitObjects.Clear();
+        }
+
+        private readonly record struct ClipboardNoteSource(int Column, double Time, double Duration, IEnumerable<HitSampleInfo> Samples);
+
+        private sealed class ManiaClipboardPayload
+        {
+            public int Version { get; set; } = 1;
+            public int ColumnCount { get; set; }
+            public List<ManiaClipboardNote> Notes { get; set; } = new List<ManiaClipboardNote>();
+        }
+
+        private sealed class ManiaClipboardNote
+        {
+            public int ColumnOffset { get; set; }
+            public double TimeOffset { get; set; }
+            public double Duration { get; set; }
+            public List<ManiaClipboardSample> Samples { get; set; } = new List<ManiaClipboardSample>();
+        }
+
+        private sealed class ManiaClipboardSample
+        {
+            public int Type { get; set; }
+            public string Name { get; set; } = string.Empty;
+            public string Bank { get; set; } = string.Empty;
+            public string? Suffix { get; set; }
+            public int Volume { get; set; }
+            public bool EditorAutoBank { get; set; }
+            public bool UseBeatmapSamples { get; set; }
+            public bool BankSpecified { get; set; }
+            public int CustomSampleBank { get; set; }
+            public bool IsLayered { get; set; }
+            public string? Filename { get; set; }
+
+            public static ManiaClipboardSample From(HitSampleInfo sample)
+            {
+                var data = new ManiaClipboardSample
+                {
+                    Name = sample.Name,
+                    Bank = sample.Bank,
+                    Suffix = sample.Suffix,
+                    Volume = sample.Volume,
+                    EditorAutoBank = sample.EditorAutoBank,
+                    UseBeatmapSamples = sample.UseBeatmapSamples,
+                };
+
+                switch (sample)
+                {
+                    case ConvertHitObjectParser.FileHitSampleInfo fileSample:
+                        data.Type = 2;
+                        data.Filename = fileSample.Filename;
+                        break;
+
+                    case ConvertHitObjectParser.LegacyHitSampleInfo legacySample:
+                        data.Type = 1;
+                        data.BankSpecified = legacySample.BankSpecified;
+                        data.CustomSampleBank = legacySample.CustomSampleBank;
+                        data.IsLayered = legacySample.IsLayered;
+                        break;
+                }
+
+                return data;
+            }
+
+            public HitSampleInfo ToHitSampleInfo()
+            {
+                switch (Type)
+                {
+                    case 2:
+                        return new ConvertHitObjectParser.FileHitSampleInfo(Filename ?? string.Empty, Volume);
+
+                    case 1:
+                        return new ConvertHitObjectParser.LegacyHitSampleInfo(
+                            Name,
+                            BankSpecified ? Bank : null,
+                            Volume,
+                            EditorAutoBank,
+                            CustomSampleBank,
+                            IsLayered)
+                        {
+                            BankSpecified = BankSpecified,
+                        };
+
+                    default:
+                        return new HitSampleInfo(Name, Bank, Suffix, Volume, EditorAutoBank, UseBeatmapSamples);
+                }
+            }
         }
 
         private void onPlayfieldSelectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
