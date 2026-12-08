@@ -61,7 +61,7 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public BindableNumber<double> DesertHeatScale { get; } = new BindableDouble(0.5)
         {
-            MinValue = 0.1,
+            MinValue = 0,
             MaxValue = 8,
         };
 
@@ -73,7 +73,7 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public BindableNumber<double> UnderwaterScale { get; } = new BindableDouble(0.1)
         {
-            MinValue = 0.1,
+            MinValue = 0,
             MaxValue = 1,
         };
 
@@ -109,7 +109,7 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public BindableNumber<double> UnderwaterLightCurtainScale { get; } = new BindableDouble(1)
         {
-            MinValue = 0.1,
+            MinValue = 0,
             MaxValue = 8,
         };
 
@@ -275,6 +275,12 @@ namespace osu.Game.EzOsuGame.Configuration
 
         private void bind<T>(Bindable<T> bindable) =>
             bindable.BindValueChanged(_ => Changed?.Invoke(), false);
+
+        private void bind(BindableNumber<double> bindable)
+        {
+            bindable.Precision = 0.01;
+            bind<double>(bindable);
+        }
 
         private static void bindParticleSizeRange(BindableNumber<double> minSize, BindableNumber<double> maxSize)
         {
