@@ -1131,7 +1131,9 @@ namespace osu.Game.Screens.Select
                         private readonly SpriteIcon icon;
                         private readonly bool isPinned;
 
-                        public override LocalisableString TooltipText => isPinned ? "取消固定" : "固定搜索";
+                        public override LocalisableString TooltipText => isPinned
+                            ? "固定项不会被清理。搜索后及进入时自动保存。点击取消固定。"
+                            : "固定搜索。固定项不会被清理。搜索后及进入时自动保存。";
 
                         public PinButton(bool isPinned, Action togglePin)
                         {
