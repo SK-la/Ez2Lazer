@@ -997,13 +997,12 @@ namespace osu.Game.Screens.Select
                     }
                     else
                     {
-                        items.AddRange(history.Select(query => (Drawable)new RoundedButton
-                        {
-                            Width = min_width - 16,
-                            Height = row_height,
-                            Text = query,
-                            Action = () => select(query),
-                        }));
+                        foreach (string query in history)
+                            items.Add(new SearchHistoryItem(query, () => select(query))
+                            {
+                                Width = min_width - 16,
+                                Height = row_height,
+                            });
                     }
 
                     Child = new OsuScrollContainer
@@ -1011,6 +1010,53 @@ namespace osu.Game.Screens.Select
                         RelativeSizeAxes = Axes.Both,
                         Child = items,
                     };
+                }
+
+                private partial class SearchHistoryItem : OsuClickableContainer
+                {
+                    private readonly Box background;
+                    private readonly OsuSpriteText text;
+
+                    public SearchHistoryItem(string query, Action select)
+                    {
+                        Action = select;
+
+                        InternalChildren = new Drawable[]
+                        {
+                            background = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Alpha = 0,
+                            },
+                            text = new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                RelativeSizeAxes = Axes.X,
+                                Padding = new MarginPadding { Horizontal = 10 },
+                                Text = query,
+                            },
+                        };
+                    }
+
+                    [BackgroundDependencyLoader]
+                    private void load(OverlayColourProvider colourProvider)
+                    {
+                        text.Colour = colourProvider.Foreground1;
+                        background.Colour = colourProvider.Background5;
+                    }
+
+                    protected override bool OnHover(HoverEvent e)
+                    {
+                        background.FadeTo(0.35f, 100, Easing.OutQuint);
+                        return base.OnHover(e);
+                    }
+
+                    protected override void OnHoverLost(HoverLostEvent e)
+                    {
+                        background.FadeTo(0, 100, Easing.OutQuint);
+                        base.OnHoverLost(e);
+                    }
                 }
             }
         }
