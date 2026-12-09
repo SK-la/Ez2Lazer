@@ -945,7 +945,7 @@ namespace osu.Game.Screens.Select
                 private Func<IReadOnlyList<SearchHistoryEntry>> reload = () => Array.Empty<SearchHistoryEntry>();
                 private readonly SpriteIcon icon;
 
-                public override LocalisableString TooltipText => "搜索历史";
+                public override LocalisableString TooltipText => EzSongSelectStrings.SEARCH_HISTORY_TOOLTIP;
 
                 public SearchHistoryButton()
                 {
@@ -1050,7 +1050,7 @@ namespace osu.Game.Screens.Select
                     {
                         items.Add(new OsuSpriteText
                         {
-                            Text = "No search history",
+                            Text = EzSongSelectStrings.SEARCH_HISTORY_EMPTY,
                             Width = min_width - 16,
                             Height = row_height,
                         });
@@ -1132,8 +1132,8 @@ namespace osu.Game.Screens.Select
                         private readonly bool isPinned;
 
                         public override LocalisableString TooltipText => isPinned
-                            ? "固定项不会被清理。搜索后及进入时自动保存。点击取消固定。"
-                            : "固定搜索。固定项不会被清理。搜索后及进入时自动保存。";
+                            ? EzSongSelectStrings.UNPIN_SEARCH_TOOLTIP
+                            : EzSongSelectStrings.PIN_SEARCH_TOOLTIP;
 
                         public PinButton(bool isPinned, Action togglePin)
                         {
