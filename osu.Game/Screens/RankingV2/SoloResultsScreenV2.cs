@@ -1,15 +1,26 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Layout;
+using osu.Framework.Screens;
+using osu.Framework.Threading;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osu.Game.Online;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.RankingV2.Argon;
+using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
 
 namespace osu.Game.Screens.RankingV2
@@ -19,14 +30,30 @@ namespace osu.Game.Screens.RankingV2
         [Cached(typeof(IBindable<IScoreInfo>))]
         private Bindable<IScoreInfo> score = new Bindable<IScoreInfo>();
 
+        [Cached(typeof(IBindable<ScoreBasedUserStatisticsUpdate?>))]
+        private Bindable<ScoreBasedUserStatisticsUpdate?> statisticsUpdate = new Bindable<ScoreBasedUserStatisticsUpdate?>();
+
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
 
-        private SkinnableContainer mainScreen = null!;
+        [Resolved]
+        private OsuColour colours { get; set; } = null!;
+
+        private readonly Bindable<ExtendedResultsView?> activeExtendedView = new Bindable<ExtendedResultsView?>();
+        private readonly LayoutValue drawSizeLayout;
+
+        private UserTrackingScrollContainer scroll = null!;
+        private EzHudSkinnableContainer mainScreen = null!;
+        private Container extendedView = null!;
+        private Drawable extendedScreenHeightEnforcer = null!;
+        private Drawable ranking = null!;
+        private Drawable moreStatistics = null!;
+        private Drawable catalogue = null!;
 
         public SoloResultsScreenV2(IScoreInfo score)
         {
             this.score.Value = score;
+            AddLayout(drawSizeLayout = new LayoutValue(Invalidation.DrawSize));
         }
 
         [BackgroundDependencyLoader]
@@ -34,9 +61,55 @@ namespace osu.Game.Screens.RankingV2
         {
             InternalChildren =
             [
-                mainScreen = new EzHudSkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.Results))
+                scroll = new UserTrackingScrollContainer
                 {
                     RelativeSizeAxes = Axes.Both,
+                    Child = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Children =
+                        [
+                            mainScreen = new EzHudSkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.Results))
+                            {
+                                RelativeSizeAxes = Axes.X,
+                            },
+                            extendedView = new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                AutoSizeEasing = Easing.OutQuint,
+                                AutoSizeDuration = 300,
+                                Padding = new MarginPadding
+                                {
+                                    Bottom = ScreenFooter.HEIGHT,
+                                },
+                                Children =
+                                [
+                                    new Box
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Colour = Colour4.Black,
+                                        Alpha = 0.6f,
+                                    },
+                                    extendedScreenHeightEnforcer = Empty(),
+                                    ranking = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Child = new ScreenWhiteBox.UnderConstructionMessage(@"Ranking"),
+                                        Alpha = 0,
+                                    },
+                                    moreStatistics = new MoreStatisticsView(),
+                                    catalogue = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Child = new ScreenWhiteBox.UnderConstructionMessage(@"Catalogue"),
+                                        Alpha = 0,
+                                    },
+                                ],
+                            }
+                        ],
+                    },
                 },
             ];
         }
@@ -45,14 +118,55 @@ namespace osu.Game.Screens.RankingV2
 
         public void FinishAnimating() => mainScreen.FinishAnimationSequence();
 
+        private ScheduledDelegate? postUserScrollCheck;
+        private double scrolledSinceLastCheck;
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+            score.BindValueChanged(_ => updateScore(), true);
 
-            score.BindValueChanged(_ => updateState(), true);
+            scroll.UserScrolledByAmount += amount =>
+            {
+                scrolledSinceLastCheck += amount;
+                postUserScrollCheck ??= Scheduler.AddDelayed(updateExtended, 50);
+
+                void updateExtended()
+                {
+                    if (scroll.IsDragged || scrolledSinceLastCheck > 10)
+                    {
+                        scrolledSinceLastCheck = 0;
+                        postUserScrollCheck?.Cancel();
+                        postUserScrollCheck = Scheduler.AddDelayed(updateExtended, 100);
+                        return;
+                    }
+
+                    postUserScrollCheck = null;
+                    scrolledSinceLastCheck = 0;
+
+                    const double scroll_threshold = 100;
+
+                    if (activeExtendedView.Value == null)
+                        SetExtendedView(scroll.Current > scroll_threshold ? lastView : null);
+                    else
+                        SetExtendedView(scroll.Current < DrawHeight - scroll_threshold ? null : activeExtendedView.Value);
+                }
+            };
         }
 
-        private void updateState()
+        protected override void Update()
+        {
+            base.Update();
+
+            if (!drawSizeLayout.IsValid)
+            {
+                mainScreen.Height = DrawHeight;
+                extendedScreenHeightEnforcer.Height = DrawHeight - ScreenFooter.HEIGHT;
+                drawSizeLayout.Validate();
+            }
+        }
+
+        private void updateScore()
         {
             // `SkinnableModDisplay` binds to the global mods bindable to read mods to display
             // setting it here seems less bad than adjusting that component to receive an `IScoreInfo` and magically decide what to show.
@@ -60,9 +174,62 @@ namespace osu.Game.Screens.RankingV2
             Mods.Value = score.Value.Mods.Select(m => m.ToMod(ruleset)).ToArray();
         }
 
-        #region IResultsScreenV2
+        public override bool OnExiting(ScreenExitEvent e)
+        {
+            if (activeExtendedView.Value != null)
+            {
+                SetExtendedView(null);
+                return true;
+            }
+
+            return base.OnExiting(e);
+        }
+
+        #region Transition management
 
         Bindable<ScreenFooterContent?> IResultsScreenV2.FooterContent => FooterContent;
+
+        public IBindable<ExtendedResultsView?> ActiveExtendedView => activeExtendedView;
+
+        private ExtendedResultsView lastView = ExtendedResultsView.MoreStatistics;
+
+        public void SetExtendedView(ExtendedResultsView? newView)
+        {
+            lastView = activeExtendedView.Value ?? lastView;
+
+            if (newView == null)
+            {
+                scroll.ScrollTo(mainScreen);
+
+                if (!FooterContent.Disabled)
+                    FooterContent.Value = ScreenFooterContent.Legacy(showBackButton: true);
+            }
+            else
+            {
+                scroll.ScrollTo(extendedView);
+
+                if (!FooterContent.Disabled && activeExtendedView.Value == null)
+                    FooterContent.Value = ArgonResultsFooter.CreateFooterContent(colours);
+
+                if (lastView != newView)
+                {
+                    double duration = activeExtendedView.Value == null ? 0 : 300;
+                    getExtendedView(lastView)?.FadeOut(duration, Easing.InOutQuint);
+                    getExtendedView(newView).FadeIn(duration, Easing.InOutQuint);
+                }
+            }
+
+            activeExtendedView.Value = newView;
+        }
+
+        private Drawable? getExtendedView(ExtendedResultsView? view) => view switch
+        {
+            ExtendedResultsView.Ranking => ranking,
+            ExtendedResultsView.MoreStatistics => moreStatistics,
+            ExtendedResultsView.Catalogue => catalogue,
+            null => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(view), view, null),
+        };
 
         #endregion
     }
