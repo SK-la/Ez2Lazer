@@ -1101,6 +1101,7 @@ namespace osu.Game.Screens.Select
                         {
                             Anchor = Anchor.CentreRight,
                             Origin = Anchor.CentreRight,
+                            X = -8,
                             Width = row_height,
                             RelativeSizeAxes = Axes.Y,
                         });
