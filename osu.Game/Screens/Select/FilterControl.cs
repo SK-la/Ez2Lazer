@@ -36,7 +36,6 @@ using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
-using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
@@ -730,6 +729,7 @@ namespace osu.Game.Screens.Select
                 return;
 
             List<string> history;
+
             try
             {
                 history = JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
@@ -912,7 +912,7 @@ namespace osu.Game.Screens.Select
                 private Action<string>? select;
                 private readonly SpriteIcon icon;
 
-                public LocalisableString TooltipText => "搜索历史";
+                public override LocalisableString TooltipText => "搜索历史";
 
                 public SearchHistoryButton()
                 {
@@ -955,36 +955,31 @@ namespace osu.Game.Screens.Select
 
             private partial class SearchHistoryPopover : OsuPopover
             {
+                private readonly IReadOnlyList<string> history;
+                private readonly Action<string> select;
+
                 public SearchHistoryPopover(IReadOnlyList<string> history, Action<string> select)
                 {
-                    Width = 320;
-                    AutoSizeAxes = Axes.Y;
-                    var entries = new FillFlowContainer
+                    this.history = history;
+                    this.select = select;
+                }
+
+                [BackgroundDependencyLoader]
+                private void load()
+                {
+                    Children = new Drawable[]
                     {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Vertical,
+                        new OsuMenu(Direction.Vertical, true)
+                        {
+                            Items = history.Count == 0
+                                ? new[]
+                                {
+                                    new OsuMenuItem("No search history", MenuItemType.Standard),
+                                }
+                                : history.Select(query => new OsuMenuItem(query, MenuItemType.Standard, () => select(query))).ToArray(),
+                            MaxHeight = 320,
+                        },
                     };
-
-                    if (history.Count == 0)
-                    {
-                        entries.Add(new OsuSpriteText
-                        {
-                            Text = "No search history",
-                        });
-                    }
-                    else
-                    {
-                        entries.AddRange(history.Select(query => (Drawable)new RoundedButton
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Height = 36,
-                            Text = query,
-                            Action = () => select(query),
-                        }));
-                    }
-
-                    Child = entries;
                 }
             }
         }
