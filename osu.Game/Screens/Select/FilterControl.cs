@@ -767,8 +767,16 @@ namespace osu.Game.Screens.Select
             List<string> history = readSearchList(Ez2Setting.SongSelectSearchHistory);
             List<string> pinned = readSearchList(Ez2Setting.SongSelectPinnedSearches);
 
-            history.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase));
+            bool queryIsPinned = pinned.Contains(query, StringComparer.OrdinalIgnoreCase);
             history.RemoveAll(item => pinned.Contains(item, StringComparer.OrdinalIgnoreCase));
+
+            if (queryIsPinned)
+            {
+                ezConfig.SetValue(Ez2Setting.SongSelectSearchHistory, JsonSerializer.Serialize(history.Take(20)));
+                return;
+            }
+
+            history.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase));
             history.Insert(0, query);
             ezConfig.SetValue(Ez2Setting.SongSelectSearchHistory, JsonSerializer.Serialize(history.Take(20)));
         }
