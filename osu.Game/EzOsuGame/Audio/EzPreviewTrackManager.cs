@@ -153,10 +153,7 @@ namespace osu.Game.EzOsuGame.Audio
                 return;
 
             if (shouldTreatMainAudioAsOneShot(beatmap, track.Length, playableBeatmap))
-            {
-                track.Looping = false;
                 return;
-            }
 
             if (track.Length - track.RestartPoint > minimum_track_loop_length_ms)
                 return;
@@ -326,7 +323,7 @@ namespace osu.Game.EzOsuGame.Audio
                 if (currentTrack != null)
                 {
                     currentTrack.Volume.Value = 1f;
-                    currentTrack.Looping = !playback.ShortBgmOneShotMode;
+                    currentTrack.Looping = true;
                 }
 
                 playback.IsPlaying = true;
@@ -719,7 +716,7 @@ namespace osu.Game.EzOsuGame.Audio
             playback.ResetLogicalClock(playback.PreviewStartTime, Time.Current);
 
             currentTrack.Volume.Value = 1f;
-            currentTrack.Looping = !playback.ShortBgmOneShotMode;
+            currentTrack.Looping = true;
             currentTrack.Seek(playback.PreviewStartTime);
         }
 
