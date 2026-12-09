@@ -132,6 +132,13 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_ATMOSPHERE_ENABLED =
             new EzLocalizationManager.EzLocalisableString("主界面也使用背景氛围", "Also use background atmosphere on the main menu");
 
+        public static readonly EzLocalizationManager.EzLocalisableString GAMEPLAY_BACKGROUND_ATMOSPHERE_ENABLED =
+            new EzLocalizationManager.EzLocalisableString("游戏内背景使用氛围效果", "Use atmosphere on the gameplay background");
+
+        public static readonly EzLocalizationManager.EzLocalisableString GAMEPLAY_BACKGROUND_ATMOSPHERE_ENABLED_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "关闭后，游戏内背景不显示氛围效果；Playfield 氛围仍由其单独设置控制。",
+            "When disabled, the gameplay background has no atmosphere effect. Playfield atmosphere remains controlled separately.");
+
         public static readonly EzLocalizationManager.EzLocalisableString MAIN_MENU_ATMOSPHERE_ENABLED_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
             "关闭后，氛围效果仍应用于选歌背景。",
             "When disabled, the atmosphere effect remains active on the song select background.");

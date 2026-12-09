@@ -102,6 +102,14 @@ namespace osu.Game.Screens.Backgrounds
                     configStore.Atmosphere,
                     AtmosphereConfigScope.Background);
             }
+            else if (atmosphereUsage == BackgroundAtmosphereUsage.Gameplay)
+            {
+                atmosphereSettings = new AtmosphereEffectSettingsBinding(
+                    atmosphereContainer,
+                    configStore.Atmosphere,
+                    AtmosphereConfigScope.Background,
+                    observeGameplayToggle: true);
+            }
 
             var background = new BeatmapBackground(beatmap);
             LoadComponent(background);

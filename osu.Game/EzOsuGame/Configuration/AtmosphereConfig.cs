@@ -33,6 +33,8 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public Bindable<bool> MainMenuAtmosphereEnabled { get; } = new Bindable<bool>(true);
 
+        public Bindable<bool> GameplayBackgroundAtmosphereEnabled { get; } = new Bindable<bool>();
+
         public BindableNumber<double> BackgroundAnimationSpeed { get; } = new BindableDouble(1)
         {
             MinValue = 0,
@@ -235,6 +237,7 @@ namespace osu.Game.EzOsuGame.Configuration
             bind(BackgroundEffect);
             bind(BackgroundIntensity);
             bind(MainMenuAtmosphereEnabled);
+            bind(GameplayBackgroundAtmosphereEnabled);
             bind(BackgroundAnimationSpeed);
             bind(PlayfieldEffect);
             bind(PlayfieldIntensity);
@@ -305,6 +308,8 @@ namespace osu.Game.EzOsuGame.Configuration
         public double? BackgroundIntensity { get; set; }
 
         public bool? MainMenuAtmosphereEnabled { get; set; }
+
+        public bool? GameplayBackgroundAtmosphereEnabled { get; set; }
 
         public double? BackgroundAnimationSpeed { get; set; }
 
@@ -379,6 +384,7 @@ namespace osu.Game.EzOsuGame.Configuration
             BackgroundEffect = config.BackgroundEffect.Value.ToString(),
             BackgroundIntensity = config.BackgroundIntensity.Value,
             MainMenuAtmosphereEnabled = config.MainMenuAtmosphereEnabled.Value,
+            GameplayBackgroundAtmosphereEnabled = config.GameplayBackgroundAtmosphereEnabled.Value,
             BackgroundAnimationSpeed = config.BackgroundAnimationSpeed.Value,
             PlayfieldEffect = config.PlayfieldEffect.Value.ToString(),
             PlayfieldIntensity = config.PlayfieldIntensity.Value,
@@ -420,6 +426,7 @@ namespace osu.Game.EzOsuGame.Configuration
             config.BackgroundEffect.Value = parseEffect(BackgroundEffect);
             config.BackgroundIntensity.Value = BackgroundIntensity ?? config.BackgroundIntensity.Value;
             config.MainMenuAtmosphereEnabled.Value = MainMenuAtmosphereEnabled ?? config.MainMenuAtmosphereEnabled.Value;
+            config.GameplayBackgroundAtmosphereEnabled.Value = GameplayBackgroundAtmosphereEnabled ?? config.GameplayBackgroundAtmosphereEnabled.Value;
             config.BackgroundAnimationSpeed.Value = BackgroundAnimationSpeed ?? config.BackgroundAnimationSpeed.Value;
             config.PlayfieldEffect.Value = parseEffect(PlayfieldEffect);
             config.PlayfieldIntensity.Value = PlayfieldIntensity ?? config.PlayfieldIntensity.Value;

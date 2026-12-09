@@ -38,6 +38,7 @@ namespace osu.Game.Screens.Backgrounds
     {
         None,
         SongSelect,
+        Gameplay,
     }
 
     public partial class BackgroundScreenDefault : BackgroundScreen

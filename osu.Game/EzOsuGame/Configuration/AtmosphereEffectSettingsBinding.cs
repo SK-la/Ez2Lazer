@@ -25,13 +25,16 @@ namespace osu.Game.EzOsuGame.Configuration
         private readonly Bindable<double> intensity;
         private readonly Bindable<double> animationSpeed;
         private readonly Bindable<bool> mainMenuAtmosphereEnabled;
+        private readonly Bindable<bool> gameplayBackgroundAtmosphereEnabled;
         private bool isMainMenu;
+        private bool isGameplay;
 
         public AtmosphereEffectSettingsBinding(
             FrameworkAtmosphereContainer atmosphereContainer,
             AtmosphereConfig config,
             AtmosphereConfigScope scope,
-            bool observeMainMenuToggle = false)
+            bool observeMainMenuToggle = false,
+            bool observeGameplayToggle = false)
         {
             this.atmosphereContainer = atmosphereContainer;
             this.config = config;
@@ -50,6 +53,8 @@ namespace osu.Game.EzOsuGame.Configuration
             }
 
             mainMenuAtmosphereEnabled = observeMainMenuToggle ? config.MainMenuAtmosphereEnabled : null;
+            gameplayBackgroundAtmosphereEnabled = observeGameplayToggle ? config.GameplayBackgroundAtmosphereEnabled : null;
+            isGameplay = observeGameplayToggle;
             config.Changed += onConfigChanged;
 
             updateAtmosphere();
@@ -67,7 +72,8 @@ namespace osu.Game.EzOsuGame.Configuration
 
         private void updateAtmosphere()
         {
-            bool enabled = !isMainMenu || mainMenuAtmosphereEnabled.Value;
+            bool enabled = (!isMainMenu || mainMenuAtmosphereEnabled.Value)
+                           && (!isGameplay || gameplayBackgroundAtmosphereEnabled.Value);
             atmosphereContainer.Effect = enabled ? toFrameworkEffect(effect.Value) : FrameworkAtmosphereEffect.None;
             atmosphereContainer.Intensity = (float)intensity.Value;
             atmosphereContainer.AnimationSpeed = (float)animationSpeed.Value;

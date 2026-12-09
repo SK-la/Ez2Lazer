@@ -38,6 +38,12 @@ namespace osu.Game.EzOsuGame.Overlays
                 HintText = EzSettingsStrings.MAIN_MENU_ATMOSPHERE_ENABLED_TOOLTIP,
                 Current = atmosphere.MainMenuAtmosphereEnabled,
             });
+            SettingsItemV2 gameplayBackgroundAtmosphere = new SettingsItemV2(new FormCheckBox
+            {
+                Caption = EzSettingsStrings.GAMEPLAY_BACKGROUND_ATMOSPHERE_ENABLED,
+                HintText = EzSettingsStrings.GAMEPLAY_BACKGROUND_ATMOSPHERE_ENABLED_TOOLTIP,
+                Current = atmosphere.GameplayBackgroundAtmosphereEnabled,
+            });
 
             SettingsItemV2 backgroundAnimationSpeed = createAtmosphereSlider(
                 EzSettingsStrings.BACKGROUND_ATMOSPHERE_ANIMATION_SPEED,
@@ -62,6 +68,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 }),
                 backgroundIntensity,
                 mainMenuAtmosphere,
+                gameplayBackgroundAtmosphere,
                 backgroundAnimationSpeed,
             };
 
@@ -91,6 +98,7 @@ namespace osu.Game.EzOsuGame.Overlays
 
                 backgroundIntensity.CanBeShown.Value = backgroundEnabled;
                 mainMenuAtmosphere.CanBeShown.Value = backgroundEnabled;
+                gameplayBackgroundAtmosphere.CanBeShown.Value = backgroundEnabled;
                 backgroundAnimationSpeed.CanBeShown.Value = backgroundEnabled;
                 playfieldIntensity.CanBeShown.Value = playfieldEnabled;
                 playfieldAnimationSpeed.CanBeShown.Value = playfieldEnabled;

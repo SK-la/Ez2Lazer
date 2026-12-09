@@ -3,6 +3,7 @@
 
 using NUnit.Framework;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
@@ -22,6 +23,7 @@ namespace osu.Game.Tests.NonVisual
             atmosphere.BackgroundEffect.Value = AtmosphereEffect.OvercastRain;
             atmosphere.BackgroundIntensity.Value = 0.35;
             atmosphere.MainMenuAtmosphereEnabled.Value = false;
+            atmosphere.GameplayBackgroundAtmosphereEnabled.Value = true;
             atmosphere.PlayfieldEffect.Value = AtmosphereEffect.UnderwaterLightCurtain;
             atmosphere.PlayfieldAnimationSpeed.Value = 2.5;
             atmosphere.OvercastRainWind.Value = -3.25;
@@ -41,6 +43,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(loaded.BackgroundEffect.Value, Is.EqualTo(AtmosphereEffect.OvercastRain));
             Assert.That(loaded.BackgroundIntensity.Value, Is.EqualTo(0.35).Within(0.001));
             Assert.That(loaded.MainMenuAtmosphereEnabled.Value, Is.False);
+            Assert.That(loaded.GameplayBackgroundAtmosphereEnabled.Value, Is.True);
             Assert.That(loaded.PlayfieldEffect.Value, Is.EqualTo(AtmosphereEffect.UnderwaterLightCurtain));
             Assert.That(loaded.PlayfieldAnimationSpeed.Value, Is.EqualTo(2.5).Within(0.001));
             Assert.That(loaded.OvercastRainWind.Value, Is.EqualTo(-3.25).Within(0.001));
@@ -93,6 +96,30 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(atmosphere.RisingParticlesDensity.Value, Is.EqualTo(0.35));
             Assert.That(atmosphere.FirefliesDensity.Value, Is.EqualTo(0.15));
             Assert.That(atmosphere.RainOnWaterDensity.Value, Is.EqualTo(0.35));
+        }
+
+        [Test]
+        public void TestGameplayBackgroundAtmosphereToggle()
+        {
+            var atmosphere = new AtmosphereConfig();
+            atmosphere.BackgroundEffect.Value = AtmosphereEffect.Fireflies;
+            var container = new WeatherEffectContainer();
+
+            using var binding = new AtmosphereEffectSettingsBinding(
+                container,
+                atmosphere,
+                AtmosphereConfigScope.Background,
+                observeGameplayToggle: true);
+
+            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.None));
+
+            atmosphere.GameplayBackgroundAtmosphereEnabled.Value = true;
+
+            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.Fireflies));
+
+            atmosphere.MainMenuAtmosphereEnabled.Value = false;
+
+            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.Fireflies));
         }
     }
 }

@@ -11,6 +11,8 @@ namespace osu.Game.Screens.Play
 {
     public abstract partial class ScreenWithBeatmapBackground : OsuScreen
     {
+        internal virtual BackgroundAtmosphereUsage AtmosphereUsage => BackgroundAtmosphereUsage.None;
+
         protected override BackgroundScreen? CreateBackground()
         {
             // While the Ez skin editor is open, keep the global (main menu) background alive behind the
@@ -18,7 +20,7 @@ namespace osu.Game.Screens.Play
             if (EzSkinEditorActiveState.Active)
                 return null;
 
-            return new BackgroundScreenBeatmap(Beatmap.Value);
+            return new BackgroundScreenBeatmap(Beatmap.Value, AtmosphereUsage);
         }
 
         public void ApplyToBackground(Action<BackgroundScreenBeatmap> action)
