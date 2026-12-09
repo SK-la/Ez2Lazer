@@ -58,7 +58,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             breadcrumbText = new OsuSpriteText
                             {
                                 Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
-                                Text = BmsStrings.RAJA_ROOT_LABEL,
+                                Text = BmsStrings.BMS_SELECT_ROOT_LABEL,
                             },
                             statusText = new OsuSpriteText
                             {
@@ -74,7 +74,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Y = -4,
                                 Font = OsuFont.Default.With(size: 12),
                                 Colour = Colour4.Gray,
-                                Text = BmsStrings.RAJA_KEY_HINTS,
+                                Text = BmsStrings.BMS_SELECT_KEY_HINTS,
                             },
                         },
                     },
@@ -133,18 +133,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                             new OsuSpriteText
                                             {
                                                 Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
-                                                Text = BmsStrings.RAJA_SELECTION_DETAIL,
+                                                Text = BmsStrings.BMS_SELECT_SELECTION_DETAIL,
                                             },
                                             detailTitle = new OsuSpriteText
                                             {
                                                 Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
-                                                Text = BmsStrings.RAJA_PLACEHOLDER_DASH,
+                                                Text = BmsStrings.BMS_SELECT_PLACEHOLDER_DASH,
                                             },
                                             detailBody = new OsuSpriteText
                                             {
                                                 Font = OsuFont.Default.With(size: 13),
                                                 Colour = Colour4.LightGray,
-                                                Text = BmsStrings.RAJA_SELECT_CHART_FOR_ANALYTICS,
+                                                Text = BmsStrings.BMS_SELECT_CHART_FOR_ANALYTICS,
                                             },
                                         },
                                     },
@@ -175,7 +175,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (manager.CurrentBars.Count == 0)
             {
-                listFlow.Add(new OsuSpriteText { Text = BmsStrings.RAJA_EMPTY_LIST, Font = OsuFont.Default });
+                listFlow.Add(new OsuSpriteText { Text = BmsStrings.BMS_SELECT_EMPTY_LIST, Font = OsuFont.Default });
                 updateDetail(null);
                 return;
             }
@@ -203,7 +203,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (bar == null)
             {
-                detailTitle.Text = BmsStrings.RAJA_PLACEHOLDER_DASH;
+                detailTitle.Text = BmsStrings.BMS_SELECT_PLACEHOLDER_DASH;
                 detailBody.Text = string.Empty;
                 return;
             }
@@ -213,11 +213,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (bar is BmsSongBar song)
             {
                 BmsChartSummary c = song.Summary;
-                string analyticsLine = BmsStrings.RAJA_ANALYTICS_NONE.ToString();
+                string analyticsLine = BmsStrings.BMS_SELECT_ANALYTICS_NONE.ToString();
 
                 if (context.Analytics.TryGet(song.PathKey, out BmsAnalyticsRecord record))
                 {
-                    analyticsLine = BmsStrings.Raja_DetailAnalytics(
+                    analyticsLine = BmsStrings.BmsSelect_DetailAnalytics(
                         record.Pp ?? 0,
                         record.SunnySR ?? 0,
                         record.AvgKps ?? 0,
@@ -226,15 +226,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
 
                 detailBody.Text = string.Join("\n",
-                    BmsStrings.Raja_DetailArtist(c.Artist),
-                    BmsStrings.Raja_DetailLevel(c.PlayLevel, c.KeyCount, c.FileName),
-                    BmsStrings.Raja_DetailBpm(c.Bpm, c.TotalNotes),
-                    BmsStrings.Raja_DetailPath(c.FolderPath),
+                    BmsStrings.BmsSelect_DetailArtist(c.Artist),
+                    BmsStrings.BmsSelect_DetailLevel(c.PlayLevel, c.KeyCount, c.FileName),
+                    BmsStrings.BmsSelect_DetailBpm(c.Bpm, c.TotalNotes),
+                    BmsStrings.BmsSelect_DetailPath(c.FolderPath),
                     analyticsLine);
             }
             else if (bar is BmsDirectoryBar)
             {
-                detailBody.Text = BmsStrings.RAJA_DIRECTORY_ENTER_HINT;
+                detailBody.Text = BmsStrings.BMS_SELECT_DIRECTORY_ENTER_HINT;
             }
             else
             {
@@ -264,7 +264,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             string prefix = bar.IsDirectory ? "▶ " : bar is BmsRandomExecutableBar ? "🎲 " : "♪ ";
             string text = prefix + bar.Title + (string.IsNullOrEmpty(suffix) ? string.Empty : $"    {suffix}");
 
-            return new BmsRajaBarRow(bar, selected, text, onActivate)
+            return new BmsBarRow(bar, selected, text, onActivate)
             {
                 Height = row_height,
             };
@@ -273,9 +273,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private string formatAnalytics(BmsSongBar song)
         {
             if (!context.Analytics.TryGet(song.PathKey, out BmsAnalyticsRecord record))
-                return BmsStrings.RAJA_PLACEHOLDER_DASH.ToString();
+                return BmsStrings.BMS_SELECT_PLACEHOLDER_DASH.ToString();
 
-            return BmsStrings.Raja_RowAnalyticsSuffix(record.Pp ?? 0, record.SunnySR ?? 0, record.AvgKps ?? 0);
+            return BmsStrings.BmsSelect_RowAnalyticsSuffix(record.Pp ?? 0, record.SunnySR ?? 0, record.AvgKps ?? 0);
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -318,11 +318,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 
-    public partial class BmsRajaBarRow : CompositeDrawable
+    public partial class BmsBarRow : CompositeDrawable
     {
         private readonly Action onActivate;
 
-        public BmsRajaBarRow(BmsBar bar, bool selected, string displayText, Action onActivate)
+        public BmsBarRow(BmsBar bar, bool selected, string displayText, Action onActivate)
         {
             this.onActivate = onActivate;
             RelativeSizeAxes = Axes.X;

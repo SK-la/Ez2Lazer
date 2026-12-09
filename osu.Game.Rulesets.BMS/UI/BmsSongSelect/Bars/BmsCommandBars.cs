@@ -115,7 +115,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         public BmsSameFolderBar(string folderPath)
         {
             this.folderPath = folderPath;
-            Title = BmsStrings.RAJA_SAME_FOLDER_FILTER_TITLE.ToString();
+            Title = BmsStrings.BMS_SELECT_SAME_FOLDER_FILTER_TITLE.ToString();
         }
 
         public override string Title { get; }

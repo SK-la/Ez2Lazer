@@ -20,6 +20,10 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SETTINGS_OPEN_RAJA_SONG_SELECT =
             new BmsLocalizationManager.BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
 
+        public static readonly LocalisableString SETTINGS_OPEN_DEDICATED_SONG_SELECT = SETTINGS_OPEN_RAJA_SONG_SELECT;
+        public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT = new BmsLocalizationManager.BmsLocalisableString("标准 BMS 选歌（Carousel）", "Standard BMS song select (Carousel)");
+        public static readonly LocalisableString SETTINGS_SELECT_BACKBEAT_STORE = new BmsLocalizationManager.BmsLocalisableString("选择 Backbeat 曲库", "Select Backbeat store");
+
         public static readonly LocalisableString SETTINGS_OPEN_TABLES_FOLDER =
             new BmsLocalizationManager.BmsLocalisableString("打开难度表目录 (EzBMS/tables)", "Open difficulty tables folder (EzBMS/tables)");
 
@@ -47,7 +51,6 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SETTINGS_BACKBEAT_ENABLE_FIRST = new BmsLocalizationManager.BmsLocalisableString("请先启动 Backbeat 曲库", "Start the Backbeat library before refreshing");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库：", "Backbeat library:");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND = new BmsLocalizationManager.BmsLocalisableString("未发现可用数据库", "No database found");
-
         public static readonly LocalisableString SETTINGS_BACKBEAT_DATABASE_INVALID =
             new BmsLocalizationManager.BmsLocalisableString("所选文件不是有效的 backbeat.db", "The selected file is not a valid backbeat.db");
 
@@ -258,43 +261,108 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         #endregion
 
+        #region Dedicated BMS song select
+
+        public static readonly LocalisableString BMS_SELECT_TITLE = new BmsLocalizationManager.BmsLocalisableString("BMS 选曲", "BMS SELECT");
+
+        public static readonly LocalisableString BMS_SELECT_SEARCH_PLACEHOLDER = new BmsLocalizationManager.BmsLocalisableString("搜索曲目 (Enter)", "Search charts (Enter)");
+
+        public static readonly LocalisableString BMS_SELECT_ROOT_LABEL = new BmsLocalizationManager.BmsLocalisableString("全部来源", "ALL SOURCES");
+
+        public static readonly LocalisableString BMS_SELECT_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("曲库", "LIBRARY");
+
+        public static readonly LocalisableString BMS_SELECT_CHARTS = new BmsLocalizationManager.BmsLocalisableString("谱面", "CHARTS");
+
+        public static readonly LocalisableString BMS_SELECT_DIFFICULTIES = new BmsLocalizationManager.BmsLocalisableString("难度", "DIFFICULTIES");
+
+        public static readonly LocalisableString BMS_SELECT_KEY_HINTS = new BmsLocalizationManager.BmsLocalisableString(
+            "↑↓ 移动 | Enter 进入/开始 | Esc/← 返回 | 1=KEY 2=排序 8=同文件夹",
+            "↑↓ Move | Enter open/play | Esc/← Back | 1=KEY 2=Sort | 8=Same folder");
+
+        public static readonly LocalisableString BMS_SELECT_SELECTION_DETAIL = new BmsLocalizationManager.BmsLocalisableString("谱面信息", "CHART INFO");
+
+        public static readonly LocalisableString BMS_SELECT_PLACEHOLDER_DASH = new BmsLocalizationManager.BmsLocalisableString("—", "—");
+
+        public static readonly LocalisableString BMS_SELECT_CHART_FOR_ANALYTICS = new BmsLocalizationManager.BmsLocalisableString("选择谱面以查看灯位与分析", "Select a chart to view lamp and analytics");
+
+        public static readonly LocalisableString BMS_SELECT_EMPTY_LIST = new BmsLocalizationManager.BmsLocalisableString("这里还没有谱面", "No charts here yet");
+
+        public static readonly LocalisableString BMS_SELECT_DIRECTORY_ENTER_HINT = new BmsLocalizationManager.BmsLocalisableString("目录 — 按 Enter 进入", "Folder — press Enter to open");
+
+        public static readonly LocalisableString BMS_SELECT_DIFFICULTY_LIST_HEADER = new BmsLocalizationManager.BmsLocalisableString("同曲难度", "SAME SONG");
+
+        public static readonly LocalisableString BMS_SELECT_ANALYTICS_NONE = new BmsLocalizationManager.BmsLocalisableString("尚无分析数据", "No analytics yet");
+
+        public static readonly LocalisableString BMS_SELECT_SAME_FOLDER_FILTER_TITLE = new BmsLocalizationManager.BmsLocalisableString("同文件夹", "SAME FOLDER");
+
+        public static string BmsSelect_DetailArtist(string artist) => bms_select_detail_artist_template.Format(artist);
+
+        public static string BmsSelect_DetailLevel(int level, int keyCount, string fileName) => bms_select_detail_level_template.Format(level, keyCount, fileName);
+
+        public static string BmsSelect_DetailBpm(double bpm, int notes) => bms_select_detail_bpm_template.Format(bpm, notes);
+
+        public static string BmsSelect_DetailPath(string path) => bms_select_detail_path_template.Format(path);
+
+        public static string BmsSelect_DetailAnalytics(double pp, double sunnySR, double avgKps, double maxKps, double star) =>
+            bms_select_detail_analytics_template.Format(pp, sunnySR, avgKps, maxKps, star);
+
+        public static string BmsSelect_RowAnalyticsSuffix(double pp, double sunnySR, double avgKps) => bms_select_row_analytics_suffix_template.Format(pp, sunnySR, avgKps);
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_detail_artist_template = new BmsLocalizationManager.BmsLocalisableString("艺术家: {0}", "Artist: {0}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_detail_level_template =
+            new BmsLocalizationManager.BmsLocalisableString("等级: Lv.{0} | {1}K | {2}", "Level: Lv.{0} | {1}K | {2}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_detail_bpm_template = new BmsLocalizationManager.BmsLocalisableString("BPM: {0:0.#} | 音符: {1}",
+            "BPM: {0:0.#} | Notes: {1}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_detail_path_template = new BmsLocalizationManager.BmsLocalisableString("路径: {0}", "Path: {0}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_detail_analytics_template =
+            new BmsLocalizationManager.BmsLocalisableString("PP {0:0.#} | sunnySR {1:0.##} | KPS {2:0.#}/{3:0.#} | ★ {4:0.##}", "PP {0:0.#} | sunnySR {1:0.##} | KPS {2:0.#}/{3:0.#} | ★ {4:0.##}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString bms_select_row_analytics_suffix_template =
+            new BmsLocalizationManager.BmsLocalisableString("PP{0:0.#} SR{1:0.##} KPS{2:0.#}", "PP{0:0.#} SR{1:0.##} KPS{2:0.#}");
+
+        #endregion
+
         #region Raja song select UI
 
-        public static readonly LocalisableString RAJA_SEARCH_PLACEHOLDER = new BmsLocalizationManager.BmsLocalisableString("搜索曲目 (Enter)", "Search charts (Enter)");
+        public static readonly LocalisableString RAJA_SEARCH_PLACEHOLDER = BMS_SELECT_SEARCH_PLACEHOLDER;
 
-        public static readonly LocalisableString RAJA_ROOT_LABEL = new BmsLocalizationManager.BmsLocalisableString("ROOT", "ROOT");
+        public static readonly LocalisableString RAJA_ROOT_LABEL = BMS_SELECT_ROOT_LABEL;
 
         public static readonly LocalisableString RAJA_KEY_HINTS = new BmsLocalizationManager.BmsLocalisableString(
             "↑↓ 移动 | Enter 进入/开始 | Esc/← 返回 | 1=KEY 2=排序 8=同文件夹",
             "↑↓ Move | Enter open/play | Esc/← Back | 1=KEY 2=Sort 8=Same folder");
 
-        public static readonly LocalisableString RAJA_SELECTION_DETAIL = new BmsLocalizationManager.BmsLocalisableString("选中项详情", "Selection details");
+        public static readonly LocalisableString RAJA_SELECTION_DETAIL = BMS_SELECT_SELECTION_DETAIL;
 
-        public static readonly LocalisableString RAJA_PLACEHOLDER_DASH = new BmsLocalizationManager.BmsLocalisableString("—", "—");
+        public static readonly LocalisableString RAJA_PLACEHOLDER_DASH = BMS_SELECT_PLACEHOLDER_DASH;
 
-        public static readonly LocalisableString RAJA_SELECT_CHART_FOR_ANALYTICS = new BmsLocalizationManager.BmsLocalisableString("选择曲目以预览分析数据", "Select a chart to preview analytics");
+        public static readonly LocalisableString RAJA_SELECT_CHART_FOR_ANALYTICS = BMS_SELECT_CHART_FOR_ANALYTICS;
 
-        public static readonly LocalisableString RAJA_EMPTY_LIST = new BmsLocalizationManager.BmsLocalisableString("(空)", "(empty)");
+        public static readonly LocalisableString RAJA_EMPTY_LIST = BMS_SELECT_EMPTY_LIST;
 
-        public static readonly LocalisableString RAJA_DIRECTORY_ENTER_HINT = new BmsLocalizationManager.BmsLocalisableString("目录 — 按 Enter 进入", "Folder — press Enter to open");
+        public static readonly LocalisableString RAJA_DIRECTORY_ENTER_HINT = BMS_SELECT_DIRECTORY_ENTER_HINT;
 
-        public static readonly LocalisableString RAJA_DIFFICULTY_LIST_HEADER = new BmsLocalizationManager.BmsLocalisableString("难度（滚动选择）", "Difficulties (scroll)");
+        public static readonly LocalisableString RAJA_DIFFICULTY_LIST_HEADER = BMS_SELECT_DIFFICULTY_LIST_HEADER;
 
-        public static readonly LocalisableString RAJA_ANALYTICS_NONE = new BmsLocalizationManager.BmsLocalisableString("分析: —", "Analytics: —");
+        public static readonly LocalisableString RAJA_ANALYTICS_NONE = BMS_SELECT_ANALYTICS_NONE;
 
-        public static readonly LocalisableString RAJA_SAME_FOLDER_FILTER_TITLE = new BmsLocalizationManager.BmsLocalisableString("SAME FOLDER", "SAME FOLDER");
+        public static readonly LocalisableString RAJA_SAME_FOLDER_FILTER_TITLE = BMS_SELECT_SAME_FOLDER_FILTER_TITLE;
 
-        public static string Raja_DetailArtist(string artist) => raja_detail_artist_template.Format(artist);
+        public static string Raja_DetailArtist(string artist) => BmsSelect_DetailArtist(artist);
 
-        public static string Raja_DetailLevel(int level, int keyCount, string fileName) => raja_detail_level_template.Format(level, keyCount, fileName);
+        public static string Raja_DetailLevel(int level, int keyCount, string fileName) => BmsSelect_DetailLevel(level, keyCount, fileName);
 
-        public static string Raja_DetailBpm(double bpm, int notes) => raja_detail_bpm_template.Format(bpm, notes);
+        public static string Raja_DetailBpm(double bpm, int notes) => BmsSelect_DetailBpm(bpm, notes);
 
-        public static string Raja_DetailPath(string path) => raja_detail_path_template.Format(path);
+        public static string Raja_DetailPath(string path) => BmsSelect_DetailPath(path);
 
-        public static string Raja_DetailAnalytics(double pp, double sunnySR, double avgKps, double maxKps, double star) => raja_detail_analytics_template.Format(pp, sunnySR, avgKps, maxKps, star);
+        public static string Raja_DetailAnalytics(double pp, double sunnySR, double avgKps, double maxKps, double star) => BmsSelect_DetailAnalytics(pp, sunnySR, avgKps, maxKps, star);
 
-        public static string Raja_RowAnalyticsSuffix(double pp, double sunnySR, double avgKps) => raja_row_analytics_suffix_template.Format(pp, sunnySR, avgKps);
+        public static string Raja_RowAnalyticsSuffix(double pp, double sunnySR, double avgKps) => BmsSelect_RowAnalyticsSuffix(pp, sunnySR, avgKps);
 
         private static readonly BmsLocalizationManager.BmsLocalisableString raja_detail_artist_template = new BmsLocalizationManager.BmsLocalisableString("艺术家: {0}", "Artist: {0}");
 

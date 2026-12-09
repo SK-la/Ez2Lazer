@@ -150,12 +150,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     {
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
-                        Size = new Vector2(380, 40),
+                        RelativeSizeAxes = Axes.X,
+                        Width = 0.24f,
+                        Height = 40,
                         Margin = new MarginPadding { Top = 12, Right = 20 },
                         Masking = true,
                         Child = searchTextBox = new OsuTextBox
                         {
-                            PlaceholderText = BmsStrings.RAJA_SEARCH_PLACEHOLDER,
+                            PlaceholderText = BmsStrings.BMS_SELECT_SEARCH_PLACEHOLDER,
                             RelativeSizeAxes = Axes.X,
                             Width = 1,
                         },
@@ -185,7 +187,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "[BMS] Raja initial library sync failed");
+                    Logger.Error(ex, "[BMS] initial library sync failed");
                 }
             }
 
@@ -364,7 +366,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             catch (Exception ex)
             {
                 chartBackground.ClearChart();
-                Logger.Error(ex, "[BMS] Raja preview failed");
+                Logger.Error(ex, "[BMS] preview failed");
             }
         }
 
@@ -451,7 +453,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "[BMS] Raja Backbeat auto sync failed");
+                    Logger.Error(ex, "[BMS] Backbeat auto sync failed");
                 }
             });
         }
@@ -727,5 +729,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             musicController?.Stop();
             musicController?.AllowTrackControl.Value = false;
         }
+    }
+
+    public sealed partial class BmsDedicatedSongSelect : BmsBmsSongSelect
+    {
     }
 }

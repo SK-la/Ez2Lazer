@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     }
 
     /// <summary>
-    /// Qwilight-style navigation: left source (tables / folders / filters) + center chart list.
+    /// BMS library navigation across tables, folders, filters, and chart lists.
     /// Tables are isolated from favorite SQL filters.
     /// </summary>
     public sealed class BmsSongSelectNavigator
