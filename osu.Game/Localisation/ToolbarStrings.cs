@@ -44,6 +44,16 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString TimeRunning => new TranslatableString(getKey(@"time_running"), @"running");
 
+        /// <summary>
+        /// "Edit toolbar buttons"
+        /// </summary>
+        public static LocalisableString EditToolbarButtons => new TranslatableString(getKey(@"edit_toolbar_buttons"), @"Edit toolbar buttons");
+
+        /// <summary>
+        /// "Finish editing toolbar buttons"
+        /// </summary>
+        public static LocalisableString FinishEditingToolbarButtons => new TranslatableString(getKey(@"finish_editing_toolbar_buttons"), @"Finish editing toolbar buttons");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

@@ -9,6 +9,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarSocialButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "social";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         public ToolbarSocialButton()

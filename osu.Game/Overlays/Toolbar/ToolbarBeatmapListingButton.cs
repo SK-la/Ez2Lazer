@@ -9,6 +9,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarBeatmapListingButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "beatmap-listing";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         public ToolbarBeatmapListingButton()

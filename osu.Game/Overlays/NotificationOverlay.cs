@@ -17,10 +17,15 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Resources.Localisation.Web;
 using osuTK;
 using osuTK.Graphics;
@@ -71,12 +76,25 @@ namespace osu.Game.Overlays
 
         private Container mainContent = null!;
 
-        [BackgroundDependencyLoader]
-        private void load()
+        private Container notificationPage = null!;
+        private Container shortcutsPage = null!;
+        private FillFlowContainer shortcutGrid = null!;
+        private OsuClickableContainer notificationTab = null!;
+        private OsuClickableContainer shortcutsTab = null!;
+        private OsuClickableContainer editButton = null!;
+        private SpriteIcon editIcon = null!;
+        private Bindable<string> dockedButtons = null!;
+        private bool showingShortcuts;
+        private bool editingToolbarButtons;
+
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(Ez2ConfigManager? ezConfig)
         {
             X = WIDTH;
             Width = WIDTH;
             RelativeSizeAxes = Axes.Y;
+
+            dockedButtons = ezConfig?.GetBindable<string>(Ez2Setting.ToolbarDockedButtons) ?? new Bindable<string>("news,rankings");
 
             Children = new Drawable[]
             {
@@ -103,22 +121,30 @@ namespace osu.Game.Overlays
                             RelativeSizeAxes = Axes.Both,
                             Colour = colourProvider.Background4,
                         },
-                        new OsuScrollContainer
+                        new GridContainer
                         {
-                            Masking = true,
                             RelativeSizeAxes = Axes.Both,
-                            Children = new[]
+                            RowDimensions = new[]
                             {
-                                sections = new FillFlowContainer<NotificationSection>
+                                new Dimension(GridSizeMode.Absolute, 44),
+                                new Dimension(),
+                            },
+                            Content = new[]
+                            {
+                                new[]
                                 {
-                                    Direction = FillDirection.Vertical,
-                                    AutoSizeAxes = Axes.Y,
-                                    RelativeSizeAxes = Axes.X,
-                                    Children = new[]
+                                    createTabBar()
+                                },
+                                new Drawable[]
+                                {
+                                    new Container
                                     {
-                                        // The main section adds as a catch-all for notifications which don't group into other sections.
-                                        new NotificationSection(AccountsStrings.NotificationsTitle),
-                                        new NotificationSection(NotificationsStrings.RunningTasks, new[] { typeof(ProgressNotification) }),
+                                        RelativeSizeAxes = Axes.Both,
+                                        Children = new Drawable[]
+                                        {
+                                            notificationPage = createNotificationPage(),
+                                            shortcutsPage = createShortcutsPage(),
+                                        }
                                     }
                                 }
                             }
@@ -126,6 +152,229 @@ namespace osu.Game.Overlays
                     }
                 },
             };
+
+            dockedButtons.BindValueChanged(_ => Scheduler.AddOnce(rebuildShortcutGrid));
+            setPage(false);
+        }
+
+        private Drawable createTabBar() => new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = colourProvider.Background3,
+                },
+                new FillFlowContainer
+                {
+                    Direction = FillDirection.Horizontal,
+                    RelativeSizeAxes = Axes.Y,
+                    AutoSizeAxes = Axes.X,
+                    Children = new Drawable[]
+                    {
+                        notificationTab = createTab(NotificationsStrings.HeaderTitle, () => setPage(false)),
+                        shortcutsTab = createTab(EzToolbarStrings.CONTROL, () => setPage(true)),
+                    }
+                },
+            }
+        };
+
+        private OsuClickableContainer createTab(LocalisableString text, Action action) => new OsuClickableContainer
+        {
+            Width = 104,
+            RelativeSizeAxes = Axes.Y,
+            Action = action,
+            Child = new OsuSpriteText
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Text = text,
+                Font = OsuFont.UiDefault.With(size: 14, weight: FontWeight.SemiBold),
+            }
+        };
+
+        private Container createNotificationPage() => new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            Child = new OsuScrollContainer
+            {
+                Masking = true,
+                RelativeSizeAxes = Axes.Both,
+                Children = new[]
+                {
+                    sections = new FillFlowContainer<NotificationSection>
+                    {
+                        Direction = FillDirection.Vertical,
+                        AutoSizeAxes = Axes.Y,
+                        RelativeSizeAxes = Axes.X,
+                        Children = new[]
+                        {
+                            new NotificationSection(AccountsStrings.NotificationsTitle),
+                            new NotificationSection(NotificationsStrings.RunningTasks, new[] { typeof(ProgressNotification) }),
+                        }
+                    }
+                }
+            }
+        };
+
+        private Container createShortcutsPage()
+        {
+            var page = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding(8),
+                Child = shortcutGrid = new FillFlowContainer
+                {
+                    Direction = FillDirection.Vertical,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Spacing = new Vector2(0, 4),
+                }
+            };
+
+            rebuildShortcutGrid();
+            page.Hide();
+            return page;
+        }
+
+        private void rebuildShortcutGrid()
+        {
+            shortcutGrid.Clear();
+
+            string[] allIds = { "news", "changelog", "wiki", "rankings", "beatmap-listing", "chat", "social" };
+            string[] visibleIds = allIds.Where(id => editingToolbarButtons || ToolbarButtonDocking.Contains(dockedButtons.Value, id)).ToArray();
+
+            int buttonWidth = 44;
+            int buttonsPerRow = Math.Max(1, (int)((WIDTH - 16) / buttonWidth));
+            var row = createShortcutRow();
+            int buttonsInRow = 0;
+
+            editButton = createEditButton();
+            row.Add(createShortcutCell(editButton, buttonWidth));
+            buttonsInRow++;
+
+            foreach (string id in visibleIds)
+            {
+                bool isDocked = ToolbarButtonDocking.Contains(dockedButtons.Value, id);
+                var button = createToolbarButton(id);
+                button.Alpha = isDocked ? 1 : 0.4f;
+                row.Add(createShortcutCell(button, buttonWidth));
+                buttonsInRow++;
+
+                if (buttonsInRow == buttonsPerRow)
+                {
+                    shortcutGrid.Add(row);
+                    row = createShortcutRow();
+                    buttonsInRow = 0;
+                }
+            }
+
+            if (buttonsInRow > 0)
+                shortcutGrid.Add(row);
+        }
+
+        private FillFlowContainer createShortcutRow() => new FillFlowContainer
+        {
+            Direction = FillDirection.Horizontal,
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+        };
+
+        private static Container createShortcutCell(Drawable button, int width) => new Container
+        {
+            Width = width,
+            Height = width,
+            Child = button.With(drawable =>
+            {
+                drawable.Anchor = Anchor.Centre;
+                drawable.Origin = Anchor.Centre;
+            }),
+        };
+
+        private OsuClickableContainer createEditButton() => new OsuClickableContainer
+        {
+            Size = new Vector2(44),
+            Action = toggleEditing,
+            TooltipText = editingToolbarButtons ? ToolbarStrings.FinishEditingToolbarButtons : ToolbarStrings.EditToolbarButtons,
+            Child = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Masking = true,
+                CornerRadius = 6,
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = colourProvider.Highlight1,
+                    },
+                    editIcon = new SpriteIcon
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(20),
+                        Icon = editingToolbarButtons ? FontAwesome.Solid.Check : FontAwesome.Solid.PencilAlt,
+                    }
+                }
+            }
+        };
+
+        private static ToolbarOverlayToggleButton createToolbarButton(string id)
+        {
+            ToolbarOverlayToggleButton button = id switch
+            {
+                "news" => new ToolbarNewsButton(),
+                "changelog" => new ToolbarChangelogButton(),
+                "wiki" => new ToolbarWikiButton(),
+                "rankings" => new ToolbarRankingsButton(),
+                "beatmap-listing" => new ToolbarBeatmapListingButton(),
+                "chat" => new ToolbarChatButton(),
+                "social" => new ToolbarSocialButton(),
+                _ => throw new ArgumentOutOfRangeException(nameof(id)),
+            };
+
+            button.HotkeysEnabled = false;
+            return button;
+        }
+
+        private void setPage(bool showShortcuts)
+        {
+            showingShortcuts = showShortcuts;
+
+            if (showingShortcuts)
+            {
+                notificationPage.Hide();
+                shortcutsPage.Show();
+            }
+            else
+            {
+                shortcutsPage.Hide();
+                notificationPage.Show();
+            }
+
+            updateTabState();
+            rebuildShortcutGrid();
+        }
+
+        private void toggleEditing()
+        {
+            editingToolbarButtons = !editingToolbarButtons;
+            game?.Toolbar?.SetEditing(editingToolbarButtons);
+            updateTabState();
+            rebuildShortcutGrid();
+        }
+
+        private void updateTabState()
+        {
+            notificationTab.Alpha = showingShortcuts ? 0.6f : 1;
+            shortcutsTab.Alpha = showingShortcuts ? 1 : 0.6f;
+            if (editIcon != null)
+                editIcon.Icon = editingToolbarButtons ? FontAwesome.Solid.Check : FontAwesome.Solid.PencilAlt;
+
+            if (editButton != null)
+                editButton.TooltipText = editingToolbarButtons ? ToolbarStrings.FinishEditingToolbarButtons : ToolbarStrings.EditToolbarButtons;
         }
 
         private ScheduledDelegate? notificationsEnabler;
@@ -252,6 +501,9 @@ namespace osu.Game.Overlays
         {
             base.PopOut();
 
+            editingToolbarButtons = false;
+            game?.Toolbar?.SetEditing(false);
+            updateTabState();
             markAllRead();
 
             this.MoveToX(WIDTH, TRANSITION_LENGTH, Easing.OutQuint);

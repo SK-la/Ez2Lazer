@@ -9,6 +9,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarChatButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "chat";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         public ToolbarChatButton()
