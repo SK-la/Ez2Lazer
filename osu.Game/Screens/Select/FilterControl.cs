@@ -36,6 +36,7 @@ using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
@@ -700,7 +701,11 @@ namespace osu.Game.Screens.Select
             searchTextBox.Current.Value = query;
         }
 
-        public void SaveSearchHistory() => saveSearchHistory(searchTextBox.Current.Value);
+        public void SaveSearchHistory()
+        {
+            searchTextBox.SavePendingSearchHistory();
+            saveSearchHistory(searchTextBox.Current.Value);
+        }
 
         private void saveSearchHistory(string query)
         {
@@ -796,6 +801,8 @@ namespace osu.Game.Screens.Select
 
             public void ShowSearchHistory()
             {
+                SavePendingSearchHistory();
+
                 List<string> history;
                 try
                 {
@@ -807,6 +814,12 @@ namespace osu.Game.Screens.Select
                 }
 
                 searchHistoryButton.ShowHistory(history, query => Current.Value = query);
+            }
+
+            public void SavePendingSearchHistory()
+            {
+                saveTask?.Cancel();
+                SaveHistory?.Invoke(Current.Value);
             }
 
             public void UpdateVisibleResultsActionAvailability(bool available)
@@ -914,6 +927,7 @@ namespace osu.Game.Screens.Select
                 public SearchHistoryButton()
                 {
                     RelativeSizeAxes = Axes.Y;
+                    Shear = -OsuGame.SHEAR;
                     Child = new SpriteIcon
                     {
                         Anchor = Anchor.Centre,
@@ -943,19 +957,32 @@ namespace osu.Game.Screens.Select
                 {
                     Width = 320;
                     AutoSizeAxes = Axes.Y;
-                    Child = new FillFlowContainer
+                    var entries = new FillFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Direction = FillDirection.Vertical,
-                        Children = history.Select(query => (Drawable)new RoundedButton
+                    };
+
+                    if (history.Count == 0)
+                    {
+                        entries.Add(new OsuSpriteText
+                        {
+                            Text = "No search history",
+                        });
+                    }
+                    else
+                    {
+                        entries.AddRange(history.Select(query => (Drawable)new RoundedButton
                         {
                             RelativeSizeAxes = Axes.X,
                             Height = 36,
                             Text = query,
                             Action = () => select(query),
-                        }).ToArray(),
-                    };
+                        }));
+                    }
+
+                    Child = entries;
                 }
             }
         }
