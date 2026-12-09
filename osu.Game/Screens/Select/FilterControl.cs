@@ -180,6 +180,7 @@ namespace osu.Game.Screens.Select
                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
                                         SaveHistory = SaveSearchHistory,
                                         LoadHistory = loadSearchHistory,
+                                        TogglePinnedSearch = togglePinnedSearch,
                                     },
                                 },
                                 new GridContainer
@@ -711,16 +712,50 @@ namespace osu.Game.Screens.Select
             saveSearchHistory(searchTextBox.Current.Value);
         }
 
-        private IReadOnlyList<string> loadSearchHistory()
+        private IReadOnlyList<SearchHistoryEntry> loadSearchHistory()
+        {
+            List<string> pinned = readSearchList(Ez2Setting.SongSelectPinnedSearches);
+            List<string> history = readSearchList(Ez2Setting.SongSelectSearchHistory);
+
+            history.RemoveAll(query => pinned.Contains(query, StringComparer.OrdinalIgnoreCase));
+
+            return pinned.Select(query => new SearchHistoryEntry(query, true))
+                         .Concat(history.Take(20).Select(query => new SearchHistoryEntry(query, false)))
+                         .ToList();
+        }
+
+        private List<string> readSearchList(Ez2Setting setting)
         {
             try
             {
-                return JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
+                return JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(setting)) ?? new List<string>();
             }
             catch (JsonException)
             {
                 return new List<string>();
             }
+        }
+
+        private void togglePinnedSearch(string query)
+        {
+            List<string> pinned = readSearchList(Ez2Setting.SongSelectPinnedSearches);
+            bool wasPinned = pinned.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase)) > 0;
+
+            if (!wasPinned)
+            {
+                pinned.Insert(0, query);
+                List<string> history = readSearchList(Ez2Setting.SongSelectSearchHistory);
+                history.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase));
+                ezConfig.SetValue(Ez2Setting.SongSelectSearchHistory, JsonSerializer.Serialize(history.Take(20)));
+            }
+            else
+            {
+                ezConfig.SetValue(Ez2Setting.SongSelectPinnedSearches, JsonSerializer.Serialize(pinned));
+                saveSearchHistory(query);
+                return;
+            }
+
+            ezConfig.SetValue(Ez2Setting.SongSelectPinnedSearches, JsonSerializer.Serialize(pinned));
         }
 
         private void saveSearchHistory(string query)
@@ -729,18 +764,11 @@ namespace osu.Game.Screens.Select
             if (query.Length == 0)
                 return;
 
-            List<string> history;
-
-            try
-            {
-                history = JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
-            }
-            catch (JsonException)
-            {
-                history = new List<string>();
-            }
+            List<string> history = readSearchList(Ez2Setting.SongSelectSearchHistory);
+            List<string> pinned = readSearchList(Ez2Setting.SongSelectPinnedSearches);
 
             history.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase));
+            history.RemoveAll(item => pinned.Contains(item, StringComparer.OrdinalIgnoreCase));
             history.Insert(0, query);
             ezConfig.SetValue(Ez2Setting.SongSelectSearchHistory, JsonSerializer.Serialize(history.Take(20)));
         }
@@ -779,7 +807,8 @@ namespace osu.Game.Screens.Select
 
             public Action? VisibleResultsAction { get; set; }
             public Action? SaveHistory { get; set; }
-            public Func<IReadOnlyList<string>>? LoadHistory { get; set; }
+            public Func<IReadOnlyList<SearchHistoryEntry>>? LoadHistory { get; set; }
+            public Action<string>? TogglePinnedSearch { get; set; }
 
             private readonly BatchAddToCollectionButton batchAddToCollectionButton;
             private readonly SearchHistoryButton searchHistoryButton;
@@ -807,7 +836,8 @@ namespace osu.Game.Screens.Select
             public void ShowSearchHistory()
             {
                 SaveHistory?.Invoke();
-                searchHistoryButton.ShowHistory(LoadHistory?.Invoke() ?? Array.Empty<string>(), query => Current.Value = query);
+                searchHistoryButton.ShowHistory(LoadHistory?.Invoke() ?? Array.Empty<SearchHistoryEntry>(), query => Current.Value = query, TogglePinnedSearch ?? (_ => { }),
+                    LoadHistory ?? (() => Array.Empty<SearchHistoryEntry>()));
             }
 
             public void UpdateVisibleResultsActionAvailability(bool available)
@@ -909,8 +939,10 @@ namespace osu.Game.Screens.Select
 
             private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover, IHasTooltip
             {
-                private IReadOnlyList<string> history = Array.Empty<string>();
+                private IReadOnlyList<SearchHistoryEntry> history = Array.Empty<SearchHistoryEntry>();
                 private Action<string>? select;
+                private Action<string> togglePin = _ => { };
+                private Func<IReadOnlyList<SearchHistoryEntry>> reload = () => Array.Empty<SearchHistoryEntry>();
                 private readonly SpriteIcon icon;
 
                 public override LocalisableString TooltipText => "搜索历史";
@@ -940,18 +972,28 @@ namespace osu.Game.Screens.Select
                     base.OnHoverLost(e);
                 }
 
-                public void ShowHistory(IReadOnlyList<string> entries, Action<string> onSelect)
+                public void ShowHistory(IReadOnlyList<SearchHistoryEntry> entries, Action<string> onSelect, Action<string> onTogglePin, Func<IReadOnlyList<SearchHistoryEntry>> reloadHistory)
                 {
                     history = entries;
                     select = onSelect;
+                    togglePin = onTogglePin;
+                    reload = reloadHistory;
                     this.ShowPopover();
                 }
 
-                public osu.Framework.Graphics.UserInterface.Popover GetPopover() => new SearchHistoryPopover(history, query =>
-                {
-                    select?.Invoke(query);
-                    this.HidePopover();
-                });
+                public osu.Framework.Graphics.UserInterface.Popover GetPopover() => new SearchHistoryPopover(
+                    history,
+                    query =>
+                    {
+                        select?.Invoke(query);
+                        this.HidePopover();
+                    },
+                    query =>
+                    {
+                        togglePin(query);
+                        history = reload();
+                    },
+                    () => history);
             }
 
             private partial class SearchHistoryPopover : OsuPopover
@@ -959,14 +1001,19 @@ namespace osu.Game.Screens.Select
                 private const float min_width = 320;
                 private const float row_height = 36;
 
-                private readonly IReadOnlyList<string> history;
+                private IReadOnlyList<SearchHistoryEntry> history;
                 private readonly Action<string> select;
+                private readonly Action<string> togglePin;
+                private readonly Func<IReadOnlyList<SearchHistoryEntry>> reload;
+                private FillFlowContainer items = null!;
 
-                public SearchHistoryPopover(IReadOnlyList<string> history, Action<string> select)
+                public SearchHistoryPopover(IReadOnlyList<SearchHistoryEntry> history, Action<string> select, Action<string> togglePin, Func<IReadOnlyList<SearchHistoryEntry>> reload)
                     : base(withPadding: false)
                 {
                     this.history = history;
                     this.select = select;
+                    this.togglePin = togglePin;
+                    this.reload = reload;
 
                     Width = min_width;
                     Height = Math.Max(row_height + 16, Math.Min(history.Count, 8) * row_height + 16);
@@ -978,13 +1025,26 @@ namespace osu.Game.Screens.Select
                 [BackgroundDependencyLoader]
                 private void load()
                 {
-                    var items = new FillFlowContainer
+                    items = new FillFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Direction = FillDirection.Vertical,
                         Spacing = new Vector2(0, 4),
                     };
+
+                    Child = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = items,
+                    };
+
+                    rebuildItems();
+                }
+
+                private void rebuildItems()
+                {
+                    items.Clear(false);
 
                     if (history.Count == 0)
                     {
@@ -994,30 +1054,33 @@ namespace osu.Game.Screens.Select
                             Width = min_width - 16,
                             Height = row_height,
                         });
-                    }
-                    else
-                    {
-                        foreach (string query in history)
-                            items.Add(new SearchHistoryItem(query, () => select(query))
-                            {
-                                Width = min_width - 16,
-                                Height = row_height,
-                            });
+                        return;
                     }
 
-                    Child = new OsuScrollContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Child = items,
-                    };
+                    foreach (SearchHistoryEntry entry in history)
+                        items.Add(new SearchHistoryItem(entry.Query, entry.IsPinned, () => select(entry.Query), () =>
+                        {
+                            togglePin(entry.Query);
+                            Schedule(() =>
+                            {
+                                history = reload();
+                                Height = Math.Max(row_height + 16, Math.Min(history.Count, 8) * row_height + 16);
+                                rebuildItems();
+                            });
+                        })
+                        {
+                            Width = min_width - 16,
+                            Height = row_height,
+                        });
                 }
 
                 private partial class SearchHistoryItem : OsuClickableContainer
                 {
                     private readonly Box background;
                     private readonly OsuSpriteText text;
+                    private readonly PinButton pinButton;
 
-                    public SearchHistoryItem(string query, Action select)
+                    public SearchHistoryItem(string query, bool isPinned, Action select, Action togglePin)
                     {
                         Action = select;
 
@@ -1031,8 +1094,15 @@ namespace osu.Game.Screens.Select
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
                             RelativeSizeAxes = Axes.X,
-                            Padding = new MarginPadding { Horizontal = 10 },
+                            Padding = new MarginPadding { Left = 10, Right = row_height + 6 },
                             Text = query,
+                        });
+                        AddInternal(pinButton = new PinButton(isPinned, togglePin)
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            Width = row_height,
+                            RelativeSizeAxes = Axes.Y,
                         });
                     }
 
@@ -1054,9 +1124,39 @@ namespace osu.Game.Screens.Select
                         background.FadeTo(0, 100, Easing.OutQuint);
                         base.OnHoverLost(e);
                     }
+
+                    private partial class PinButton : OsuClickableContainer, IHasTooltip
+                    {
+                        private readonly SpriteIcon icon;
+                        private readonly bool isPinned;
+
+                        public override LocalisableString TooltipText => isPinned ? "取消固定" : "固定搜索";
+
+                        public PinButton(bool isPinned, Action togglePin)
+                        {
+                            this.isPinned = isPinned;
+                            Action = togglePin;
+                            Child = icon = new SpriteIcon
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(14),
+                                Icon = FontAwesome.Solid.Thumbtack,
+                                Alpha = isPinned ? 1 : 0.55f,
+                            };
+                        }
+
+                        [BackgroundDependencyLoader]
+                        private void load(OsuColour colours)
+                        {
+                            icon.Colour = isPinned ? colours.Yellow : Color4.White;
+                        }
+                    }
                 }
             }
         }
+
+        internal readonly record struct SearchHistoryEntry(string Query, bool IsPinned);
 
         private partial class SortModeDropdown : ShearedDropdown<SortMode>
         {
