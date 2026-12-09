@@ -1021,22 +1021,19 @@ namespace osu.Game.Screens.Select
                     {
                         Action = select;
 
-                        InternalChildren = new Drawable[]
+                        AddInternal(background = new Box
                         {
-                            background = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Alpha = 0,
-                            },
-                            text = new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                RelativeSizeAxes = Axes.X,
-                                Padding = new MarginPadding { Horizontal = 10 },
-                                Text = query,
-                            },
-                        };
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                        });
+                        AddInternal(text = new OsuSpriteText
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Padding = new MarginPadding { Horizontal = 10 },
+                            Text = query,
+                        });
                     }
 
                     [BackgroundDependencyLoader]
