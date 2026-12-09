@@ -5,12 +5,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
@@ -123,8 +125,9 @@ namespace osu.Game.Screens.Select
         private IDisposable? collectionsSubscription;
 
         [BackgroundDependencyLoader]
-        private void load(IAPIProvider api)
+        private void load(IAPIProvider api, Ez2ConfigManager configManager)
         {
+            ezConfig = configManager;
             sortDirection = ezConfig.GetBindable<SortDirection>(Ez2Setting.SongSelectSortDirection);
 
             RelativeSizeAxes = Axes.X;
@@ -173,6 +176,7 @@ namespace osu.Game.Screens.Select
                                         RelativeSizeAxes = Axes.X,
                                         HoldFocus = true,
                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
+                                            SaveHistory = saveSearchHistory,
                                     },
                                 },
                                 new GridContainer
@@ -696,6 +700,29 @@ namespace osu.Game.Screens.Select
             searchTextBox.Current.Value = query;
         }
 
+        public void SaveSearchHistory() => saveSearchHistory(searchTextBox.Current.Value);
+
+        private void saveSearchHistory(string query)
+        {
+            query = query.Trim();
+            if (query.Length == 0)
+                return;
+
+            List<string> history;
+            try
+            {
+                history = JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
+            }
+            catch (JsonException)
+            {
+                history = new List<string>();
+            }
+
+            history.RemoveAll(item => string.Equals(item, query, StringComparison.OrdinalIgnoreCase));
+            history.Insert(0, query);
+            ezConfig.SetValue(Ez2Setting.SongSelectSearchHistory, JsonSerializer.Serialize(history.Take(20)));
+        }
+
         /// <summary>
         /// Set the query to the search text box.
         /// </summary>
@@ -729,8 +756,23 @@ namespace osu.Game.Screens.Select
             public IBindable<BeatmapSetInfo?> ScopedBeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
             public Action? VisibleResultsAction { get; set; }
+            public Action<string>? SaveHistory { get; set; }
 
             private readonly BatchAddToCollectionButton batchAddToCollectionButton;
+            private readonly SearchHistoryButton searchHistoryButton;
+            private ScheduledDelegate? saveTask;
+            private Ez2ConfigManager config = null!;
+
+            [BackgroundDependencyLoader]
+            private void load(Ez2ConfigManager configManager)
+            {
+                config = configManager;
+                Current.BindValueChanged(_ =>
+                {
+                    saveTask?.Cancel();
+                    saveTask = Scheduler.AddDelayed(() => SaveHistory?.Invoke(Current.Value), 1000);
+                });
+            }
 
             public SongSelectSearchTextBox()
             {
@@ -738,11 +780,33 @@ namespace osu.Game.Screens.Select
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    X = -50,
+                    X = -100,
                     Alpha = 0,
                     TooltipText = "Add all visible beatmaps to collection",
                     Action = () => VisibleResultsAction?.Invoke(),
                 });
+                AddInternal(searchHistoryButton = new SearchHistoryButton
+                {
+                    Anchor = Anchor.CentreRight,
+                    Origin = Anchor.CentreRight,
+                    Width = 50,
+                    Action = this.ShowSearchHistory,
+                });
+            }
+
+            public void ShowSearchHistory()
+            {
+                List<string> history;
+                try
+                {
+                    history = JsonSerializer.Deserialize<List<string>>(config.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
+                }
+                catch (JsonException)
+                {
+                    history = new List<string>();
+                }
+
+                searchHistoryButton.ShowHistory(history, query => Current.Value = query);
             }
 
             public void UpdateVisibleResultsActionAvailability(bool available)
@@ -839,6 +903,59 @@ namespace osu.Game.Screens.Select
                 {
                     background.FadeColour(normalColour, 100, Easing.Out);
                     base.OnHoverLost(e);
+                }
+            }
+
+            private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover
+            {
+                private IReadOnlyList<string> history = Array.Empty<string>();
+                private Action<string>? select;
+
+                public SearchHistoryButton()
+                {
+                    RelativeSizeAxes = Axes.Y;
+                    Child = new SpriteIcon
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Icon = FontAwesome.Solid.Search,
+                        Size = new Vector2(16),
+                    };
+                }
+
+                public void ShowHistory(IReadOnlyList<string> entries, Action<string> onSelect)
+                {
+                    history = entries;
+                    select = onSelect;
+                    this.ShowPopover();
+                }
+
+                public osu.Framework.Graphics.UserInterface.Popover GetPopover() => new SearchHistoryPopover(history, query =>
+                {
+                    select?.Invoke(query);
+                    this.HidePopover();
+                });
+            }
+
+            private partial class SearchHistoryPopover : OsuPopover
+            {
+                public SearchHistoryPopover(IReadOnlyList<string> history, Action<string> select)
+                {
+                    Width = 320;
+                    AutoSizeAxes = Axes.Y;
+                    Child = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Vertical,
+                        Children = history.Select(query => (Drawable)new RoundedButton
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = 36,
+                            Text = query,
+                            Action = () => select(query),
+                        }).ToArray(),
+                    };
                 }
             }
         }

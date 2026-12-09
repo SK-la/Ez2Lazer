@@ -700,6 +700,8 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen())
                 return;
 
+            FilterControl.SaveSearchHistory();
+
             if (!checkBeatmapValidForSelection(beatmap))
                 return;
 

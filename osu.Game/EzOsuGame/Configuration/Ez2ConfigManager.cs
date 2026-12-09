@@ -107,6 +107,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.SongSelectSkillSortAxis, string.Empty);
             SetDefault(Ez2Setting.SongSelectSkillGroupAxis, string.Empty);
             SetDefault(Ez2Setting.SongSelectSortDirection, SortDirection.Ascending);
+            SetDefault(Ez2Setting.SongSelectSearchHistory, string.Empty);
             SetDefault(Ez2Setting.BeatmapDetailScoreModFilter, LeaderboardModFilter.None);
             SetDefault(Ez2Setting.HideMainMenuOnlineBanner, false);
             SetDefault(Ez2Setting.MenuLogoPath, @"Menu/logo");
@@ -1094,6 +1095,8 @@ namespace osu.Game.EzOsuGame.Configuration
 
         /// <summary>选歌「技能轴」分组所选轴，格式同 <see cref="SongSelectSkillSortAxis"/>。</summary>
         SongSelectSkillGroupAxis,
+
+        SongSelectSearchHistory,
 
         /// <summary>选歌界面排序方向；分组与排序字段相同时也同步调整分组顺序。</summary>
         SongSelectSortDirection,
