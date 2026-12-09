@@ -906,22 +906,37 @@ namespace osu.Game.Screens.Select
                 }
             }
 
-            private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover
+            private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover, IHasTooltip
             {
                 private IReadOnlyList<string> history = Array.Empty<string>();
                 private Action<string>? select;
+                private readonly SpriteIcon icon;
+
+                public LocalisableString TooltipText => "搜索历史";
 
                 public SearchHistoryButton()
                 {
                     RelativeSizeAxes = Axes.Y;
                     Shear = -OsuGame.SHEAR;
-                    Child = new SpriteIcon
+                    Child = icon = new SpriteIcon
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Icon = FontAwesome.Solid.Search,
                         Size = new Vector2(16),
                     };
+                }
+
+                protected override bool OnHover(HoverEvent e)
+                {
+                    icon.FadeColour(EzUIStyleV1.FORE, 100, Easing.Out);
+                    return base.OnHover(e);
+                }
+
+                protected override void OnHoverLost(HoverLostEvent e)
+                {
+                    icon.FadeColour(Color4.White, 100, Easing.Out);
+                    base.OnHoverLost(e);
                 }
 
                 public void ShowHistory(IReadOnlyList<string> entries, Action<string> onSelect)
