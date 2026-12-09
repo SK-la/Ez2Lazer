@@ -77,6 +77,7 @@ namespace osu.Game.Screens.Select
         private readonly Bindable<string> configCollectionFilter = new Bindable<string>();
         private Bindable<string> configSkillSortAxis = null!;
         private Bindable<string> configSkillGroupAxis = null!;
+        private ScheduledDelegate? searchHistorySaveTask;
 
         /// <summary>
         /// Relay for wedge right-radar mode. <see cref="SongSelect"/> sets <see cref="Bindable{T}.BindTarget"/> to <see cref="BeatmapDetailsArea.RightRadarMode"/>.
@@ -177,7 +178,8 @@ namespace osu.Game.Screens.Select
                                         RelativeSizeAxes = Axes.X,
                                         HoldFocus = true,
                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
-                                            SaveHistory = saveSearchHistory,
+                                        SaveHistory = SaveSearchHistory,
+                                        LoadHistory = loadSearchHistory,
                                     },
                                 },
                                 new GridContainer
@@ -405,6 +407,8 @@ namespace osu.Game.Screens.Select
 
             searchTextBox.Current.BindValueChanged(_ =>
             {
+                searchHistorySaveTask?.Cancel();
+                searchHistorySaveTask = Scheduler.AddDelayed(() => saveSearchHistory(searchTextBox.Current.Value), 1000);
                 updateCriteria();
                 updateVisibleResultsActionAvailability();
             });
@@ -703,8 +707,20 @@ namespace osu.Game.Screens.Select
 
         public void SaveSearchHistory()
         {
-            searchTextBox.SavePendingSearchHistory();
+            searchHistorySaveTask?.Cancel();
             saveSearchHistory(searchTextBox.Current.Value);
+        }
+
+        private IReadOnlyList<string> loadSearchHistory()
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<List<string>>(ezConfig.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
+            }
+            catch (JsonException)
+            {
+                return new List<string>();
+            }
         }
 
         private void saveSearchHistory(string query)
@@ -761,23 +777,11 @@ namespace osu.Game.Screens.Select
             public IBindable<BeatmapSetInfo?> ScopedBeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
             public Action? VisibleResultsAction { get; set; }
-            public Action<string>? SaveHistory { get; set; }
+            public Action? SaveHistory { get; set; }
+            public Func<IReadOnlyList<string>>? LoadHistory { get; set; }
 
             private readonly BatchAddToCollectionButton batchAddToCollectionButton;
             private readonly SearchHistoryButton searchHistoryButton;
-            private ScheduledDelegate? saveTask;
-            private Ez2ConfigManager config = null!;
-
-            [BackgroundDependencyLoader]
-            private void load(Ez2ConfigManager configManager)
-            {
-                config = configManager;
-                Current.BindValueChanged(_ =>
-                {
-                    saveTask?.Cancel();
-                    saveTask = Scheduler.AddDelayed(() => SaveHistory?.Invoke(Current.Value), 1000);
-                });
-            }
 
             public SongSelectSearchTextBox()
             {
@@ -785,7 +789,7 @@ namespace osu.Game.Screens.Select
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    X = -100,
+                    X = -50,
                     Alpha = 0,
                     TooltipText = "Add all visible beatmaps to collection",
                     Action = () => VisibleResultsAction?.Invoke(),
@@ -801,25 +805,8 @@ namespace osu.Game.Screens.Select
 
             public void ShowSearchHistory()
             {
-                SavePendingSearchHistory();
-
-                List<string> history;
-                try
-                {
-                    history = JsonSerializer.Deserialize<List<string>>(config.Get<string>(Ez2Setting.SongSelectSearchHistory)) ?? new List<string>();
-                }
-                catch (JsonException)
-                {
-                    history = new List<string>();
-                }
-
-                searchHistoryButton.ShowHistory(history, query => Current.Value = query);
-            }
-
-            public void SavePendingSearchHistory()
-            {
-                saveTask?.Cancel();
-                SaveHistory?.Invoke(Current.Value);
+                SaveHistory?.Invoke();
+                searchHistoryButton.ShowHistory(LoadHistory?.Invoke() ?? Array.Empty<string>(), query => Current.Value = query);
             }
 
             public void UpdateVisibleResultsActionAvailability(bool available)
