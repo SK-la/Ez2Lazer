@@ -23,7 +23,7 @@ namespace osu.Game.EzOsuGame.Configuration
     {
         public const string FILENAME = "Atmosphere.json";
 
-        public Bindable<AtmosphereEffect> BackgroundEffect { get; } = new Bindable<AtmosphereEffect>(AtmosphereEffect.None);
+        public Bindable<AtmosphereEffect> BackgroundEffect { get; } = new Bindable<AtmosphereEffect>(AtmosphereEffect.RisingParticles);
 
         public BindableNumber<double> BackgroundIntensity { get; } = new BindableDouble(1)
         {
@@ -39,7 +39,7 @@ namespace osu.Game.EzOsuGame.Configuration
             MaxValue = 10,
         };
 
-        public Bindable<AtmosphereEffect> PlayfieldEffect { get; } = new Bindable<AtmosphereEffect>(AtmosphereEffect.None);
+        public Bindable<AtmosphereEffect> PlayfieldEffect { get; } = new Bindable<AtmosphereEffect>(AtmosphereEffect.RisingParticles);
 
         public BindableNumber<double> PlayfieldIntensity { get; } = new BindableDouble(1)
         {
