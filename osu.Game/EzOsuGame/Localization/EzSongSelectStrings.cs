@@ -7,6 +7,17 @@ namespace osu.Game.EzOsuGame.Localization
 {
     public static class EzSongSelectStrings
     {
+        public static readonly LocalisableString SEARCH_HISTORY_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "搜索历史。搜索变化后及进入时自动保存。",
+            "Search history. Searches are saved after edits and when starting a beatmap.");
+        public static readonly LocalisableString SEARCH_HISTORY_EMPTY = new EzLocalizationManager.EzLocalisableString("暂无搜索历史", "No search history");
+        public static readonly LocalisableString PIN_SEARCH_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "固定此搜索。固定项不会被清理。",
+            "Pin this search. Pinned searches are kept indefinitely.");
+        public static readonly LocalisableString UNPIN_SEARCH_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "固定项不会被清理。点击取消固定。",
+            "Pinned searches are kept indefinitely. Click to unpin.");
+
         public static readonly EzLocalizationManager.EzLocalisableString SCORE_BONUS_JUDGE = new EzLocalizationManager.EzLocalisableString("判定加成", "Timing bonus");
         public static readonly EzLocalizationManager.EzLocalisableString SCORE_BONUS_ERROR = new EzLocalizationManager.EzLocalisableString("失误罚分", "Error malus");
         public static readonly EzLocalizationManager.EzLocalisableString SCORE_BONUS_TOTAL = new EzLocalizationManager.EzLocalisableString("含附加分", "With bonus");
