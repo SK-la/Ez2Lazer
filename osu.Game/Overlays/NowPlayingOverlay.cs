@@ -46,6 +46,7 @@ namespace osu.Game.Overlays
         private const float player_height = 130;
         private const float transition_length = 500;
         private const float progress_height = 10;
+        private const double minimum_progress_track_length = 10_000;
         private const float bottom_black_area_height = 55;
         private const float margin = 10;
         private const float side_button_spacing = IconButton.DEFAULT_BUTTON_SIZE + 5;
@@ -375,8 +376,9 @@ namespace osu.Game.Overlays
             {
                 if (!track.IsDummyDevice)
                 {
-                    progressBar.EndTime = track.Length;
-                    progressBar.CurrentTime = track.CurrentTime;
+                    bool trackIsLongEnough = track.Length >= minimum_progress_track_length;
+                    progressBar.EndTime = trackIsLongEnough ? track.Length : 1;
+                    progressBar.CurrentTime = trackIsLongEnough ? track.CurrentTime : 0;
 
                     playButton.Icon = track.IsRunning ? FontAwesome.Regular.PauseCircle : FontAwesome.Regular.PlayCircle;
                 }
