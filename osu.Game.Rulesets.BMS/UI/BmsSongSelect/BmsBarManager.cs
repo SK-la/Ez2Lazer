@@ -13,10 +13,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private readonly BmsBarContext context;
         private readonly IBmsDifficultyTableProvider tableProvider;
-        private readonly IReadOnlyList<BmsRajaRandomDefinition> randomDefinitions;
+        private readonly IReadOnlyList<BmsRandomDefinition> randomDefinitions;
         private readonly Stack<BmsDirectoryBar> directoryStack = new Stack<BmsDirectoryBar>();
         private readonly Stack<BmsBar> sourceBars = new Stack<BmsBar>();
-        private readonly List<BmsRajaSearchEntry> searchHistory = new List<BmsRajaSearchEntry>();
+        private readonly List<BmsSearchEntry> searchHistory = new List<BmsSearchEntry>();
         private readonly Stack<BmsBarPageCursor?> previousPageCursors = new Stack<BmsBarPageCursor?>();
         private BmsDirectoryBar? pagedSource;
         private BmsBarPageCursor? currentPageCursor;
@@ -217,7 +217,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (string.IsNullOrWhiteSpace(query))
                 return;
 
-            searchHistory.Insert(0, new BmsRajaSearchEntry(query.Trim(), DateTime.UtcNow));
+            searchHistory.Insert(0, new BmsSearchEntry(query.Trim(), DateTime.UtcNow));
             context.SearchHistory = searchHistory.Take(20).ToList();
 
             var searchBar = new BmsSearchBar(query.Trim());

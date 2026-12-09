@@ -10,7 +10,7 @@ using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 
-namespace osu.Game.Rulesets.BMS.Tests.Raja
+namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
     public class BmsSongSelectPlayHelperBackbeatTest

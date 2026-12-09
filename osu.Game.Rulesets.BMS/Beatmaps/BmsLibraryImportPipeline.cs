@@ -108,7 +108,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         BmsStrings.IMPORT_WRITING_CATALOG.ToString()))),
                 token).ConfigureAwait(false);
 
-            // When Raja filter DB is absent, advance filter cursor so sync_changes can prune after Realm ack.
+            // When BMS filter DB is absent, advance filter cursor so sync_changes can prune after Realm ack.
             if (!File.Exists(BmsStoragePaths.GetFilterDatabasePath(storage)))
                 manager.MarkFilterSynchronizedToCurrent();
 

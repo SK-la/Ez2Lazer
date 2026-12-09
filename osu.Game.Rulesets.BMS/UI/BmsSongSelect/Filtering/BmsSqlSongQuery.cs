@@ -67,7 +67,7 @@ LIMIT $limit;";
             }
             catch (SqliteException ex)
             {
-                Logger.Log($"[BMS] Raja SQL filter failed: {ex.Message} | WHERE {whereClause}", LoggingTarget.Runtime, LogLevel.Important);
+                Logger.Log($"[BMS] BMS SQL filter failed: {ex.Message} | WHERE {whereClause}", LoggingTarget.Runtime, LogLevel.Important);
                 return Array.Empty<BmsChartSummary>();
             }
 
@@ -99,7 +99,7 @@ LIMIT $limit;";
             }
             catch (SqliteException ex)
             {
-                Logger.Log($"[BMS] Raja random SQL filter failed: {ex.Message} | WHERE {whereClause}", LoggingTarget.Runtime, LogLevel.Important);
+                Logger.Log($"[BMS] BMS random SQL filter failed: {ex.Message} | WHERE {whereClause}", LoggingTarget.Runtime, LogLevel.Important);
                 return null;
             }
         }

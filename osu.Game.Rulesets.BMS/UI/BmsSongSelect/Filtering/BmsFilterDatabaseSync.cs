@@ -77,7 +77,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
             }
 
             beatmapManager.MarkFilterSynchronizedToCurrent();
-            Logger.Log($"[BMS] Raja filter DB rebuilt: {songCount} songs.", LoggingTarget.Database);
+            Logger.Log($"[BMS] BMS filter DB rebuilt: {songCount} songs.", LoggingTarget.Database);
         }
 
         public int ApplyPendingDelta(
@@ -108,7 +108,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
             }
 
             if (applied > 0)
-                Logger.Log($"[BMS] Raja filter DB delta applied: {applied} charts.", LoggingTarget.Database);
+                Logger.Log($"[BMS] BMS filter DB delta applied: {applied} charts.", LoggingTarget.Database);
 
             return applied;
         }

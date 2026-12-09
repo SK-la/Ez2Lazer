@@ -11,15 +11,15 @@ using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
-namespace osu.Game.Rulesets.BMS.Tests.Raja
+namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
-    public class BmsRajaSqlQueryTest
+    public class BmsSqlQueryTest
     {
         [Test]
         public void TestClearTypePeakDensityAndPlaycountFilters()
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-raja-sql-{Guid.NewGuid():N}");
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-songselect-sql-{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempDir);
 
             try

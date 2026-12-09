@@ -8,7 +8,7 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 {
-    public sealed class BmsRajaFolderDefinition
+    public sealed class BmsFolderDefinition
     {
         [JsonPropertyName("name")]
         public string Name { get; set; } = string.Empty;
@@ -17,13 +17,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
         public string? Sql { get; set; }
 
         [JsonPropertyName("folder")]
-        public List<BmsRajaFolderDefinition>? Folder { get; set; }
+        public List<BmsFolderDefinition>? Folder { get; set; }
 
         [JsonPropertyName("showall")]
         public bool ShowAll { get; set; }
     }
 
-    public sealed class BmsRajaRandomDefinition
+    public sealed class BmsRandomDefinition
     {
         [JsonPropertyName("name")]
         public string Name { get; set; } = string.Empty;
@@ -34,16 +34,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 
     public static class BmsFolderConfigLoader
     {
-        public static IReadOnlyList<BmsRajaFolderDefinition> LoadFolderDefinitions()
+        public static IReadOnlyList<BmsFolderDefinition> LoadFolderDefinitions()
         {
-            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.Raja.folder.default.json");
-            return JsonSerializer.Deserialize<List<BmsRajaFolderDefinition>>(json) ?? new List<BmsRajaFolderDefinition>();
+            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.BmsSongSelect.folder.default.json");
+            return JsonSerializer.Deserialize<List<BmsFolderDefinition>>(json) ?? new List<BmsFolderDefinition>();
         }
 
-        public static IReadOnlyList<BmsRajaRandomDefinition> LoadRandomDefinitions()
+        public static IReadOnlyList<BmsRandomDefinition> LoadRandomDefinitions()
         {
-            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.Raja.random.default.json");
-            return JsonSerializer.Deserialize<List<BmsRajaRandomDefinition>>(json) ?? new List<BmsRajaRandomDefinition>();
+            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.BmsSongSelect.random.default.json");
+            return JsonSerializer.Deserialize<List<BmsRandomDefinition>>(json) ?? new List<BmsRandomDefinition>();
         }
 
         public static IReadOnlyList<BmsBar> BuildRootCommandBars(BmsBarContext context)
@@ -51,7 +51,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
             return BuildBars(LoadFolderDefinitions(), context);
         }
 
-        public static IReadOnlyList<BmsBar> BuildBars(IReadOnlyList<BmsRajaFolderDefinition> definitions, BmsBarContext context)
+        public static IReadOnlyList<BmsBar> BuildBars(IReadOnlyList<BmsFolderDefinition> definitions, BmsBarContext context)
         {
             var bars = new List<BmsBar>();
 

@@ -12,7 +12,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         Keys14 = 14,
     }
 
-    public sealed class BmsRajaKeyModeFilter
+    public sealed class BmsKeyModeFilter
     {
         private static readonly BmsKeyMode[] cycle =
         {

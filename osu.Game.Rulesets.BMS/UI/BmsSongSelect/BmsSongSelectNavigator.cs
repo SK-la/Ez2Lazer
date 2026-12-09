@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     }
 
     /// <summary>
-    /// Qwilight-style navigation: left source (tables / folders / filters) + center chart list.
+    /// BMS library navigation across tables, folders, filters, and chart lists.
     /// Tables are isolated from favorite SQL filters.
     /// </summary>
     public sealed class BmsSongSelectNavigator
@@ -37,7 +37,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private readonly BmsBarContext context;
         private readonly IBmsDifficultyTableProvider tableProvider;
-        private readonly List<BmsRajaSearchEntry> searchHistory = new List<BmsRajaSearchEntry>();
+        private readonly List<BmsSearchEntry> searchHistory = new List<BmsSearchEntry>();
         private readonly Stack<BmsBarPageCursor?> previousListPages = new Stack<BmsBarPageCursor?>();
 
         private BmsDirectoryBar? currentDirectory;
@@ -123,7 +123,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
 
             searchHistory.RemoveAll(s => string.Equals(s.Query, query, StringComparison.OrdinalIgnoreCase));
-            searchHistory.Insert(0, new BmsRajaSearchEntry(query, DateTime.UtcNow));
+            searchHistory.Insert(0, new BmsSearchEntry(query, DateTime.UtcNow));
 
             if (searchHistory.Count > 8)
                 searchHistory.RemoveRange(8, searchHistory.Count - 8);

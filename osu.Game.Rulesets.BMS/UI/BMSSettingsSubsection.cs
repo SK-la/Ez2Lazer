@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
@@ -17,7 +16,6 @@ using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.Settings;
-using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
@@ -44,8 +42,6 @@ namespace osu.Game.Rulesets.BMS.UI
         private SettingsNote cacheStatusNote = null!;
         private SettingsNote tablesHintNote = null!;
         private SettingsNote speedNote = null!;
-        private SettingsNote backbeatNote = null!;
-        private Bindable<bool> backbeatEnabled = null!;
         private Bindable<double>? maniaScrollSpeed;
         private Bindable<double>? maniaBaseSpeed;
         private Bindable<double>? maniaTimePerSpeed;
@@ -94,7 +90,12 @@ namespace osu.Game.Rulesets.BMS.UI
             {
                 new SettingsButtonV2
                 {
-                    Text = BmsStrings.SETTINGS_OPEN_RAJA_SONG_SELECT,
+                    Text = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT,
+                    Action = openStandardBmsSongSelect,
+                },
+                new SettingsButtonV2
+                {
+                    Text = BmsStrings.SETTINGS_OPEN_DEDICATED_SONG_SELECT,
                     Action = openBmsSongSelect,
                 },
                 new SettingsButtonV2
@@ -113,16 +114,6 @@ namespace osu.Game.Rulesets.BMS.UI
                     AutoSizeAxes = Axes.Y,
                     Padding = SettingsPanel.CONTENT_PADDING,
                     Child = tablesHintNote = new SettingsNote
-                    {
-                        RelativeSizeAxes = Axes.X,
-                    },
-                },
-                new Container
-                {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Padding = SettingsPanel.CONTENT_PADDING,
-                    Child = backbeatNote = new SettingsNote
                     {
                         RelativeSizeAxes = Axes.X,
                     },
@@ -266,19 +257,6 @@ namespace osu.Game.Rulesets.BMS.UI
 
             speedNote.Current.Value = new SettingsNote.Data(BmsStrings.SETTINGS_MANIA_SCROLL_NOTE, SettingsNote.Type.Informational);
             tablesHintNote.Current.Value = new SettingsNote.Data(BmsStrings.SETTINGS_TABLES_HINT, SettingsNote.Type.Informational);
-
-            backbeatEnabled = bmsConfig.GetBindable<bool>(BMSRulesetSetting.BackbeatLibraryEnabled);
-            BackbeatContentService.SetManualStoreDirectory(bmsConfig.Get<string>(BMSRulesetSetting.BackbeatStoreDirectory));
-            backbeatNote.Current.Value = new SettingsNote.Data(
-                backbeatEnabled.Value ? BmsStrings.SETTINGS_BACKBEAT_LIBRARY_HINT : BmsStrings.Settings_BackbeatDisabled(),
-                SettingsNote.Type.Informational);
-            backbeatEnabled.BindValueChanged(change =>
-            {
-                if (change.NewValue)
-                    refreshBackbeatLibrary(force: false);
-                else
-                    removeBackbeatLibrary();
-            });
         }
 
         private IReadOnlyList<string> getConfiguredPaths() => bmsConfig.GetLibraryPaths();
@@ -293,6 +271,8 @@ namespace osu.Game.Rulesets.BMS.UI
             //     pathDisplay.Text = $"当前路径 ({paths.Count}):{Environment.NewLine}{string.Join(Environment.NewLine, paths.Select(path => $"- {path}"))}";
         }
 
+        private void openStandardBmsSongSelect() => openSongSelectScreen(new BmsUiSongSelect.BmsSoloSongSelect());
+
         private void openBmsSongSelect() => openSongSelectScreen(new BmsBmsSongSelect());
 
         private void openTablesFolder()
@@ -302,7 +282,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 BmsStoragePaths.EnsureInitialized(storage);
                 string path = BmsStoragePaths.GetTablesDirectoryPath(storage);
                 Directory.CreateDirectory(path);
-                Process.Start(new ProcessStartInfo
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = path,
                     UseShellExecute = true,
@@ -377,98 +357,8 @@ namespace osu.Game.Rulesets.BMS.UI
 
             runner.PerformFromScreen(screen =>
             {
-                screen.Push(new BMSDirectorySelectScreen(
-                    bmsConfig,
-                    applyPathsAndScan,
-                    setBackbeatEnabled,
-                    refreshBackbeatLibrary));
+                screen.Push(new BMSDirectorySelectScreen(bmsConfig, applyPathsAndScan));
             }, new[] { typeof(MainMenu), typeof(OsuSongSelect) });
-        }
-
-        private void setBackbeatEnabled(bool enabled)
-        {
-            bmsConfig.SetValue(BMSRulesetSetting.BackbeatLibraryEnabled, enabled);
-        }
-
-        private void refreshBackbeatLibrary()
-        {
-            if (!bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
-            {
-                notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.SETTINGS_BACKBEAT_ENABLE_FIRST.ToString() });
-                return;
-            }
-
-            refreshBackbeatLibrary(force: true);
-        }
-
-        private void refreshBackbeatLibrary(bool force)
-        {
-            if (!bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
-                return;
-
-            if (!BackbeatContentService.TryGetStoreLocation(out _, out string? pathError))
-            {
-                notificationOverlay?.Post(new SimpleErrorNotification { Text = pathError ?? BmsStrings.SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND.ToString() });
-                return;
-            }
-
-            var notification = new ProgressNotification
-            {
-                Text = BmsStrings.SETTINGS_BACKBEAT_SYNCING,
-                CompletionText = BmsStrings.SETTINGS_BACKBEAT_SYNC_COMPLETE,
-                State = ProgressNotificationState.Active,
-                Progress = 0,
-            };
-            notificationOverlay?.Post(notification);
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var result = await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
-                        storage,
-                        realm,
-                        new BMSRuleset().RulesetInfo,
-                        BackbeatContentService.INSTANCE,
-                        force,
-                        notification.CancellationToken,
-                        progress => Schedule(() => notification.Progress = (float)progress)).ConfigureAwait(false);
-
-                    Schedule(() =>
-                    {
-                        notification.Progress = 1;
-                        notification.State = ProgressNotificationState.Completed;
-                        if (IsLoaded)
-                            cacheStatusNote.Current.Value = new SettingsNote.Data(BmsStrings.Settings_BackbeatSynced(result.Total), SettingsNote.Type.Informational);
-                    });
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception ex)
-                {
-                    Schedule(() =>
-                    {
-                        notification.State = ProgressNotificationState.Cancelled;
-                        notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_BackbeatSyncFailed(ex.Message) });
-                    });
-                }
-            });
-        }
-
-        private void removeBackbeatLibrary()
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Schedule(() => notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_BackbeatSyncFailed(ex.Message) }));
-                }
-            });
         }
 
         private void applyPathsAndScan(IReadOnlyList<string> paths)

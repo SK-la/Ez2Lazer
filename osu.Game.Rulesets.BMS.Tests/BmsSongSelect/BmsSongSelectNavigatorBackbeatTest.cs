@@ -16,7 +16,7 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
-namespace osu.Game.Rulesets.BMS.Tests.Raja
+namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
     public class BmsSongSelectNavigatorBackbeatTest
@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         [SetUp]
         public void SetUp()
         {
-            root = Path.Combine(Path.GetTempPath(), $"bms-raja-backbeat-{Guid.NewGuid():N}");
+            root = Path.Combine(Path.GetTempPath(), $"bms-songselect-backbeat-{Guid.NewGuid():N}");
             Directory.CreateDirectory(root);
         }
 

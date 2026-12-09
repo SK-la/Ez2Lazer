@@ -164,7 +164,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Tables
         public void FavoritesSql_DoesNotReferenceTablesDirectory()
         {
             // Isolation smoke: embedded favorite SQL must not mention EzBMS/tables.
-            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.Raja.folder.default.json");
+            string json = readEmbedded("osu.Game.Rulesets.BMS.Resources.BmsSongSelect.folder.default.json");
             Assert.That(json.Contains("FAVORITE", StringComparison.OrdinalIgnoreCase), Is.True);
             Assert.That(json.Contains("EzBMS/tables", StringComparison.OrdinalIgnoreCase), Is.False);
             Assert.That(json.Contains("difficulty table", StringComparison.OrdinalIgnoreCase), Is.False);

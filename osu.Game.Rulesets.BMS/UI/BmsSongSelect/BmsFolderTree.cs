@@ -8,9 +8,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     public sealed class BmsFolderTree
     {
         private readonly Dictionary<string, BmsFolderNode> nodesByCrc = new Dictionary<string, BmsFolderNode>(StringComparer.OrdinalIgnoreCase);
-        private readonly List<BmsRajaFolderRoot> roots = new List<BmsRajaFolderRoot>();
+        private readonly List<BmsFolderRoot> roots = new List<BmsFolderRoot>();
 
-        public IReadOnlyList<BmsRajaFolderRoot> Roots => roots;
+        public IReadOnlyList<BmsFolderRoot> Roots => roots;
 
         public static BmsFolderTree Build(IReadOnlyList<string> libraryRoots)
         {
@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 string rootCrc = BmsPathCrc.Compute(root);
                 var rootNode = tree.getOrCreateNode(rootCrc, null, Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), root);
-                tree.roots.Add(new BmsRajaFolderRoot(root, rootCrc, rootNode));
+                tree.roots.Add(new BmsFolderRoot(root, rootCrc, rootNode));
             }
 
             return tree;
@@ -67,9 +67,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 
-    public sealed class BmsRajaFolderRoot
+    public sealed class BmsFolderRoot
     {
-        public BmsRajaFolderRoot(string path, string crc, BmsFolderNode node)
+        public BmsFolderRoot(string path, string crc, BmsFolderNode node)
         {
             Path = path;
             Crc = crc;

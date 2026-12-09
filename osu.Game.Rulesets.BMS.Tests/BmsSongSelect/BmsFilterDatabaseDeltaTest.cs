@@ -8,7 +8,7 @@ using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 
-namespace osu.Game.Rulesets.BMS.Tests.Raja
+namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
     public class BmsFilterDatabaseDeltaTest

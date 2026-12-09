@@ -150,16 +150,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public string ListFilterText { get; set; } = string.Empty;
 
-        public BmsRajaKeyModeFilter KeyModeFilter { get; } = new BmsRajaKeyModeFilter();
+        public BmsKeyModeFilter KeyModeFilter { get; } = new BmsKeyModeFilter();
 
         public BmsSortPolicy SortPolicy { get; } = new BmsSortPolicy();
 
         public bool ShowInvisibleCharts { get; set; }
 
-        public IReadOnlyList<BmsRajaSearchEntry> SearchHistory { get; internal set; } = Array.Empty<BmsRajaSearchEntry>();
+        public IReadOnlyList<BmsSearchEntry> SearchHistory { get; internal set; } = Array.Empty<BmsSearchEntry>();
     }
 
     internal readonly record struct BmsBackbeatChartProjection(BackbeatBundleEntry Bundle, string Sha256, string Md5, int KeyCount);
 
-    public readonly record struct BmsRajaSearchEntry(string Query, DateTime AddedAt);
+    public readonly record struct BmsSearchEntry(string Query, DateTime AddedAt);
 }
