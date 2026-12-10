@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Logging;
 using osu.Game.Configuration;
@@ -37,6 +38,10 @@ namespace osu.Game.Scoring
 
     public static class ConfiguredModExtensions
     {
+        private static readonly HashSet<string> loggedResolutionFailures = new HashSet<string>();
+
+        private static readonly object resolutionFailureLock = new object();
+
         public static Mod ToMod(this IConfiguredMod configuredMod, Ruleset ruleset)
         {
             if (configuredMod is Mod modAlready)
@@ -76,24 +81,32 @@ namespace osu.Game.Scoring
             ArgumentNullException.ThrowIfNull(configuredMods);
             ArgumentNullException.ThrowIfNull(ruleset);
 
-            var result = new List<Mod>();
+            return configuredMods.Select(configuredMod => tryResolve(configuredMod, ruleset))
+                                 .Where(mod => mod != null)
+                                 .Cast<Mod>()
+                                 .ToArray();
+        }
 
-            foreach (var configuredMod in configuredMods)
+        private static Mod? tryResolve(IConfiguredMod configuredMod, Ruleset ruleset)
+        {
+            try
             {
-                try
-                {
-                    var mod = configuredMod.ToMod(ruleset);
-
-                    if (mod is not UnknownMod)
-                        result.Add(mod);
-                }
-                catch
-                {
-                    // Invalid or obsolete mod data must not prevent the remaining score mods from being used.
-                }
+                var mod = configuredMod.ToMod(ruleset);
+                return mod is UnknownMod ? null : mod;
             }
+            catch (Exception ex)
+            {
+                string key = $"{configuredMod.Acronym}:{ex.GetType().FullName}:{ex.Message}";
+                bool shouldLog;
 
-            return result.ToArray();
+                lock (resolutionFailureLock)
+                    shouldLog = loggedResolutionFailures.Add(key);
+
+                if (shouldLog)
+                    Logger.Log(string.Concat(configuredMod.Acronym, ": ", ex), level: LogLevel.Debug);
+
+                return null;
+            }
         }
 
         public static bool TryCreateMod(this IConfiguredMod configuredMod, Ruleset ruleset, [NotNullWhen(true)] out Mod? mod)

@@ -458,7 +458,7 @@ namespace osu.Game.Scoring
                 }
                 catch (Exception ex)
                 {
-                    Logger.Log($"Failed to deserialize score mods: {ex.Message}");
+                    Logger.Log(ex.ToString(), level: LogLevel.Debug);
                 }
 
                 return mods = Array.Empty<Mod>();
