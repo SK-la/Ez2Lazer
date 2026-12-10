@@ -236,16 +236,16 @@ namespace osu.Game.Tests.Visual.Menus
             EzToolbarMusicButton musicButton = null;
 
             AddStep("find toolbar music player", () => musicButton = toolbar.ChildrenOfType<EzToolbarMusicButton>().Single());
-            AddAssert("starts in style B", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.B);
-
-            AddStep("switch to style C", () => clickStyleButton(musicButton));
-            AddAssert("style C selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.C);
+            AddAssert("starts in style C", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.C);
 
             AddStep("switch to style A", () => clickStyleButton(musicButton));
             AddAssert("style A selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.A);
 
             AddStep("switch to style B", () => clickStyleButton(musicButton));
             AddAssert("style B selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.B);
+
+            AddStep("switch to style C", () => clickStyleButton(musicButton));
+            AddAssert("style C selected", () => musicButton.CurrentStyle == EzToolbarMusicPlayerStyle.C);
         }
 
         [Test]

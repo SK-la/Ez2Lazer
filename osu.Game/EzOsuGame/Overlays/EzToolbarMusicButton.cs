@@ -31,7 +31,7 @@ namespace osu.Game.EzOsuGame.Overlays
         private const float progress_width = 88;
         private const float progress_area_width = 100;
 
-        private Bindable<EzToolbarMusicPlayerStyle> style = new Bindable<EzToolbarMusicPlayerStyle>(EzToolbarMusicPlayerStyle.B);
+        private Bindable<EzToolbarMusicPlayerStyle> style = new Bindable<EzToolbarMusicPlayerStyle>(EzToolbarMusicPlayerStyle.C);
         private Bindable<bool> allowTrackControl = null!;
         private Bindable<WorkingBeatmap> beatmap = null!;
         private MusicController musicController = null!;

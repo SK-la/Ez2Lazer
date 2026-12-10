@@ -114,7 +114,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.MenuLogoPath, @"Menu/logo");
             SetDefault(Ez2Setting.MenuLogoText, "(´・ω・｀),120");
             SetDefault(Ez2Setting.MenuLogoVisualisationStyle, EzLogoVisualisationStyle.RadialBars);
-            SetDefault(Ez2Setting.ToolbarMusicPlayerStyle, EzToolbarMusicPlayerStyle.B);
+            SetDefault(Ez2Setting.ToolbarMusicPlayerStyle, EzToolbarMusicPlayerStyle.C);
             SetDefault(Ez2Setting.ToolbarDockedButtons, "news,rankings");
             SetDefault(Ez2Setting.MenuLogoBackdropStyle, EzLogoBackdropStyle.Acrylic);
             SetDefault(Ez2Setting.MenuLogoBackdropColour, Colour4.FromHex("ff66ab"));
