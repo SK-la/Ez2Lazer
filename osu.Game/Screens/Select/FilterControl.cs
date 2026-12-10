@@ -872,7 +872,6 @@ namespace osu.Game.Screens.Select
                 {
                     if (e.Action == GlobalAction.Back
                         && ScopedBeatmapSet.Value == null
-                        && !string.IsNullOrEmpty(Text)
                         && ezConfig.Get<bool>(Ez2Setting.SongSelectPreventEscapeSearchClear))
                         return false;
 
