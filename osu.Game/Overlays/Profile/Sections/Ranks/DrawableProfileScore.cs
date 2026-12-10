@@ -138,7 +138,7 @@ namespace osu.Game.Overlays.Profile.Sections.Ranks
                                         Origin = Anchor.CentreRight,
                                         Direction = FillDirection.Horizontal,
                                         Spacing = new Vector2(2),
-                                        Children = Score.Mods.Select(m => m.ToMod(ruleset)).AsOrdered().Select(mod => new ModIcon(mod)
+                                        Children = Score.Mods.ToMods(ruleset).AsOrdered().Select(mod => new ModIcon(mod)
                                         {
                                             Scale = new Vector2(0.35f)
                                         }).ToList(),

@@ -73,5 +73,20 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(score.APIMods, Contains.Item(new APIMod(new ManiaModClassic())));
             Assert.That(score.ModsJson, Contains.Substring("CL"));
         }
+
+        [Test]
+        public void TestUnknownModsAreSkippedWhenReadingScoreMods()
+        {
+            const string originalModsJson = "[{\"Acronym\":\"ZZ\"},{\"Acronym\":\"CL\"}]";
+            var score = new ScoreInfo
+            {
+                Ruleset = new ManiaRuleset().RulesetInfo,
+                ModsJson = originalModsJson,
+            };
+
+            Assert.That(score.Mods, Has.Length.EqualTo(1));
+            Assert.That(score.Mods[0], Is.TypeOf<ManiaModClassic>());
+            Assert.That(score.ModsJson, Is.EqualTo(originalModsJson));
+        }
     }
 }

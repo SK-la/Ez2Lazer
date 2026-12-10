@@ -45,10 +45,7 @@ namespace osu.Game.Scoring
             Mod? resultMod = ruleset.CreateModFromAcronym(configuredMod.Acronym);
 
             if (resultMod == null)
-            {
-                Logger.Log($@"There is no mod in the ruleset ({ruleset.ShortName}) matching the acronym {configuredMod.Acronym}.");
                 return new UnknownMod(configuredMod.Acronym);
-            }
 
             if (configuredMod.Settings.Count > 0)
             {
@@ -69,6 +66,34 @@ namespace osu.Game.Scoring
             }
 
             return resultMod;
+        }
+
+        /// <summary>
+        /// Resolves configured mods for score consumption, skipping mods that cannot be resolved by the ruleset.
+        /// </summary>
+        public static Mod[] ToMods(this IEnumerable<IConfiguredMod> configuredMods, Ruleset ruleset)
+        {
+            ArgumentNullException.ThrowIfNull(configuredMods);
+            ArgumentNullException.ThrowIfNull(ruleset);
+
+            var result = new List<Mod>();
+
+            foreach (var configuredMod in configuredMods)
+            {
+                try
+                {
+                    var mod = configuredMod.ToMod(ruleset);
+
+                    if (mod is not UnknownMod)
+                        result.Add(mod);
+                }
+                catch
+                {
+                    // Invalid or obsolete mod data must not prevent the remaining score mods from being used.
+                }
+            }
+
+            return result.ToArray();
         }
 
         public static bool TryCreateMod(this IConfiguredMod configuredMod, Ruleset ruleset, [NotNullWhen(true)] out Mod? mod)

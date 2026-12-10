@@ -194,7 +194,7 @@ namespace osu.Game.Screens.RankingV2.Extended
             cancellationTokenSource = new CancellationTokenSource();
 
             var rulesetInstance = score.Value.Ruleset.CreateInstance();
-            var mods = score.Value.Mods.Select(m => m.ToMod(rulesetInstance)).ToArray();
+            var mods = score.Value.Mods.ToMods(rulesetInstance);
 
             difficultyCache.GetDifficultyAsync(score.Value.Beatmap, score.Value.Ruleset, mods, cancellationTokenSource.Token)
                            .ContinueWith(t =>

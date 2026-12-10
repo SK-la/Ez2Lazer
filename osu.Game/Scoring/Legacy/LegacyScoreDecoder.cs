@@ -132,7 +132,7 @@ namespace osu.Game.Scoring.Legacy
                         score.ScoreInfo.OnlineID = readScore.OnlineID;
                         score.ScoreInfo.Statistics = readScore.Statistics;
                         score.ScoreInfo.MaximumStatistics = readScore.MaximumStatistics;
-                        score.ScoreInfo.Mods = readScore.Mods.Select(m => m.ToMod(currentRuleset)).ToArray();
+                        score.ScoreInfo.Mods = readScore.Mods.ToMods(currentRuleset);
                         score.ScoreInfo.ClientVersion = readScore.ClientVersion;
                         decodedAccuracy = readScore.Accuracy;
                         decodedRank = readScore.Rank;

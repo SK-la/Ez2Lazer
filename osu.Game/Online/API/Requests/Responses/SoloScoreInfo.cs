@@ -195,12 +195,9 @@ namespace osu.Game.Online.API.Requests.Responses
         {
             var ruleset = rulesets.GetRuleset(RulesetID) ?? throw new InvalidOperationException($"Ruleset with ID of {RulesetID} not found locally");
 
-            var rulesetInstance = ruleset.CreateInstance();
-
-            var mods = Mods.Select(apiMod => apiMod.ToMod(rulesetInstance)).ToArray();
-
-            var scoreInfo = ToScoreInfo(mods, beatmap);
+            var scoreInfo = ToScoreInfo(Array.Empty<Mod>(), beatmap);
             scoreInfo.Ruleset = ruleset;
+            scoreInfo.APIMods = Mods;
 
             return scoreInfo;
         }

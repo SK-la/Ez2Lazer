@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Game.Beatmaps;
@@ -20,14 +19,14 @@ namespace osu.Game.Rulesets.Difficulty
         }
 
         public Task<PerformanceAttributes> CalculateAsync(IScoreInfo score, DifficultyAttributes attributes, CancellationToken cancellationToken)
-            => Task.Run(() => CreatePerformanceAttributes(score, score.Mods.Select(m => m.ToMod(Ruleset)).ToArray(), attributes), cancellationToken);
+            => Task.Run(() => CreatePerformanceAttributes(score, score.Mods.ToMods(Ruleset), attributes), cancellationToken);
 
         public PerformanceAttributes Calculate(IScoreInfo score, DifficultyAttributes attributes)
-            => CreatePerformanceAttributes(score, score.Mods.Select(m => m.ToMod(Ruleset)).ToArray(), attributes);
+            => CreatePerformanceAttributes(score, score.Mods.ToMods(Ruleset), attributes);
 
         public PerformanceAttributes Calculate(IScoreInfo score, IWorkingBeatmap beatmap)
         {
-            var mods = score.Mods.Select(mod => mod.ToMod(Ruleset));
+            var mods = score.Mods.ToMods(Ruleset);
             return Calculate(score, Ruleset.CreateDifficultyCalculator(beatmap).Calculate(mods));
         }
 
