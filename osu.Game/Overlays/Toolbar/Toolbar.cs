@@ -228,6 +228,7 @@ namespace osu.Game.Overlays.Toolbar
                 bool docked = ToolbarButtonDocking.Contains(dockedButtons.Value, id);
                 Width = docked ? 0 : Toolbar.HEIGHT;
                 button.Alpha = docked ? 0 : 1;
+                button.AlwaysPresent = docked;
             }
         }
 
