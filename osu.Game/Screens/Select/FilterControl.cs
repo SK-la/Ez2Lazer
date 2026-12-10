@@ -861,12 +861,20 @@ namespace osu.Game.Screens.Select
 
             private partial class InnerTextBox : InnerFilterTextBox
             {
+                [Resolved]
+                private Ez2ConfigManager ezConfig { get; set; } = null!;
+
                 public IBindable<BeatmapSetInfo?> ScopedBeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
                 public override bool HandleLeftRightArrows => false;
 
                 public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
                 {
+                    if (e.Action == GlobalAction.Back
+                        && ScopedBeatmapSet.Value == null
+                        && ezConfig.Get<bool>(Ez2Setting.SongSelectPreventEscapeSearchClear))
+                        return true;
+
                     if (e.Action == GlobalAction.Back && ScopedBeatmapSet.Value != null)
                         return false;
 
