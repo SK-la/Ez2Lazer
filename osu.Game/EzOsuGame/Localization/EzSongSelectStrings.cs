@@ -58,6 +58,10 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString SORT_DIRECTION_DESCENDING = new EzLocalizationManager.EzLocalisableString("降序", "Descending");
 
+        public static readonly LocalisableString PREVENT_ESCAPE_SEARCH_CLEAR = new EzLocalizationManager.EzLocalisableString(
+            "按 Esc 时不清空搜索框",
+            "Prevent Esc from clearing the search box");
+
         public static readonly LocalisableString LEADERBOARD_MOD_FILTER = new EzLocalizationManager.EzLocalisableString("高差异模组类别", "High-difference mod categories");
         public static readonly LocalisableString LEADERBOARD_MOD_FILTER_EXACT = new EzLocalizationManager.EzLocalisableString("原版匹配", "Original matching");
         public static readonly LocalisableString LEADERBOARD_MOD_FILTER_RATE = new EzLocalizationManager.EzLocalisableString("变速", "Rate");

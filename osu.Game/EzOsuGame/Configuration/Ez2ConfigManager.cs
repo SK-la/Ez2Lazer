@@ -107,6 +107,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.SongSelectSkillSortAxis, string.Empty);
             SetDefault(Ez2Setting.SongSelectSkillGroupAxis, string.Empty);
             SetDefault(Ez2Setting.SongSelectSortDirection, SortDirection.Ascending);
+            SetDefault(Ez2Setting.SongSelectPreventEscapeSearchClear, false);
             SetDefault(Ez2Setting.SongSelectSearchHistory, string.Empty);
             SetDefault(Ez2Setting.SongSelectPinnedSearches, string.Empty);
             SetDefault(Ez2Setting.BeatmapDetailScoreModFilter, LeaderboardModFilter.None);
@@ -1103,6 +1104,8 @@ namespace osu.Game.EzOsuGame.Configuration
 
         /// <summary>选歌界面排序方向；分组与排序字段相同时也同步调整分组顺序。</summary>
         SongSelectSortDirection,
+
+        SongSelectPreventEscapeSearchClear,
 
         /// <summary>选歌排行榜和难度卡模组匹配中参与比较的高差异 Mod 类别。</summary>
         BeatmapDetailScoreModFilter,

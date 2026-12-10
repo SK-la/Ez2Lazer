@@ -837,7 +837,7 @@ namespace osu.Game.Screens.Select
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
                     Width = 50,
-                    Action = this.ShowSearchHistory,
+                    Action = ShowSearchHistory,
                 });
             }
 
@@ -845,7 +845,7 @@ namespace osu.Game.Screens.Select
             {
                 SaveHistory?.Invoke();
                 searchHistoryButton.ShowHistory(LoadHistory?.Invoke() ?? Array.Empty<SearchHistoryEntry>(), query => Current.Value = query, TogglePinnedSearch ?? (_ => { }),
-                    LoadHistory ?? (() => Array.Empty<SearchHistoryEntry>()));
+                    LoadHistory ?? (Array.Empty<SearchHistoryEntry>));
             }
 
             public void UpdateVisibleResultsActionAvailability(bool available)
@@ -861,12 +861,20 @@ namespace osu.Game.Screens.Select
 
             private partial class InnerTextBox : InnerFilterTextBox
             {
+                [Resolved]
+                private Ez2ConfigManager ezConfig { get; set; } = null!;
+
                 public IBindable<BeatmapSetInfo?> ScopedBeatmapSet { get; } = new Bindable<BeatmapSetInfo?>();
 
                 public override bool HandleLeftRightArrows => false;
 
                 public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
                 {
+                    if (e.Action == GlobalAction.Back
+                        && ScopedBeatmapSet.Value == null
+                        && ezConfig.Get<bool>(Ez2Setting.SongSelectPreventEscapeSearchClear))
+                        return false;
+
                     if (e.Action == GlobalAction.Back && ScopedBeatmapSet.Value != null)
                         return false;
 
@@ -945,12 +953,12 @@ namespace osu.Game.Screens.Select
                 }
             }
 
-            private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover, IHasTooltip
+            private partial class SearchHistoryButton : OsuClickableContainer, IHasPopover
             {
                 private IReadOnlyList<SearchHistoryEntry> history = Array.Empty<SearchHistoryEntry>();
                 private Action<string>? select;
                 private Action<string> togglePin = _ => { };
-                private Func<IReadOnlyList<SearchHistoryEntry>> reload = () => Array.Empty<SearchHistoryEntry>();
+                private Func<IReadOnlyList<SearchHistoryEntry>> reload = Array.Empty<SearchHistoryEntry>;
                 private readonly SpriteIcon icon;
 
                 public override LocalisableString TooltipText => EzSongSelectStrings.SEARCH_HISTORY_TOOLTIP;
@@ -1066,6 +1074,7 @@ namespace osu.Game.Screens.Select
                     }
 
                     foreach (SearchHistoryEntry entry in history)
+                    {
                         items.Add(new SearchHistoryItem(entry.Query, entry.IsPinned, () => select(entry.Query), () =>
                         {
                             togglePin(entry.Query);
@@ -1080,13 +1089,13 @@ namespace osu.Game.Screens.Select
                             Width = min_width - 16,
                             Height = row_height,
                         });
+                    }
                 }
 
                 private partial class SearchHistoryItem : OsuClickableContainer
                 {
                     private readonly Box background;
                     private readonly OsuSpriteText text;
-                    private readonly PinButton pinButton;
 
                     public SearchHistoryItem(string query, bool isPinned, Action select, Action togglePin)
                     {
@@ -1105,7 +1114,7 @@ namespace osu.Game.Screens.Select
                             Padding = new MarginPadding { Left = 10, Right = row_height + 6 },
                             Text = query,
                         });
-                        AddInternal(pinButton = new PinButton(isPinned, togglePin)
+                        AddInternal(new PinButton(isPinned, togglePin)
                         {
                             Anchor = Anchor.CentreRight,
                             Origin = Anchor.CentreRight,
@@ -1134,7 +1143,7 @@ namespace osu.Game.Screens.Select
                         base.OnHoverLost(e);
                     }
 
-                    private partial class PinButton : OsuClickableContainer, IHasTooltip
+                    private partial class PinButton : OsuClickableContainer
                     {
                         private readonly SpriteIcon icon;
                         private readonly bool isPinned;
