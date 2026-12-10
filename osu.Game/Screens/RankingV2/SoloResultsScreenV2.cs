@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -171,7 +170,7 @@ namespace osu.Game.Screens.RankingV2
             // `SkinnableModDisplay` binds to the global mods bindable to read mods to display
             // setting it here seems less bad than adjusting that component to receive an `IScoreInfo` and magically decide what to show.
             var ruleset = score.Value.Ruleset.CreateInstance();
-            Mods.Value = score.Value.Mods.Select(m => m.ToMod(ruleset)).ToArray();
+            Mods.Value = score.Value.Mods.ToMods(ruleset);
         }
 
         public override bool OnExiting(ScreenExitEvent e)

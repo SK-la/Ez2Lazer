@@ -4,8 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using osu.Framework.Logging;
-using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
@@ -46,37 +44,12 @@ namespace osu.Game.EzOsuGame.Scoring
         /// Instantiates mods from API payloads for <paramref name="ruleset"/>, skipping unknown acronyms
         /// (aligned with <see cref="ModUtils.InstantiateValidModsForRuleset"/> / branch-library restore).
         /// </summary>
-        public static Mod[] ResolveFromApiMods(Ruleset ruleset, IEnumerable<APIMod> apiMods, bool logSkipped = false)
+        public static Mod[] ResolveFromApiMods(Ruleset ruleset, IEnumerable<APIMod> apiMods)
         {
             ArgumentNullException.ThrowIfNull(ruleset);
             ArgumentNullException.ThrowIfNull(apiMods);
 
-            var valid = new List<Mod>();
-            List<string>? skipped = null;
-
-            foreach (var apiMod in apiMods)
-            {
-                var mod = apiMod.ToMod(ruleset);
-
-                if (mod is UnknownMod unknown)
-                {
-                    skipped ??= new List<string>();
-                    skipped.Add(unknown.OriginalAcronym);
-                    continue;
-                }
-
-                valid.Add(mod);
-            }
-
-            if (logSkipped && skipped != null)
-            {
-                Logger.Log(
-                    $"Skipped unresolved score mods: {string.Join(", ", skipped.Distinct())}",
-                    Ez2ConfigManager.LOGGER_NAME,
-                    LogLevel.Debug);
-            }
-
-            return valid.ToArray();
+            return apiMods.ToMods(ruleset);
         }
     }
 }

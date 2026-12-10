@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -41,6 +42,22 @@ namespace osu.Game.Tests.Online
             Assert.That(converted, Is.TypeOf(typeof(UnknownMod)));
             Assert.That(converted.Type, Is.EqualTo(ModType.System));
             Assert.That(converted.Acronym, Is.EqualTo("WNG??"));
+        }
+
+        [Test]
+        public void TestResolveMultipleModsSkipsUnknownAndPreservesSettings()
+        {
+            APIMod[] apiMods =
+            {
+                new APIMod { Acronym = "WNG" },
+                new APIMod(new TestMod { TestSetting = { Value = 2 } }),
+            };
+
+            var mods = apiMods.ToMods(new TestRuleset());
+
+            Assert.That(mods, Has.Length.EqualTo(1));
+            Assert.That(mods[0], Is.TypeOf<TestMod>());
+            Assert.That(((TestMod)mods[0]).TestSetting.Value, Is.EqualTo(2));
         }
 
         [Test]
@@ -138,6 +155,32 @@ namespace osu.Game.Tests.Online
             var deserialised = JsonConvert.DeserializeObject<SoloScoreInfo>(JsonConvert.SerializeObject(score));
 
             Assert.That((deserialised?.Mods[0])?.Settings["speed_change"], Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestSoloScoreConversionPreservesUnknownApiMods()
+        {
+            using var rulesets = new AssemblyRulesetStore();
+            var ruleset = rulesets.GetRuleset("osu");
+
+            Assert.That(ruleset, Is.Not.Null);
+
+            var soloScore = new SoloScoreInfo
+            {
+                RulesetID = ruleset!.OnlineID,
+                Mods =
+                [
+                    new APIMod(new OsuModDoubleTime { SpeedChange = { Value = 1.25 } }),
+                    new APIMod { Acronym = "WNG" },
+                ],
+            };
+
+            var score = soloScore.ToScoreInfo(rulesets);
+
+            Assert.That(score.APIMods.Select(mod => mod.Acronym), Is.EqualTo(new[] { "DT", "WNG" }));
+            Assert.That(score.ModsJson, Does.Contain("WNG"));
+            Assert.That(score.Mods, Has.Length.EqualTo(1));
+            Assert.That(((OsuModDoubleTime)score.Mods[0]).SpeedChange.Value, Is.EqualTo(1.25));
         }
 
         [Test]

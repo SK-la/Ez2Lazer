@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -239,7 +238,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             difficultyRetrievalCancellation?.Cancel();
             difficultyRetrievalCancellation = new CancellationTokenSource();
-            difficultyCache.GetDifficultyAsync(score.Value.Beatmap, ruleset.RulesetInfo, score.Value.Mods.Select(m => m.ToMod(ruleset)),
+            difficultyCache.GetDifficultyAsync(score.Value.Beatmap, ruleset.RulesetInfo, score.Value.Mods.ToMods(ruleset),
                                cancellationToken: difficultyRetrievalCancellation.Token)
                            .ContinueWith(t =>
                            {

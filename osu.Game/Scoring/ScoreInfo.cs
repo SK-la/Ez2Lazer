@@ -435,56 +435,33 @@ namespace osu.Game.Scoring
             get
             {
                 if (mods != null)
+                {
+                    if (mods.Any(mod => mod is UnknownMod))
+                        mods = mods.Where(mod => mod is not UnknownMod).ToArray();
+
                     return mods;
+                }
 
                 var apiModList = APIMods;
                 if (apiModList.Length == 0)
                     return mods = Array.Empty<Mod>();
 
-                List<Mod> parsedMods = new List<Mod>();
-                List<string>? strippedUnknown = null;
-
                 try
                 {
                     var ruleset = Ruleset.CreateInstance();
-
-                    foreach (var apiMod in apiModList)
-                    {
-                        try
-                        {
-                            var parsed = apiMod.ToMod(ruleset);
-
-                            // [Ez] Deleted/obsolete mods resolve as UnknownMod. Strip them so leaderboards,
-                            // difficulty cache, Player, and race paths do not abort or re-log on every access.
-                            // ModsJson is left unchanged (no realm write-back).
-                            if (parsed is UnknownMod unknown)
-                            {
-                                strippedUnknown ??= new List<string>();
-                                strippedUnknown.Add(unknown.OriginalAcronym);
-                                continue;
-                            }
-
-                            parsedMods.Add(parsed);
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Log($"Failed to deserialize score mod '{apiMod}': {ex.Message}");
-                        }
-                    }
+                    // Preserve ModsJson while exposing only mods supported by the local ruleset.
+                    return mods = apiModList.ToMods(ruleset);
                 }
                 catch (RulesetLoadException ex)
                 {
                     Logger.Log($"Failed to load ruleset for score mods (ruleset: {Ruleset.ShortName}): {ex.Message}");
                 }
-
-                if (strippedUnknown != null)
+                catch (Exception ex)
                 {
-                    Logger.Log(
-                        $"Score mods contained unresolved acronyms and were stripped: {string.Join(", ", strippedUnknown.Distinct())}",
-                        level: LogLevel.Important);
+                    Logger.Log(ex.ToString(), level: LogLevel.Debug);
                 }
 
-                return mods = parsedMods.ToArray();
+                return mods = Array.Empty<Mod>();
             }
             set
             {

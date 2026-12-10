@@ -2,11 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using Newtonsoft.Json;
 using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Scoring;
 
 namespace osu.Game.EzOsuGame.LocalProfile
 {
@@ -23,16 +23,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
             try
             {
                 var apiMods = JsonConvert.DeserializeObject<APIMod[]>(row.ModsJson) ?? Array.Empty<APIMod>();
-                var mods = new List<Mod>();
-
-                foreach (var apiMod in apiMods)
-                {
-                    var mod = ruleset.CreateModFromAcronym(apiMod.Acronym);
-                    if (mod != null)
-                        mods.Add(mod);
-                }
-
-                return mods.ToArray();
+                return apiMods.ToMods(ruleset);
             }
             catch
             {

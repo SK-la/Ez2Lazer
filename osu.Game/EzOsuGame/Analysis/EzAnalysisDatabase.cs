@@ -15,7 +15,6 @@ using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
-using osu.Game.Extensions;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Skills;
@@ -26,6 +25,7 @@ using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
+using osu.Game.Scoring;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace osu.Game.EzOsuGame.Analysis
@@ -233,7 +233,8 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         private List<EzAnalysisPersistentStore.SongsBranchSkillRow> loadModInsensitiveSkillRowsForHashes(
-            IReadOnlyCollection<(Guid Id, string Hash)> charts, int rulesetOnlineId)
+            IReadOnlyCollection<(Guid Id, string Hash)> charts,
+            int rulesetOnlineId)
         {
             var rows = loadSkillRowsForHashes(charts, rulesetOnlineId);
             rows.RemoveAll(row => !isModInsensitiveMirroredSkill(row.SystemId));
@@ -295,7 +296,8 @@ namespace osu.Game.EzOsuGame.Analysis
         /// The stored per-system star and pp of one chart, as the branch row carries them.
         /// </summary>
         private static (double? OfficialSr, double? MinaSr, double? MinaPp, double? PppSr, double? PppPp) ratingsOf(
-            Dictionary<Guid, EzRatingData> ratings, Guid beatmapId)
+            Dictionary<Guid, EzRatingData> ratings,
+            Guid beatmapId)
         {
             if (!ratings.TryGetValue(beatmapId, out var data))
                 return (null, null, null, null, null);
@@ -306,7 +308,10 @@ namespace osu.Game.EzOsuGame.Analysis
             static double? present(double value) => double.IsFinite(value) && value >= 0 ? value : null;
         }
 
-        public EzAnalysisDatabase(EzAnalysisPersistentStore persistentStore, BeatmapManager beatmapManager, RulesetStore rulesetStore, Ez2ConfigManager ezConfig,
+        public EzAnalysisDatabase(EzAnalysisPersistentStore persistentStore,
+                                  BeatmapManager beatmapManager,
+                                  RulesetStore rulesetStore,
+                                  Ez2ConfigManager ezConfig,
                                   RealmAccess? realmAccess = null)
         {
             this.persistentStore = persistentStore;
@@ -531,8 +536,13 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         public Task<SongsBranchBuildResult> CreateAndActivateSongsBranchAsync(
-            IEnumerable<BeatmapInfo> beatmaps, EzAnalysisPersistentStore.SourceCollectionSnapshot? sourceCollection, IRulesetInfo? rulesetInfo, IReadOnlyList<Mod>? mods,
-            bool activateAfterCreate = true, Action<int, int>? progress = null, CancellationToken cancellationToken = default)
+            IEnumerable<BeatmapInfo> beatmaps,
+            EzAnalysisPersistentStore.SourceCollectionSnapshot? sourceCollection,
+            IRulesetInfo? rulesetInfo,
+            IReadOnlyList<Mod>? mods,
+            bool activateAfterCreate = true,
+            Action<int, int>? progress = null,
+            CancellationToken cancellationToken = default)
         {
             if (!sqliteAnalysisEnabled.Value || !EzAnalysisPersistentStore.Enabled)
                 return Task.FromResult(new SongsBranchBuildResult(false, SongsBranchStrings.SQLITE_DISABLED, null, null, 0, 0));
@@ -1334,7 +1344,8 @@ namespace osu.Game.EzOsuGame.Analysis
             ? $"songs | {createModsDisplay(mods)}"
             : $"{sourceCollectionName.Trim()} | {createModsDisplay(mods)}";
 
-        private IReadOnlyDictionary<Guid, double> getResolvedActiveBranchValues(IEnumerable<BeatmapInfo> beatmaps, IRulesetInfo? rulesetInfo,
+        private IReadOnlyDictionary<Guid, double> getResolvedActiveBranchValues(IEnumerable<BeatmapInfo> beatmaps,
+                                                                                IRulesetInfo? rulesetInfo,
                                                                                 string? modsFingerprint,
                                                                                 Func<string, IEnumerable<BeatmapInfo>, IReadOnlyDictionary<Guid, double>> getBranchValues,
                                                                                 IReadOnlyDictionary<Guid, double> emptyValues)
@@ -1519,8 +1530,12 @@ namespace osu.Game.EzOsuGame.Analysis
 
         #region 收藏夹隐藏功能
 
-        public bool TryToggleCollectionHidden(Guid collectionId, string collectionName, IEnumerable<string> beatmapMd5Hashes, out LocalisableString message,
-                                              out IReadOnlyList<BeatmapSetInfo> nonHideableBeatmapSets, long lastModifiedUnixMilliseconds = 0)
+        public bool TryToggleCollectionHidden(Guid collectionId,
+                                              string collectionName,
+                                              IEnumerable<string> beatmapMd5Hashes,
+                                              out LocalisableString message,
+                                              out IReadOnlyList<BeatmapSetInfo> nonHideableBeatmapSets,
+                                              long lastModifiedUnixMilliseconds = 0)
         {
             nonHideableBeatmapSets = Array.Empty<BeatmapSetInfo>();
 
@@ -1543,9 +1558,13 @@ namespace osu.Game.EzOsuGame.Analysis
                 lastModifiedUnixMilliseconds);
         }
 
-        private bool tryApplyCollectionHiddenState(Guid collectionId, string collectionName, IEnumerable<string> beatmapMd5Hashes,
-                                                   IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5, IReadOnlyList<BeatmapInfo> collectionBeatmaps,
-                                                   out LocalisableString message, out IReadOnlyList<BeatmapSetInfo> nonHideableBeatmapSets,
+        private bool tryApplyCollectionHiddenState(Guid collectionId,
+                                                   string collectionName,
+                                                   IEnumerable<string> beatmapMd5Hashes,
+                                                   IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5,
+                                                   IReadOnlyList<BeatmapInfo> collectionBeatmaps,
+                                                   out LocalisableString message,
+                                                   out IReadOnlyList<BeatmapSetInfo> nonHideableBeatmapSets,
                                                    long lastModifiedUnixMilliseconds = 0)
         {
             HashSet<Guid> hiddenByOtherSources = getHiddenBeatmapIdsFromOtherSources(localBeatmapsByMd5, excludedCollectionId: collectionId);
@@ -1592,8 +1611,11 @@ namespace osu.Game.EzOsuGame.Analysis
             return true;
         }
 
-        private bool tryRestoreCollectionHiddenState(Guid collectionId, string collectionName, IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5,
-                                                     IReadOnlyList<BeatmapInfo> collectionBeatmaps, out LocalisableString message)
+        private bool tryRestoreCollectionHiddenState(Guid collectionId,
+                                                     string collectionName,
+                                                     IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5,
+                                                     IReadOnlyList<BeatmapInfo> collectionBeatmaps,
+                                                     out LocalisableString message)
         {
             HashSet<Guid> keepHiddenBeatmapIds = getHiddenBeatmapIdsFromOtherSources(localBeatmapsByMd5, excludedCollectionId: collectionId);
 
@@ -1667,7 +1689,8 @@ namespace osu.Game.EzOsuGame.Analysis
             return branchBeatmaps.Values.ToList();
         }
 
-        private HashSet<Guid> getHiddenBeatmapIdsFromOtherSources(IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5, string? excludedBranchDatabasePath = null,
+        private HashSet<Guid> getHiddenBeatmapIdsFromOtherSources(IReadOnlyDictionary<string, List<BeatmapInfo>> localBeatmapsByMd5,
+                                                                  string? excludedBranchDatabasePath = null,
                                                                   Guid? excludedCollectionId = null)
         {
             var hiddenBeatmapIds = new HashSet<Guid>();
@@ -1817,36 +1840,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 if (apiMods == null || apiMods.Length == 0)
                     return Array.Empty<Mod>();
 
-                var rulesetInstance = rulesetInfo.CreateInstance();
-                var restoredMods = new List<Mod>();
-
-                foreach (var apiMod in apiMods)
-                {
-                    Mod? restoredMod = rulesetInstance.CreateModFromAcronym(apiMod.Acronym);
-
-                    if (restoredMod == null)
-                        continue;
-
-                    foreach (var (_, property) in restoredMod.GetSettingsSourceProperties())
-                    {
-                        string settingKey = property.Name.ToSnakeCase();
-
-                        if (!apiMod.Settings.TryGetValue(settingKey, out object? settingValue))
-                            continue;
-
-                        try
-                        {
-                            restoredMod.CopyAdjustedSetting((IBindable)property.GetValue(restoredMod)!, settingValue);
-                        }
-                        catch
-                        {
-                        }
-                    }
-
-                    restoredMods.Add(restoredMod);
-                }
-
-                return restoredMods;
+                return apiMods.ToMods(rulesetInfo.CreateInstance());
             }
             catch
             {
@@ -1904,12 +1898,12 @@ namespace osu.Game.EzOsuGame.Analysis
         }
 
         private static bool modAffectsSunnySR(Mod mod) => mod is IApplicableToRate
-            or IApplicableToBeatmapConverter
-            or IApplicableAfterBeatmapConversion
-            or IApplicableToDifficulty
-            or IApplicableToBeatmapProcessor
-            or IApplicableToHitObject
-            or IApplicableToBeatmap;
+                                                                 or IApplicableToBeatmapConverter
+                                                                 or IApplicableAfterBeatmapConversion
+                                                                 or IApplicableToDifficulty
+                                                                 or IApplicableToBeatmapProcessor
+                                                                 or IApplicableToHitObject
+                                                                 or IApplicableToBeatmap;
 
         private static class SongsBranchStrings
         {

@@ -295,7 +295,7 @@ namespace osu.Game.Screens.RankingV2.Extended
 
             var rulesetInstance = score.Value.Ruleset.CreateInstance();
             var scoreMultiplierCalculator = rulesetInstance.CreateScoreMultiplierCalculator(new ScoreMultiplierContext(score.Value.Beatmap!.Difficulty));
-            var mods = score.Value.Mods.Select(m => m.ToMod(rulesetInstance)).ToArray();
+            var mods = score.Value.Mods.ToMods(rulesetInstance);
 
             modsFlow.Alpha = modMultiplierFlow.Alpha = mods.Length > 0 ? 1 : 0;
 

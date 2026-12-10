@@ -139,7 +139,7 @@ namespace osu.Game.Screens.RankingV2.Argon
             var newScore = score.Value;
 
             var ruleset = newScore.Ruleset.CreateInstance();
-            var mods = newScore.Mods.Select(m => m.ToMod(ruleset)).ToArray();
+            var mods = newScore.Mods.ToMods(ruleset);
 
             accuracyCell.Value = newScore.Accuracy.FormatAccuracy();
             accuracyCell.AccentColour = newScore.Accuracy == 1 ? ArgonTotalScorePanel.PERFECT_GRADIENT : null;
