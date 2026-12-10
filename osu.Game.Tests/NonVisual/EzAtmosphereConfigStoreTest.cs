@@ -7,6 +7,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.Screens.Backgrounds;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -120,6 +121,17 @@ namespace osu.Game.Tests.NonVisual
             atmosphere.MainMenuAtmosphereEnabled.Value = false;
 
             Assert.That(container.Effect, Is.EqualTo(WeatherEffect.Fireflies));
+        }
+
+        [Test]
+        public void TestBeatmapBackgroundAtmosphereUsageAffectsEquality()
+        {
+            var songSelectBackground = new BackgroundScreenBeatmap(null, BackgroundAtmosphereUsage.SongSelect);
+            var gameplayBackground = new BackgroundScreenBeatmap(null, BackgroundAtmosphereUsage.Gameplay);
+            var sameUsageBackground = new BackgroundScreenBeatmap(null, BackgroundAtmosphereUsage.Gameplay);
+
+            Assert.That(songSelectBackground.Equals(gameplayBackground), Is.False);
+            Assert.That(gameplayBackground.Equals(sameUsageBackground), Is.True);
         }
     }
 }
