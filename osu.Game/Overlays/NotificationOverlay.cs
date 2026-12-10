@@ -20,12 +20,15 @@ using osu.Framework.Threading;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Overlays;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.Toolbar;
+using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Resources.Localisation.Web;
 using osuTK;
 using osuTK.Graphics;
@@ -84,17 +87,25 @@ namespace osu.Game.Overlays
         private OsuClickableContainer editButton = null!;
         private SpriteIcon editIcon = null!;
         private Bindable<string> dockedButtons = null!;
+        private IBindable<double> masterVolume = null!;
+        private IBindable<double> musicVolume = null!;
+        private IBindable<double> effectVolume = null!;
+        private IBindable<double> hitsoundVolume = null!;
         private bool showingShortcuts;
         private bool editingToolbarButtons;
 
         [BackgroundDependencyLoader(permitNulls: true)]
-        private void load(Ez2ConfigManager? ezConfig)
+        private void load(Ez2ConfigManager? ezConfig, AudioManager audioManager, OsuConfigManager config)
         {
             X = WIDTH;
             Width = WIDTH;
             RelativeSizeAxes = Axes.Y;
 
             dockedButtons = ezConfig?.GetBindable<string>(Ez2Setting.ToolbarDockedButtons) ?? new Bindable<string>("news,rankings");
+            masterVolume = audioManager.Volume;
+            musicVolume = audioManager.VolumeTrack;
+            effectVolume = audioManager.VolumeSample;
+            hitsoundVolume = config.GetBindable<double>(OsuSetting.HitsoundVolume);
 
             Children = new Drawable[]
             {
@@ -225,12 +236,23 @@ namespace osu.Game.Overlays
             {
                 RelativeSizeAxes = Axes.Both,
                 Padding = new MarginPadding(8),
-                Child = shortcutGrid = new FillFlowContainer
+                Child = new FillFlowContainer
                 {
                     Direction = FillDirection.Vertical,
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Spacing = new Vector2(0, 4),
+                    Children = new Drawable[]
+                    {
+                        shortcutGrid = new FillFlowContainer
+                        {
+                            Direction = FillDirection.Vertical,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Spacing = new Vector2(0, 4),
+                        },
+                        createVolumeControls(),
+                    }
                 }
             };
 
@@ -238,6 +260,63 @@ namespace osu.Game.Overlays
             page.Hide();
             return page;
         }
+
+        private Drawable createVolumeControls()
+        {
+            var rows = new FillFlowContainer
+            {
+                Direction = FillDirection.Vertical,
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Spacing = new Vector2(0, 8),
+                Margin = new MarginPadding { Top = 8 },
+                Children = new Drawable[]
+                {
+                    createVolumeRow(AudioSettingsStrings.MasterVolume, masterVolume),
+                    createVolumeRow(AudioSettingsStrings.MusicVolume, musicVolume),
+                    createVolumeRow(AudioSettingsStrings.EffectVolume, effectVolume),
+                    createVolumeRow(AudioSettingsStrings.HitsoundVolume, hitsoundVolume),
+                }
+            };
+
+            return rows;
+        }
+
+        private static Drawable createVolumeRow(LocalisableString label, IBindable<double> volume) => new GridContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            Height = 24,
+            ColumnDimensions = new[]
+            {
+                new Dimension(GridSizeMode.Absolute, 72),
+                new Dimension(),
+            },
+            Content = new[]
+            {
+                new Drawable[]
+                {
+                    new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = label,
+                        Font = OsuFont.UiDefault.With(size: 11),
+                    },
+                    new ProgressBar(true)
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        RelativeSizeAxes = Axes.X,
+                        Height = 6,
+                        CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
+                        Masking = true,
+                        FillColour = EzUIStyleV1.FORE,
+                        BackgroundColour = EzUIStyleV1.BACKGROUND1,
+                        Current = { BindTarget = volume },
+                    }
+                }
+            }
+        };
 
         private void rebuildShortcutGrid()
         {
