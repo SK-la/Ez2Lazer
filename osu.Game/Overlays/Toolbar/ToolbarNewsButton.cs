@@ -8,6 +8,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarNewsButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "news";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         [BackgroundDependencyLoader(true)]

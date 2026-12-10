@@ -4,21 +4,22 @@
 #nullable disable
 
 using System;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Game.Graphics;
-using osuTK;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Allocation;
-using osu.Framework.Bindables;
-using osu.Framework.Input.Events;
-using osu.Game.Rulesets;
 using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Overlays;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
+using osu.Game.Rulesets;
+using osuTK;
 
 namespace osu.Game.Overlays.Toolbar
 {
@@ -37,6 +38,11 @@ namespace osu.Game.Overlays.Toolbar
 
         private ToolbarUserButton userButton;
         private ToolbarRulesetSelector rulesetSelector;
+        private readonly BindableBool editMode = new BindableBool();
+
+        public bool IsEditing => editMode.Value;
+
+        public void SetEditing(bool editing) => editMode.Value = editing;
 
         private const double transition_time = 500;
 
@@ -63,11 +69,12 @@ namespace osu.Game.Overlays.Toolbar
         [Resolved]
         private Bindable<RulesetInfo> ruleset { get; set; }
 
-        [BackgroundDependencyLoader(true)]
-        private void load(OsuGame osuGame)
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(OsuGame osuGame, Ez2ConfigManager ezConfig)
         {
             ToolbarBackground background;
             HoverInterceptor interceptor;
+            Bindable<string> dockedButtons = ezConfig?.GetBindable<string>(Ez2Setting.ToolbarDockedButtons) ?? new Bindable<string>("news,rankings");
 
             Children = new Drawable[]
             {
@@ -163,13 +170,13 @@ namespace osu.Game.Overlays.Toolbar
                                         AutoSizeAxes = Axes.X,
                                         Children = new Drawable[]
                                         {
-                                            new ToolbarNewsButton(),
-                                            new ToolbarChangelogButton(),
-                                            new ToolbarWikiButton(),
-                                            new ToolbarRankingsButton(),
-                                            new ToolbarBeatmapListingButton(),
-                                            new ToolbarChatButton(),
-                                            new ToolbarSocialButton(),
+                                            new DockableToolbarButtonSlot("news", new ToolbarNewsButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("changelog", new ToolbarChangelogButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("wiki", new ToolbarWikiButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("rankings", new ToolbarRankingsButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("beatmap-listing", new ToolbarBeatmapListingButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("chat", new ToolbarChatButton(), dockedButtons),
+                                            new DockableToolbarButtonSlot("social", new ToolbarSocialButton(), dockedButtons),
                                             new EzToolbarMusicButton(),
                                             //new ToolbarButton
                                             //{
@@ -195,6 +202,34 @@ namespace osu.Game.Overlays.Toolbar
 
             if (osuGame != null)
                 OverlayActivationMode.BindTo(osuGame.OverlayActivationMode);
+        }
+
+        private partial class DockableToolbarButtonSlot : Container
+        {
+            private readonly string id;
+            private readonly ToolbarOverlayToggleButton button;
+            private readonly IBindable<string> dockedButtons;
+
+            public DockableToolbarButtonSlot(string id, ToolbarOverlayToggleButton button, IBindable<string> dockedButtons)
+            {
+                this.id = id;
+                this.button = button;
+                this.dockedButtons = dockedButtons;
+                Width = Toolbar.HEIGHT;
+                RelativeSizeAxes = Axes.Y;
+                Masking = true;
+                Child = button;
+
+                dockedButtons.BindValueChanged(_ => update(), true);
+            }
+
+            private void update()
+            {
+                bool docked = ToolbarButtonDocking.Contains(dockedButtons.Value, id);
+                Width = docked ? 0 : Toolbar.HEIGHT;
+                button.Alpha = docked ? 0 : 1;
+                button.AlwaysPresent = docked;
+            }
         }
 
         protected override void LoadComplete()

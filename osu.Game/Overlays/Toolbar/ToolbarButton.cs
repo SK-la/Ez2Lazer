@@ -27,6 +27,8 @@ namespace osu.Game.Overlays.Toolbar
 
         protected GlobalAction? Hotkey { get; set; }
 
+        public bool HotkeysEnabled { get; set; } = true;
+
         public void SetIcon(Drawable icon)
         {
             IconContainer.Icon = icon;
@@ -194,7 +196,7 @@ namespace osu.Game.Overlays.Toolbar
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
-            if (e.Action == Hotkey && !e.Repeat)
+            if (HotkeysEnabled && e.Action == Hotkey && !e.Repeat)
             {
                 TriggerClick();
                 return true;

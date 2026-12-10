@@ -8,6 +8,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarRankingsButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "rankings";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         [BackgroundDependencyLoader(true)]

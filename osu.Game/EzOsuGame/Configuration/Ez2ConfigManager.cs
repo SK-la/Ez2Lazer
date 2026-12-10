@@ -115,6 +115,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.MenuLogoText, "(´・ω・｀),120");
             SetDefault(Ez2Setting.MenuLogoVisualisationStyle, EzLogoVisualisationStyle.RadialBars);
             SetDefault(Ez2Setting.ToolbarMusicPlayerStyle, EzToolbarMusicPlayerStyle.B);
+            SetDefault(Ez2Setting.ToolbarDockedButtons, "news,rankings");
             SetDefault(Ez2Setting.MenuLogoBackdropStyle, EzLogoBackdropStyle.Acrylic);
             SetDefault(Ez2Setting.MenuLogoBackdropColour, Colour4.FromHex("ff66ab"));
             SetDefault(Ez2Setting.MenuLogoBackdropBlur, 10.0, 0.0, 40.0, 1.0);
@@ -1604,6 +1605,7 @@ namespace osu.Game.EzOsuGame.Configuration
         SkillDanFanatic,
 
         ToolbarMusicPlayerStyle,
+        ToolbarDockedButtons,
     }
 
     public enum EzColumnType : byte

@@ -8,6 +8,8 @@ namespace osu.Game.Overlays.Toolbar
 {
     public partial class ToolbarChangelogButton : ToolbarOverlayToggleButton
     {
+        public override string DockId => "changelog";
+
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
         [BackgroundDependencyLoader(true)]
