@@ -159,7 +159,9 @@ namespace osu.Game.Screens.Backgrounds
         {
             if (!(other is BackgroundScreenBeatmap otherBeatmapBackground)) return false;
 
-            return base.Equals(other) && beatmap == otherBeatmapBackground.Beatmap;
+            return base.Equals(other)
+                   && beatmap == otherBeatmapBackground.Beatmap
+                   && atmosphereUsage == otherBeatmapBackground.atmosphereUsage;
         }
 
         public partial class DimmableBackground : UserDimContainer
