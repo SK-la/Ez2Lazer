@@ -121,7 +121,7 @@ namespace osu.Game.Screens
             public bool FinishedCompiling { get; private set; }
 
             [BackgroundDependencyLoader]
-            private void load(ShaderManager manager)
+            private void load(ShaderManager manager, OsuConfigManager config)
             {
                 loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE));
                 loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.BLUR));
@@ -140,7 +140,9 @@ namespace osu.Game.Screens
 
                 // Ruleset local shader usage (should probably move somewhere else).
                 loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, @"SpinnerGlow"));
-                loadTargets.Add(manager.Load(@"CursorTrail", FragmentShaderDescriptor.TEXTURE));
+
+                if (config.Get<string>(OsuSetting.Ruleset) == "osu")
+                    loadTargets.Add(manager.Load(@"CursorTrail", FragmentShaderDescriptor.TEXTURE));
             }
 
             protected virtual bool AllLoaded => loadTargets.All(s => s.IsLoaded);
