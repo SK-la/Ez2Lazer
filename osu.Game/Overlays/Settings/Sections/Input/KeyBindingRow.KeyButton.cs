@@ -43,6 +43,10 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             private ReadableKeyCombinationProvider keyCombinationProvider { get; set; } = null!;
 
             private bool isBinding;
+            private LocalisableString? displayTextOverride;
+            private float displayTextOverrideAlpha = 1;
+
+            internal Action? ClickAction { get; set; }
 
             public bool IsBinding
             {
@@ -88,6 +92,15 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 };
             }
 
+            internal void SetDisplayText(LocalisableString text, float alpha = 1)
+            {
+                displayTextOverride = text;
+                displayTextOverrideAlpha = alpha;
+
+                if (IsLoaded)
+                    updateKeyCombinationText();
+            }
+
             protected override void LoadComplete()
             {
                 base.LoadComplete();
@@ -120,6 +133,15 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             {
                 updateHoverState();
                 base.OnHoverLost(e);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                if (ClickAction == null)
+                    return base.OnClick(e);
+
+                ClickAction();
+                return true;
             }
 
             private void updateHoverState()
@@ -179,6 +201,13 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
                 void updateText()
                 {
+                    if (displayTextOverride.HasValue)
+                    {
+                        Text.Text = displayTextOverride.Value;
+                        Text.Alpha = displayTextOverrideAlpha;
+                        return;
+                    }
+
                     LocalisableString keyCombinationString = keyCombinationProvider.GetReadableString(KeyBinding.Value.KeyCombination);
                     float alpha = 1;
 

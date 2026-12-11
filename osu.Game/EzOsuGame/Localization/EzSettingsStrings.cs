@@ -845,16 +845,36 @@ namespace osu.Game.EzOsuGame.Localization
             "Enter Dash when angular acceleration reaches this value (simulates holding Dash). Slider shows actual threshold ×1000.");
 
         public static readonly LocalisableString CATCH_SCRATCH_DASH_EXIT_VELOCITY = new EzLocalizationManager.EzLocalisableString(
-            "重置速度阈值",
-            "Reset dash velocity threshold");
+            "退出 Dash 速度阈值",
+            "Exit Dash velocity threshold");
 
         public static readonly LocalisableString CATCH_SCRATCH_DASH_EXIT_VELOCITY_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
-            "平滑角速度低于此值时退出 Dash（模拟松开加速键）。滑条显示值为实际阈值×1000。",
-            "Exit Dash when smoothed angular velocity drops below this value (simulates releasing Dash). Slider shows actual threshold ×1000.");
+            "平滑角速度低于此值时退出 Dash。滑条显示值为实际阈值×1000。",
+            "Exit Dash when smoothed angular velocity falls below this value. Slider shows actual threshold ×1000.");
 
-        public static readonly LocalisableString SCRATCH_AXIS_L = new EzLocalizationManager.EzLocalisableString("L-Scratch 轴", "L-Scratch Axis");
+        public static readonly LocalisableString MANIA_ANALOG_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "移动模拟输入以绑定",
+            "Move an analog input to bind");
 
-        public static readonly LocalisableString SCRATCH_AXIS_R = new EzLocalizationManager.EzLocalisableString("R-Scratch 轴", "R-Scratch Axis");
+        public static readonly LocalisableString MANIA_ANALOG_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
+            "未绑定",
+            "None");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "模拟输入：{0}",
+            "Analog input: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
+            "模拟输入（已关闭）：{0}",
+            "Analog input (disabled): {0}");
+
+        public static readonly LocalisableString MANIA_ANALOG_KEYCAP_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "监听模拟输入…",
+            "Listening…");
+
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_KEYCAP_AXIS = new EzLocalizationManager.EzLocalisableString(
+            "轴{0}",
+            "AX{0}");
 
         public static readonly LocalisableString SCRATCH_AXIS_BIND_HINT = new EzLocalizationManager.EzLocalisableString(
             "转动转盘以绑定…（再点取消 / Esc）",

@@ -14,6 +14,7 @@ using osu.Framework.Input.States;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Layout;
 
 namespace osu.Game.EzOsuGame.Input
 {
@@ -39,15 +40,19 @@ namespace osu.Game.EzOsuGame.Input
 
         private Bindable<string> scratchAxisL = null!;
         private Bindable<string> scratchAxisR = null!;
+        private ManiaTurntableBindingStore turntableBindings = null!;
 
         [BackgroundDependencyLoader]
-        private void load(GameHost host, Ez2ConfigManager config)
+        private void load(GameHost host, Ez2ConfigManager config, EzConfigStore ezConfigStore)
         {
             scheduler = host.UpdateThread.Scheduler;
             joystickHandler = host.AvailableInputHandlers.OfType<JoystickHandler>().FirstOrDefault();
 
             if (joystickHandler != null)
                 joystickHandler.DeviceAxisChanged += onDeviceAxisChanged;
+
+            turntableBindings = ezConfigStore.ManiaTurntableBindings;
+            turntableBindings.BindingsChanged += updateContinuousAxes;
 
             scratchAxisL = config.GetBindable<string>(Ez2Setting.ScratchAxisL);
             scratchAxisR = config.GetBindable<string>(Ez2Setting.ScratchAxisR);
@@ -62,16 +67,23 @@ namespace osu.Game.EzOsuGame.Input
         /// </summary>
         private void updateContinuousAxes()
         {
-            joystickHandler?.SetContinuousAxes(new[] { scratchAxisL.Value, scratchAxisR.Value }
-                                               .Select(ScratchAxisBinding.Parse)
-                                               .Where(b => !b.IsEmpty && b.AxisIndex >= 0 && b.AxisIndex < JoystickState.MAX_AXES)
-                                               .Select(b => (JoystickAxisSource)b.AxisIndex));
+            var sources = new[] { scratchAxisL.Value, scratchAxisR.Value }
+                          .Select(ScratchAxisBinding.Parse)
+                          .Concat(turntableBindings.GetAllAxisBindings())
+                          .Where(isValidAxis)
+                          .Select(b => (JoystickAxisSource)b.AxisIndex)
+                          .Distinct();
+
+            joystickHandler?.SetContinuousAxes(sources);
         }
 
         protected override void Dispose(bool isDisposing)
         {
             if (joystickHandler != null)
                 joystickHandler.DeviceAxisChanged -= onDeviceAxisChanged;
+
+            if (isDisposing && turntableBindings != null)
+                turntableBindings.BindingsChanged -= updateContinuousAxes;
 
             base.Dispose(isDisposing);
         }
@@ -110,5 +122,8 @@ namespace osu.Game.EzOsuGame.Input
             var captured = axis;
             scheduler?.Add(() => AxisMoved?.Invoke(captured), false);
         }
+
+        private static bool isValidAxis(ScratchAxisBinding binding) =>
+            !binding.IsEmpty && binding.AxisIndex >= 0 && binding.AxisIndex < JoystickState.MAX_AXES;
     }
 }
