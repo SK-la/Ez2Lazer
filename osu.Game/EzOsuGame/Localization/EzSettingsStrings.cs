@@ -852,49 +852,30 @@ namespace osu.Game.EzOsuGame.Localization
             "平滑角速度低于此值时退出 Dash。滑条显示值为实际阈值×1000。",
             "Exit Dash when smoothed angular velocity falls below this value. Slider shows actual threshold ×1000.");
 
-        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
-            "正在听轴… 转动转盘以绑定",
-            "Listening… rotate a turntable to bind");
+        public static readonly LocalisableString MANIA_ANALOG_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "移动模拟输入以绑定",
+            "Move an analog input to bind");
 
-        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
+        public static readonly LocalisableString MANIA_ANALOG_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
             "未绑定",
             "None");
 
-        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
-            "转盘轴：{0}",
-            "Turntable axis: {0}");
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "模拟输入：{0}",
+            "Analog input: {0}");
 
-        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
-            "转盘轴（已关闭）：{0}",
-            "Turntable axis (disabled): {0}");
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
+            "模拟输入（已关闭）：{0}",
+            "Analog input (disabled): {0}");
 
-        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_LISTENING = new EzLocalizationManager.EzLocalisableString(
-            "正在听轴…",
+        public static readonly LocalisableString MANIA_ANALOG_KEYCAP_LISTENING = new EzLocalizationManager.EzLocalisableString(
+            "监听模拟输入…",
             "Listening…");
 
-        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_UNBOUND = new EzLocalizationManager.EzLocalisableString(
-            "转",
-            "T");
-
-        public static readonly LocalisableString MANIA_TURNTABLE_KEYCAP_AXIS = new EzLocalizationManager.EzLocalisableString(
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_KEYCAP_AXIS = new EzLocalizationManager.EzLocalisableString(
             "轴{0}",
-            "A{0}"); /*
-            "正在听轴… 转动转盘以绑定",
-            "Listening… rotate a turntable to bind");
+            "AX{0}");
 
-        public static readonly LocalisableString MANIA_TURNTABLE_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
-            "未绑定",
-            "None");
-
-        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
-            "转盘轴：{0}",
-            "Turntable axis: {0}");
-
-        public static readonly EzLocalizationManager.EzLocalisableString MANIA_TURNTABLE_BINDING_DISABLED = new EzLocalizationManager.EzLocalisableString(
-            "转盘轴（已关闭）：{0}",
-            "Turntable axis (disabled): {0}");
-
-        */
         public static readonly LocalisableString SCRATCH_AXIS_BIND_HINT = new EzLocalizationManager.EzLocalisableString(
             "转动转盘以绑定…（再点取消 / Esc）",
             "Spin turntable to bind… (click again / Esc to cancel)");

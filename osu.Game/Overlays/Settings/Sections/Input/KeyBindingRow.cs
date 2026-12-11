@@ -36,7 +36,11 @@ namespace osu.Game.Overlays.Settings.Sections.Input
     {
         IBindable<bool> IsDefault { get; }
 
-        void RestoreDefaults();
+        void StartBinding(Action completed);
+
+        void CancelBinding();
+
+        void ClearBinding();
     }
 
     public partial class KeyBindingRow : Container, IFilterable, IBlockGlobalAltScrollVolume
@@ -65,7 +69,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         /// </summary>
         public IEnumerable<KeyCombination> Defaults { get; init; } = Array.Empty<KeyCombination>();
 
-        internal Drawable? AdditionalBindingContent { get; set; }
+        internal KeyButton? AdditionalBindingContent { get; set; }
 
         #region IFilterable
 
@@ -112,6 +116,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         private FillFlowContainer<KeyButton> buttons = null!;
 
         private KeyButton? bindTarget;
+        private IAdditionalKeyBindingControl? additionalBindTarget;
+        private IAdditionalKeyBindingControl? pendingAdditionalBindTarget;
 
         private Sample?[]? keypressSamples;
 
@@ -120,7 +126,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) =>
             content.ReceivePositionalInputAt(screenSpacePos);
 
-        public override bool AcceptsFocus => bindTarget == null;
+        public override bool AcceptsFocus => bindTarget == null && additionalBindTarget == null || AdditionalBindingContent?.IsHovered == true;
 
         /// <summary>
         /// Creates a new <see cref="KeyBindingRow"/>.
@@ -250,7 +256,10 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             }, true);
 
             if (AdditionalBindingContent is IAdditionalKeyBindingControl additionalBinding)
+            {
                 additionalBinding.IsDefault.BindValueChanged(_ => updateIsDefaultValue());
+                AdditionalBindingContent.ClickAction = () => beginAdditionalBinding(additionalBinding);
+            }
 
             keypressSamples = new Sample[4];
             for (int i = 0; i < keypressSamples.Length; i++)
@@ -283,7 +292,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             }
 
             if (AdditionalBindingContent is IAdditionalKeyBindingControl additionalBinding)
-                additionalBinding.RestoreDefaults();
+                additionalBinding.ClearBinding();
 
             isDefault.Value = true;
         }
@@ -308,11 +317,33 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 background.VisualStyle = VisualStyle.Normal;
         }
 
-        protected override bool OnClick(ClickEvent e) => true;
+        protected override bool OnClick(ClickEvent e)
+        {
+            return true;
+        }
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
             if (!HasFocus)
+                return base.OnMouseDown(e);
+
+            if (additionalBindTarget == null
+                && AdditionalBindingContent is IAdditionalKeyBindingControl hoveredAdditionalBinding
+                && AdditionalBindingContent.IsHovered)
+            {
+                selectAdditionalBinding(hoveredAdditionalBinding);
+                return true;
+            }
+
+            if (additionalBindTarget != null)
+            {
+                if (AdditionalBindingContent?.IsHovered == true || cancelAndClearButtons.Any(b => b.IsHovered))
+                    return base.OnMouseDown(e);
+
+                return true;
+            }
+
+            if (bindTarget == null)
                 return base.OnMouseDown(e);
 
             Debug.Assert(bindTarget != null);
@@ -343,19 +374,33 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
-            Debug.Assert(bindTarget != null);
-
-            if (bindTarget.IsHovered)
-                finalise(false);
-            // prevent updating bind target before clear button's action
-            else if (!cancelAndClearButtons.Any(b => b.IsHovered))
-                updateBindTarget();
+            if (additionalBindTarget != null)
+            {
+                if (AdditionalBindingContent?.IsHovered != true && !cancelAndClearButtons.Any(b => b.IsHovered))
+                {
+                    updateBindTarget();
+                }
+            }
+            else
+            {
+                if (bindTarget?.IsHovered == true)
+                    finalise(false);
+                // prevent updating bind target before clear button's action
+                else if (!cancelAndClearButtons.Any(b => b.IsHovered))
+                    updateBindTarget();
+            }
         }
 
         protected override bool OnScroll(ScrollEvent e)
         {
             if (HasFocus)
             {
+                if (additionalBindTarget != null)
+                    return true;
+
+                if (bindTarget == null)
+                    return base.OnScroll(e);
+
                 Debug.Assert(bindTarget != null);
 
                 if (bindTarget.IsHovered)
@@ -372,6 +417,20 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             if (!HasFocus || e.Repeat)
+                return false;
+
+            if (additionalBindTarget != null)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    finalise(false);
+                    return true;
+                }
+
+                return true;
+            }
+
+            if (bindTarget == null)
                 return false;
 
             Debug.Assert(bindTarget != null);
@@ -394,12 +453,21 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
+            if (additionalBindTarget != null)
+                return;
+
             finalise();
         }
 
         protected override bool OnJoystickPress(JoystickPressEvent e)
         {
             if (!HasFocus)
+                return false;
+
+            if (additionalBindTarget != null)
+                return true;
+
+            if (bindTarget == null)
                 return false;
 
             Debug.Assert(bindTarget != null);
@@ -418,12 +486,21 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
+            if (additionalBindTarget != null)
+                return;
+
             finalise();
         }
 
         protected override bool OnMidiDown(MidiDownEvent e)
         {
             if (!HasFocus)
+                return false;
+
+            if (additionalBindTarget != null)
+                return true;
+
+            if (bindTarget == null)
                 return false;
 
             Debug.Assert(bindTarget != null);
@@ -442,12 +519,21 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
+            if (additionalBindTarget != null)
+                return;
+
             finalise();
         }
 
         protected override bool OnTabletAuxiliaryButtonPress(TabletAuxiliaryButtonPressEvent e)
         {
             if (!HasFocus)
+                return false;
+
+            if (additionalBindTarget != null)
+                return true;
+
+            if (bindTarget == null)
                 return false;
 
             Debug.Assert(bindTarget != null);
@@ -466,12 +552,21 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
+            if (additionalBindTarget != null)
+                return;
+
             finalise();
         }
 
         protected override bool OnTabletPenButtonPress(TabletPenButtonPressEvent e)
         {
             if (!HasFocus)
+                return false;
+
+            if (additionalBindTarget != null)
+                return true;
+
+            if (bindTarget == null)
                 return false;
 
             Debug.Assert(bindTarget != null);
@@ -489,6 +584,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 base.OnTabletPenButtonRelease(e);
                 return;
             }
+
+            if (additionalBindTarget != null)
+                return;
 
             finalise();
         }
@@ -528,6 +626,14 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         private void clear()
         {
+            if (additionalBindTarget != null)
+            {
+                additionalBindTarget.ClearBinding();
+                updateIsDefaultValue();
+                finalise(false);
+                return;
+            }
+
             if (bindTarget == null)
                 return;
 
@@ -537,6 +643,12 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         private void finalise(bool advanceToNextBinding = true)
         {
+            if (additionalBindTarget != null)
+            {
+                cancelAdditionalBinding();
+                updateIsDefaultValue();
+            }
+
             if (bindTarget != null)
             {
                 updateIsDefaultValue();
@@ -568,7 +680,15 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
             pendingBindingText.FadeTo(1, 500).Then().FadeTo(0.4f, 500).Loop();
 
-            updateBindTarget();
+            if (pendingAdditionalBindTarget != null)
+            {
+                var target = pendingAdditionalBindTarget;
+                pendingAdditionalBindTarget = null;
+                selectAdditionalBinding(target);
+            }
+            else
+                updateBindTarget();
+
             base.OnFocus(e);
         }
 
@@ -623,9 +743,68 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         /// </summary>
         private void updateBindTarget()
         {
+            cancelAdditionalBinding();
             bindTarget?.IsBinding = false;
+            bindTarget = null;
+
+            if (AdditionalBindingContent is IAdditionalKeyBindingControl additionalBinding && AdditionalBindingContent.IsHovered)
+            {
+                selectAdditionalBinding(additionalBinding);
+                return;
+            }
+
             bindTarget = buttons.FirstOrDefault(b => b.IsHovered) ?? buttons.FirstOrDefault();
             bindTarget?.IsBinding = true;
+        }
+
+        private void selectAdditionalBinding(IAdditionalKeyBindingControl target)
+        {
+            if (additionalBindTarget == target)
+                return;
+
+            cancelAdditionalBinding();
+            bindTarget?.IsBinding = false;
+            bindTarget = null;
+            additionalBindTarget = target;
+            AdditionalBindingContent!.IsBinding = true;
+            additionalBindTarget.StartBinding(() =>
+            {
+                if (additionalBindTarget == target)
+                    finalise(false);
+            });
+        }
+
+        private void cancelAdditionalBinding()
+        {
+            if (additionalBindTarget == null)
+                return;
+
+            AdditionalBindingContent!.IsBinding = false;
+            additionalBindTarget.CancelBinding();
+            additionalBindTarget = null;
+        }
+
+        private void beginAdditionalBinding(IAdditionalKeyBindingControl target)
+        {
+            if (HasFocus)
+            {
+                selectAdditionalBinding(target);
+                return;
+            }
+
+            bindTarget?.IsBinding = false;
+            bindTarget = null;
+            pendingAdditionalBindTarget = target;
+            var focusManager = GetContainingFocusManager();
+
+            if (focusManager == null)
+            {
+                pendingAdditionalBindTarget = null;
+                selectAdditionalBinding(target);
+                return;
+            }
+
+            focusManager.ChangeFocus(this);
         }
 
         private void updateIsDefaultValue()

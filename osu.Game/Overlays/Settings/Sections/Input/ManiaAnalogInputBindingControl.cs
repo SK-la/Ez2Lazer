@@ -5,23 +5,23 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Graphics;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
-using osu.Framework.Input.Events;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Input;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Localization;
-using osu.Game.Graphics;
+using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
-using osuTK;
 
 namespace osu.Game.Overlays.Settings.Sections.Input
 {
-    internal partial class ManiaTurntableBindingControl : FillFlowContainer, IFilterable, IAdditionalKeyBindingControl
+    internal partial class ManiaAnalogInputBindingControl : KeyBindingRow.KeyButton, IFilterable, IHasTooltip, IAdditionalKeyBindingControl
     {
         private const float bind_travel_threshold = 0.03f;
 
@@ -30,17 +30,15 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         private readonly Dictionary<(string device, int axis), float> lastValues = new Dictionary<(string, int), float>();
         private readonly Dictionary<(string device, int axis), float> travelled = new Dictionary<(string, int), float>();
 
-        private readonly KeyCapButton bindingButton;
-        private readonly KeyCapButton clearButton;
-
         private ScratchAxisDeviceTracker tracker = null!;
         private ManiaTurntableBindingStore bindings = null!;
         private Bindable<bool> scratchAxisEnabled = null!;
         private readonly Bindable<bool> isDefault = new BindableBool(true);
         private (string device, int axis, string name, float travel)? bestCandidate;
         private bool listening;
+        private Action? bindingCompleted;
 
-        public IEnumerable<LocalisableString> FilterTerms => new LocalisableString[] { "turntable", "scratch", "axis", "转盘" };
+        public IEnumerable<LocalisableString> FilterTerms => new LocalisableString[] { "analog", "axis", "controller", "模拟输入", "转盘" };
 
         public bool MatchingFilter { get; set; }
 
@@ -48,27 +46,30 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         IBindable<bool> IAdditionalKeyBindingControl.IsDefault => isDefault;
 
-        public override bool AcceptsFocus => listening;
+        public LocalisableString TooltipText { get; private set; }
 
-        public ManiaTurntableBindingControl(int variant, int keyNumber)
+        public ManiaAnalogInputBindingControl(object action, int variant, int keyNumber)
         {
             this.variant = variant;
             this.keyNumber = keyNumber;
 
-            AutoSizeAxes = Axes.Y;
-            Children = new Drawable[]
-            {
-                bindingButton = new KeyCapButton(toggleListening)
-                {
-                    Text = EzSettingsStrings.MANIA_TURNTABLE_KEYCAP_UNBOUND,
-                },
-                clearButton = new KeyCapButton(clearBinding)
-                {
-                    Text = "×",
-                    TooltipText = InputSettingsStrings.ClearBindingButton,
-                },
-            };
+            KeyBinding.Value = new RealmKeyBinding(action, new KeyCombination(InputKey.None), @"mania", variant);
+            SetDisplayText(InputSettingsStrings.ActionHasNoKeyBinding.ToUpper(), 0.4f);
         }
+
+        void IAdditionalKeyBindingControl.StartBinding(Action completed)
+        {
+            bindingCompleted = completed;
+            startListening();
+        }
+
+        void IAdditionalKeyBindingControl.CancelBinding()
+        {
+            bindingCompleted = null;
+            stopListening();
+        }
+
+        void IAdditionalKeyBindingControl.ClearBinding() => clearBinding();
 
         [BackgroundDependencyLoader]
         private void load(Ez2ConfigManager config, EzConfigStore configStore, ScratchAxisDeviceTracker scratchTracker)
@@ -83,38 +84,16 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             refresh();
         }
 
-        protected override bool OnKeyDown(KeyDownEvent e)
-        {
-            if (listening && e.Key == osuTK.Input.Key.Escape)
-            {
-                stopListening();
-                refresh();
-                return true;
-            }
-
-            return base.OnKeyDown(e);
-        }
-
         protected override void Dispose(bool isDisposing)
         {
-            if (!IsLoaded)
-                return;
-
-            tracker.AxisMoved -= onAxisMoved;
-            bindings.BindingsChanged -= refresh;
-            scratchAxisEnabled.ValueChanged -= onScratchAxisEnabledChanged;
+            if (IsLoaded)
+            {
+                tracker.AxisMoved -= onAxisMoved;
+                bindings.BindingsChanged -= refresh;
+                scratchAxisEnabled.ValueChanged -= onScratchAxisEnabledChanged;
+            }
 
             base.Dispose(isDisposing);
-        }
-
-        private void toggleListening()
-        {
-            if (listening)
-                stopListening();
-            else
-                startListening();
-
-            refresh();
         }
 
         private void startListening()
@@ -123,7 +102,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             bestCandidate = null;
             lastValues.Clear();
             travelled.Clear();
-            GetContainingFocusManager()?.ChangeFocus(this);
+            refresh();
         }
 
         private void stopListening()
@@ -132,9 +111,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             bestCandidate = null;
             lastValues.Clear();
             travelled.Clear();
-
-            if (HasFocus)
-                GetContainingFocusManager()?.ChangeFocus(null);
+            refresh();
         }
 
         private void clearBinding()
@@ -152,8 +129,6 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
             refresh();
         }
-
-        void IAdditionalKeyBindingControl.RestoreDefaults() => clearBinding();
 
         private void onAxisMoved(JoystickDeviceAxis axis)
         {
@@ -199,32 +174,34 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             }
 
             refresh();
+            var completed = bindingCompleted;
+            bindingCompleted = null;
+            completed?.Invoke();
         }
 
         private void refresh()
         {
             if (listening)
             {
-                bindingButton.Text = EzSettingsStrings.MANIA_TURNTABLE_KEYCAP_LISTENING;
-                bindingButton.TooltipText = EzSettingsStrings.MANIA_TURNTABLE_BINDING_LISTENING;
-                clearButton.Enabled.Value = false;
+                SetDisplayText(EzSettingsStrings.MANIA_ANALOG_KEYCAP_LISTENING);
+                TooltipText = EzSettingsStrings.MANIA_ANALOG_BINDING_LISTENING;
                 return;
             }
 
             var binding = decorate(bindings.GetBinding(variant, keyNumber));
             isDefault.Value = binding.IsEmpty;
-            string name = binding.IsEmpty
-                ? EzSettingsStrings.MANIA_TURNTABLE_BINDING_NONE.ToString()
+            SetDisplayText(binding.IsEmpty
+                    ? InputSettingsStrings.ActionHasNoKeyBinding.ToUpper()
+                    : LocalisableString.Format(EzSettingsStrings.MANIA_ANALOG_KEYCAP_AXIS.ToString(), binding.AxisIndex + 1),
+                binding.IsEmpty ? 0.4f : 1);
+
+            string description = binding.IsEmpty
+                ? EzSettingsStrings.MANIA_ANALOG_BINDING_NONE.ToString()
                 : binding.ToDisplayString();
 
-            bindingButton.Text = binding.IsEmpty || !scratchAxisEnabled.Value
-                ? EzSettingsStrings.MANIA_TURNTABLE_KEYCAP_UNBOUND
-                : LocalisableString.Format(EzSettingsStrings.MANIA_TURNTABLE_KEYCAP_AXIS.ToString(), (binding.AxisIndex + 1));
-            bindingButton.TooltipText = scratchAxisEnabled.Value
-                ? EzSettingsStrings.MANIA_TURNTABLE_BINDING_LABEL.Format(name)
-                : EzSettingsStrings.MANIA_TURNTABLE_BINDING_DISABLED.Format(name);
-
-            clearButton.Enabled.Value = !binding.IsEmpty;
+            TooltipText = scratchAxisEnabled.Value
+                ? EzSettingsStrings.MANIA_ANALOG_BINDING_LABEL.Format(description)
+                : EzSettingsStrings.MANIA_ANALOG_BINDING_DISABLED.Format(description);
         }
 
         private void onScratchAxisEnabledChanged(ValueChangedEvent<bool> _) => refresh();
@@ -242,51 +219,6 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             return string.IsNullOrEmpty(name)
                 ? binding
                 : new ScratchAxisBinding(binding.DeviceGuid, binding.AxisIndex, name);
-        }
-
-        private partial class KeyCapButton : SettingsButtonV2
-        {
-            private OverlayColourProvider colourProvider = null!;
-
-            public KeyCapButton(Action action)
-            {
-                RelativeSizeAxes = Axes.None;
-                Size = new Vector2(65, 30);
-                Action = action;
-                Content.CornerRadius = 3;
-                Content.CornerExponent = 2.5f;
-                SpriteText.Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold);
-                SpriteText.Spacing = new Vector2(1, 0);
-            }
-
-            [BackgroundDependencyLoader]
-            private void load(OverlayColourProvider provider)
-            {
-                colourProvider = provider;
-                BackgroundColour = provider.Background5;
-                SpriteText.Colour = provider.Content1;
-            }
-
-            protected override void LoadComplete()
-            {
-                base.LoadComplete();
-                Triangles?.Alpha = 0;
-            }
-
-            protected override bool OnHover(HoverEvent e)
-            {
-                bool handled = base.OnHover(e);
-                Background.FadeColour(colourProvider.Light4, 120, Easing.OutQuint);
-                SpriteText.FadeColour(osuTK.Graphics.Color4.Black, 120, Easing.OutQuint);
-                return handled;
-            }
-
-            protected override void OnHoverLost(HoverLostEvent e)
-            {
-                base.OnHoverLost(e);
-                Background.FadeColour(colourProvider.Background5, 240, Easing.OutQuint);
-                SpriteText.FadeColour(colourProvider.Content1, 240, Easing.OutQuint);
-            }
         }
     }
 }

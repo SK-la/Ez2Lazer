@@ -58,7 +58,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 && action is Enum keyAction
                 && Enum.GetName(keyAction.GetType(), keyAction)?.StartsWith("Key", StringComparison.Ordinal) == true)
             {
-                row.AdditionalBindingContent = new ManiaTurntableBindingControl(variant, Convert.ToInt32(keyAction) + 1);
+                row.AdditionalBindingContent = new ManiaAnalogInputBindingControl(action, variant, Convert.ToInt32(keyAction) + 1);
             }
 
             return row;
