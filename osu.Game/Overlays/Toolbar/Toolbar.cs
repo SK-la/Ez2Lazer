@@ -217,7 +217,6 @@ namespace osu.Game.Overlays.Toolbar
                 this.dockedButtons = dockedButtons;
                 Width = Toolbar.HEIGHT;
                 RelativeSizeAxes = Axes.Y;
-                Masking = true;
                 Child = button;
 
                 dockedButtons.BindValueChanged(_ => update(), true);
