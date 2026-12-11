@@ -82,6 +82,13 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestImageWithoutTitle()
+        {
+            AddStep("set image without title", () => markdownContainer.Text = "![image](https://example.invalid/image.png)");
+            AddUntilStep("image block loaded", () => markdownContainer.ChildrenOfType<WikiMarkdownImageBlock>().Any(block => block.IsLoaded));
+        }
+
+        [Test]
         public void TestOutdatedNoticeBox()
         {
             AddStep("Add outdated yaml header", () =>

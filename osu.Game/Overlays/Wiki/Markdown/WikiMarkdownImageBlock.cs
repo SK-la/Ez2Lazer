@@ -44,7 +44,8 @@ namespace osu.Game.Overlays.Wiki.Markdown
                 }),
             };
 
-            textFlow.AddText(linkInline.Title);
+            if (!string.IsNullOrEmpty(linkInline.Title))
+                textFlow.AddText(linkInline.Title);
         }
 
         private partial class BlockMarkdownImage : WikiMarkdownImage
