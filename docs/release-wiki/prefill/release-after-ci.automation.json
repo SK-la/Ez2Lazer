@@ -7,9 +7,7 @@
         "git": {
           "workflowRun": {
             "repos": ["SK-la/Ez2Lazer"],
-            "workflowNames": [
-              "Auto Release CL (x64 + arm64, 3 platform manual build + package + release)"
-            ],
+            "workflowNames": ["auto-release.yml"],
             "conclusion": "GIT_WORKFLOW_RUN_CONCLUSION_SUCCESS"
           }
         }

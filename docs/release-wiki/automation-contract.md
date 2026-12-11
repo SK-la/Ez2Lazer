@@ -92,7 +92,7 @@ wiki_manifest_raw_url_template: 'https://raw.githubusercontent.com/wiki/SK-la/Ez
 | Wiki push | PAT，`contents: write` on `wiki_repo` |
 | Release edit | GitHub 集成或 PAT |
 | A | workflow run `wiki-automation-kick.yml` success（仅 tag 会跑该 workflow） |
-| B | workflow run completed + `release_workflow_name` |
+| B | workflow run **`auto-release.yml`** success（Cursor 触发器用文件名；契约里 `release_workflow_name` 供 Agent 核对 run） |
 
 ## 复制到新仓库
 
