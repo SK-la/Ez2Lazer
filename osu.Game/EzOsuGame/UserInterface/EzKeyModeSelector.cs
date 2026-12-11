@@ -20,6 +20,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Select;
+using osu.Game.Screens.Select.Filter;
 using osuTK;
 
 namespace osu.Game.EzOsuGame.UserInterface
@@ -55,18 +56,26 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         public void ApplyToFilterCriteria(FilterCriteria criteria)
         {
-            var modes = GetSelectedModeValues(ruleset.Value.OnlineID, SelectedModeIds);
+            int rulesetId = ruleset.Value.OnlineID;
+            var modes = GetSelectedModeValues(rulesetId, SelectedModeIds);
 
             if (modes.Count == 0)
                 return;
 
-            criteria.CircleSize = new FilterCriteria.OptionalRange<float>
+            if (rulesetId == 3)
             {
-                Min = modes.Min() - 0.5f,
-                Max = modes.Max() + 0.5f,
-                IsLowerInclusive = false,
-                IsUpperInclusive = false
-            };
+                criteria.RulesetCriteria?.TryParseCustomKeywordCriteria("keys", Operator.Equal, string.Join(",", modes));
+            }
+            else
+            {
+                criteria.CircleSize = new FilterCriteria.OptionalRange<float>
+                {
+                    Min = modes.Min() - 0.5f,
+                    Max = modes.Max() + 0.5f,
+                    IsLowerInclusive = false,
+                    IsUpperInclusive = false
+                };
+            }
         }
 
         private readonly BindableBool isMultiSelectMode = new BindableBool(true);
