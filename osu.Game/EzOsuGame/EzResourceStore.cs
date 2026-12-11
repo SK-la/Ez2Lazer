@@ -263,6 +263,9 @@ namespace osu.Game.EzOsuGame
 
         private float getRawNoteRatio(string noteSet, bool forceRecalculate)
         {
+            if (string.IsNullOrWhiteSpace(noteSet))
+                return 1.0f;
+
             if (!forceRecalculate && note_ratio_cache.TryGetValue(noteSet, out float ratio))
                 return ratio;
 
