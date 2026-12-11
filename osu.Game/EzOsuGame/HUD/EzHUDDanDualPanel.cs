@@ -16,6 +16,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Localization;
+using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
@@ -341,6 +342,13 @@ namespace osu.Game.EzOsuGame.HUD
             }
 
             var beatmapInfo = beatmap.Value.BeatmapInfo;
+
+            if (beatmapInfo.Ruleset.OnlineID != EzLocalProfileConstants.MANIA_RULESET_ID)
+            {
+                cancelLiveKick();
+                cancelLiveChart();
+                return;
+            }
 
             var liveKey = new EzDanLiveKickKey(
                 beatmapInfo.Hash,
