@@ -67,8 +67,8 @@ namespace osu.Game.Graphics.UserInterfaceV2
         {
             base.LoadComplete();
 
-            Current.BindDisabledChanged(_ => updateState());
-            Current.BindValueChanged(_ => updateState(), true);
+            Current.BindDisabledChanged(_ => Schedule(updateState));
+            Current.BindValueChanged(_ => Schedule(updateState), true);
 
             FinishTransforms(true);
         }
