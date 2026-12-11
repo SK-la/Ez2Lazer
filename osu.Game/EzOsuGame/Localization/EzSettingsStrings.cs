@@ -808,6 +808,10 @@ namespace osu.Game.EzOsuGame.Localization
             + "\nEnables arcade display types such as 10K2S1P."
             + "\nEz2Cicle skin will switch to using built-in arcade-style color templates.");
 
+        public static readonly LocalisableString SCRATCH_AXIS_SETTINGS_HEADER = new EzLocalizationManager.EzLocalisableString(
+            "转盘",
+            "Turntable");
+
         public static readonly LocalisableString SCRATCH_AXIS_ENABLED = new EzLocalizationManager.EzLocalisableString(
             "启用转盘轴（L/R Scratch）",
             "Enable turntable axis (L/R Scratch)");

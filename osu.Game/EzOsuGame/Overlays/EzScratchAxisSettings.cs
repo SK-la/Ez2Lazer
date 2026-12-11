@@ -54,6 +54,7 @@ namespace osu.Game.EzOsuGame.Overlays
         private ScratchAxisDeviceTracker tracker = null!;
 
         private FillFlowContainer catchEz2SettingsContainer = null!;
+        private FillFlowContainer enabledSettingsContainer = null!;
 
         private SettingsButtonV2 leftBindButton = null!;
         private SettingsButtonV2 rightBindButton = null!;
@@ -93,7 +94,7 @@ namespace osu.Game.EzOsuGame.Overlays
             leftMonitor.StopThreshold.BindTo(stopThreshold);
             rightMonitor.StopThreshold.BindTo(stopThreshold);
 
-            Children = new[]
+            Children = new Drawable[]
             {
                 new SettingsItemV2(new FormCheckBox
                 {
@@ -104,16 +105,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 {
                     Keywords = new[] { "ez", "mania", "catch", "scratch", "turntable", "axis", "joystick", "转盘" }
                 },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = EzSettingsStrings.CATCH_SCRATCH_EZ2_ENABLED,
-                    HintText = EzSettingsStrings.CATCH_SCRATCH_EZ2_ENABLED_TOOLTIP,
-                    Current = catchEz2Enabled,
-                })
-                {
-                    Keywords = new[] { "ez", "catch", "scratch", "turntable", "ez2catch", "转盘" }
-                },
-                catchEz2SettingsContainer = new FillFlowContainer
+                enabledSettingsContainer = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
@@ -121,105 +113,124 @@ namespace osu.Game.EzOsuGame.Overlays
                     Spacing = new Vector2(0, SettingsSection.ITEM_SPACING_V2),
                     Children = new Drawable[]
                     {
-                        new SettingsItemV2(new FormSliderBar<double>
+                        new SettingsItemV2(new FormCheckBox
                         {
-                            Caption = EzSettingsStrings.CATCH_SCRATCH_DASH_ENTER_ACCELERATION,
-                            HintText = EzSettingsStrings.CATCH_SCRATCH_DASH_ENTER_ACCELERATION_TOOLTIP,
-                            RelativeSizeAxes = Axes.X,
-                            Current = dashEnterAcceleration,
-                            KeyboardStep = 0.00005f,
-                            LabelFormat = v => $"{v * 1000:0.##}",
+                            Caption = EzSettingsStrings.CATCH_SCRATCH_EZ2_ENABLED,
+                            HintText = EzSettingsStrings.CATCH_SCRATCH_EZ2_ENABLED_TOOLTIP,
+                            Current = catchEz2Enabled,
                         })
                         {
-                            Keywords = new[] { "ez", "catch", "scratch", "dash", "acceleration", "加速" }
+                            Keywords = new[] { "ez", "catch", "scratch", "turntable", "ez2catch", "转盘" }
+                        },
+                        catchEz2SettingsContainer = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, SettingsSection.ITEM_SPACING_V2),
+                            Children = new Drawable[]
+                            {
+                                new SettingsItemV2(new FormSliderBar<double>
+                                {
+                                    Caption = EzSettingsStrings.CATCH_SCRATCH_DASH_ENTER_ACCELERATION,
+                                    HintText = EzSettingsStrings.CATCH_SCRATCH_DASH_ENTER_ACCELERATION_TOOLTIP,
+                                    RelativeSizeAxes = Axes.X,
+                                    Current = dashEnterAcceleration,
+                                    KeyboardStep = 0.00005f,
+                                    LabelFormat = v => $"{v * 1000:0.##}",
+                                })
+                                {
+                                    Keywords = new[] { "ez", "catch", "scratch", "dash", "acceleration", "加速" }
+                                },
+                                new SettingsItemV2(new FormSliderBar<double>
+                                {
+                                    Caption = EzSettingsStrings.CATCH_SCRATCH_DASH_EXIT_VELOCITY,
+                                    HintText = EzSettingsStrings.CATCH_SCRATCH_DASH_EXIT_VELOCITY_TOOLTIP,
+                                    RelativeSizeAxes = Axes.X,
+                                    Current = dashExitVelocity,
+                                    KeyboardStep = 0.00001f,
+                                    LabelFormat = v => $"{v * 1000:0.##}",
+                                })
+                                {
+                                    Keywords = new[] { "ez", "catch", "scratch", "dash", "velocity", "重置" }
+                                },
+                            },
+                        },
+                        leftBindButton = new SettingsButtonV2
+                        {
+                            Keywords = new[] { "ez", "scratch", "l", "axis" },
+                            Action = () => toggleBind(BindTarget.Left),
+                        },
+                        createStatusRow(out leftStatusText),
+                        rightBindButton = new SettingsButtonV2
+                        {
+                            Keywords = new[] { "ez", "scratch", "r", "axis" },
+                            Action = () => toggleBind(BindTarget.Right),
+                        },
+                        createStatusRow(out rightStatusText),
+                        createHintRow(out bindHintText),
+                        cancelAndClearButtons = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            Spacing = new Vector2(5),
+                            Padding = SettingsPanel.CONTENT_PADDING,
+                            Alpha = 0,
+                            Children = new Drawable[]
+                            {
+                                new RoundedButton
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    Text = CommonStrings.ButtonsCancel,
+                                    Size = new Vector2(120, 30),
+                                    Action = cancelBind,
+                                },
+                                new DangerousRoundedButton
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    Text = InputSettingsStrings.ClearBindingButton,
+                                    Size = new Vector2(120, 30),
+                                    Action = clearBinding,
+                                },
+                            },
                         },
                         new SettingsItemV2(new FormSliderBar<double>
                         {
-                            Caption = EzSettingsStrings.CATCH_SCRATCH_DASH_EXIT_VELOCITY,
-                            HintText = EzSettingsStrings.CATCH_SCRATCH_DASH_EXIT_VELOCITY_TOOLTIP,
+                            Caption = EzSettingsStrings.SCRATCH_AXIS_DEADZONE,
+                            HintText = EzSettingsStrings.SCRATCH_AXIS_DEADZONE_TOOLTIP,
                             RelativeSizeAxes = Axes.X,
-                            Current = dashExitVelocity,
-                            KeyboardStep = 0.00001f,
-                            LabelFormat = v => $"{v * 1000:0.##}",
+                            Current = deadzone,
+                            KeyboardStep = 0.005f,
                         })
                         {
-                            Keywords = new[] { "ez", "catch", "scratch", "dash", "velocity", "重置" }
+                            Keywords = new[] { "ez", "scratch", "deadzone", "jitter", "死区" }
+                        },
+                        new SettingsItemV2(new FormSliderBar<int>
+                        {
+                            Caption = EzSettingsStrings.SCRATCH_AXIS_STOP_THRESHOLD,
+                            HintText = EzSettingsStrings.SCRATCH_AXIS_STOP_THRESHOLD_TOOLTIP,
+                            RelativeSizeAxes = Axes.X,
+                            Current = stopThreshold,
+                            KeyboardStep = 1,
+                        })
+                        {
+                            Keywords = new[] { "ez", "scratch", "stop", "threshold" }
+                        },
+                        new SettingsItemV2(new FormCheckBox
+                        {
+                            Caption = EzSettingsStrings.SCRATCH_AXIS_INVERT,
+                            HintText = EzSettingsStrings.SCRATCH_AXIS_INVERT_TOOLTIP,
+                            Current = scratchAxisInvert,
+                        })
+                        {
+                            Keywords = new[] { "ez", "scratch", "invert", "reverse", "catch", "转盘", "反转" }
                         },
                     },
-                },
-                leftBindButton = new SettingsButtonV2
-                {
-                    Keywords = new[] { "ez", "scratch", "l", "axis" },
-                    Action = () => toggleBind(BindTarget.Left),
-                },
-                createStatusRow(out leftStatusText),
-                rightBindButton = new SettingsButtonV2
-                {
-                    Keywords = new[] { "ez", "scratch", "r", "axis" },
-                    Action = () => toggleBind(BindTarget.Right),
-                },
-                createStatusRow(out rightStatusText),
-                createHintRow(out bindHintText),
-                cancelAndClearButtons = new FillFlowContainer
-                {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Full,
-                    Anchor = Anchor.TopRight,
-                    Origin = Anchor.TopRight,
-                    Spacing = new Vector2(5),
-                    Padding = SettingsPanel.CONTENT_PADDING,
-                    Alpha = 0,
-                    Children = new Drawable[]
-                    {
-                        new RoundedButton
-                        {
-                            Anchor = Anchor.TopRight,
-                            Origin = Anchor.TopRight,
-                            Text = CommonStrings.ButtonsCancel,
-                            Size = new Vector2(120, 30),
-                            Action = cancelBind,
-                        },
-                        new DangerousRoundedButton
-                        {
-                            Anchor = Anchor.TopRight,
-                            Origin = Anchor.TopRight,
-                            Text = InputSettingsStrings.ClearBindingButton,
-                            Size = new Vector2(120, 30),
-                            Action = clearBinding,
-                        },
-                    },
-                },
-                new SettingsItemV2(new FormSliderBar<double>
-                {
-                    Caption = EzSettingsStrings.SCRATCH_AXIS_DEADZONE,
-                    HintText = EzSettingsStrings.SCRATCH_AXIS_DEADZONE_TOOLTIP,
-                    RelativeSizeAxes = Axes.X,
-                    Current = deadzone,
-                    KeyboardStep = 0.005f,
-                })
-                {
-                    Keywords = new[] { "ez", "scratch", "deadzone", "jitter", "死区" }
-                },
-                new SettingsItemV2(new FormSliderBar<int>
-                {
-                    Caption = EzSettingsStrings.SCRATCH_AXIS_STOP_THRESHOLD,
-                    HintText = EzSettingsStrings.SCRATCH_AXIS_STOP_THRESHOLD_TOOLTIP,
-                    RelativeSizeAxes = Axes.X,
-                    Current = stopThreshold,
-                    KeyboardStep = 1,
-                })
-                {
-                    Keywords = new[] { "ez", "scratch", "stop", "threshold" }
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = EzSettingsStrings.SCRATCH_AXIS_INVERT,
-                    HintText = EzSettingsStrings.SCRATCH_AXIS_INVERT_TOOLTIP,
-                    Current = scratchAxisInvert,
-                })
-                {
-                    Keywords = new[] { "ez", "scratch", "invert", "reverse", "catch", "转盘", "反转" }
                 },
             };
 
@@ -229,6 +240,10 @@ namespace osu.Game.EzOsuGame.Overlays
             scratchAxisEnabled.BindValueChanged(e =>
             {
                 catchEz2Enabled.Disabled = !e.NewValue;
+                if (e.NewValue)
+                    enabledSettingsContainer.Show();
+                else
+                    enabledSettingsContainer.Hide();
 
                 refreshCatchEz2SettingsVisibility();
             }, true);

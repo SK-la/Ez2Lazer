@@ -120,7 +120,6 @@ namespace osu.Game.EzOsuGame.Overlays
                 {
                     Keywords = new[] { "ez", "skip", "empty", "column" }
                 },
-                new EzScratchAxisSettings(),
             };
 
             maniaHealthModeBindable.BindValueChanged(e =>
