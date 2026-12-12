@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="410" viewBox="0 0 480 410">
+	<defs>
+		<linearGradient id="space" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#070711"/>
+			<stop offset=".58" stop-color="#090a16"/>
+			<stop offset="1" stop-color="#050710"/>
+		</linearGradient>
+		<linearGradient id="cloud-pink" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#6c285b"/>
+			<stop offset=".5" stop-color="#9a3d78"/>
+			<stop offset="1" stop-color="#49345f"/>
+		</linearGradient>
+		<linearGradient id="cloud-blue" x1="0" y1="0" x2="1" y2="0">
+			<stop stop-color="#264c7e"/>
+			<stop offset=".55" stop-color="#565184"/>
+			<stop offset="1" stop-color="#4c2b68"/>
+		</linearGradient>
+		<linearGradient id="cloud-edge" x1="0" y1="0" x2="1" y2="0">
+			<stop stop-color="#80b9e5" stop-opacity="0"/>
+			<stop offset=".38" stop-color="#91bde4" stop-opacity=".42"/>
+			<stop offset=".68" stop-color="#dfa1cf" stop-opacity=".5"/>
+			<stop offset="1" stop-color="#ec7db5" stop-opacity="0"/>
+		</linearGradient>
+		<linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#fff8fc"/>
+			<stop offset="1" stop-color="#f3b5d7"/>
+		</linearGradient>
+		<filter id="haze" x="-40%" y="-100%" width="180%" height="300%">
+			<feGaussianBlur stdDeviation="26"/>
+		</filter>
+		<filter id="soft-light" x="-50%" y="-100%" width="200%" height="300%">
+			<feGaussianBlur stdDeviation="5" result="blur"/>
+			<feMerge>
+				<feMergeNode in="blur"/>
+				<feMergeNode in="SourceGraphic"/>
+			</feMerge>
+		</filter>
+	</defs>
+
+	<rect width="480" height="410" fill="url(#space)"/>
+
+	<g fill="none" stroke-linecap="round">
+		<path d="M-65 322C12 243 71 203 143 221S242 273 296 218 387 110 537 137" stroke="url(#cloud-pink)"
+		      stroke-opacity=".29" stroke-width="112" filter="url(#haze)"/>
+		<path d="M-64 405C12 336 78 293 145 307S247 366 323 306 414 225 535 237" stroke="url(#cloud-blue)"
+		      stroke-opacity=".27" stroke-width="105" filter="url(#haze)"/>
+		<path d="M-47 302C25 231 80 205 143 222S241 272 297 216 393 112 524 136" stroke="url(#cloud-pink)"
+		      stroke-opacity=".15" stroke-width="52" filter="url(#haze)"/>
+		<path d="M-44 402C28 338 83 301 146 311S245 364 323 304 414 224 523 238" stroke="url(#cloud-blue)"
+		      stroke-opacity=".15" stroke-width="48" filter="url(#haze)"/>
+		<path d="M-20 307C61 240 104 219 155 231S238 278 302 218 409 124 500 139" stroke="url(#cloud-edge)"
+		      stroke-opacity=".42" stroke-width="1.4"/>
+		<path d="M-14 399C58 347 105 316 155 321S247 369 326 307 418 235 501 246" stroke="url(#cloud-edge)"
+		      stroke-opacity=".36" stroke-width="1.2"/>
+		<path d="M-8 134C47 106 100 104 151 123S207 149 247 141" stroke="#8ca9d9" stroke-opacity=".21"
+		      stroke-width="1"/>
+		<path d="M-20 467C35 446 96 443 158 462" stroke="url(#cloud-edge)" stroke-opacity=".55" stroke-width="1.4"
+		      filter="url(#soft-light)"/>
+	</g>
+
+	<g fill="#dce7ff">
+		<circle cx="38" cy="52" r="1.1" opacity=".72"/>
+		<circle cx="91" cy="91" r=".8" opacity=".56"/>
+		<circle cx="142" cy="43" r="1" opacity=".68"/>
+		<circle cx="205" cy="74" r=".7" opacity=".5"/>
+		<circle cx="32" cy="264" r=".9" opacity=".6"/>
+		<circle cx="83" cy="319" r="1.1" opacity=".52"/>
+		<circle cx="127" cy="289" r=".7" opacity=".62"/>
+		<circle cx="61" cy="404" r=".8" opacity=".5"/>
+		<circle cx="165" cy="456" r="1" opacity=".6"/>
+		<circle cx="235" cy="495" r=".7" opacity=".55"/>
+		<circle cx="421" cy="45" r=".8" opacity=".54"/>
+		<circle cx="455" cy="112" r="1" opacity=".65"/>
+		<circle cx="449" cy="423" r=".9" opacity=".56"/>
+		<circle cx="384" cy="477" r=".7" opacity=".62"/>
+	</g>
+
+	<text x="27" y="176" fill="url(#wordmark)" font-family="Allison, cursive" font-size="72">Ez to Lazer</text>
+	<image href="avatar-ez-cutout.png" x="163" y="39" width="370" height="370" preserveAspectRatio="xMidYMid meet"/>
+	<path d="M34 375C68 368 105 369 142 375" fill="none" stroke="url(#cloud-edge)" stroke-width="2"
+	      stroke-linecap="round" filter="url(#soft-light)"/>
+	<text x="34" y="365" fill="#f0d9ea" font-family="Segoe UI, Arial, sans-serif" font-size="42" font-weight="700"
+	      letter-spacing="1.2" opacity=".9">INSTALLING
+	</text>
+</svg>

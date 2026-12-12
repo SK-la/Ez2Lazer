@@ -9,7 +9,7 @@ import platform
 import re
 from datetime import datetime
 
-VELOPACK_TOOL_VERSION = '0.0.1298'
+VELOPACK_TOOL_VERSION = '1.2.161'
 VELOPACK_PACK_ID = 'ez2lazer'
 VELOPACK_GITHUB_REPO_URL = 'https://github.com/SK-la/Ez2Lazer'
 MACOS_BUNDLE_ID = 'com.sk-la.ez2lazer'
@@ -33,13 +33,13 @@ def resolve_arch(arch: str | None = None) -> str:
 
 
 def run_publish(
-    project_csproj: str,
-    working_dir: str,
-    config: str,
-    out_dir: str,
-    os_id: str | None = None,
-    arch: str | None = None,
-    msbuild_properties: dict | None = None,
+        project_csproj: str,
+        working_dir: str,
+        config: str,
+        out_dir: str,
+        os_id: str | None = None,
+        arch: str | None = None,
+        msbuild_properties: dict | None = None,
 ) -> int:
     # Map simple os identifier to RID when possible (pass via -r)
     def _rid_for(os_id: str) -> str | None:
@@ -122,7 +122,9 @@ def clean_publish_folder(release_dir=None, platform=None, arch: str | None = Non
 
     # 2. 删除调试和诊断相关的XML文件（而不是所有XML文件）
     debug_xml_patterns = [
-        "*Microsoft*.xml", "*System*.xml", "*osu*.xml", "*Veldrid*.xml", "*MongoDB*.xml", "*Newtonsoft*.xml", "*TagLib*.xml", "*HtmlAgilityPack*.xml", "*DiscordRPC*.xml", "*FFmpeg*.xml", "*Sentry*.xml", "*Realm*.xml", "*NuGet*.xml"
+        "*Microsoft*.xml", "*System*.xml", "*osu*.xml", "*Veldrid*.xml", "*MongoDB*.xml", "*Newtonsoft*.xml",
+        "*TagLib*.xml", "*HtmlAgilityPack*.xml", "*DiscordRPC*.xml", "*FFmpeg*.xml", "*Sentry*.xml", "*Realm*.xml",
+        "*NuGet*.xml"
     ]
     for pattern in debug_xml_patterns:
         for xml_file in release_dir.rglob(pattern):
@@ -370,13 +372,13 @@ def resolve_main_exe(release_dir: str, target_platform: str) -> str:
 
 
 def velopack_pack(
-    release_dir: str,
-    pack_version: str,
-    target_platform: str,
-    arch_name: str,
-    artifacts_dir: str,
-    workdir: str,
-    project_csproj: str,
+        release_dir: str,
+        pack_version: str,
+        target_platform: str,
+        arch_name: str,
+        artifacts_dir: str,
+        workdir: str,
+        project_csproj: str,
 ) -> int:
     if not os.path.isdir(release_dir):
         print(f'Velopack: release directory missing ({release_dir}), skipping')
@@ -423,7 +425,8 @@ def velopack_pack(
     if github_token:
         download_cmd.extend(['--token', github_token])
     else:
-        print('Velopack: GITHUB_TOKEN is not set; previous release download may be rate-limited and delta generation may be skipped')
+        print(
+            'Velopack: GITHUB_TOKEN is not set; previous release download may be rate-limited and delta generation may be skipped')
 
     print('Running:', ' '.join(download_cmd))
     download_res = subprocess.run(download_cmd, cwd=workdir)
@@ -445,6 +448,15 @@ def velopack_pack(
     # Windows: skip redundant Portable.zip (manual zip already provided).
     if target_platform == 'windows':
         pack_cmd.append('--noPortable')
+        splash_image = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(project_csproj))),
+            'assets', 'installer', 'ez2lazer-installer-splash.png',
+        )
+        if not os.path.isfile(splash_image):
+            print(f'Velopack: installer splash image missing ({splash_image})')
+            return 1
+        pack_cmd.extend(['--splashImage', splash_image])
+        pack_cmd.extend(['--splashProgressColor', '#FF4FA3'])
     # Linux: must produce AppImage (portable); --noPortable breaks vpk pack.
     # macOS: skip unsigned .pkg installer (often fails on CI); portable + nupkg is enough.
     elif target_platform == 'macos':
@@ -506,9 +518,11 @@ def velopack_pack(
             elif lower == 'releases' or lower.endswith('.json'):
                 copied_manifest.append(dest)
 
-    print(f'Velopack: copied {len(copied_full)} full package(s), {len(copied_delta)} delta package(s), {len(copied_manifest)} manifest file(s)')
+    print(
+        f'Velopack: copied {len(copied_full)} full package(s), {len(copied_delta)} delta package(s), {len(copied_manifest)} manifest file(s)')
     if copied_full and not copied_delta:
-        print('Velopack: warning: no delta package generated. This is expected for a first release, or when previous assets cannot be downloaded for the same pack id/channel/runtime.')
+        print(
+            'Velopack: warning: no delta package generated. This is expected for a first release, or when previous assets cannot be downloaded for the same pack id/channel/runtime.')
 
     print('Velopack: pack succeeded')
     return 0
@@ -525,28 +539,42 @@ def main():
     parser.add_argument('--cleanup-debug', default=None)
     parser.add_argument('--outroot', default=gh_workspace)
     # Note: no local-only root option to keep publish.py CI-friendly
-    parser.add_argument('--zip-only', action='store_true', help='Only create zip files locally and do not attempt any remote operations')
+    parser.add_argument('--zip-only', action='store_true',
+                        help='Only create zip files locally and do not attempt any remote operations')
     parser.add_argument('--no-zip', action='store_true', help='Do not create zip files')
-    parser.add_argument('--release-only', action='store_true', default=True, help='Only publish the release package and skip debug output')
+    parser.add_argument('--release-only', action='store_true', default=True,
+                        help='Only publish the release package and skip debug output')
     parser.add_argument('--appimage', action='store_true', help='Build AppImage for linux from release output')
     parser.add_argument('--os', default=None, help='OS identifier forwarded to dotnet publish')
     parser.add_argument('--platform', default=None, help='Platform to include in package name')
-    parser.add_argument('--tag', default=None, help='Release tag for asset names and versioning (for example: YYYY.MDD.0)')
-    parser.add_argument('--arch', default=None, choices=['x64', 'arm64'], help='Target CPU architecture for publish and Velopack')
-    parser.add_argument('--official-build', action='store_true', help='Mark build as official Ez2Lazer release (enables versioning + Velopack)')
-    parser.add_argument('--release-version', default=None, help='MSBuild ReleaseVersion (numeric dotted version only, for example: YYYY.MDD.0); defaults to --tag')
+    parser.add_argument('--tag', default=None,
+                        help='Release tag for asset names and versioning (for example: YYYY.MDD.0)')
+    parser.add_argument('--arch', default=None, choices=['x64', 'arm64'],
+                        help='Target CPU architecture for publish and Velopack')
+    parser.add_argument('--official-build', action='store_true',
+                        help='Mark build as official Ez2Lazer release (enables versioning + Velopack)')
+    parser.add_argument('--release-version', default=None,
+                        help='MSBuild ReleaseVersion (numeric dotted version only, for example: YYYY.MDD.0); defaults to --tag')
     parser.add_argument('--pack-version', default=None, help='Velopack pack version; defaults to {tag}-ez2lazer')
     parser.add_argument('--no-velopack', action='store_true', help='Skip Velopack packaging even for official builds')
-    parser.add_argument('--ready-to-run', dest='ready_to_run', action='store_true', default=None, help='Force ReadyToRun on (only valid for windows/x64)')
-    parser.add_argument('--no-ready-to-run', dest='ready_to_run', action='store_false', default=None, help='Force ReadyToRun off')
+    parser.add_argument('--ready-to-run', dest='ready_to_run', action='store_true', default=None,
+                        help='Force ReadyToRun on (only valid for windows/x64)')
+    parser.add_argument('--no-ready-to-run', dest='ready_to_run', action='store_false', default=None,
+                        help='Force ReadyToRun off')
     parser.add_argument('--deps-path', default=None, help='Path to folder containing dependency DLLs to include')
     parser.add_argument('--deps-pattern', default='*.dll', help='Glob pattern for dependency files to copy')
-    parser.add_argument('--deps-source', choices=['local','github','none'], default='local', help='Where to get dependency DLLs')
-    parser.add_argument('--deps-github-repo', default='SK-la/ez2lazer-framework', help='GitHub repo (owner/repo) to clone when --deps-source=github')
-    parser.add_argument('--deps-github-branch', default='master', help='Branch or ref to checkout when cloning deps github repo')
-    parser.add_argument('--deps-github-project', default='osu.Framework/osu.Framework.csproj', help='Path to csproj inside cloned deps repo to build')
-    parser.add_argument('--resources-github-repo', default='SK-la/ez2lazer-resources', help='GitHub repo for resources to clone')
-    parser.add_argument('--resources-github-path', default='osu.Game.Resources/Resources', help='Path inside resources repo to copy')
+    parser.add_argument('--deps-source', choices=['local', 'github', 'none'], default='local',
+                        help='Where to get dependency DLLs')
+    parser.add_argument('--deps-github-repo', default='SK-la/ez2lazer-framework',
+                        help='GitHub repo (owner/repo) to clone when --deps-source=github')
+    parser.add_argument('--deps-github-branch', default='master',
+                        help='Branch or ref to checkout when cloning deps github repo')
+    parser.add_argument('--deps-github-project', default='osu.Framework/osu.Framework.csproj',
+                        help='Path to csproj inside cloned deps repo to build')
+    parser.add_argument('--resources-github-repo', default='SK-la/ez2lazer-resources',
+                        help='GitHub repo for resources to clone')
+    parser.add_argument('--resources-github-path', default='osu.Game.Resources/Resources',
+                        help='Path inside resources repo to copy')
     parser.add_argument('--resources-path', default=None, help='Local path to resources to include in package')
     args = parser.parse_args()
 
@@ -673,7 +701,8 @@ def main():
         # Require strict 3-part numeric version for ReleaseVersion (e.g. 2026.522.0)
         if not re.fullmatch(r'\d+\.\d+\.\d+', release_version):
             print(f"Invalid release version '{release_version}'.")
-            print('For --official-build, --release-version (or --tag when --release-version is omitted) must be a 3-part numeric version, e.g. 2026.518.0')
+            print(
+                'For --official-build, --release-version (or --tag when --release-version is omitted) must be a 3-part numeric version, e.g. 2026.518.0')
             sys.exit(2)
 
         msbuild_properties = {
@@ -697,7 +726,8 @@ def main():
         sys.exit(2)
 
     if not _is_semver3_with_prerelease(pack_version):
-        print(f"--packVersion contains an invalid package version '{pack_version}', it must be a 3-part SemVer2 compliant version string (e.g. 2026.522.0-ez2lazer).")
+        print(
+            f"--packVersion contains an invalid package version '{pack_version}', it must be a 3-part SemVer2 compliant version string (e.g. 2026.522.0-ez2lazer).")
         sys.exit(2)
 
     # determine host platform canonical name
@@ -735,7 +765,8 @@ def main():
 
     # If platform was inferred from filename and doesn't match host, skip to avoid accidental runs
     if not explicit and target_platform != host_platform:
-        print(f"Inferred platform '{target_platform}' from filename but current host is '{host_platform}'; skipping publish to avoid accidental cross-platform build.")
+        print(
+            f"Inferred platform '{target_platform}' from filename but current host is '{host_platform}'; skipping publish to avoid accidental cross-platform build.")
         sys.exit(0)
 
     # ReadyToRun 只在 Windows x64 生效（osu.Desktop.csproj 里按 win RID 前缀默认打开）。
@@ -746,7 +777,8 @@ def main():
         ready_to_run = args.ready_to_run
 
     if ready_to_run and not (target_platform == 'windows' and arch_name == 'x64'):
-        print(f'WARNING: ReadyToRun requested for {target_platform}/{arch_name}; only windows/x64 is validated. Disabling.')
+        print(
+            f'WARNING: ReadyToRun requested for {target_platform}/{arch_name}; only windows/x64 is validated. Disabling.')
         ready_to_run = False
 
     msbuild_properties = msbuild_properties or {}
@@ -777,7 +809,8 @@ def main():
 
     # publish
     print('Publishing Release...')
-    rc = run_publish(args.project, args.workdir, 'Release', release_dir, target_platform, arch=arch_name, msbuild_properties=msbuild_properties)
+    rc = run_publish(args.project, args.workdir, 'Release', release_dir, target_platform, arch=arch_name,
+                     msbuild_properties=msbuild_properties)
     if rc != 0:
         print('Release publish failed with code', rc)
     else:
@@ -813,7 +846,8 @@ def main():
                     tmp = tempfile.mkdtemp(prefix='deps-')
                     temp_dirs.append(tmp)
                     print(f"Cloning {args.deps_github_repo}@{args.deps_github_branch} into {tmp}")
-                    res = subprocess.run(["git","clone","--depth","1","--branch",args.deps_github_branch,f"https://github.com/{args.deps_github_repo}.git", tmp])
+                    res = subprocess.run(["git", "clone", "--depth", "1", "--branch", args.deps_github_branch,
+                                          f"https://github.com/{args.deps_github_repo}.git", tmp])
                     if res.returncode != 0:
                         raise RuntimeError('git clone failed')
 
@@ -839,7 +873,7 @@ def main():
 
                     if proj_to_build:
                         print('Building dependency project', proj_to_build)
-                        bres = subprocess.run(["dotnet","build",proj_to_build,"-c","Release","-f","net11.0"])
+                        bres = subprocess.run(["dotnet", "build", proj_to_build, "-c", "Release", "-f", "net11.0"])
                         if bres.returncode != 0:
                             raise RuntimeError('dotnet build of deps failed')
                         deps_src_path = os.path.join(os.path.dirname(proj_to_build), 'bin', 'Release', 'net11.0')
@@ -868,8 +902,10 @@ def main():
                     tmpres = tempfile.mkdtemp(prefix='res-')
                     temp_dirs.append(tmpres)
                     print(f"Cloning resources {args.resources_github_repo}@{args.deps_github_branch} into {tmpres}")
-                    subprocess.run(["git","clone","--depth","1","--branch",args.deps_github_branch,f"https://github.com/{args.resources_github_repo}.git", tmpres])
-                    srcres = os.path.join(tmpres, args.resources_github_path.replace('/','\\' if os.name=='nt' else '/'))
+                    subprocess.run(["git", "clone", "--depth", "1", "--branch", args.deps_github_branch,
+                                    f"https://github.com/{args.resources_github_repo}.git", tmpres])
+                    srcres = os.path.join(tmpres,
+                                          args.resources_github_path.replace('/', '\\' if os.name == 'nt' else '/'))
                     if os.path.exists(srcres):
                         destres = os.path.join(release_dir, 'Resources')
                         shutil.rmtree(destres, ignore_errors=True)
@@ -1077,14 +1113,16 @@ def main():
                 print('Zipping release ->', release_zip)
                 zip_folder(release_dir, release_zip)
             # Optionally build AppImage (Linux)
-            if args.appimage and (str(target_platform).lower().startswith('linux') or 'linux' in str(target_platform).lower()):
+            if args.appimage and (
+                    str(target_platform).lower().startswith('linux') or 'linux' in str(target_platform).lower()):
                 try:
                     print('Building AppImage from', release_dir)
                     appdir = os.path.join(base_out, 'AppDir')
                     shutil.rmtree(appdir, ignore_errors=True)
                     os.makedirs(os.path.join(appdir, 'usr', 'bin'), exist_ok=True)
                     os.makedirs(os.path.join(appdir, 'usr', 'share', 'applications'), exist_ok=True)
-                    os.makedirs(os.path.join(appdir, 'usr', 'share', 'icons', 'hicolor', '256x256', 'apps'), exist_ok=True)
+                    os.makedirs(os.path.join(appdir, 'usr', 'share', 'icons', 'hicolor', '256x256', 'apps'),
+                                exist_ok=True)
 
                     # copy published files into AppDir/usr/bin
                     for item in os.listdir(release_dir):
@@ -1120,14 +1158,17 @@ def main():
 
                     # copy icon if available
                     icon_src = None
-                    if args.resources_path and os.path.exists(os.path.join(args.resources_path, 'Icons', 'ez2lazer-256.png')):
+                    if args.resources_path and os.path.exists(
+                            os.path.join(args.resources_path, 'Icons', 'ez2lazer-256.png')):
                         icon_src = os.path.join(args.resources_path, 'Icons', 'ez2lazer-256.png')
                     else:
                         candidate = os.path.join(os.path.dirname(__file__), 'resources', 'Icons', 'ez2lazer-256.png')
                         if os.path.exists(candidate):
                             icon_src = candidate
                     if icon_src:
-                        shutil.copy2(icon_src, os.path.join(appdir, 'usr', 'share', 'icons', 'hicolor', '256x256', 'apps', 'ez2lazer.png'))
+                        shutil.copy2(icon_src,
+                                     os.path.join(appdir, 'usr', 'share', 'icons', 'hicolor', '256x256', 'apps',
+                                                  'ez2lazer.png'))
 
                     # download appimagetool
                     import urllib.request
@@ -1152,7 +1193,8 @@ def main():
                     appimage_env = os.environ.copy()
                     appimage_env.setdefault('ARCH', 'aarch64' if arch_name == 'arm64' else 'x86_64')
                     appimage_env.setdefault('APPIMAGE_EXTRACT_AND_RUN', '1')
-                    rc_tool = subprocess.run([tool, appdir], cwd=base_out, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=appimage_env)
+                    rc_tool = subprocess.run([tool, appdir], cwd=base_out, stdout=subprocess.PIPE,
+                                             stderr=subprocess.PIPE, env=appimage_env)
                     if rc_tool.returncode != 0:
                         try:
                             out = rc_tool.stdout.decode('utf-8', errors='replace')
