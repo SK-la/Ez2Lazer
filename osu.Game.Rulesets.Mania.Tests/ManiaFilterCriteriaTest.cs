@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using osu.Game.Beatmaps;
@@ -63,6 +64,40 @@ namespace osu.Game.Rulesets.Mania.Tests
                 {
                     Mods = [new ManiaModKey1()]
                 }));
+        }
+
+        [TestCase]
+        public void TestOriginalKeyCountSelectionWithKeyMod()
+        {
+            var rulesetCriteria = new ManiaFilterCriteria();
+            var filterCriteria = new FilterCriteria
+            {
+                Mods = [new ManiaModKey8()],
+                OriginalManiaKeyCounts = new HashSet<int> { 4, 8 }
+            };
+
+            ClassicAssert.True(rulesetCriteria.Matches(
+                new BeatmapInfo(new RulesetInfo { OnlineID = 0 }, new BeatmapDifficulty { CircleSize = 4 }),
+                filterCriteria));
+            ClassicAssert.True(rulesetCriteria.Matches(
+                new BeatmapInfo(new ManiaRuleset().RulesetInfo, new BeatmapDifficulty { CircleSize = 8 }),
+                filterCriteria));
+
+            foreach (int keyCount in new[] { 5, 6, 7 })
+            {
+                ClassicAssert.False(rulesetCriteria.Matches(
+                    new BeatmapInfo(new RulesetInfo { OnlineID = 0 }, new BeatmapDifficulty { CircleSize = keyCount }),
+                    filterCriteria));
+            }
+
+            filterCriteria.OriginalManiaKeyCounts = new HashSet<int> { 4 };
+
+            ClassicAssert.True(rulesetCriteria.Matches(
+                new BeatmapInfo(new RulesetInfo { OnlineID = 0 }, new BeatmapDifficulty { CircleSize = 4 }),
+                filterCriteria));
+            ClassicAssert.False(rulesetCriteria.Matches(
+                new BeatmapInfo(new ManiaRuleset().RulesetInfo, new BeatmapDifficulty { CircleSize = 8 }),
+                filterCriteria));
         }
 
         [TestCase]

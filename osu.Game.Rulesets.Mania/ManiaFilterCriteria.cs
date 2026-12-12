@@ -28,9 +28,13 @@ namespace osu.Game.Rulesets.Mania
             int keyCount = ManiaBeatmapConverter.GetColumnCount(LegacyBeatmapConversionDifficultyInfo.FromBeatmapInfo(beatmapInfo), criteria.Mods);
 
             bool keyCountMatch = includedKeyCounts.Contains(keyCount);
+            float originalKeyCount = beatmapInfo.Difficulty.CircleSize;
+            bool originalKeyCountMatch = criteria.OriginalManiaKeyCounts == null
+                                         || (originalKeyCount == (int)originalKeyCount
+                                             && criteria.OriginalManiaKeyCounts.Contains((int)originalKeyCount));
             bool longNotePercentageMatch = !longNotePercentage.HasFilter || (!isConvertedBeatmap(beatmapInfo) && longNotePercentage.IsInRange(calculateLongNotePercentage(beatmapInfo)));
 
-            return keyCountMatch && longNotePercentageMatch;
+            return keyCountMatch && originalKeyCountMatch && longNotePercentageMatch;
         }
 
         public bool TryParseCustomKeywordCriteria(string key, Operator op, string strValues)

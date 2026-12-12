@@ -20,7 +20,6 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Select;
-using osu.Game.Screens.Select.Filter;
 using osuTK;
 
 namespace osu.Game.EzOsuGame.UserInterface
@@ -64,7 +63,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             if (rulesetId == 3)
             {
-                criteria.RulesetCriteria?.TryParseCustomKeywordCriteria("keys", Operator.Equal, string.Join(",", modes));
+                criteria.OriginalManiaKeyCounts = modes.ToHashSet();
             }
             else
             {
