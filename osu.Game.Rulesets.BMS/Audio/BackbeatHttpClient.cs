@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net.Http;
@@ -62,6 +63,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             IReadOnlyDictionary<string, string> assets = parseAssetMap(root.GetProperty("assets"));
 
             byte[] compressed;
+
             try
             {
                 compressed = Convert.FromBase64String(encodedChart);
@@ -122,6 +124,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             using HttpResponseMessage dataResponse = await http.GetAsync(dataUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             dataResponse.EnsureSuccessStatusCode();
             byte[] data = await readResponseLimitedAsync(dataResponse, max_bundle_json_bytes, cancellationToken).ConfigureAwait(false);
+
             using (JsonDocument.Parse(data))
             {
             }
@@ -193,6 +196,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 throw new InvalidDataException("Backbeat assets must be an object.");
 
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
             foreach (JsonProperty property in value.EnumerateObject())
             {
                 string path = property.Name;
@@ -233,7 +237,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private static void writeUInt32(Stream stream, uint value)
         {
             Span<byte> bytes = stackalloc byte[4];
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
             stream.Write(bytes);
         }
 
@@ -243,6 +247,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 throw new InvalidDataException("Backbeat bundle must be a JSON object.");
 
             var properties = root.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+
             foreach (string name in required)
             {
                 if (!properties.Contains(name))

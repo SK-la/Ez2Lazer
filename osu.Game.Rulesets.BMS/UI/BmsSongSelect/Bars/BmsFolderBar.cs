@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Text.Json;
 using osu.Game.Rulesets.BMS.Beatmaps;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
@@ -52,7 +53,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             return new BmsBarPage(result, null);
         }
 
-        public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, System.Text.Json.JsonElement>? filter)
+        public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
         {
             if (filter is { Count: > 0 })
             {

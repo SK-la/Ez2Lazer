@@ -123,19 +123,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
 
                     var songs = folder.Song ?? (IReadOnlyList<TableSongDto?>)Array.Empty<TableSongDto?>();
                     var entries = songs
-                        .Where(s => s != null)
-                        .Select(s => new BmsTableEntry
-                        {
-                            Md5 = (s!.Md5 ?? string.Empty).Trim().ToLowerInvariant(),
-                            Sha256 = (s.Sha256 ?? string.Empty).Trim().ToLowerInvariant(),
-                            Title = s.Title ?? string.Empty,
-                            Artist = s.Artist ?? string.Empty,
-                            Level = folder.Name,
-                            Url = s.Url ?? string.Empty,
-                            AppendUrl = s.AppendUrl ?? string.Empty,
-                        })
-                        .Where(e => !string.IsNullOrEmpty(e.PreferredHash))
-                        .ToList();
+                                  .Where(s => s != null)
+                                  .Select(s => new BmsTableEntry
+                                  {
+                                      Md5 = (s!.Md5 ?? string.Empty).Trim().ToLowerInvariant(),
+                                      Sha256 = (s.Sha256 ?? string.Empty).Trim().ToLowerInvariant(),
+                                      Title = s.Title ?? string.Empty,
+                                      Artist = s.Artist ?? string.Empty,
+                                      Level = folder.Name,
+                                      Url = s.Url ?? string.Empty,
+                                      AppendUrl = s.AppendUrl ?? string.Empty,
+                                  })
+                                  .Where(e => !string.IsNullOrEmpty(e.PreferredHash))
+                                  .ToList();
 
                     if (entries.Count == 0)
                         continue;
@@ -167,18 +167,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             foreach (string level in levelOrder)
             {
                 var songs = elements
-                    .Where(e => string.Equals(e.Level, level, StringComparison.Ordinal))
-                    .Select(e => new
-                    {
-                        md5 = (e.Md5 ?? string.Empty).ToLowerInvariant(),
-                        sha256 = (e.Sha256 ?? string.Empty).ToLowerInvariant(),
-                        title = e.Title ?? string.Empty,
-                        artist = e.Artist ?? string.Empty,
-                        url = e.Url ?? string.Empty,
-                        appendurl = e.AppendUrl ?? string.Empty,
-                    })
-                    .Where(s => !string.IsNullOrEmpty(s.md5) || !string.IsNullOrEmpty(s.sha256))
-                    .ToList();
+                            .Where(e => string.Equals(e.Level, level, StringComparison.Ordinal))
+                            .Select(e => new
+                            {
+                                md5 = (e.Md5 ?? string.Empty).ToLowerInvariant(),
+                                sha256 = (e.Sha256 ?? string.Empty).ToLowerInvariant(),
+                                title = e.Title ?? string.Empty,
+                                artist = e.Artist ?? string.Empty,
+                                url = e.Url ?? string.Empty,
+                                appendurl = e.AppendUrl ?? string.Empty,
+                            })
+                            .Where(s => !string.IsNullOrEmpty(s.md5) || !string.IsNullOrEmpty(s.sha256))
+                            .ToList();
 
                 if (songs.Count == 0)
                     continue;

@@ -314,6 +314,7 @@ namespace osu.Game.Rulesets.BMS.UI
             setBackbeatEnabled(false);
 
             BackbeatStoreLocation? location = resolveBackbeatLocation();
+
             if (location != null)
             {
                 enableBackbeat(location);
@@ -367,6 +368,7 @@ namespace osu.Game.Rulesets.BMS.UI
             try
             {
                 BackbeatStoreLocation? location = BackbeatStorePathResolver.Resolve(databasePath);
+
                 if (location == null)
                 {
                     backbeatPathStatus.Text = BmsStrings.SETTINGS_BACKBEAT_DATABASE_INVALID;

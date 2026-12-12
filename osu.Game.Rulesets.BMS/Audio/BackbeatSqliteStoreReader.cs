@@ -17,7 +17,12 @@ namespace osu.Game.Rulesets.BMS.Audio
     {
         private const long max_chart_bytes = 1L << 30;
         private const long max_asset_bytes = 1L << 30;
-        private static readonly string[] required_tables = { "bundle", "chart_data", "asset_map", "downloaded_asset", "pack", "pack_asset", "pack_entry", "course", "course_asset", "course_chart", "difftable", "difftable_asset", "difftable_level", "difftable_chart" };
+
+        private static readonly string[] required_tables =
+        {
+            "bundle", "chart_data", "asset_map", "downloaded_asset", "pack", "pack_asset", "pack_entry", "course", "course_asset", "course_chart", "difftable", "difftable_asset", "difftable_level",
+            "difftable_chart"
+        };
 
         private readonly string databasePath;
         private readonly string assetDirectory;
@@ -113,12 +118,12 @@ namespace osu.Game.Rulesets.BMS.Audio
             using (SqliteCommand command = connection.CreateCommand())
             {
                 command.CommandText = """
-                                    SELECT b.filename, b.extension, b.description,
-                                           c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id
-                                    FROM bundle b
-                                    JOIN chart_data c ON c.sha256 = b.chart_sha256
-                                    WHERE b.id = $bundleId;
-                                    """;
+                                      SELECT b.filename, b.extension, b.description,
+                                             c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id
+                                      FROM bundle b
+                                      JOIN chart_data c ON c.sha256 = b.chart_sha256
+                                      WHERE b.id = $bundleId;
+                                      """;
                 command.Parameters.AddWithValue("$bundleId", bundleId);
 
                 using SqliteDataReader reader = command.ExecuteReader();
@@ -246,7 +251,8 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             string filterClause = filters == null || filters.Count == 0
                 ? string.Empty
-                : string.Concat(Enumerable.Range(0, filters.Count).Select(index => $" AND EXISTS (SELECT 1 FROM json_each(t.tags) tag{index} WHERE tag{index}.key = $filterKey{index} AND tag{index}.value = $filterValue{index})"));
+                : string.Concat(Enumerable.Range(0, filters.Count).Select(index =>
+                    $" AND EXISTS (SELECT 1 FROM json_each(t.tags) tag{index} WHERE tag{index}.key = $filterKey{index} AND tag{index}.value = $filterValue{index})"));
             using SqliteConnection connection = openConnection();
             using SqliteCommand command = connection.CreateCommand();
 
@@ -262,6 +268,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (filters != null)
             {
                 int index = 0;
+
                 foreach (KeyValuePair<string, string> pair in filters)
                 {
                     command.Parameters.AddWithValue($"$filterKey{index}", pair.Key);
@@ -543,6 +550,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 throw new InvalidDataException("Backbeat tags field must be a JSON object.");
 
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
                 if (property.Value.ValueKind != JsonValueKind.String || !result.TryAdd(property.Name, property.Value.GetString()!))
@@ -555,6 +563,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private static string parseStorePath(string toml)
         {
             bool inStoreSection = false;
+
             foreach (string rawLine in toml.Split('\n'))
             {
                 string line = rawLine.Split('#', 2)[0].Trim();
@@ -641,6 +650,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             public override int Read(byte[] buffer, int offset, int count)
             {
                 int read = inner.Read(buffer, offset, count);
+
                 if (read > 0)
                 {
                     hash.AppendData(buffer, offset, read);
@@ -648,12 +658,14 @@ namespace osu.Game.Rulesets.BMS.Audio
                 }
                 else
                     verify();
+
                 return read;
             }
 
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             {
                 int read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+
                 if (read > 0)
                 {
                     hash.AppendData(buffer.Span[..read]);
@@ -661,6 +673,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 }
                 else
                     verify();
+
                 return read;
             }
 
@@ -671,6 +684,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                     inner.Dispose();
                     hash.Dispose();
                 }
+
                 base.Dispose(disposing);
             }
 

@@ -62,7 +62,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
                     int analyzed = 0;
                     var writebackBatch = new List<(BMSChartCache Chart, string PathKey, BmsChartAnalyticsResult Result)>(page_size);
 
-                    for (int offset = 0; ; offset += page_size)
+                    for (int offset = 0;; offset += page_size)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         IReadOnlyList<BMSChartCache> charts = beatmapManager.GetChartPage(offset, page_size);

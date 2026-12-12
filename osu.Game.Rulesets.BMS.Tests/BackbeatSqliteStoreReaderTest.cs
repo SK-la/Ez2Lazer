@@ -150,35 +150,36 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             using var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWriteCreate");
             connection.Open();
+
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = """
-                    CREATE TABLE chart_data (sha256 TEXT PRIMARY KEY NOT NULL, gzip_data BLOB NOT NULL, uncompressed_size INTEGER NOT NULL) STRICT;
-                    CREATE TABLE bundle (id TEXT PRIMARY KEY NOT NULL, chart_sha256 TEXT NOT NULL, filename TEXT NOT NULL, extension TEXT COLLATE NOCASE, combined_assets_id TEXT NOT NULL, description TEXT NOT NULL) STRICT;
-                    CREATE TABLE asset_map (combined_assets_id TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (combined_assets_id, path)) STRICT;
-                    CREATE TABLE downloaded_asset (sha256 TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL, inline_data BLOB) STRICT;
-                    CREATE TABLE pack (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, gamemode TEXT NOT NULL, updated TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
-                    CREATE TABLE pack_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (url, path)) STRICT;
-                    CREATE TABLE pack_entry (url TEXT NOT NULL, entry INTEGER NOT NULL CHECK(entry > 0), bundle_id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, entry), UNIQUE(url, entry)) STRICT;
-                    CREATE TABLE course (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, gamemode TEXT NOT NULL, updated TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
-                    CREATE TABLE course_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY(url, path)) STRICT;
-                    CREATE TABLE course_chart (url TEXT NOT NULL, entry INTEGER NOT NULL CHECK(entry > 0), id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, entry)) STRICT;
-                    CREATE TABLE difftable (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, symbol TEXT NOT NULL, updated TEXT NOT NULL, gamemode TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
-                    CREATE TABLE difftable_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY(url, path)) STRICT;
-                    CREATE TABLE difftable_level (url TEXT NOT NULL, level TEXT NOT NULL, level_order INTEGER NOT NULL CHECK(level_order > 0), tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, level), UNIQUE(url, level_order)) STRICT;
-                    CREATE TABLE difftable_chart (url TEXT NOT NULL, level TEXT NOT NULL, chart_order INTEGER NOT NULL CHECK(chart_order > 0), id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, level, chart_order)) STRICT;
-                    INSERT INTO pack VALUES ('https://collections.test/packs/demo', 'Demo Pack', 'bms-7k', '2026-01-01T00:00:00Z', '{"owner":"test"}');
-                    INSERT INTO pack_entry VALUES ('https://collections.test/packs/demo', 1, 'b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'First', '{}');
-                    INSERT INTO pack_entry VALUES ('https://collections.test/packs/demo', 2, 'b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Second', '{"entry":"2"}');
-                    INSERT INTO course VALUES ('https://collections.test/courses/demo', 'Demo Course', 'bms-7k', '2026-01-02T00:00:00Z', '{}');
-                    INSERT INTO course_chart VALUES ('https://collections.test/courses/demo', 1, 'md5/first', 'First', '{}');
-                    INSERT INTO course_chart VALUES ('https://collections.test/courses/demo', 2, 'md5/second', 'Second', '{}');
-                    INSERT INTO difftable VALUES ('https://collections.test/tables/demo', 'Demo Table', '★', '2026-01-03T00:00:00Z', 'bms-7k', '{"owner":"test"}');
-                    INSERT INTO difftable_level VALUES ('https://collections.test/tables/demo', '★1', 1, '{"color":"#abcdef"}');
-                    INSERT INTO difftable_level VALUES ('https://collections.test/tables/demo', '★2', 2, '{}');
-                    INSERT INTO difftable_chart VALUES ('https://collections.test/tables/demo', '★1', 1, 'md5/first', 'First', '{}');
-                    INSERT INTO difftable_chart VALUES ('https://collections.test/tables/demo', '★1', 2, 'sha256/second', 'Second', '{"scratch":"yes"}');
-                    """;
+                                      CREATE TABLE chart_data (sha256 TEXT PRIMARY KEY NOT NULL, gzip_data BLOB NOT NULL, uncompressed_size INTEGER NOT NULL) STRICT;
+                                      CREATE TABLE bundle (id TEXT PRIMARY KEY NOT NULL, chart_sha256 TEXT NOT NULL, filename TEXT NOT NULL, extension TEXT COLLATE NOCASE, combined_assets_id TEXT NOT NULL, description TEXT NOT NULL) STRICT;
+                                      CREATE TABLE asset_map (combined_assets_id TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (combined_assets_id, path)) STRICT;
+                                      CREATE TABLE downloaded_asset (sha256 TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL, inline_data BLOB) STRICT;
+                                      CREATE TABLE pack (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, gamemode TEXT NOT NULL, updated TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
+                                      CREATE TABLE pack_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (url, path)) STRICT;
+                                      CREATE TABLE pack_entry (url TEXT NOT NULL, entry INTEGER NOT NULL CHECK(entry > 0), bundle_id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, entry), UNIQUE(url, entry)) STRICT;
+                                      CREATE TABLE course (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, gamemode TEXT NOT NULL, updated TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
+                                      CREATE TABLE course_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY(url, path)) STRICT;
+                                      CREATE TABLE course_chart (url TEXT NOT NULL, entry INTEGER NOT NULL CHECK(entry > 0), id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, entry)) STRICT;
+                                      CREATE TABLE difftable (url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, symbol TEXT NOT NULL, updated TEXT NOT NULL, gamemode TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}') STRICT;
+                                      CREATE TABLE difftable_asset (url TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY(url, path)) STRICT;
+                                      CREATE TABLE difftable_level (url TEXT NOT NULL, level TEXT NOT NULL, level_order INTEGER NOT NULL CHECK(level_order > 0), tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, level), UNIQUE(url, level_order)) STRICT;
+                                      CREATE TABLE difftable_chart (url TEXT NOT NULL, level TEXT NOT NULL, chart_order INTEGER NOT NULL CHECK(chart_order > 0), id TEXT NOT NULL, desc TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(url, level, chart_order)) STRICT;
+                                      INSERT INTO pack VALUES ('https://collections.test/packs/demo', 'Demo Pack', 'bms-7k', '2026-01-01T00:00:00Z', '{"owner":"test"}');
+                                      INSERT INTO pack_entry VALUES ('https://collections.test/packs/demo', 1, 'b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'First', '{}');
+                                      INSERT INTO pack_entry VALUES ('https://collections.test/packs/demo', 2, 'b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Second', '{"entry":"2"}');
+                                      INSERT INTO course VALUES ('https://collections.test/courses/demo', 'Demo Course', 'bms-7k', '2026-01-02T00:00:00Z', '{}');
+                                      INSERT INTO course_chart VALUES ('https://collections.test/courses/demo', 1, 'md5/first', 'First', '{}');
+                                      INSERT INTO course_chart VALUES ('https://collections.test/courses/demo', 2, 'md5/second', 'Second', '{}');
+                                      INSERT INTO difftable VALUES ('https://collections.test/tables/demo', 'Demo Table', '★', '2026-01-03T00:00:00Z', 'bms-7k', '{"owner":"test"}');
+                                      INSERT INTO difftable_level VALUES ('https://collections.test/tables/demo', '★1', 1, '{"color":"#abcdef"}');
+                                      INSERT INTO difftable_level VALUES ('https://collections.test/tables/demo', '★2', 2, '{}');
+                                      INSERT INTO difftable_chart VALUES ('https://collections.test/tables/demo', '★1', 1, 'md5/first', 'First', '{}');
+                                      INSERT INTO difftable_chart VALUES ('https://collections.test/tables/demo', '★1', 2, 'sha256/second', 'Second', '{"scratch":"yes"}');
+                                      """;
                 command.ExecuteNonQuery();
             }
 

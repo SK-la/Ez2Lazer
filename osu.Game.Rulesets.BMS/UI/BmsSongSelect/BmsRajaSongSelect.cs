@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Graphics;
@@ -518,7 +519,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 string path = tableStore.TablesDirectory;
                 Directory.CreateDirectory(path);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                Process.Start(new ProcessStartInfo
                 {
                     FileName = path,
                     UseShellExecute = true,

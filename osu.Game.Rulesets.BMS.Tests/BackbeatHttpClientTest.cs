@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -27,8 +28,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             byte[] assetsFrame = Array.Empty<byte>();
             string bundleId = computeBundleId(filename, chart, assetsFrame);
             string json = $$"""
-                           {"filename":"{{filename}}","assets":{},"desc":"Downloaded chart","chart":"{{Convert.ToBase64String(gzip(chart))}}"}
-                           """;
+                            {"filename":"{{filename}}","assets":{},"desc":"Downloaded chart","chart":"{{Convert.ToBase64String(gzip(chart))}}"}
+                            """;
 
             using var handler = new FakeHandler(_ => json);
             using var http = new HttpClient(handler);
@@ -102,7 +103,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         private static void writeLength(Stream stream, byte[] bytes)
         {
             Span<byte> length = stackalloc byte[4];
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(length, (uint)bytes.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(length, (uint)bytes.Length);
             stream.Write(length);
             stream.Write(bytes);
         }

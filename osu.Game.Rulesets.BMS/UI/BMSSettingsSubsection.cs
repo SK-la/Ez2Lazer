@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
@@ -274,7 +275,6 @@ namespace osu.Game.Rulesets.BMS.UI
                 else
                     removeBackbeatLibrary();
             });
-
         }
 
         private IReadOnlyList<string> getConfiguredPaths() => bmsConfig.GetLibraryPaths();
@@ -300,7 +300,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 BmsStoragePaths.EnsureInitialized(storage);
                 string path = BmsStoragePaths.GetTablesDirectoryPath(storage);
                 Directory.CreateDirectory(path);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                Process.Start(new ProcessStartInfo
                 {
                     FileName = path,
                     UseShellExecute = true,
@@ -609,7 +609,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 var beatmapHashes = new List<string>();
                 const int page_size = 256;
 
-                for (int offset = 0; ; offset += page_size)
+                for (int offset = 0;; offset += page_size)
                 {
                     IReadOnlyList<BMSChartCache> charts = beatmapManager.GetChartPage(offset, page_size);
 

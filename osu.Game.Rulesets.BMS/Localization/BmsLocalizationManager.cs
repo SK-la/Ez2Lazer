@@ -50,7 +50,7 @@ namespace osu.Game.Rulesets.BMS.Localization
             private string getString()
             {
                 string lang = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.Ordinal) ? "zh" : "en";
-                return lang == "zh" ? Chinese : (English ?? Chinese);
+                return lang == "zh" ? Chinese : English ?? Chinese;
             }
 
             public string GetLocalised(LocalisationParameters parameters) => getString();

@@ -56,6 +56,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             this.resourceProvider = resourceProvider;
 
             IResourceStore<byte[]> resourceStore;
+
             if (resourceProvider != null)
                 resourceStore = new BmsProviderAudioResourceStore(resourceProvider);
             else

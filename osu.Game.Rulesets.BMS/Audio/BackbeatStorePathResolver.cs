@@ -33,8 +33,10 @@ namespace osu.Game.Rulesets.BMS.Audio
                 bool hasConfig = File.Exists(configPath);
                 string? configured = hasConfig ? tryReadStorePath(configPath) : null;
                 string storeDirectory = configured == null
-                    ? (selectedConfigFile || hasConfig ? Path.GetDirectoryName(configPath)! : directory)
-                    : Path.IsPathRooted(configured) ? Path.GetFullPath(configured) : resolveRelative(Path.GetDirectoryName(configPath)!, configured);
+                    ? selectedConfigFile || hasConfig ? Path.GetDirectoryName(configPath)! : directory
+                    : Path.IsPathRooted(configured)
+                        ? Path.GetFullPath(configured)
+                        : resolveRelative(Path.GetDirectoryName(configPath)!, configured);
                 string databasePath = Path.Combine(storeDirectory, "backbeat.db");
 
                 if (!File.Exists(databasePath))
@@ -117,6 +119,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             for (int i = 0; i < line.Length; i++)
             {
                 char c = line[i];
+
                 if (escaped)
                 {
                     escaped = false;

@@ -39,9 +39,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             var tables = new List<BmsDifficultyTable>();
 
             foreach (string path in Directory.EnumerateFiles(TablesDirectory)
-                         .Where(p => p.EndsWith(".bmt", StringComparison.OrdinalIgnoreCase)
-                                     || p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                         .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+                                             .Where(p => p.EndsWith(".bmt", StringComparison.OrdinalIgnoreCase)
+                                                         || p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                                             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
                 // Skip Qwilight-style header companions named "#foo.json"
                 if (Path.GetFileName(path).StartsWith('#'))
@@ -102,7 +102,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         /// Downloads every URL in the embedded builtin catalog into <see cref="TablesDirectory"/>.
         /// Already-cached tables (matching hashed filename) are skipped unless <paramref name="force"/> is true.
         /// </summary>
-        public async Task<BmsBuiltinTableSyncResult> SyncBuiltinCatalogAsync(bool force = false, CancellationToken cancellationToken = default, IProgress<(int Done, int Total, string Name)>? progress = null)
+        public async Task<BmsBuiltinTableSyncResult> SyncBuiltinCatalogAsync(bool force = false, CancellationToken cancellationToken = default,
+                                                                             IProgress<(int Done, int Total, string Name)>? progress = null)
         {
             var catalog = BmsBuiltinTableCatalog.Load();
             int succeeded = 0;
@@ -218,10 +219,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                     if (elementsOnly is { Count: > 0 })
                     {
                         var levels = elementsOnly
-                            .Select(e => e.Level ?? string.Empty)
-                            .Where(l => !string.IsNullOrEmpty(l))
-                            .Distinct(StringComparer.Ordinal)
-                            .ToList();
+                                     .Select(e => e.Level ?? string.Empty)
+                                     .Where(l => !string.IsNullOrEmpty(l))
+                                     .Distinct(StringComparer.Ordinal)
+                                     .ToList();
                         string built = BmsDifficultyTableParser.BuildTableDataJson(
                             header.Name ?? "Table",
                             headerSourceUrl,
@@ -251,10 +252,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             if (levelOrder.Count == 0)
             {
                 levelOrder = elements
-                    .Select(e => e.Level ?? string.Empty)
-                    .Where(l => !string.IsNullOrEmpty(l))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
+                             .Select(e => e.Level ?? string.Empty)
+                             .Where(l => !string.IsNullOrEmpty(l))
+                             .Distinct(StringComparer.Ordinal)
+                             .ToList();
             }
 
             string tableJson = BmsDifficultyTableParser.BuildTableDataJson(

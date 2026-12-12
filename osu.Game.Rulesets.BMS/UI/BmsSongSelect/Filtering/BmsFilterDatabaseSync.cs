@@ -54,7 +54,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 
                 const int page_size = 256;
 
-                for (int offset = 0; ; offset += page_size)
+                for (int offset = 0;; offset += page_size)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     IReadOnlyList<BMSChartCache> charts = beatmapManager.GetChartPage(offset, page_size);

@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             bool sharedTitle = Difficulties.Select(d => d.Title).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
                                && !string.IsNullOrWhiteSpace(primary.Title);
 
-            Title = sharedTitle ? primary.Title : (string.IsNullOrEmpty(folderName) ? Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) : folderName);
+            Title = sharedTitle ? primary.Title : string.IsNullOrEmpty(folderName) ? Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) : folderName;
             Subtitle = $"{primary.Artist} / {Difficulties.Count} diffs";
         }
 

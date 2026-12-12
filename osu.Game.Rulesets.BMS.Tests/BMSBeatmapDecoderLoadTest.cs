@@ -109,12 +109,12 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestChannel01BgmBeforeWaveDefinitionIsResolvedAndMarkedPrimary()
         {
             const string chart = """
-                                #TITLE Channel 01 BGM
-                                #00101:01
-                                #WAV01 long-floor.ogg
-                                #00101:0001
-                                #00111:01
-                                """;
+                                 #TITLE Channel 01 BGM
+                                 #00101:01
+                                 #WAV01 long-floor.ogg
+                                 #00101:0001
+                                 #00111:01
+                                 """;
 
             BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
 
@@ -127,11 +127,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestChannel01IsBackgroundButNoteChannelsAreNot()
         {
             const string chart = """
-                                #TITLE Channel filter
-                                #WAV01 long-floor.ogg
-                                #00101:01
-                                #00111:01
-                                """;
+                                 #TITLE Channel filter
+                                 #WAV01 long-floor.ogg
+                                 #00101:01
+                                 #00111:01
+                                 """;
 
             BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
 
