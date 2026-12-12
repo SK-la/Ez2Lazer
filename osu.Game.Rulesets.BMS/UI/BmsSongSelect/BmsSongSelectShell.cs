@@ -81,7 +81,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Origin = Anchor.BottomLeft,
                                 Font = OsuFont.Default.With(size: 11),
                                 Colour = Colour4.Gray,
-                                Text = "↑↓ 选择  ←→ 源/曲目/难度  Enter 打开/游玩  D 下载  Esc 返回  1 键数  2 排序",
+                                Text = "↑↓ 选择  ←→ 源/曲目/难度  Enter 打开/游玩  D 下载  Esc 返回  1 键数  2 排序  PgUp/PgDn 翻页",
                             },
                         },
                     },
@@ -220,7 +220,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void refresh()
         {
             breadcrumbText.Text = navigator.Breadcrumb;
-            statusText.Text = $"KEY: {context.KeyModeFilter.Current} | 排序: {context.SortPolicy.Mode}";
+            statusText.Text = $"KEY: {context.KeyModeFilter.Current} | 排序: {context.SortPolicy.Mode}"
+                              + (navigator.HasPreviousListPage || navigator.HasNextListPage ? $" | 第 {navigator.ListPageIndex + 1} 页" : string.Empty);
 
             bool sourceFocused = navigator.FocusPane == BmsSongSelectFocusPane.Source;
             bool listFocused = navigator.FocusPane == BmsSongSelectFocusPane.List;
@@ -571,6 +572,24 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     }
 
                     return true;
+
+                case Key.PageDown:
+                    if (navigator.FocusPane != BmsSongSelectFocusPane.Source && navigator.HasNextListPage)
+                    {
+                        navigator.MoveToNextListPage();
+                        return true;
+                    }
+
+                    break;
+
+                case Key.PageUp:
+                    if (navigator.FocusPane != BmsSongSelectFocusPane.Source && navigator.HasPreviousListPage)
+                    {
+                        navigator.MoveToPreviousListPage();
+                        return true;
+                    }
+
+                    break;
 
                 case Key.D:
                     if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)

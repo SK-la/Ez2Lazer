@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Database;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
@@ -24,6 +25,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public required BmsLampStore LampStore { get; init; }
 
         public required RealmAccess Realm { get; init; }
+
+        /// <summary>
+        /// Read-only Backbeat content. <see langword="null"/> hides the Backbeat source from the library.
+        /// </summary>
+        public IBackbeatContentSource? BackbeatContentSource { get; init; }
+
+        /// <summary>
+        /// Maps Backbeat bundle ids to the key count of their projected beatmap; ids without a projection are absent.
+        /// </summary>
+        public Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? BackbeatKeyCountLookup { get; init; }
+
+        /// <summary>
+        /// Text typed into the search box while a list is open. Sources that filter before paging apply it themselves.
+        /// </summary>
+        public string ListFilterText { get; set; } = string.Empty;
 
         public BmsRajaKeyModeFilter KeyModeFilter { get; } = new BmsRajaKeyModeFilter();
 

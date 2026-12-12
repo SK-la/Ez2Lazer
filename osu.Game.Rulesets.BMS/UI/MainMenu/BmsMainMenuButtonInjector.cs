@@ -14,7 +14,7 @@ using osu.Game.Database;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
-using osu.Game.Rulesets.BMS.UI.SongSelect;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Screens.Menu;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -42,12 +42,11 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
 
         /// <summary>
         /// Factory for the screen that the injected "BMS Game" button pushes onto the screen stack.
-        /// Returns a <see cref="BmsSoloSongSelect"/> — a <c>SoloSongSelect</c> derivative that reuses every
-        /// official song-select sub-component (title wedge, details area, filter control, beatmap carousel)
-        /// while routing gameplay launches to the BMS-owned <see cref="BMSPlayerLoader"/>.
+        /// Returns <see cref="BmsBmsSongSelect"/> — the BMS-owned song select for the local library and the Backbeat
+        /// library. Gameplay launches go through the BMS-owned <see cref="SongSelect.BMSPlayerLoader"/>.
         /// Exposed as a static factory so tests can lock the click target type without exercising the full UI.
         /// </summary>
-        public static IScreen CreateBmsSongSelectScreen() => new BmsSoloSongSelect();
+        public static IScreen CreateBmsSongSelectScreen() => new BmsBmsSongSelect();
 
         // One MainMenu instance gets injected at most once. ConditionalWeakTable
         // means we don't keep MainMenus alive past their natural lifetime.
@@ -231,9 +230,8 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
 
             try
             {
-                // Push BMS's solo song-select derivative. It reuses osu.Game's full SongSelect UI tree but
-                // forces Ruleset.Value to BMS, syncs BMS catalog into Realm, and intercepts OnStart to push
-                // BMSPlayerLoader instead of the standard SoloPlayer launcher.
+                // Push the BMS-owned song select. It browses the local BMS library and the read-only Backbeat library
+                // without going through osu.Game's beatmap set carousel, and routes starts to BMSPlayerLoader.
                 osuGame.PerformFromScreen(s => s.Push(CreateBmsSongSelectScreen()), new[] { typeof(MainMenu) });
             }
             catch (Exception ex)
@@ -246,9 +244,9 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
         /// Repairs the Backbeat library projection in the background at game startup.
         /// </summary>
         /// <remarks>
-        /// Backbeat charts are usually browsed through the standard osu! song select, which never opens
-        /// <see cref="BmsSoloSongSelect"/> and therefore never runs its library sync. Without this, rows
-        /// projected by an older build keep their stale metadata (notably the key count / variant label).
+        /// Backbeat charts are browsed through <see cref="BmsBmsSongSelect"/>, which reads the store directly and only
+        /// uses the Realm projection for key counts. Without this, rows projected by an older build keep their stale
+        /// metadata (notably the key count / variant label) until the song select is opened.
         /// The synchronizer scans each chart at most once: rows it has already projected carry a
         /// <c>kcv2</c> tag and are skipped.
         /// </remarks>

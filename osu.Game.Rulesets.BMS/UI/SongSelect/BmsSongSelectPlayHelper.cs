@@ -95,6 +95,50 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache)
             => TryResolveSource(beatmapManager, info, out chartPath, out chartCache, out _);
 
+        /// <summary>
+        /// Resolves a Backbeat bundle to the chart source and the standalone <see cref="BeatmapInfo"/> that anchors its scores.
+        /// A bundle without a Realm projection gets a detached identity that <see cref="BackbeatVirtualLibrary"/> recognises.
+        /// </summary>
+        public static bool TryResolveBackbeatSource(
+            string bundleId,
+            RealmAccess? realm,
+            BMSBeatmapManager beatmapManager,
+            RulesetInfo bmsRulesetInfo,
+            string title,
+            IBackbeatContentSource backbeatSource,
+            out BeatmapInfo? beatmapInfo,
+            out string chartPath,
+            out IBmsChartResourceProvider? resourceProvider)
+        {
+            beatmapInfo = findProjection(realm, bundleId)
+                          ?? new BeatmapInfo(bmsRulesetInfo, new BeatmapDifficulty(), new BeatmapMetadata
+                          {
+                              Title = title,
+                              Source = "Backbeat",
+                          })
+                          {
+                              ID = BackbeatVirtualLibrary.CreateBeatmapId(bundleId),
+                              Hash = bundleId,
+                              DifficultyName = "Backbeat",
+                          };
+
+            return TryResolveSource(beatmapManager, beatmapInfo, backbeatSource, out chartPath, out _, out resourceProvider);
+        }
+
+        // The projection only adds metadata; its id and hash equal the detached identity's, so a failed lookup is not fatal.
+        private static BeatmapInfo? findProjection(RealmAccess? realm, string bundleId)
+        {
+            try
+            {
+                return realm?.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))?.Detach());
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, $"[BMS] Backbeat projection lookup failed for bundle {bundleId}");
+                return null;
+            }
+        }
+
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
             => TryResolveSource(beatmapManager, info, BackbeatContentService.Instance, out chartPath, out chartCache, out resourceProvider);
 

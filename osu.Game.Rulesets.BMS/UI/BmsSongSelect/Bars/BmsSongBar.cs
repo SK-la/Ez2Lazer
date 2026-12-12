@@ -13,9 +13,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
         public string PathKey => Summary.PathKey;
 
-        public BmsSongBar(BmsChartSummary summary)
+        public string? BackbeatBundleId { get; }
+
+        public BmsSongBar(BmsChartSummary summary, string? backbeatBundleId = null)
         {
             Summary = summary;
+            BackbeatBundleId = backbeatBundleId;
             Title = string.IsNullOrWhiteSpace(summary.Title) ? summary.FileName : summary.Title;
             Subtitle = $"{summary.Artist} / Lv.{summary.PlayLevel} / {summary.KeyCount}K";
         }

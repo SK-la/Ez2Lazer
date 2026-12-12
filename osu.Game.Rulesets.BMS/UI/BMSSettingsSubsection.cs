@@ -95,13 +95,8 @@ namespace osu.Game.Rulesets.BMS.UI
             {
                 new SettingsButtonV2
                 {
-                    Text = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT,
-                    Action = openStandardBmsSongSelect,
-                },
-                new SettingsButtonV2
-                {
                     Text = BmsStrings.SETTINGS_OPEN_RAJA_SONG_SELECT,
-                    Action = openRajaBmsSongSelect,
+                    Action = openBmsSongSelect,
                 },
                 new SettingsButtonV2
                 {
@@ -289,9 +284,7 @@ namespace osu.Game.Rulesets.BMS.UI
             //     pathDisplay.Text = $"当前路径 ({paths.Count}):{Environment.NewLine}{string.Join(Environment.NewLine, paths.Select(path => $"- {path}"))}";
         }
 
-        private void openStandardBmsSongSelect() => openSongSelectScreen(new BmsUiSongSelect.BmsSoloSongSelect());
-
-        private void openRajaBmsSongSelect() => openSongSelectScreen(new BmsBmsSongSelect());
+        private void openBmsSongSelect() => openSongSelectScreen(new BmsBmsSongSelect());
 
         private void openTablesFolder()
         {

@@ -18,7 +18,7 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString BACKBEAT_OFFSET = new BmsLocalizationManager.BmsLocalisableString("偏移", "Offset");
 
         public static readonly LocalisableString SETTINGS_OPEN_RAJA_SONG_SELECT =
-            new BmsLocalizationManager.BmsLocalisableString("BMS 专用选歌（表 / Qwilight 布局）", "BMS song select (tables / Qwilight layout)");
+            new BmsLocalizationManager.BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
 
         public static readonly LocalisableString SETTINGS_OPEN_TABLES_FOLDER =
             new BmsLocalizationManager.BmsLocalisableString("打开难度表目录 (EzBMS/tables)", "Open difficulty tables folder (EzBMS/tables)");
@@ -32,16 +32,14 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_BUILD_ANALYTICS_DATABASE = new BmsLocalizationManager.BmsLocalisableString("构建 BMS 分析库", "Build BMS analytics database");
 
-        public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT = new BmsLocalizationManager.BmsLocalisableString("标准 BMS 选歌（Carousel）", "Standard BMS song select (Carousel)");
-
         public static readonly LocalisableString SETTINGS_OPEN_PATH_WIZARD = new BmsLocalizationManager.BmsLocalisableString("打开 BMS 曲库设置向导", "Open BMS library setup wizard");
 
         public static readonly LocalisableString SETTINGS_AUTO_PRELOAD_KEYSOUNDS = new BmsLocalizationManager.BmsLocalisableString("自动预加载 Key-sound", "Auto-preload key sounds");
         public static readonly LocalisableString SETTINGS_BACKBEAT_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("启动 Backbeat 曲库", "Start Backbeat library");
 
         public static readonly LocalisableString SETTINGS_BACKBEAT_LIBRARY_HINT = new BmsLocalizationManager.BmsLocalisableString(
-            "启用后，已安装的 Backbeat BMS 谱面会同步到普通选歌界面。只读取 Backbeat 曲库，不复制谱面和素材；关闭时移除这些曲目。",
-            "When enabled, installed Backbeat BMS charts are synced into the normal song select. Backbeat is read-only; charts and assets are not copied. Disabling removes these charts.");
+            "启用后，BMS 选歌里的「Backbeat」来源可浏览已安装的 Backbeat BMS 谱面。只读取 Backbeat 曲库，不复制谱面和素材；关闭时隐藏该来源并移除已同步的曲目。",
+            "When enabled, the Backbeat source in BMS song select lists installed Backbeat BMS charts. Backbeat is read-only; charts and assets are not copied. Disabling hides the source and removes the synced charts.");
 
         public static readonly LocalisableString SETTINGS_REFRESH_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("刷新 Backbeat 曲库", "Refresh Backbeat library");
         public static readonly LocalisableString SETTINGS_BACKBEAT_SYNCING = new BmsLocalizationManager.BmsLocalisableString("正在同步 Backbeat 曲库...", "Syncing Backbeat library...");
