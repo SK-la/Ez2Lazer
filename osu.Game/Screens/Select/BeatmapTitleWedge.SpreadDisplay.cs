@@ -33,7 +33,6 @@ namespace osu.Game.Screens.Select
         public partial class SpreadDisplay : OsuAnimatedButton
         {
             public Bindable<BeatmapInfo?> Beatmap { get; } = new Bindable<BeatmapInfo?>();
-            public Bindable<StarDifficulty> StarDifficulty { get; } = new Bindable<StarDifficulty>();
 
             protected override Colour4 DimColour => Colour4.White;
 
@@ -52,6 +51,9 @@ namespace osu.Game.Screens.Select
 
             [Resolved]
             private RealmAccess realm { get; set; } = null!;
+
+            [Resolved]
+            private RulesetStore rulesets { get; set; } = null!;
 
             private FillFlowContainer preceding = null!;
             public Circle Current { get; private set; } = null!;
@@ -92,7 +94,7 @@ namespace osu.Game.Screens.Select
                         {
                             AutoSizeAxes = Axes.Both,
                             Direction = FillDirection.Horizontal,
-                            Spacing = new Vector2(2),
+                            Spacing = new Vector2(1),
                             Children = new Drawable[]
                             {
                                 preceding = new FillFlowContainer
@@ -102,7 +104,6 @@ namespace osu.Game.Screens.Select
                                     AutoSizeAxes = Axes.Both,
                                     Direction = FillDirection.Horizontal,
                                     Spacing = new Vector2(1),
-                                    Alpha = 0.5f,
                                 },
                                 Current = new Circle
                                 {
@@ -117,7 +118,6 @@ namespace osu.Game.Screens.Select
                                     AutoSizeAxes = Axes.Both,
                                     Direction = FillDirection.Horizontal,
                                     Spacing = new Vector2(1),
-                                    Alpha = 0.5f,
                                 }
                             }
                         },
@@ -146,7 +146,6 @@ namespace osu.Game.Screens.Select
                 base.LoadComplete();
 
                 Beatmap.BindValueChanged(_ => updateBeatmap());
-                StarDifficulty.BindValueChanged(_ => updateBeatmap());
                 showConvertedBeatmaps.BindValueChanged(_ => updateBeatmap());
                 Enabled.BindValueChanged(_ => updateAppearance(), true);
                 FinishTransforms(true);
@@ -169,24 +168,20 @@ namespace osu.Game.Screens.Select
                 var beatmap = Beatmap.Value;
                 var beatmapSetId = beatmap.BeatmapSet!.ID;
                 var beatmapId = beatmap.ID;
-                var selectedRuleset = ruleset.Value;
-                bool allowConversion = showConvertedBeatmaps.Value;
-                double currentStars = StarDifficulty.Value.Stars;
 
                 realm.RunAsync(r =>
                 {
                     token.ThrowIfCancellationRequested();
 
                     if (r.Find<BeatmapSetInfo>(beatmapSetId) is not { DeletePending: false } beatmapSet)
-                        return new List<double>();
+                        return new List<(Guid BeatmapId, int RulesetId, double Stars)>();
 
                     return beatmapSet.Beatmaps
-                                     .Where(b => !b.Hidden && b.ID != beatmapId)
-                                     .AsEnumerable()
-                                     .Detach()
-                                     .Where(b => b.AllowGameplayWithRuleset(selectedRuleset, allowConversion))
-                                     .Select(b => b.StarRating)
-                                     .OrderBy(s => s)
+                                     .Where(b => b.AllowGameplayWithRuleset(ruleset.Value, showConvertedBeatmaps.Value))
+                                     .GroupBy(b => b.Ruleset.OnlineID)
+                                     .OrderBy(group => group.Key)
+                                     .SelectMany(group => group.OrderBy(b => b.StarRating))
+                                     .Select(b => (BeatmapId: b.ID, RulesetId: b.Ruleset.OnlineID, Stars: b.StarRating))
                                      .ToList();
                 }, token).ContinueWith(task =>
                 {
@@ -195,78 +190,85 @@ namespace osu.Game.Screens.Select
                         if (token.IsCancellationRequested || Beatmap.Value?.ID != beatmapId)
                             return;
 
-                        applySpreadFromStars(task.GetResultSafely(), currentStars);
+                        applySpreadFromBeatmaps(task.GetResultSafely(), beatmapId);
                     });
                 }, token);
             }
 
-            private void applySpreadFromStars(List<double> otherStarDifficulties, double currentStars)
+            private void applySpreadFromBeatmaps(List<(Guid BeatmapId, int RulesetId, double Stars)> beatmaps, Guid selectedBeatmapId)
             {
                 preceding.Clear();
                 succeeding.Clear();
 
-                this.FadeTo(otherStarDifficulties.Count > 0 ? 1 : 0, transition_duration, Easing.OutQuint);
+                int selectedIndex = beatmaps.FindIndex(beatmap => beatmap.BeatmapId == selectedBeatmapId);
 
-                if (otherStarDifficulties.Count == 0)
+                if (selectedIndex < 0)
+                {
+                    this.FadeOut(transition_duration, Easing.OutQuint);
+                    countText.Alpha = 0;
                     return;
-
-                const int max_difficulties_total = 11;
-
-                int startIndex;
-                int endIndex;
-
-                if (otherStarDifficulties.Count <= max_difficulties_total)
-                {
-                    startIndex = 0;
-                    endIndex = otherStarDifficulties.Count - 1;
                 }
-                else
-                {
-                    startIndex = otherStarDifficulties.BinarySearch(currentStars);
-                    if (startIndex < 0)
-                        startIndex = ~startIndex - 1;
 
-                    startIndex = Math.Clamp(startIndex - max_difficulties_total / 2, 0, otherStarDifficulties.Count - 1);
-                    endIndex = Math.Clamp(startIndex + max_difficulties_total, 0, otherStarDifficulties.Count - 1);
+                this.FadeTo(1, transition_duration, Easing.OutQuint);
+                Current.Colour = colours.ForStarDifficulty(beatmaps[selectedIndex].Stars);
+
+                const int max_difficulties_total = 12;
+
+                int startIndex = 0;
+                int endIndex = beatmaps.Count - 1;
+
+                if (beatmaps.Count > max_difficulties_total)
+                {
+                    startIndex = Math.Clamp(selectedIndex - max_difficulties_total / 2, 0, beatmaps.Count - max_difficulties_total);
+                    endIndex = startIndex + max_difficulties_total - 1;
                 }
+
+                int? lastRulesetId = null;
 
                 for (int i = startIndex; i <= endIndex; i++)
                 {
-                    double otherStarDifficulty = otherStarDifficulties[i];
-                    var target = otherStarDifficulty < currentStars ? preceding : succeeding;
+                    var beatmap = beatmaps[i];
+
+                    if (lastRulesetId != beatmap.RulesetId)
+                    {
+                        var iconTarget = i <= selectedIndex ? preceding : succeeding;
+                        var rulesetIcon = rulesets.GetRuleset(beatmap.RulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
+
+                        iconTarget.Add(rulesetIcon.With(icon =>
+                        {
+                            icon.Size = new Vector2(14);
+                            icon.Anchor = icon.Origin = Anchor.CentreLeft;
+                            icon.Margin = new MarginPadding { Left = i > startIndex ? 9 : 0 };
+                        }));
+
+                        lastRulesetId = beatmap.RulesetId;
+                    }
+
+                    if (i == selectedIndex)
+                        continue;
+
+                    var dotTarget = i < selectedIndex ? preceding : succeeding;
 
                     var circle = new Circle
                     {
                         Size = new Vector2(5, 10),
+                        Alpha = 0.5f,
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Colour = colours.ForStarDifficulty(otherStarDifficulty)
+                        Colour = colours.ForStarDifficulty(beatmap.Stars),
+                        Margin = new MarginPadding { Left = i == selectedIndex + 1 && beatmap.RulesetId == beatmaps[selectedIndex].RulesetId ? 1 : 0 }
                     };
-                    target.Add(circle);
-                    target.SetLayoutPosition(circle, (float)otherStarDifficulty);
+                    dotTarget.Add(circle);
                 }
 
-                int countNotShown = otherStarDifficulties.Count - (preceding.Count + succeeding.Count);
+                Current.Margin = new MarginPadding
+                {
+                    Left = selectedIndex > startIndex && beatmaps[selectedIndex - 1].RulesetId == beatmaps[selectedIndex].RulesetId ? 1 : 0
+                };
+
+                int countNotShown = beatmaps.Count - (endIndex - startIndex + 1);
                 countText.Alpha = countNotShown > 0 ? 1 : 0;
                 countText.Text = $@"+{countNotShown}";
-
-                if (startIndex > 0)
-                {
-                    for (int i = 0; i < preceding.Count; ++i)
-                    {
-                        var dot = preceding[i];
-                        dot.Alpha = (1 + 4 * (float)(i + 1) / preceding.Count) / 5;
-                    }
-                }
-
-                if (endIndex < otherStarDifficulties.Count - 1)
-                {
-                    for (int i = 0; i < succeeding.Count; ++i)
-                    {
-                        var dot = succeeding[i];
-                        dot.Alpha = (1 + 4 * (float)(succeeding.Count - i) / succeeding.Count) / 5;
-                    }
-                }
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)
@@ -303,21 +305,7 @@ namespace osu.Game.Screens.Select
                 bool isInteractable = Enabled.Value && IsHovered;
 
                 HoverColour = isInteractable ? Colour4.White.Opacity(0.1f) : Colour4.Transparent;
-                preceding.FadeTo(isInteractable ? 1 : 0.5f, transition_duration, Easing.OutQuint);
-                succeeding.FadeTo(isInteractable ? 1 : 0.5f, transition_duration, Easing.OutQuint);
                 icon.FadeTo(isInteractable ? 1 : 0, transition_duration, Easing.OutQuint);
-            }
-
-            protected override void Dispose(bool isDisposing)
-            {
-                if (isDisposing)
-                {
-                    spreadUpdateCancellationSource?.Cancel();
-                    spreadUpdateCancellationSource?.Dispose();
-                    spreadUpdateCancellationSource = null;
-                }
-
-                base.Dispose(isDisposing);
             }
         }
     }

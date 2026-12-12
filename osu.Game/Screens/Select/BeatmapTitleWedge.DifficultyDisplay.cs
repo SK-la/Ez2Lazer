@@ -282,7 +282,7 @@ namespace osu.Game.Screens.Select
                     }
                 }, true);
 
-                liveDifficulty.BindValueChanged(d => applyOfficialPerformance(d.NewValue));
+                liveDifficulty.BindValueChanged(d => applyOfficialPerformance(d.NewValue), true);
 
                 updateDisplay();
             }
@@ -300,7 +300,6 @@ namespace osu.Game.Screens.Select
                     ratingAndNameContainer.FadeOut(300, Easing.OutQuint);
                     countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
                     spreadDisplay.Beatmap.Value = null;
-                    spreadDisplay.StarDifficulty.UnbindAll();
                     dualDifficultyDisplay.ResetSunnySR();
                     dualDifficultyDisplay.ApplyPerformance(null);
                 }
@@ -317,17 +316,12 @@ namespace osu.Game.Screens.Select
                 }
 
                 // The pp pill follows the same live calculation as the official star pill.
-                var difficultyBindable = (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+                var difficultyBindable =
+                    (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
                 dualDifficultyDisplay.Official.Current = difficultyBindable;
 
                 liveDifficulty.UnbindAll();
                 liveDifficulty.BindTo(difficultyBindable);
-
-                if (!beatmap.IsDefault)
-                {
-                    spreadDisplay.StarDifficulty.UnbindAll();
-                    spreadDisplay.StarDifficulty.BindTo(dualDifficultyDisplay.Official.Current);
-                }
 
                 updateCountStatistics(cancellationSource.Token);
                 updateDifficultyStatistics();
@@ -440,7 +434,6 @@ namespace osu.Game.Screens.Select
 
                 difficultyText.Colour = col;
                 mappedByText.Colour = Colour4.WhiteSmoke;
-                spreadDisplay.Current.Colour = starRatingDisplay.DisplayedDifficultyColour;
                 countStatisticsDisplay.AccentColour = col;
                 difficultyStatisticsDisplay.AccentColour = col;
             }
