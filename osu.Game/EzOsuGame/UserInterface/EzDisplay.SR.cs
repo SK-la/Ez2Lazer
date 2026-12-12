@@ -133,8 +133,11 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             Current.BindValueChanged(c =>
             {
+                if (c.NewValue is not double newStars)
+                    return;
+
                 double previous = c.OldValue ?? 0;
-                sr = c.NewValue ?? 0;
+                sr = newStars;
 
                 if (animated)
                 {
@@ -173,11 +176,11 @@ namespace osu.Game.EzOsuGame.UserInterface
             }
             else
             {
-// #if DEBUG
-//                 srText.Text = sr.Value.FloorToDecimalDigits(4).ToLocalisableString("0.0000");
-// #else
-srText.Text = sr.Value.FormatStarRating();
-// #endif
+                // #if DEBUG
+                //                 srText.Text = sr.Value.FloorToDecimalDigits(4).ToLocalisableString("0.0000");
+                // #else
+                srText.Text = sr.Value.FormatStarRating();
+                // #endif
             }
 
             background.Colour = colours.ForStarDifficulty(sr.Value);
