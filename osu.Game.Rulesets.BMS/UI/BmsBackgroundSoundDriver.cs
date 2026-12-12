@@ -58,7 +58,8 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (working.Beatmap is not BMSBeatmap bmsBeatmap || bmsBeatmap.BackgroundSoundEvents.Count == 0)
                     return;
 
-                if (!BmsBeatmapAudioResolver.TryResolveContentSource(working.BeatmapInfo.BeatmapSet, out string folder, out IBmsChartResourceProvider? provider))
+                if (working.BeatmapInfo is not BeatmapInfo info
+                    || !BmsBeatmapAudioResolver.TryResolveContentSource(info, out string folder, out IBmsChartResourceProvider? provider))
                     return;
 
                 keysoundManager = new BmsKeysoundManager(audioManager, folder, provider);

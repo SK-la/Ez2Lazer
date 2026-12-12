@@ -194,12 +194,12 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 string fileNameOnly = Path.GetFileName(sourceRef.ChartPath);
 
                 var replacement = realm.Run(r => r.All<BeatmapInfo>().AsEnumerable()
-                                                  .FirstOrDefault(b => b.BeatmapSet != null
-                                                                       && b.BeatmapSet.IsExternallyHosted
-                                                                       && string.Equals(b.Ruleset.ShortName, "bms", StringComparison.Ordinal)
-                                                                       && (string.Equals(b.Path, expectedRelative, StringComparison.OrdinalIgnoreCase)
-                                                                           || string.Equals(b.Path, fileNameOnly, StringComparison.OrdinalIgnoreCase)
-                                                                           || string.Equals(b.MD5Hash, sourceRef.Md5Hash, StringComparison.OrdinalIgnoreCase))));
+                                                  .FirstOrDefault(b => string.Equals(b.Ruleset.ShortName, "bms", StringComparison.Ordinal)
+                                                                       && (BackbeatVirtualLibrary.IsBackbeatBeatmap(b)
+                                                                           || (b.BeatmapSet != null && b.BeatmapSet.IsExternallyHosted
+                                                                                                    && (string.Equals(b.Path, expectedRelative, StringComparison.OrdinalIgnoreCase)
+                                                                                                        || string.Equals(b.Path, fileNameOnly, StringComparison.OrdinalIgnoreCase)
+                                                                                                        || string.Equals(b.MD5Hash, sourceRef.Md5Hash, StringComparison.OrdinalIgnoreCase))))));
 
                 if (replacement != null)
                     Beatmap.Value = beatmaps.GetWorkingBeatmap(replacement, true);

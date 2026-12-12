@@ -11,8 +11,10 @@ using NUnit.Framework;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.Models;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Tests
 {
@@ -39,16 +41,16 @@ namespace osu.Game.Rulesets.BMS.Tests
                                                """;
 
         private const string sp_7k_chart = """
-                                          #TITLE SP 7K
-                                          #WAV01 hit.wav
-                                          #00111:01
-                                          #00112:01
-                                          #00113:01
-                                          #00114:01
-                                          #00115:01
-                                          #00118:01
-                                          #00119:01
-                                          """;
+                                           #TITLE SP 7K
+                                           #WAV01 hit.wav
+                                           #00111:01
+                                           #00112:01
+                                           #00113:01
+                                           #00114:01
+                                           #00115:01
+                                           #00118:01
+                                           #00119:01
+                                           """;
 
         private string directory = null!;
         private NativeStorage storage = null!;
@@ -90,35 +92,43 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void SetUp()
         {
             BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
-            Assert.That(countBackbeatSets(), Is.Zero, "each test must start from an empty Backbeat projection");
+            Assert.That(countBackbeatBeatmaps(), Is.Zero, "each test must start from an empty Backbeat projection");
         }
 
         [Test]
-        public void TestSynchronizeAddsUpdatesAndRemovesBackbeatSets()
+        public void TestSynchronizeAddsStandaloneRowsAndRemovesOnlyBackbeatRows()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
             var source = new FakeSource(
                 new BackbeatBundleEntry(bundle_a, "Artist - First [ANOTHER]", "bms"),
                 new BackbeatBundleEntry(bundle_b, "Artist - Second [HYPER]", "bme"));
 
+            // This row is deliberately setless and must survive Backbeat cleanup.
+            Guid unrelatedId = Guid.NewGuid();
+            var unrelated = new BeatmapInfo(new BMSRuleset().RulesetInfo, new BeatmapDifficulty(), new BeatmapMetadata())
+            {
+                ID = unrelatedId,
+                Hash = "unrelated-chart-hash",
+                MD5Hash = "unrelated-chart-md5",
+                BeatmapSet = null,
+            };
+            unrelated.Metadata.Source = "Local";
+            realm.Write(r => r.Add(unrelated, update: true));
+
             var first = synchronize(rulesetInfo, source);
 
             Assert.That(first.Total, Is.EqualTo(2));
-            Assert.That(countBackbeatSets(), Is.EqualTo(2));
+            Assert.That(countBackbeatBeatmaps(), Is.EqualTo(2));
 
             realm.Run(r =>
             {
-                BeatmapSetInfo? set = r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundle_a));
-                Assert.That(set, Is.Not.Null);
-                Assert.That(set!.HostingKind, Is.EqualTo(BeatmapSetHostingKind.External));
-                Assert.That(set.ExternalContentRoot, Does.Contain(BackbeatVirtualLibrary.VIRTUAL_DIRECTORY_NAME));
-                Assert.That(set.Beatmaps, Has.Count.EqualTo(1));
-
-                BeatmapInfo beatmap = set.Beatmaps[0];
-                Assert.That(beatmap.ID, Is.EqualTo(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a)));
+                BeatmapInfo? beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a));
+                Assert.That(beatmap, Is.Not.Null);
+                Assert.That(beatmap!.BeatmapSet, Is.Null);
+                Assert.That(beatmap.File, Is.Null);
                 Assert.That(beatmap.Ruleset.ShortName, Is.EqualTo("bms"));
-                Assert.That(beatmap.Path, Is.EqualTo(BackbeatVirtualLibrary.GetChartFilename(bundle_a, "bms")));
-                Assert.That(beatmap.File, Is.Not.Null);
+                Assert.That(beatmap.Hash, Is.EqualTo(bundle_a));
+                Assert.That(beatmap.MD5Hash, Is.Empty, "bundle identity is not an MD5 chart hash");
                 Assert.That(beatmap.Metadata.Title, Is.EqualTo("Artist - First [ANOTHER]"));
                 Assert.That(beatmap.Metadata.Source, Is.EqualTo("Backbeat"));
                 Assert.That(beatmap.Metadata.AudioFile, Is.Empty);
@@ -126,6 +136,11 @@ namespace osu.Game.Rulesets.BMS.Tests
                 // No chart content in this fake source: jbms-parser's default mode is BEAT_5K (6 lanes).
                 Assert.That(beatmap.Difficulty.CircleSize, Is.EqualTo(6));
                 Assert.That(beatmap.Metadata.Tags, Does.Contain("kcv2"));
+                Assert.That(BackbeatVirtualLibrary.TryGetBundleId(beatmap, out string id), Is.True);
+                Assert.That(id, Is.EqualTo(bundle_a));
+
+                Assert.That(r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundle_a)), Is.Null);
+                Assert.That(r.Find<BeatmapInfo>(unrelatedId), Is.Not.Null);
             });
 
             var second = synchronize(
@@ -134,10 +149,12 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(second.Total, Is.EqualTo(1));
             Assert.That(second.Removed, Is.EqualTo(1));
-            Assert.That(countBackbeatSets(), Is.EqualTo(1));
+            Assert.That(countBackbeatBeatmaps(), Is.EqualTo(1));
+            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
 
             BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
-            Assert.That(countBackbeatSets(), Is.Zero);
+            Assert.That(countBackbeatBeatmaps(), Is.Zero);
+            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
         }
 
         [Test]
@@ -172,20 +189,110 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(result.Removed, Is.EqualTo(1));
             Assert.That(updated.OpenCount, Is.EqualTo(1));
             Assert.That(getCircleSize(bundle_b), Is.EqualTo(8));
-            Assert.That(realm.Run(r => r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundle_a))), Is.Null);
+            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))), Is.Null);
         }
+
+        [Test]
+        public void TestSynchronizeMigratesLegacyExternalSetAndRemovesItsSyntheticFileRow()
+        {
+            string root = BackbeatVirtualLibrary.GetContentRoot(storage, bundle_a);
+            Guid beatmapId = BackbeatVirtualLibrary.CreateBeatmapId(bundle_a);
+            Guid scoreId = Guid.NewGuid();
+            string legacyHash = new string('a', 64);
+            Guid unexpectedBeatmapId = Guid.NewGuid();
+            realm.Write(r =>
+            {
+                RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                var legacyBeatmap = new BeatmapInfo(managedRuleset, new BeatmapDifficulty(), new BeatmapMetadata())
+                {
+                    ID = beatmapId,
+                    Hash = legacyHash,
+                    MD5Hash = string.Empty,
+                };
+                legacyBeatmap.Metadata.Source = "Backbeat";
+                legacyBeatmap.Metadata.Tags = "backbeat key6";
+
+                var file = new RealmFile { Hash = new string('b', 64) };
+                r.Add(file);
+
+                var set = new BeatmapSetInfo
+                {
+                    ID = BackbeatVirtualLibrary.CreateSetId(bundle_a),
+                    ExternalContentRoot = root,
+                    Hash = root,
+                    HostingKind = BeatmapSetHostingKind.External,
+                };
+                set.Beatmaps.Add(legacyBeatmap);
+                set.Beatmaps.Add(new BeatmapInfo(managedRuleset, new BeatmapDifficulty(), new BeatmapMetadata())
+                {
+                    ID = unexpectedBeatmapId,
+                    Hash = "legacy-unexpected",
+                });
+                set.Files.Add(new RealmNamedFileUsage(file, BackbeatVirtualLibrary.GetChartFilename(bundle_a, "bms")));
+                r.Add(set);
+
+                var score = new ScoreInfo(r.Find<BeatmapInfo>(beatmapId), managedRuleset) { ID = scoreId, BeatmapHash = legacyHash };
+                r.Add(score);
+            });
+
+            synchronize(new RulesetInfo { ShortName = "bms", Name = "BMS" },
+                new FakeSource(new BackbeatBundleEntry(bundle_a, "Migrated", "bms")));
+
+            realm.Run(r =>
+            {
+                BeatmapInfo? migrated = r.Find<BeatmapInfo>(beatmapId);
+                Assert.That(migrated, Is.Not.Null);
+                Assert.That(migrated!.BeatmapSet, Is.Null);
+                Assert.That(migrated.Hash, Is.EqualTo(bundle_a));
+                Assert.That(r.Find<BeatmapInfo>(unexpectedBeatmapId), Is.Null,
+                    "non-deterministic children from a Backbeat-owned set must not become untagged setless rows");
+                ScoreInfo? linkedScore = r.Find<ScoreInfo>(scoreId);
+                Assert.That(linkedScore, Is.Not.Null);
+                Assert.That(linkedScore!.BeatmapInfo?.ID, Is.EqualTo(migrated.ID), "migration must retain the original BeatmapInfo link");
+                Assert.That(linkedScore.BeatmapHash, Is.EqualTo(migrated.Hash));
+                Assert.That(r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundle_a)), Is.Null);
+                Assert.That(r.Find<RealmFile>(new string('b', 64)), Is.Null,
+                    "the legacy synthetic external-file row must be removed after its set usage is detached");
+            });
+        }
+
+        [Test]
+        public void TestUnreadableChartIsRetriedOnNextSync()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Retry chart", "bme"))
+            {
+                NullCharts = { bundle_a },
+            };
+
+            synchronize(rulesetInfo, source);
+            Assert.That(getCircleSize(bundle_a), Is.EqualTo(BmsChartKeyCounter.FALLBACK_KEY_COUNT));
+            Assert.That(getBeatmap(bundle_a).Metadata.Tags, Does.Not.Contain("kcv2"));
+            Assert.That(source.OpenCount, Is.EqualTo(1));
+
+            source.NullCharts.Clear();
+            source.Charts[bundle_a] = sp_7k_chart;
+            synchronize(rulesetInfo, source);
+
+            Assert.That(getCircleSize(bundle_a), Is.EqualTo(8));
+            Assert.That(getBeatmap(bundle_a).Metadata.Tags, Does.Contain("kcv2"));
+            Assert.That(source.OpenCount, Is.EqualTo(2), "unmarked chart rows must be retried");
+        }
+
+        private BeatmapInfo getBeatmap(string bundleId)
+            => realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Detach());
 
         private BackbeatSyncResult synchronize(RulesetInfo rulesetInfo, IBackbeatContentSource source)
             => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force: true, CancellationToken.None)
-                                               .GetAwaiter().GetResult();
+                                             .GetAwaiter().GetResult();
 
         private float getCircleSize(string bundleId)
-            => realm.Run(r => r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundleId))!.Beatmaps.Single().Difficulty.CircleSize);
+            => realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Difficulty.CircleSize);
 
-        private int countBackbeatSets()
-            => realm.Run(r => r.All<BeatmapSetInfo>()
+        private int countBackbeatBeatmaps()
+            => realm.Run(r => r.All<BeatmapInfo>()
                                .ToArray()
-                               .Count(set => BackbeatVirtualLibrary.TryGetBundleId(set, out _)));
+                               .Count(BackbeatVirtualLibrary.IsBackbeatBeatmap));
 
         private sealed class FakeSource : IBackbeatContentSource
         {
@@ -198,6 +305,8 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             public Dictionary<string, string> Charts { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
+            public HashSet<string> NullCharts { get; } = new HashSet<string>(StringComparer.Ordinal);
+
             public int OpenCount { get; private set; }
 
             public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles() => entries;
@@ -205,6 +314,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             public BackbeatBmsChart? TryOpenChart(string bundleId)
             {
                 OpenCount++;
+                if (NullCharts.Contains(bundleId))
+                    return null;
 
                 byte[] data = Charts.TryGetValue(bundleId, out string? chart)
                     ? Encoding.UTF8.GetBytes(chart)

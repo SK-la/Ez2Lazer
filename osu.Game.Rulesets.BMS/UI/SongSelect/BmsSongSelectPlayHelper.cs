@@ -96,14 +96,18 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             => TryResolveSource(beatmapManager, info, out chartPath, out chartCache, out _);
 
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
+            => TryResolveSource(beatmapManager, info, BackbeatContentService.Instance, out chartPath, out chartCache, out resourceProvider);
+
+        public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, IBackbeatContentSource backbeatSource, out string chartPath, out BMSChartCache? chartCache,
+                                            out IBmsChartResourceProvider? resourceProvider)
         {
             chartPath = string.Empty;
             chartCache = null;
             resourceProvider = null;
 
-            if (BackbeatVirtualLibrary.TryGetBundleId(info.BeatmapSet, out string bundleId))
+            if (BackbeatVirtualLibrary.TryGetBundleId(info, out string bundleId))
             {
-                BackbeatBmsChart? chart = BackbeatContentService.Instance.TryOpenChart(bundleId);
+                BackbeatBmsChart? chart = backbeatSource.TryOpenChart(bundleId);
 
                 if (chart == null)
                     return false;

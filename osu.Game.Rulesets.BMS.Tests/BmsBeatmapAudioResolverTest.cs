@@ -1,11 +1,14 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Skinning;
@@ -45,7 +48,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestResolvesExternalFolderForDiskSet()
         {
-            string folder = Path.Combine(Path.GetTempPath(), "ez2lazer-bms-resolver-" + System.Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(Path.GetTempPath(), "ez2lazer-bms-resolver-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
 
             try
@@ -70,7 +73,41 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestDoesNotResolveNonExternalSet()
         {
             Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(new BeatmapSetInfo(), out _, out _), Is.False);
-            Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(null, out _, out _), Is.False);
+            Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource((BeatmapSetInfo?)null, out _, out _), Is.False);
+        }
+
+        [Test]
+        public void TestResolvesSetlessBackbeatBeatmapFromInjectedSource()
+        {
+            const string bundleId = "b-0000000000000000000000000000000000000000000000000000000000000001";
+            var info = new BeatmapInfo(new BMSRuleset().RulesetInfo)
+            {
+                Hash = bundleId,
+                BeatmapSet = null,
+            };
+            info.Metadata.Source = "Backbeat";
+            info.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, 6, "kcv2");
+            var source = new FakeBackbeatSource();
+
+            Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(info, source, out string folder, out var provider), Is.True);
+            Assert.That(folder, Is.Empty);
+            Assert.That(provider, Is.SameAs(source.Chart));
+            Assert.That(source.OpenedBundleId, Is.EqualTo(bundleId));
+        }
+
+        private sealed class FakeBackbeatSource : IBackbeatContentSource
+        {
+            public BackbeatBmsChart Chart { get; } = new BackbeatBmsChart("", "", "bms", Array.Empty<byte>(), _ => null);
+
+            public string? OpenedBundleId { get; private set; }
+
+            public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles() => Array.Empty<BackbeatBundleEntry>();
+
+            public BackbeatBmsChart? TryOpenChart(string bundleId)
+            {
+                OpenedBundleId = bundleId;
+                return Chart;
+            }
         }
 
         private class TestWorkingBeatmap : WorkingBeatmap
