@@ -9,6 +9,7 @@ import platform
 import re
 import json
 import stat
+import tempfile
 from datetime import datetime
 
 VELOPACK_TOOL_VERSION = '1.2.161'
@@ -383,6 +384,29 @@ def _build_macos_launcher_script(executable_name: str | None, runtime_major: int
         ])
 
     return '\n'.join(lines) + '\n'
+
+
+def _create_macos_dmg(app_bundle: str, dmg_path: str, volume_name: str) -> None:
+    with tempfile.TemporaryDirectory(prefix='ez2lazer-dmg-') as staging_dir:
+        staged_bundle = os.path.join(staging_dir, os.path.basename(app_bundle))
+        shutil.copytree(app_bundle, staged_bundle, symlinks=True)
+        os.symlink('/Applications', os.path.join(staging_dir, 'Applications'))
+
+        result = subprocess.run(
+            [
+                'hdiutil', 'create',
+                '-volname', volume_name,
+                '-srcfolder', staging_dir,
+                '-ov', '-format', 'UDZO',
+                dmg_path,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f'hdiutil create failed: {result.stderr.strip()}')
+        if result.stdout.strip():
+            print(result.stdout.strip())
 
 
 def velopack_framework_for(runtime: str) -> str | None:
@@ -873,6 +897,7 @@ def main():
 
     # Use asset names that match workflow-normalized names when tag present
     release_zip = os.path.join(artifacts_dir, f"Ez2Lazer_release_{target_platform}_{arch_name}{tag_suffix}.zip")
+    release_dmg = os.path.join(artifacts_dir, f"Ez2Lazer_release_{target_platform}_{arch_name}{tag_suffix}.dmg")
     debug_zip = os.path.join(artifacts_dir, f"Ez2Lazer_debug_{target_platform}_{arch_name}{tag_suffix}.zip")
 
     if not args.no_zip:
@@ -986,6 +1011,7 @@ def main():
                         pass
             # For macOS, create a minimal .app bundle containing the published files,
             # then zip the .app so Releases contain a mac-friendly bundle.
+            macos_bundle_created = False
             if str(target_platform).lower().startswith('mac') or 'osx' in str(target_platform).lower():
                 try:
                     print('Building .app bundle from release output')
@@ -1138,8 +1164,9 @@ def main():
                     if launch_executable:
                         executable_paths.add(f'{app_name}.app/Contents/Resources/{launch_executable}')
                     zip_folder(app_root, release_zip, executable_paths)
+                    macos_bundle_created = True
                 except Exception as e:
-                    print('Failed to build .app bundle:', e)
+                    print('Failed to package macOS .app bundle:', e)
                     print('Falling back to zipping release folder')
                     # If release_dir missing or empty, try to find publish outputs elsewhere and copy them
                     if not os.path.exists(release_dir) or not _dir_has_files(release_dir):
@@ -1160,6 +1187,12 @@ def main():
                         zip_folder(release_dir, release_zip)
                     else:
                         print('Release folder still missing or empty after fallback; skipping zip')
+
+                if macos_bundle_created and sys.platform == 'darwin':
+                    print('Building macOS disk image ->', release_dmg)
+                    _create_macos_dmg(app_bundle, release_dmg, app_name)
+                elif macos_bundle_created:
+                    print('Skipping macOS disk image creation: hdiutil requires a macOS host')
             else:
                 print('Zipping release ->', release_zip)
                 zip_folder(release_dir, release_zip)

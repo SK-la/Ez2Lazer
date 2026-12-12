@@ -391,9 +391,13 @@ jobs:
             if ($arch -eq 'arm64') {
               $zipPatterns = @('Ez2Lazer_release_macos_arm64*.zip')
               $zipDest = 'Ez2Lazer_release_macos_arm64.zip'
+              $dmgPattern = 'Ez2Lazer_release_macos_arm64*.dmg'
+              $dmgDest = 'Ez2Lazer_release_macos_arm64.dmg'
             } else {
               $zipPatterns = @('Ez2Lazer_release_macos_x64*.zip')
               $zipDest = 'Ez2Lazer_release_macos_x64.zip'
+              $dmgPattern = 'Ez2Lazer_release_macos_x64*.dmg'
+              $dmgDest = 'Ez2Lazer_release_macos_x64.dmg'
             }
           } else {
             if ($arch -eq 'arm64') {
@@ -412,6 +416,14 @@ jobs:
           }
           if (-not $zipFound) { Write-Error "zip asset not found in $osuArtifacts"; exit 1 }
           Copy-Item -Path $zipFound.FullName -Destination (Join-Path $uploadDir $zipDest) -Force
+
+          if ($platform -eq 'macos') {
+            $dmgFound = Get-ChildItem -Path $osuArtifacts -Filter $dmgPattern -ErrorAction SilentlyContinue |
+              Where-Object { $_.Length -gt 0 } |
+              Select-Object -First 1
+            if (-not $dmgFound) { Write-Error "DMG asset not found in $osuArtifacts"; exit 1 }
+            Copy-Item -Path $dmgFound.FullName -Destination (Join-Path $uploadDir $dmgDest) -Force
+          }
 
           $packageVersion = '${{ needs.prepare.outputs.publish_version_tag }}'
           $gameNuget = Join-Path $osuArtifacts "nuget-pack/ez2lazer.Game.$packageVersion.nupkg"
