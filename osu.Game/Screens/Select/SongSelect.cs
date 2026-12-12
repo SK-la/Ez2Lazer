@@ -649,13 +649,13 @@ namespace osu.Game.Screens.Select
 
         private bool isHandlingLooping;
 
-        private void beginLooping()
+        private void beginLooping(bool preserveCurrentTrackPosition = false)
         {
             Debug.Assert(!isHandlingLooping);
 
             isHandlingLooping = true;
 
-            ensureTrackLooping(Beatmap.Value, TrackChangeDirection.None);
+            ensureTrackLooping(Beatmap.Value, TrackChangeDirection.None, preserveCurrentTrackPosition);
 
             music.TrackChanged += ensureTrackLooping;
         }
@@ -674,12 +674,18 @@ namespace osu.Game.Screens.Select
         }
 
         private void ensureTrackLooping(IWorkingBeatmap beatmap, TrackChangeDirection changeDirection)
+            => ensureTrackLooping(beatmap, changeDirection, preserveCurrentTrackPosition: false);
+
+        private void ensureTrackLooping(IWorkingBeatmap beatmap, TrackChangeDirection changeDirection, bool preserveCurrentTrackPosition)
         {
             // 主 BGM 在 storyboard 里的谱面，预览开关关了也得让 storyboard 把音乐播出来。
             // BMS 用自己的 BmsChartPreviewPlayer（ControlGlobalMusic=false），那条路本来就无条件播，不走这里。
             bool storyboardCarriesMusic = ControlGlobalMusic && StoryboardSampleInfoExtensions.CarriesBackgroundMusicIn(beatmap);
 
-            if (!ezPreviewManager.StartPreview(beatmap, ignoreEnabled: storyboardCarriesMusic) && keySoundPreview.Value == 0)
+            if (!ezPreviewManager.StartPreview(beatmap,
+                                               ignoreEnabled: storyboardCarriesMusic,
+                                               preserveCurrentTrackPosition: preserveCurrentTrackPosition)
+                && keySoundPreview.Value == 0)
             {
                 ezPreviewManager.StopPreview();
             }
@@ -864,7 +870,7 @@ namespace osu.Game.Screens.Select
             setBackgroundAtmosphereContext(isMainMenu: false);
 
             this.FadeIn(fade_duration, Easing.OutQuint);
-            onArrivingAtScreen();
+            onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying);
 
             // 保持原样
             ensureGlobalBeatmapValid(refetch: true);
@@ -876,7 +882,11 @@ namespace osu.Game.Screens.Select
                 // restart playback on returning to song select, regardless.
                 // not sure this should be a permanent thing (we may want to leave a user pause paused even on returning)
                 music.ResetTrackAdjustments();
-                music.Play(requestedByUser: true);
+                if (music.Play(requestedByUser: true))
+                {
+                    // Seeking a completed track can leave its reported running state ahead of the audio backend.
+                    music.CurrentTrack.StartAsync();
+                }
             }
         }
 
@@ -907,7 +917,7 @@ namespace osu.Game.Screens.Select
             return carousel.GetFilteredBeatmaps();
         }
 
-        private void onArrivingAtScreen()
+        private void onArrivingAtScreen(bool preserveCurrentTrackPosition = false)
         {
             manageCollectionsDialog?.FilteredBeatmapsProvider = getFilteredBeatmaps;
 
@@ -936,7 +946,7 @@ namespace osu.Game.Screens.Select
                     });
                 }
 
-                beginLooping();
+                beginLooping(preserveCurrentTrackPosition);
             }
 
             Beatmap.BindValueChanged(updateVariousState, true);

@@ -107,7 +107,7 @@ namespace osu.Game.EzOsuGame.Audio
         /// 预览开关关闭时也启动。用于主 BGM 只存在于 storyboard 的谱面：这类谱面没有别的音频来源，
         /// 预览开关本该只关 note 音，关掉 storyboard 会让整首音乐消失。
         /// </param>
-        public bool StartPreview(IWorkingBeatmap beatmap, bool ignoreEnabled = false)
+        public bool StartPreview(IWorkingBeatmap beatmap, bool ignoreEnabled = false, bool preserveCurrentTrackPosition = false)
         {
             if (!EnabledBindable.Value && !ignoreEnabled)
             {
@@ -141,7 +141,7 @@ namespace osu.Game.EzOsuGame.Audio
             if (!previewHitSoundsEnabled && !previewStoryboardEnabled)
                 return false;
 
-            startEnhancedPreview(beatmap, playableBeatmap);
+            startEnhancedPreview(beatmap, playableBeatmap, preserveCurrentTrackPosition);
             return true;
         }
 
@@ -228,7 +228,7 @@ namespace osu.Game.EzOsuGame.Audio
             return false;
         }
 
-        private void startEnhancedPreview(IWorkingBeatmap beatmap, IBeatmap playableBeatmap)
+        private void startEnhancedPreview(IWorkingBeatmap beatmap, IBeatmap playableBeatmap, bool preserveCurrentTrackPosition)
         {
             try
             {
@@ -318,7 +318,12 @@ namespace osu.Game.EzOsuGame.Audio
 
                 sampleScheduler.ResetIndices(playback.PreviewStartTime);
 
-                currentTrack?.Seek(playback.PreviewStartTime);
+                bool preservePlayingMainAudio = preserveCurrentTrackPosition
+                                                && previewMainAudioAvailable
+                                                && currentTrack?.IsRunning == true;
+
+                if (!preservePlayingMainAudio)
+                    currentTrack?.Seek(playback.PreviewStartTime);
 
                 if (currentTrack != null)
                 {
