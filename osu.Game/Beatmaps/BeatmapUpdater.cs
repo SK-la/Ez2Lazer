@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Logging;
-using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
@@ -35,10 +34,9 @@ namespace osu.Game.Beatmaps
         private const int update_queue_request_concurrency = 4;
 
         private readonly ThreadedTaskScheduler updateScheduler = new ThreadedTaskScheduler(update_queue_request_concurrency, nameof(BeatmapUpdaterMetadataLookup));
-
         private readonly ThreadedTaskScheduler realtimeAnalysisScheduler = new ThreadedTaskScheduler(1, $"{nameof(BeatmapUpdater)}RealtimeAnalysis");
 
-        private readonly object realtimeAnalysisLock = new object();
+        private readonly Lock realtimeAnalysisLock = new Lock();
 
         private readonly Dictionary<Guid, RealtimeAnalysisBackfillRequest> realtimeAnalysisRequests = new Dictionary<Guid, RealtimeAnalysisBackfillRequest>();
 
@@ -47,7 +45,7 @@ namespace osu.Game.Beatmaps
                               EzAnalysisCache ezAnalysisCache,
                               EzChartSkillStore chartSkillStore,
                               IAPIProvider api,
-                              Storage storage)
+                              LocalCachedBeatmapMetadataSource localMetadataCache)
         {
             this.workingBeatmapCache = workingBeatmapCache;
             beatmapManager = workingBeatmapCache as BeatmapManager;
@@ -55,7 +53,7 @@ namespace osu.Game.Beatmaps
             this.ezAnalysisCache = ezAnalysisCache;
             this.chartSkillStore = chartSkillStore;
 
-            metadataLookup = new BeatmapUpdaterMetadataLookup(api, storage);
+            metadataLookup = new BeatmapUpdaterMetadataLookup(api, localMetadataCache);
         }
 
         public void Queue(Live<BeatmapSetInfo> beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)

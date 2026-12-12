@@ -64,6 +64,7 @@ using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
 using osu.Game.Utils;
@@ -197,6 +198,7 @@ namespace osu.Game.Screens.Select
         private Bindable<bool> configBackgroundBlur = null!;
         private Bindable<EzMaterialUiMode> materialUiMode = null!;
         private Bindable<bool> useEzBackground = null!;
+        private Bindable<bool> configUseResultsV2 = null!;
         private Bindable<bool> showConvertedBeatmaps = null!;
         private Bindable<KeySoundPreviewMode> keySoundPreview = null!;
         private EzPreviewTrackManager ezPreviewManager = null!;
@@ -413,6 +415,7 @@ namespace osu.Game.Screens.Select
             });
 
             keySoundPreview = ezConfig.GetBindable<KeySoundPreviewMode>(Ez2Setting.KeySoundPreviewMode);
+            configUseResultsV2 = config.GetBindable<bool>(OsuSetting.UseResultsV2);
             showConvertedBeatmaps = config.GetBindable<bool>(OsuSetting.ShowConvertedBeatmaps);
         }
 
@@ -1602,7 +1605,10 @@ namespace osu.Game.Screens.Select
                     Debug.Assert(Beatmap.Value.BeatmapInfo.Equals(score.BeatmapInfo));
                     Debug.Assert(Ruleset.Value.Equals(score.Ruleset));
 
-                    this.Push(new SoloResultsScreen(score));
+                    if (configUseResultsV2.Value)
+                        this.Push(new SoloResultsScreenV2(score));
+                    else
+                        this.Push(new SoloResultsScreen(score));
                     break;
 
                 case ScorePresentType.Gameplay:

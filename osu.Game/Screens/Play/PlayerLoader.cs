@@ -206,6 +206,8 @@ namespace osu.Game.Screens.Play
         public PlayerLoader(Func<Player> createPlayer)
         {
             this.createPlayer = createPlayer;
+
+            FooterContent.Value = ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
         }
 
         [BackgroundDependencyLoader]

@@ -90,6 +90,7 @@ using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
@@ -954,7 +955,10 @@ namespace osu.Game
                         break;
 
                     case ScorePresentType.Results:
-                        screen.Push(new SoloResultsScreen(databasedScore.ScoreInfo));
+                        if (LocalConfig.Get<bool>(OsuSetting.UseResultsV2))
+                            screen.Push(new SoloResultsScreenV2(databasedScore.ScoreInfo));
+                        else
+                            screen.Push(new SoloResultsScreen(databasedScore.ScoreInfo));
                         break;
                 }
             }, validScreens: validScreens);
@@ -1156,7 +1160,7 @@ namespace osu.Game
             if (API is APIAccess api)
                 api.PostNotification = n => Notifications.Post(n);
 
-            ScreenFooter.BackReceptor backReceptor;
+            ScreenFooter.InputReceptor inputReceptor;
 
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
 
@@ -1185,8 +1189,8 @@ namespace osu.Game
                             Origin = Anchor.Centre,
                             Children = new Drawable[]
                             {
-                                backReceptor = new ScreenFooter.BackReceptor(),
-                                // Footer / Mod 覆盖层位于 ScreenStack 之外，但必须共享相同的离屏缓冲区，以便 AcrylicBackdropDrawable 可以对歌曲选择界面进行采样。
+                                inputReceptor = new ScreenFooter.InputReceptor(),
+                                // Footer and mod overlays share the capture buffer so acrylic backdrops can sample the song select screen.
                                 materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
@@ -1211,9 +1215,8 @@ namespace osu.Game
                                             // Ensure the footer is displayed above any content and/or overlays.
                                             Depth = -1,
                                             RelativeSizeAxes = Axes.Both,
-                                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor)
+                                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
                                             {
-                                                // TODO: this is really really weird and should not exist.
                                                 RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
                                                 BackButtonPressed = handleBackButton
                                             },

@@ -38,7 +38,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
 
         private float lastMouseX;
 
-        public LocalisableString TooltipText
+        public new LocalisableString TooltipText
         {
             get
             {

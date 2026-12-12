@@ -141,7 +141,7 @@ namespace osu.Game.Database
         [Resolved]
         private EzSkillProvider skillProvider { get; set; } = null!;
 
-        private LocalCachedBeatmapMetadataSource localMetadataSource = null!;
+        private LocalCachedBeatmapMetadataSource localMetadataSource { get; set; } = null!;
 
         private readonly Lock ezRealmMetadataBackfillLock = new Lock();
         private bool ezRealmMetadataBackfillQueued;
@@ -590,8 +590,6 @@ namespace osu.Game.Database
                 markStartupProcessingFinished();
                 return;
             }
-
-            localMetadataSource = new LocalCachedBeatmapMetadataSource(storage);
 
             ProcessingTask = Task.Factory.StartNew(() =>
             {
@@ -1470,7 +1468,7 @@ namespace osu.Game.Database
                         return;
 
                     bool settleMissingPp = performanceCalculatorStatus
-                        != EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed;
+                                           != EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed;
 
                     if (performanceCalculatorStatus == EzAnalysisComputation.OfficialPerformanceCalculatorStatus.InitFailed)
                     {
