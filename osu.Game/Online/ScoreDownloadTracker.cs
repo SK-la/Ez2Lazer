@@ -46,12 +46,25 @@ namespace osu.Game.Online
             long legacyOnlineId = TrackedItem.LegacyOnlineID;
             string? hash = (TrackedItem as ScoreInfo)?.Hash;
 
-            realmSubscription = realm.RegisterForNotifications(r => r.All<ScoreInfo>().Where(s =>
-                ((hasLocalId && s.ID == id)
-                 || (s.OnlineID > 0 && s.OnlineID == onlineId)
-                 || (s.LegacyOnlineID > 0 && s.LegacyOnlineID == legacyOnlineId)
-                 || (!string.IsNullOrEmpty(s.Hash) && s.Hash == hash))
-                && !s.DeletePending), (items, _) =>
+            // Realm cannot translate the captured branch condition, so select the predicate before creating the query.
+            realmSubscription = realm.RegisterForNotifications(r =>
+            {
+                if (hasLocalId)
+                {
+                    return r.All<ScoreInfo>().Where(s =>
+                        (s.ID == id
+                         || s.OnlineID > 0 && s.OnlineID == onlineId
+                         || s.LegacyOnlineID > 0 && s.LegacyOnlineID == legacyOnlineId
+                         || !string.IsNullOrEmpty(s.Hash) && s.Hash == hash)
+                        && !s.DeletePending);
+                }
+
+                return r.All<ScoreInfo>().Where(s =>
+                    (s.OnlineID > 0 && s.OnlineID == onlineId
+                     || s.LegacyOnlineID > 0 && s.LegacyOnlineID == legacyOnlineId
+                     || !string.IsNullOrEmpty(s.Hash) && s.Hash == hash)
+                    && !s.DeletePending);
+            }, (items, _) =>
             {
                 if (items.Any(hasLocalReplay))
                     Schedule(() => UpdateState(DownloadState.LocallyAvailable));
