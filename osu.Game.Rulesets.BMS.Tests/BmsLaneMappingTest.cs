@@ -8,6 +8,15 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BmsLaneMappingTest
     {
+        [Test]
+        public void TestScratchMappingMatchesFarEdgesOfDpLayout()
+        {
+            Assert.That(BmsLaneMapping.ChannelToColumn(16), Is.EqualTo(0));
+            Assert.That(BmsLaneMapping.ChannelToColumn(26), Is.EqualTo(15));
+            Assert.That(BmsLaneMapping.ChannelToColumn(56), Is.EqualTo(0));
+            Assert.That(BmsLaneMapping.ChannelToColumn(66), Is.EqualTo(15));
+        }
+
         [TestCase(16, true)]
         [TestCase(56, true)]
         [TestCase(26, true)]
@@ -19,9 +28,16 @@ namespace osu.Game.Rulesets.BMS.Tests
         [TestCase(16, 0)]
         [TestCase(11, 1)]
         [TestCase(19, 7)]
-        [TestCase(26, 8)]
-        [TestCase(21, 9)]
-        [TestCase(29, 15)]
+        [TestCase(21, 8)]
+        [TestCase(25, 12)]
+        [TestCase(28, 13)]
+        [TestCase(29, 14)]
+        [TestCase(26, 15)]
+        [TestCase(61, 8)]
+        [TestCase(65, 12)]
+        [TestCase(68, 13)]
+        [TestCase(69, 14)]
+        [TestCase(66, 15)]
         [TestCase(999, 0)]
         public void TestChannelToColumnMapping(int channel, int expectedColumn) => Assert.That(BmsLaneMapping.ChannelToColumn(channel), Is.EqualTo(expectedColumn));
     }

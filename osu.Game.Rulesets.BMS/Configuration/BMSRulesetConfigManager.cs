@@ -26,6 +26,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.KeysoundVolume, 1.0, 0.0, 1.0, 0.01);
             SetDefault(BMSRulesetSetting.DpStageSpacing, 0.0, 0.0, 200.0, 1.0);
             SetDefault(BMSRulesetSetting.GameplayRoute, BMSGameplayRoute.ManiaCompatibility);
+            SetDefault(BMSRulesetSetting.BackbeatLibraryEnabled, false);
+            SetDefault(BMSRulesetSetting.BackbeatStoreDirectory, string.Empty);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -122,5 +124,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
         KeysoundVolume,
         DpStageSpacing,
         GameplayRoute,
+        BackbeatLibraryEnabled,
+        BackbeatStoreDirectory,
     }
 }

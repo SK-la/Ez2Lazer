@@ -47,10 +47,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             maniaBeatmap = ConvertToManiaBeatmap(source.Beatmap);
 
+            // The manager is needed even when preloading is disabled: note keysounds resolve lazily
+            // through BMSSkin / BMSExternalSampleSkin, and BmsPlayer drives the BGM timeline from it.
+            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath);
+
             if (preloadKeysounds)
             {
-                KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath);
-
                 if (!KeysoundManager.IsPrepared)
                 {
                     if (source.Beatmap is BMSBeatmap bmsBeatmap)
@@ -60,6 +62,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 }
 
                 BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
+            }
+            else if (source.Beatmap is BMSBeatmap bmsBeatmap)
+            {
+                KeysoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
             }
 
             if (maniaBeatmap.HitObjects.Count > 0)

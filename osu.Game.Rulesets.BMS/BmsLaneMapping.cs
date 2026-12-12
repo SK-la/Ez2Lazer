@@ -17,8 +17,7 @@ namespace osu.Game.Rulesets.BMS
         /// Map BMS measure channel to mania-style column index (decoder scheme).
         /// </summary>
         /// <remarks>
-        /// 1P: 11=1, 12=2, … 15=5, 16→scratch column 0, 18=6, 19=7 (7 keys + scratch left).
-        /// 2P: similar with base columns 9–15 for second deck.
+        /// 2P key lanes are 21-25, 28, 29; 2P scratch is 26 and is placed at the far-right DP lane.
         /// </remarks>
         public static int ChannelToColumn(int channel) => channel switch
         {
@@ -31,14 +30,14 @@ namespace osu.Game.Rulesets.BMS
             18 or 58 => 6,
             19 or 59 => 7,
 
-            26 or 66 => 8,
-            21 or 61 => 9,
-            22 or 62 => 10,
-            23 or 63 => 11,
-            24 or 64 => 12,
-            25 or 65 => 13,
-            28 or 68 => 14,
-            29 or 69 => 15,
+            21 or 61 => 8,
+            22 or 62 => 9,
+            23 or 63 => 10,
+            24 or 64 => 11,
+            25 or 65 => 12,
+            28 or 68 => 13,
+            29 or 69 => 14,
+            26 or 66 => 15,
 
             _ => 0,
         };

@@ -16,6 +16,7 @@ using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.Settings;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
@@ -42,6 +43,9 @@ namespace osu.Game.Rulesets.BMS.UI
         private SettingsNote cacheStatusNote = null!;
         private SettingsNote tablesHintNote = null!;
         private SettingsNote speedNote = null!;
+        private SettingsNote backbeatNote = null!;
+        private Bindable<bool> backbeatEnabled = null!;
+        private CancellationTokenSource? backbeatSyncCancellation;
         private Bindable<double>? maniaScrollSpeed;
         private Bindable<double>? maniaBaseSpeed;
         private Bindable<double>? maniaTimePerSpeed;
@@ -257,6 +261,20 @@ namespace osu.Game.Rulesets.BMS.UI
 
             speedNote.Current.Value = new SettingsNote.Data(BmsStrings.SETTINGS_MANIA_SCROLL_NOTE, SettingsNote.Type.Informational);
             tablesHintNote.Current.Value = new SettingsNote.Data(BmsStrings.SETTINGS_TABLES_HINT, SettingsNote.Type.Informational);
+
+            backbeatEnabled = bmsConfig.GetBindable<bool>(BMSRulesetSetting.BackbeatLibraryEnabled);
+            BackbeatContentService.SetManualStoreDirectory(bmsConfig.Get<string>(BMSRulesetSetting.BackbeatStoreDirectory));
+            backbeatNote.Current.Value = new SettingsNote.Data(
+                backbeatEnabled.Value ? BmsStrings.SETTINGS_BACKBEAT_LIBRARY_HINT : BmsStrings.Settings_BackbeatDisabled(),
+                SettingsNote.Type.Informational);
+            backbeatEnabled.BindValueChanged(change =>
+            {
+                if (change.NewValue)
+                    refreshBackbeatLibrary(force: false);
+                else
+                    removeBackbeatLibrary();
+            });
+
         }
 
         private IReadOnlyList<string> getConfiguredPaths() => bmsConfig.GetLibraryPaths();
@@ -357,8 +375,98 @@ namespace osu.Game.Rulesets.BMS.UI
 
             runner.PerformFromScreen(screen =>
             {
-                screen.Push(new BMSDirectorySelectScreen(bmsConfig, applyPathsAndScan));
+                screen.Push(new BMSDirectorySelectScreen(
+                    bmsConfig,
+                    applyPathsAndScan,
+                    setBackbeatEnabled,
+                    refreshBackbeatLibrary));
             }, new[] { typeof(MainMenu), typeof(OsuSongSelect) });
+        }
+
+        private void setBackbeatEnabled(bool enabled)
+        {
+            bmsConfig.SetValue(BMSRulesetSetting.BackbeatLibraryEnabled, enabled);
+        }
+
+        private void refreshBackbeatLibrary()
+        {
+            if (!bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+            {
+                notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.SETTINGS_BACKBEAT_ENABLE_FIRST.ToString() });
+                return;
+            }
+
+            refreshBackbeatLibrary(force: true);
+        }
+
+        private void refreshBackbeatLibrary(bool force)
+        {
+            if (!bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+                return;
+
+            if (!BackbeatContentService.TryGetStoreLocation(out _, out string? pathError))
+            {
+                notificationOverlay?.Post(new SimpleErrorNotification { Text = pathError ?? BmsStrings.SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND.ToString() });
+                return;
+            }
+
+            var notification = new ProgressNotification
+            {
+                Text = BmsStrings.SETTINGS_BACKBEAT_SYNCING,
+                CompletionText = BmsStrings.SETTINGS_BACKBEAT_SYNC_COMPLETE,
+                State = ProgressNotificationState.Active,
+                Progress = 0,
+            };
+            notificationOverlay?.Post(notification);
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var result = await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                        storage,
+                        realm,
+                        new BMSRuleset().RulesetInfo,
+                        BackbeatContentService.Instance,
+                        force,
+                        notification.CancellationToken,
+                        progress => Schedule(() => notification.Progress = (float)progress)).ConfigureAwait(false);
+
+                    Schedule(() =>
+                    {
+                        notification.Progress = 1;
+                        notification.State = ProgressNotificationState.Completed;
+                        if (IsLoaded)
+                            cacheStatusNote.Current.Value = new SettingsNote.Data(BmsStrings.Settings_BackbeatSynced(result.Total), SettingsNote.Type.Informational);
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Schedule(() =>
+                    {
+                        notification.State = ProgressNotificationState.Cancelled;
+                        notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_BackbeatSyncFailed(ex.Message) });
+                    });
+                }
+            });
+        }
+
+        private void removeBackbeatLibrary()
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Schedule(() => notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_BackbeatSyncFailed(ex.Message) }));
+                }
+            });
         }
 
         private void applyPathsAndScan(IReadOnlyList<string> paths)

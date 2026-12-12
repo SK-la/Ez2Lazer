@@ -13,6 +13,27 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// </summary>
     public static class BmsBeatmapAudioResolver
     {
+        /// <summary>
+        /// Resolves the keysound source for an externally hosted BMS set: either a Backbeat bundle
+        /// provider or the on-disk BMS folder.
+        /// </summary>
+        public static bool TryResolveContentSource(BeatmapSetInfo? beatmapSet, out string folder, out IBmsChartResourceProvider? provider)
+        {
+            folder = string.Empty;
+            provider = null;
+
+            if (beatmapSet == null || !beatmapSet.IsExternallyHosted)
+                return false;
+
+            if (BackbeatVirtualLibrary.TryGetBundleId(beatmapSet, out string bundleId))
+            {
+                provider = BackbeatContentService.Instance.TryOpenChart(bundleId);
+                return provider != null;
+            }
+
+            return BMSExternalPath.TryGetContentRoot(beatmapSet, out folder);
+        }
+
         public static BmsKeysoundManager? TryPrepare(IWorkingBeatmap workingBeatmap, AudioManager audioManager, bool preloadKeysounds)
         {
             BeatmapInfo? info = workingBeatmap.BeatmapInfo as BeatmapInfo;
@@ -23,25 +44,28 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (!string.Equals(info.Ruleset.ShortName, "bms", StringComparison.Ordinal))
                 return null;
 
-            if (!BMSExternalPath.TryGetContentRoot(info.BeatmapSet, out string folder))
+            if (!TryResolveContentSource(info.BeatmapSet, out string folder, out IBmsChartResourceProvider? provider))
                 return null;
 
-            var manager = new BmsKeysoundManager(audioManager, folder);
+            var manager = new BmsKeysoundManager(audioManager, folder, provider);
+            IBeatmap? beatmap = workingBeatmap.Beatmap;
+
+            if (beatmap is BMSBeatmap bmsBeatmap)
+            {
+                if (preloadKeysounds)
+                    manager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
+                else
+                    manager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
+
+                return manager;
+            }
 
             if (!preloadKeysounds)
                 return manager;
 
-            IBeatmap? beatmap = workingBeatmap.Beatmap;
-
             if (beatmap == null)
             {
                 manager.Prepare(Array.Empty<HitObject>());
-                return manager;
-            }
-
-            if (beatmap is BMSBeatmap bmsBeatmap)
-            {
-                manager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
                 return manager;
             }
 

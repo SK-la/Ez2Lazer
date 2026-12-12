@@ -9,6 +9,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Screens;
@@ -29,6 +30,18 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             IRenderer renderer,
             MusicController? musicController,
             INotificationOverlay? notifications)
+            => TryLaunchFromChart(screen, chartPath, chartCache, beatmapInfo, audioManager, renderer, musicController, notifications, null);
+
+        public static bool TryLaunchFromChart(
+            OsuScreen screen,
+            string chartPath,
+            BMSChartCache? chartCache,
+            BeatmapInfo? beatmapInfo,
+            AudioManager audioManager,
+            IRenderer renderer,
+            MusicController? musicController,
+            INotificationOverlay? notifications,
+            IBmsChartResourceProvider? resourceProvider)
         {
             if (string.IsNullOrEmpty(chartPath))
             {
@@ -42,7 +55,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             try
             {
                 BeatmapInfo? info = beatmapInfo?.Detach();
-                var workingBeatmap = new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, info);
+                var workingBeatmap = new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, info, resourceProvider, null);
 
                 Logger.Log(
                     $"[BMS] StartGame chart resolve: title={chartCache?.Title}, file={chartCache?.FileName}, path={chartPath}",
@@ -70,19 +83,35 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             MusicController? musicController,
             INotificationOverlay? notifications)
         {
-            if (!TryResolveSource(beatmapManager, beatmapInfo, out string chartPath, out BMSChartCache? chartCache))
+            if (!TryResolveSource(beatmapManager, beatmapInfo, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider))
             {
                 notifications?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_SOURCE_FILE_NOT_FOUND });
                 return false;
             }
 
-            return TryLaunchFromChart(screen, chartPath, chartCache, beatmapInfo, audioManager, renderer, musicController, notifications);
+            return TryLaunchFromChart(screen, chartPath, chartCache, beatmapInfo, audioManager, renderer, musicController, notifications, resourceProvider);
         }
 
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache)
+            => TryResolveSource(beatmapManager, info, out chartPath, out chartCache, out _);
+
+        public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
         {
             chartPath = string.Empty;
             chartCache = null;
+            resourceProvider = null;
+
+            if (BackbeatVirtualLibrary.TryGetBundleId(info.BeatmapSet, out string bundleId))
+            {
+                BackbeatBmsChart? chart = BackbeatContentService.Instance.TryOpenChart(bundleId);
+
+                if (chart == null)
+                    return false;
+
+                resourceProvider = chart;
+                chartPath = BackbeatVirtualLibrary.GetVirtualChartPath(bundleId, chart.Extension);
+                return true;
+            }
 
             if (tryResolveRealmExternalPath(info, out string realmPath))
                 chartPath = realmPath;

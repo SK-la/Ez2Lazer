@@ -657,6 +657,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             var result = new List<BmsBackgroundSoundEvent>();
 
+            // WAV definitions may legally appear after measure lines. Resolve channel references only
+            // after every header has been parsed so channel 01 does not silently lose early BGM events.
             var backgroundEvents = events
                                    .Where(e => isBackgroundSoundChannel(e.Channel))
                                    .OrderBy(e => e.Measure)
@@ -669,7 +671,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     continue;
 
                 double time = eventTimes[evt];
-                result.Add(new BmsBackgroundSoundEvent(time, wavFile));
+                result.Add(new BmsBackgroundSoundEvent(time, wavFile, evt.Channel == channel_bgm));
             }
 
             return result;

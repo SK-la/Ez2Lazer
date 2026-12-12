@@ -42,6 +42,37 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BmsBeatmapAudioResolver.TryPrepare(new TestWorkingBeatmap(info), null!, preloadKeysounds: false), Is.Null);
         }
 
+        [Test]
+        public void TestResolvesExternalFolderForDiskSet()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "ez2lazer-bms-resolver-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                var set = new BeatmapSetInfo
+                {
+                    HostingKind = BeatmapSetHostingKind.External,
+                    ExternalContentRoot = folder,
+                };
+
+                Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(set, out string resolvedFolder, out var provider), Is.True);
+                Assert.That(resolvedFolder, Is.EqualTo(folder));
+                Assert.That(provider, Is.Null);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
+        public void TestDoesNotResolveNonExternalSet()
+        {
+            Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(new BeatmapSetInfo(), out _, out _), Is.False);
+            Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(null, out _, out _), Is.False);
+        }
+
         private class TestWorkingBeatmap : WorkingBeatmap
         {
             public TestWorkingBeatmap(BeatmapInfo beatmapInfo)

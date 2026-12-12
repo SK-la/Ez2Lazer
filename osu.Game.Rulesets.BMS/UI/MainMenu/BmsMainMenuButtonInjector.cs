@@ -8,7 +8,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Game.Database;
+using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Menu;
 using osuTK.Graphics;
@@ -33,6 +38,8 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
     /// </summary>
     public partial class BmsMainMenuButtonInjector : Drawable
     {
+        private const string bms_log_prefix = "[BMS]";
+
         /// <summary>
         /// Factory for the screen that the injected "BMS Game" button pushes onto the screen stack.
         /// Returns a <see cref="BmsSoloSongSelect"/> — a <c>SoloSongSelect</c> derivative that reuses every
@@ -49,9 +56,26 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
         [Resolved(canBeNull: true)]
         private OsuGame? osuGame { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private Storage? storage { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private RealmAccess? realm { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private IRulesetConfigCache? rulesetConfigCache { get; set; }
+
+        /// <summary>
+        /// The icon hosting this injector is created in several places (toolbar, settings, cards); the
+        /// Backbeat refresh must only be scheduled once per process.
+        /// </summary>
+        private static bool backbeatSyncStarted;
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            ensureBackbeatLibrarySynced();
 
             if (osuGame == null)
                 return;
@@ -216,6 +240,59 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
             {
                 Logger.Log($"BMS main-menu injector: failed to push BMS song select screen: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
             }
+        }
+
+        /// <summary>
+        /// Repairs the Backbeat library projection in the background at game startup.
+        /// </summary>
+        /// <remarks>
+        /// Backbeat charts are usually browsed through the standard osu! song select, which never opens
+        /// <see cref="BmsSoloSongSelect"/> and therefore never runs its library sync. Without this, rows
+        /// projected by an older build keep their stale metadata (notably the key count / variant label).
+        /// The synchronizer scans each chart at most once: rows it has already projected carry a
+        /// <c>kcv2</c> tag and are skipped.
+        /// </remarks>
+        private void ensureBackbeatLibrarySynced()
+        {
+            if (backbeatSyncStarted)
+                return;
+
+            backbeatSyncStarted = true;
+
+            if (storage == null || realm == null || rulesetConfigCache == null)
+                return;
+
+            try
+            {
+                if (rulesetConfigCache.GetConfigFor(new BMSRuleset()) is not BMSRulesetConfigManager config
+                    || !config.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+                    return;
+            }
+            catch
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                        storage,
+                        realm,
+                        new BMSRuleset().RulesetInfo,
+                        BackbeatContentService.Instance,
+                        force: false,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"{bms_log_prefix} Backbeat startup sync failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                }
+            });
         }
     }
 }

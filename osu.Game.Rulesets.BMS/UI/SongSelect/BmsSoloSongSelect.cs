@@ -14,6 +14,7 @@ using osu.Game.Database;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
@@ -165,6 +166,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             ensureBeatmapInfoExistsInRealm();
             Scheduler.AddOnce(requestCarouselCriteriaRefresh);
+            ensureBackbeatLibrarySynced();
 
             Beatmap.BindValueChanged(_ => updatePreview(), true);
             Ruleset.BindValueChanged(onRulesetChanged);
@@ -333,12 +335,12 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             if (info == null || info.Ruleset.ShortName != "bms")
                 return;
 
-            if (!tryResolveBmsSource(info, out string chartPath, out var chartCache))
+            if (!tryResolveBmsSource(info, out string chartPath, out var chartCache, out var provider))
                 return;
 
             try
             {
-                var bmsWorking = new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache);
+                var bmsWorking = new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, provider != null ? info.Detach() : null, provider, null);
 
                 int previewTime = chartCache?.PreviewTime ?? -1;
                 previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
@@ -350,10 +352,46 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             }
         }
 
-        private bool tryResolveBmsSource(BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache) =>
-            BmsSongSelectPlayHelper.TryResolveSource(beatmapManager, info, out chartPath, out chartCache);
+        private bool tryResolveBmsSource(BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? provider) =>
+            BmsSongSelectPlayHelper.TryResolveSource(beatmapManager, info, out chartPath, out chartCache, out provider);
 
         private void syncConfiguredPaths() => bmsConfig?.ApplyResolvedLibraryPaths(beatmapManager);
+
+        private void ensureBackbeatLibrarySynced()
+        {
+            if (bmsConfig == null || !bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+                return;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var result = await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                        storage,
+                        realm,
+                        bmsRulesetInfo,
+                        BackbeatContentService.Instance,
+                        force: false,
+                        CancellationToken.None).ConfigureAwait(false);
+
+                    if (!result.Changed)
+                        return;
+
+                    Schedule(() =>
+                    {
+                        if (!this.IsCurrentScreen())
+                            return;
+
+                        ensureBeatmapInfoExistsInRealm();
+                        requestCarouselCriteriaRefresh();
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "[BMS] Backbeat auto sync failed");
+                }
+            });
+        }
 
         /// <summary>
         /// Re-run carousel filtering after Realm catalog changes without adding APIs to <see cref="FilterControl"/>.
