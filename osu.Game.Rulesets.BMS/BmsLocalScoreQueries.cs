@@ -34,6 +34,20 @@ namespace osu.Game.Rulesets.BMS
             });
         }
 
+        public static ScoreInfo? GetBestLocalScoreForBeatmapId(RealmAccess realm, Guid beatmapId)
+        {
+            return realm.Run(r =>
+            {
+                BeatmapInfo? beatmap = r.Find<BeatmapInfo>(beatmapId);
+                ScoreInfo? best = beatmap?.Scores
+                                         .Where(score => !score.DeletePending)
+                                         .OrderByDescending(score => score.TotalScore)
+                                         .FirstOrDefault();
+
+                return best?.Detach();
+            });
+        }
+
         public static List<ScoreInfo> GetTopLocalScores(RealmAccess realm, string beatmapMd5, int take = 5)
         {
             if (string.IsNullOrEmpty(beatmapMd5))

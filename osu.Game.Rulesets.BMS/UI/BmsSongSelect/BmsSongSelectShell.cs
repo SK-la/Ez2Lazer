@@ -8,11 +8,14 @@ using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Scoring;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -33,12 +36,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly OsuSpriteText statusText;
         private readonly OsuSpriteText detailTitle;
         private readonly OsuSpriteText detailMeta;
+        private readonly OsuTabControl<BmsLibrarySourceMode> librarySourceTabs;
         private readonly FillFlowContainer sourceFlow;
         private readonly FillFlowContainer listFlow;
         private readonly FillFlowContainer difficultyFlow;
         private readonly Container sourcePanel;
         private readonly Container listPanel;
         private readonly Container detailPanel;
+        private bool rebindingSource;
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {
@@ -87,8 +92,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                     new Container
                     {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                        Position = new Vector2(12, 64),
+                        Size = new Vector2(180, 24),
+                        Child = librarySourceTabs = new OsuTabControl<BmsLibrarySourceMode>
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Items = new[] { BmsLibrarySourceMode.Local, BmsLibrarySourceMode.Backbeat },
+                        },
+                    },
+                    new Container
+                    {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 64, Horizontal = 12, Bottom = 12 },
+                        Padding = new MarginPadding { Top = 94, Horizontal = 12, Bottom = 12 },
                         Children = new Drawable[]
                         {
                             sourcePanel = createPane(source_width, Anchor.TopLeft, out sourceFlow),
@@ -170,6 +187,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
 
             navigator.Changed += refresh;
+            librarySourceTabs.Current.BindValueChanged(change =>
+            {
+                if (!rebindingSource && change.NewValue != context.LibrarySourceMode)
+                    LibrarySourceChanged?.Invoke(change.NewValue);
+            });
             refresh();
         }
 
@@ -178,6 +200,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.Changed -= refresh;
             navigator = newNavigator;
             context = newContext;
+            rebindingSource = true;
+            librarySourceTabs.Current.Value = newContext.LibrarySourceMode;
+            rebindingSource = false;
             navigator.Changed += refresh;
             refresh();
         }
@@ -310,6 +335,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public event Action? RequestOpenDownload;
 
+        public event Action<BmsLibrarySourceMode>? LibrarySourceChanged;
+
         private void updateDetail(BmsBar? bar)
         {
             if (bar == null)
@@ -337,12 +364,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         record.StarRating ?? 0);
                 }
 
-                detailMeta.Text = string.Join("  ·  ",
+                ScoreInfo? bestScore = selectedDiff.Summary.Source is { Kind: BmsChartSourceKind.Backbeat }
+                    ? BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, selectedDiff.BeatmapId)
+                    : null;
+                string scoreLine = bestScore == null ? string.Empty : $"Score {bestScore.Accuracy:P2}";
+
+                detailMeta.Text = string.Join("  ·  ", new[]
+                {
                     c.Artist,
-                    $"Lv.{c.PlayLevel} {c.KeyCount}K",
-                    $"BPM {c.Bpm:0.#}",
+                    c.PlayLevel > 0 ? $"Lv.{c.PlayLevel}" : string.Empty,
+                    c.KeyCount > 0 ? $"{c.KeyCount}K" : string.Empty,
+                    c.Bpm > 0 ? $"BPM {c.Bpm:0.#}" : string.Empty,
                     $"Lamp {context.LampStore.GetLamp(selectedDiff.BeatmapId)}",
-                    analyticsLine);
+                    scoreLine,
+                    analyticsLine,
+                }.Where(value => !string.IsNullOrWhiteSpace(value)));
                 return;
             }
 
@@ -402,7 +438,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (bar is BmsSongBar song)
             {
-                level = song.Summary.PlayLevel.ToString();
+                level = song.Summary.PlayLevel > 0 ? song.Summary.PlayLevel.ToString() : string.Empty;
                 artist = song.Summary.Artist;
                 title = string.IsNullOrWhiteSpace(song.Summary.Title) ? song.Summary.FileName : song.Summary.Title;
                 lamp = lampGlyph(context.LampStore.GetLamp(song.BeatmapId));

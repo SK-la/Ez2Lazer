@@ -2,16 +2,34 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Database;
+using osu.Framework.Localisation;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
+    public enum BmsLibrarySourceMode
+    {
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.BACKBEAT_SOURCE_LOCAL))]
+        Local,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.BACKBEAT_SOURCE_BACKBEAT))]
+        Backbeat,
+    }
+
     public sealed class BmsBarContext
     {
         public required BMSBeatmapManager BeatmapManager { get; init; }
+
+        internal BmsBackbeatStoreRepository? BackbeatStore { get; init; }
+
+        public BmsLibrarySourceMode LibrarySourceMode { get; init; }
+
+        public string ListFilterText { get; internal set; } = string.Empty;
 
         public required BmsFolderTree FolderTree { get; init; }
 

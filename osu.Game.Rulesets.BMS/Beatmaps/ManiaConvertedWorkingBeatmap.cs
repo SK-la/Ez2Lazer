@@ -46,21 +46,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             this.audioManager = audioManager;
 
             maniaBeatmap = ConvertToManiaBeatmap(source.Beatmap);
-
-            if (preloadKeysounds)
-            {
-                KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath);
-
-                if (!KeysoundManager.IsPrepared)
-                {
-                    if (source.Beatmap is BMSBeatmap bmsBeatmap)
-                        KeysoundManager.Prepare(maniaBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
-                    else
-                        KeysoundManager.Prepare(maniaBeatmap.HitObjects);
-                }
-
-                BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
-            }
+            source.PrepareAudio(preloadKeysounds);
+            KeysoundManager = source.KeysoundManager;
 
             if (maniaBeatmap.HitObjects.Count > 0)
                 beatmapLength = maniaBeatmap.HitObjects.Max(h => h.GetEndTime()) + 2000;

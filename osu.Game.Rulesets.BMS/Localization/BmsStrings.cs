@@ -26,6 +26,28 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_OPEN_PATH_WIZARD = new BmsLocalizationManager.BmsLocalisableString("打开 BMS 曲库设置向导", "Open BMS library path wizard");
 
+        public static readonly LocalisableString SETTINGS_SELECT_BACKBEAT_STORE = new BmsLocalizationManager.BmsLocalisableString("选择 Backbeat 曲库", "Select Backbeat store");
+
+        public static readonly LocalisableString BACKBEAT_STORE_TITLE = new BmsLocalizationManager.BmsLocalisableString("选择 Backbeat store 文件夹", "Select Backbeat store folder");
+
+        public static readonly LocalisableString BACKBEAT_STORE_HINT = new BmsLocalizationManager.BmsLocalisableString("选择同时包含 backbeat.db 和 .assets 的 Backbeat store 文件夹。", "Select the Backbeat store folder containing backbeat.db and .assets.");
+
+        public static readonly LocalisableString BACKBEAT_STORE_INVALID = new BmsLocalizationManager.BmsLocalisableString("所选文件夹中没有 backbeat.db。", "The selected folder does not contain backbeat.db.");
+
+        public static readonly LocalisableString BACKBEAT_STORE_SAVED = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库路径已保存。", "Backbeat store path saved.");
+
+        public static readonly LocalisableString BACKBEAT_SOURCE_NOT_CONFIGURED = new BmsLocalizationManager.BmsLocalisableString("请先在 BMS 设置中选择 Backbeat 曲库。", "Select a Backbeat store in BMS settings first.");
+
+        public static readonly LocalisableString BACKBEAT_SOURCE_EMPTY = new BmsLocalizationManager.BmsLocalisableString("Backbeat store 中没有已安装的 BMS 谱面。", "No installed BMS charts were found in the Backbeat store.");
+
+        public static readonly LocalisableString BACKBEAT_TABLES_EMPTY = new BmsLocalizationManager.BmsLocalisableString("Backbeat store 中没有已安装的难度表。", "No installed difficulty tables were found in the Backbeat store.");
+
+        public static readonly LocalisableString BACKBEAT_SOURCE_LOCAL = new BmsLocalizationManager.BmsLocalisableString("本地", "Local");
+
+        public static readonly LocalisableString BACKBEAT_SOURCE_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("Backbeat", "Backbeat");
+
+        public static readonly LocalisableString BACKBEAT_STORE_MISSING = new BmsLocalizationManager.BmsLocalisableString("未配置 Backbeat store", "Backbeat store is not configured");
+
         public static readonly LocalisableString SETTINGS_AUTO_PRELOAD_KEYSOUNDS = new BmsLocalizationManager.BmsLocalisableString("自动预加载 Key-sound", "Auto-preload key sounds");
 
         public static readonly LocalisableString SETTINGS_KEY_SOUND_VOLUME = new BmsLocalizationManager.BmsLocalisableString("Key-sound 音量", "Key sound volume");

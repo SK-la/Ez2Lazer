@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
@@ -90,6 +91,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void SetListFilter(string text)
         {
             listFilterText = text.Trim();
+            context.ListFilterText = listFilterText;
 
             if (ActiveLevel != null || currentDirectory != null)
                 refreshList();
@@ -111,7 +113,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 searchHistory.RemoveRange(8, searchHistory.Count - 8);
 
             context.SearchHistory = searchHistory.ToList();
-            openDirectory(new BmsSearchBar(query), BmsSongSelectSourceKind.Search);
+            BmsDirectoryBar searchBar = context.LibrarySourceMode == BmsLibrarySourceMode.Backbeat
+                ? new BmsBackbeatLibraryBar(query)
+                : new BmsSearchBar(query);
+            openDirectory(searchBar, BmsSongSelectSourceKind.Search);
         }
 
         public void MoveSource(int delta)
@@ -197,6 +202,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             switch (bar)
             {
+                case BmsBackbeatTableBar backbeatTable:
+                    if (backbeatTable.LoadTable() is { } backbeatTableData)
+                        openTable(new BmsTableBar(backbeatTableData));
+                    break;
+
                 case BmsTableBar table:
                     openTable(table);
                     break;
@@ -268,7 +278,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (ActiveTable != null || currentDirectory != null)
             {
                 Reset();
-                return;
             }
         }
 
@@ -382,14 +391,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             IReadOnlyList<BmsBar> children = dir.GetChildren(context);
             IEnumerable<BmsBar> filtered = children;
+            bool serverFiltered = dir is BmsBackbeatLibraryBar or BmsBackbeatLibraryPageBar;
 
-            if (!string.IsNullOrEmpty(listFilterText)
-                && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))
+            if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
+                                && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
-            else if (!string.IsNullOrEmpty(listFilterText)
-                     && SourceKind is BmsSongSelectSourceKind.Folder or BmsSongSelectSourceKind.Filter or BmsSongSelectSourceKind.Search)
+            else if (!serverFiltered && !string.IsNullOrEmpty(listFilterText)
+                                     && SourceKind is BmsSongSelectSourceKind.Folder or BmsSongSelectSourceKind.Filter or BmsSongSelectSourceKind.Search)
             {
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
@@ -406,12 +416,54 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void rebuildSourceRoot()
         {
+            if (context.LibrarySourceMode == BmsLibrarySourceMode.Backbeat)
+            {
+                var backbeatBars = new List<BmsBar>();
+
+                if (context.BackbeatStore == null)
+                {
+                    backbeatBars.Add(new BmsPlaceholderHintBar(BmsStrings.BACKBEAT_STORE_MISSING.ToString()));
+                }
+                else
+                {
+                    backbeatBars.Add(new BmsSectionLabelBar("── 已安装谱面 ──"));
+                    backbeatBars.Add(new BmsBackbeatLibraryBar());
+                }
+
+                backbeatBars.Add(new BmsSectionLabelBar("── 难度表 ──"));
+                IReadOnlyList<BmsBar> backbeatTables = tableProvider.GetTables();
+
+                if (backbeatTables.Count == 0)
+                    backbeatBars.Add(new BmsPlaceholderHintBar(BmsStrings.BACKBEAT_TABLES_EMPTY.ToString()));
+                else
+                    backbeatBars.AddRange(backbeatTables);
+
+                if (context.BackbeatStore is { } store)
+                {
+                    if (store.GetPackUrls().Count > 0)
+                    {
+                        backbeatBars.Add(new BmsSectionLabelBar("── Packs ──"));
+                        backbeatBars.Add(new BmsBackbeatCollectionListBar(BmsBackbeatCollectionKind.Pack));
+                    }
+
+                    if (store.GetCourseUrls().Count > 0)
+                    {
+                        backbeatBars.Add(new BmsSectionLabelBar("── Courses ──"));
+                        backbeatBars.Add(new BmsBackbeatCollectionListBar(BmsBackbeatCollectionKind.Course));
+                    }
+                }
+
+                SourceBars = backbeatBars;
+                SourceIndex = findNearestSelectable(SourceBars, SourceIndex);
+                return;
+            }
+
             var bars = new List<BmsBar>
             {
                 new BmsSectionLabelBar("── 难度表 ──"),
             };
 
-            var tables = tableProvider.GetTables();
+            IReadOnlyList<BmsBar> tables = tableProvider.GetTables();
 
             if (tables.Count == 0)
                 bars.Add(new BmsPlaceholderHintBar("将 .bmt/.json 放入 EzBMS/tables，或使用「添加表 URL」"));
@@ -479,9 +531,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private static BmsSongSelectSourceKind inferSourceKind(BmsDirectoryBar dir) => dir switch
         {
+            BmsBackbeatTableBar => BmsSongSelectSourceKind.Table,
             BmsTableBar => BmsSongSelectSourceKind.Table,
             BmsHashBar => BmsSongSelectSourceKind.TableLevel,
-            BmsSearchBar => BmsSongSelectSourceKind.Search,
+            BmsSearchBar or BmsBackbeatLibraryBar => BmsSongSelectSourceKind.Search,
             BmsFolderBar => BmsSongSelectSourceKind.Folder,
             _ => BmsSongSelectSourceKind.Filter,
         };

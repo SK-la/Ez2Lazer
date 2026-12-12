@@ -12,12 +12,14 @@ using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -51,6 +53,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsDifficultyTableStore tableStore = null!;
 
         private BMSRulesetConfigManager? bmsConfig;
+        private BmsBackbeatStoreRepository? backbeatStore;
+        private long backbeatRevision = -1;
+        private BmsLibrarySourceMode librarySourceMode;
 
         private BmsLampSqliteRepository? lampRepository;
         private BmsAnalyticsSqliteRepository? analyticsRepository;
@@ -110,6 +115,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 bmsConfig = config;
                 bmsConfig.ApplyResolvedLibraryPaths(beatmapManager = BMSBeatmapManager.GetShared(storage));
+                loadBackbeatStore();
             }
             else
             {
@@ -125,7 +131,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             filterSync = new BmsFilterDatabaseSync(BmsStoragePaths.GetFilterDatabasePath(storage));
 
             rebuildBarContext();
-            navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
+            navigator = new BmsSongSelectNavigator(barContext, createTableProvider());
             navigator.Reset();
 
             InternalChild = new Container
@@ -162,6 +168,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             shell.RequestPlay += tryStartSelectedChart;
             shell.RequestOpenDownload += openSelectedChartDownload;
+            shell.LibrarySourceChanged += changeLibrarySource;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
         }
@@ -197,7 +204,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.OnResuming(e);
             stopGlobalMusic();
-            onSelectionChanged();
+
+            if (librarySourceMode == BmsLibrarySourceMode.Backbeat)
+                refreshBackbeatLibrary(force: false);
+            else
+                onSelectionChanged();
         }
 
         public override bool OnBackButton() => navigator.TryGoBack();
@@ -327,6 +338,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             try
             {
+                if (song.Summary.Source is { Kind: BmsChartSourceKind.Backbeat } backbeatSource)
+                {
+                    if (backbeatStore == null)
+                    {
+                        chartBackground.ClearChart();
+                        return;
+                    }
+
+                    var backbeatWorking = new BMSWorkingBeatmap(backbeatSource, backbeatStore, audioManager, renderer);
+                    chartBackground.SetFromWorking(backbeatWorking);
+                    previewPlayer.OverridePreviewStartTime = 0;
+                    previewPlayer.StartPreview(backbeatWorking);
+                    return;
+                }
+
                 if (!beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chart))
                 {
                     chartBackground.ClearChart();
@@ -359,12 +385,87 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             previewPlayer.StopPreview();
             cancelBackgroundWork();
 
+            if (song.Summary.Source is { Kind: BmsChartSourceKind.Backbeat } backbeatSource)
+            {
+                if (backbeatStore == null)
+                {
+                    notifications?.Post(new SimpleNotification { Text = BmsStrings.BACKBEAT_SOURCE_NOT_CONFIGURED });
+                    return;
+                }
+
+                try
+                {
+                    string chartMd5 = backbeatStore.GetChartMd5(backbeatSource.BundleId!);
+                    BeatmapInfo beatmapInfo = BmsBackbeatRealmBeatmapStore.Ensure(realm, song.Summary, bmsRulesetInfo, chartMd5);
+                    BmsSongSelectPlayHelper.TryLaunchFromBackbeat(this, song.Summary, backbeatStore, beatmapInfo, audioManager, renderer, musicController, notifications);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "[BMS] Backbeat chart launch failed");
+                    notifications?.Post(new SimpleNotification { Text = BmsStrings.SongSelect_LoadBeatmapFailed(ex.Message) });
+                }
+
+                return;
+            }
+
             if (beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chart))
                 BmsSongSelectPlayHelper.TryLaunchFromChart(this, chart.FullPath, chart, null, audioManager, renderer, musicController, notifications);
         }
 
+        private void changeLibrarySource(BmsLibrarySourceMode source)
+        {
+            if (librarySourceMode == source)
+                return;
+
+            librarySourceMode = source;
+            previewPlayer.StopPreview();
+            rebuildNavigator();
+        }
+
+        private void rebuildNavigator()
+        {
+            navigator.Changed -= onSelectionChanged;
+            rebuildBarContext();
+            navigator = new BmsSongSelectNavigator(barContext, createTableProvider());
+            navigator.Changed += onSelectionChanged;
+            shell.Rebind(navigator, barContext);
+            navigator.Reset();
+        }
+
+        private void refreshBackbeatLibrary(bool force)
+        {
+            if (backbeatStore == null)
+                return;
+
+            try
+            {
+                long currentRevision = backbeatStore.Revision;
+
+                if (!force && currentRevision == backbeatRevision)
+                {
+                    onSelectionChanged();
+                    return;
+                }
+
+                backbeatRevision = currentRevision;
+                previewPlayer.StopPreview();
+                rebuildNavigator();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] Failed to refresh Backbeat library");
+                notifications?.Post(new SimpleNotification { Text = BmsStrings.SongSelect_RefreshFailed(ex.Message) });
+            }
+        }
+
         private void refreshLibrary()
         {
+            if (librarySourceMode == BmsLibrarySourceMode.Backbeat)
+            {
+                refreshBackbeatLibrary(force: true);
+                return;
+            }
+
             syncConfiguredPaths();
             screenWorkCts?.Cancel();
             screenWorkCts?.Dispose();
@@ -382,14 +483,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     if (!this.IsCurrentScreen())
                         return;
 
-                    navigator.Changed -= onSelectionChanged;
-                    rebuildBarContext();
                     tableStore.Invalidate();
-                    navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
-                    navigator.Changed += onSelectionChanged;
-                    shell.Rebind(navigator, barContext);
+                    rebuildNavigator();
                     refreshFilterDatabase();
-                    navigator.Reset();
                 },
                 screenWorkCts.Token);
         }
@@ -584,6 +680,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             shell.RequestPlay -= tryStartSelectedChart;
             shell.RequestOpenDownload -= openSelectedChartDownload;
+            shell.LibrarySourceChanged -= changeLibrarySource;
         }
 
         private void rebuildBarContext()
@@ -602,7 +699,42 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Analytics = analyticsRepository ?? new BmsAnalyticsSqliteRepository(BmsStoragePaths.GetAnalyticsDatabasePath(storage)),
                 LampStore = lampStore,
                 Realm = realm,
+                BackbeatStore = backbeatStore,
+                LibrarySourceMode = librarySourceMode,
             };
+        }
+
+        private IBmsDifficultyTableProvider createTableProvider()
+        {
+            if (librarySourceMode == BmsLibrarySourceMode.Backbeat)
+            {
+                return backbeatStore != null
+                    ? new BmsBackbeatDifficultyTableRegistry(backbeatStore)
+                    : new BmsEmptyDifficultyTableProvider();
+            }
+
+            return new BmsDifficultyTableRegistry(tableStore);
+        }
+
+        private void loadBackbeatStore()
+        {
+            if (bmsConfig == null)
+                return;
+
+            string path = bmsConfig.Get<string>(BMSRulesetSetting.BackbeatStorePath);
+
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
+            try
+            {
+                backbeatStore = BmsBackbeatStoreRepository.GetShared(path);
+                backbeatRevision = backbeatStore.Revision;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[BMS] Failed to open Backbeat store '{path}': {ex.Message}", LoggingTarget.Database, LogLevel.Important);
+            }
         }
 
         private void syncConfiguredPaths() => bmsConfig?.ApplyResolvedLibraryPaths(beatmapManager);

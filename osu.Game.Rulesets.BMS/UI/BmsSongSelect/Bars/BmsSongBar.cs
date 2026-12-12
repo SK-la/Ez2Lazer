@@ -17,7 +17,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         {
             Summary = summary;
             Title = string.IsNullOrWhiteSpace(summary.Title) ? summary.FileName : summary.Title;
-            Subtitle = $"{summary.Artist} / Lv.{summary.PlayLevel} / {summary.KeyCount}K";
+            Subtitle = string.Join(" / ", new[]
+            {
+                summary.Artist,
+                summary.PlayLevel > 0 ? $"Lv.{summary.PlayLevel}" : string.Empty,
+                summary.KeyCount > 0 ? $"{summary.KeyCount}K" : string.Empty,
+            }.Where(value => !string.IsNullOrWhiteSpace(value)));
         }
 
         public override string Title { get; }
