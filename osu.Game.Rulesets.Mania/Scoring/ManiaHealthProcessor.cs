@@ -1,17 +1,19 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Screens.Play;
 
 namespace osu.Game.Rulesets.Mania.Scoring
 {
-    public partial class ManiaHealthProcessor : LegacyDrainingHealthProcessor
+    public partial class ManiaHealthProcessor : LegacyDrainingHealthProcessor, Player.IEzGameplaySnapshotConsumer
     {
         /// <summary>
         /// 本局冻结算式下的血量模式。未注入（无头 / 非 gameplay 路径）时按 <see cref="EzEnumHealthMode.Lazer"/> 处理。
@@ -21,6 +23,11 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// static 会让后建的那个（甚至根本没建 Mania 处理器的 BMS 局）读到上一局的遗留值。
         /// </remarks>
         public EzEnumHealthMode ActiveHealthMode { get; private set; } = EzEnumHealthMode.Lazer;
+
+        /// <summary>
+        /// 本局是否启用段位（Dan）扣血表：与 <see cref="ActiveHealthMode"/> 独立记录，当前仅 IIDX_HD 有专属 Dan 行。
+        /// </summary>
+        public bool ActiveDanHealthMode { get; private set; }
 
         private int row = HealthModeHelper.GetRow(EzEnumHealthMode.Lazer);
 
@@ -41,11 +48,17 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// 注入血量档。无头路径（成绩图表用同一份 replay 推演血量）直接调用，不读全局配置。
         /// </summary>
         /// <remarks>必须在 <see cref="JudgementProcessor.ApplyBeatmap"/> 之前调用。</remarks>
-        internal void SetActiveHealthMode(EzEnumHealthMode healthMode)
+        internal void SetActiveHealthMode(EzEnumHealthMode healthMode, bool danHealthMode = false)
         {
             ActiveHealthMode = healthMode;
-            row = HealthModeHelper.GetRow(healthMode);
+            ActiveDanHealthMode = danHealthMode;
+            row = HealthModeHelper.GetRow(healthMode, danHealthMode);
         }
+
+        // [Ez] Player 注入的快照覆盖 ApplyEzGameplayEnvironment 刚读入的全局血量档：
+        // Player 在全局读取之后、ApplyBeatmap 之前完成转发。
+        void Player.IEzGameplaySnapshotConsumer.ApplyEzGameplayEnvironmentSnapshot(GameplayEnvironment snapshot)
+            => SetActiveHealthMode(snapshot.HealthMode, snapshot.DanHealthMode);
 
         protected override double ComputeDrainRate()
         {

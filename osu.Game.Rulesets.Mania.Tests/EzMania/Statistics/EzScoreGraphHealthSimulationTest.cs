@@ -37,6 +37,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Statistics
                 Assert.That(HealthModeHelper.GetRow(EzEnumHealthMode.IIDX_HD), Is.EqualTo(5));
                 Assert.That(HealthModeHelper.GetRow(EzEnumHealthMode.LR2_HD), Is.EqualTo(6));
                 Assert.That(HealthModeHelper.GetRow(EzEnumHealthMode.Raja_HD), Is.EqualTo(7));
+                Assert.That(HealthModeHelper.GetRow(EzEnumHealthMode.IIDX_HD, true), Is.EqualTo(8));
+                Assert.That(HealthModeHelper.GetRow(EzEnumHealthMode.LR2_HD, true), Is.EqualTo(6));
             });
         }
 
@@ -79,6 +81,25 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Statistics
         }
 
         [Test]
+        public void TestIIDXDanUsesDanRowInSimulation()
+        {
+            var beatmap = createBeatmap(10);
+            var events = new[]
+            {
+                createEvent(beatmap.HitObjects[0], HitResult.Miss),
+                createEvent(beatmap.HitObjects[1], HitResult.Good),
+                createEvent(beatmap.HitObjects[2], HitResult.Meh),
+                createEvent(beatmap.HitObjects[3], HitResult.Poor),
+            };
+            var health = simulate(beatmap, EzEnumHealthMode.IIDX_HD, events, danHealthMode: true);
+            // IIDX Dan 表：Miss -2.5%、Good +0.04%、Meh -1.5%、Poor(KPoor) -1.5%。
+            Assert.That(health[0], Is.EqualTo(0.975).Within(1e-6));
+            Assert.That(health[1], Is.EqualTo(0.9754).Within(1e-6));
+            Assert.That(health[2], Is.EqualTo(0.9604).Within(1e-6));
+            Assert.That(health[3], Is.EqualTo(0.9454).Within(1e-6));
+        }
+
+        [Test]
         public void TestPassingRunDoesNotBottomOut()
         {
             // 1000 note / 20 miss 的 Lazer 成绩：游戏内接近满血，曲线不能被画到见底。
@@ -90,8 +111,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Statistics
             Assert.That(health.Min(), Is.GreaterThan(0.9));
         }
 
-        private static IReadOnlyList<float> simulate(IBeatmap beatmap, EzEnumHealthMode healthMode, IReadOnlyList<HitEvent> events)
-            => EzScoreGraphMania.SimulateHealth(beatmap, healthMode, events, e => e.Result);
+        private static IReadOnlyList<float> simulate(IBeatmap beatmap, EzEnumHealthMode healthMode, IReadOnlyList<HitEvent> events, bool danHealthMode = false)
+            => EzScoreGraphMania.SimulateHealth(beatmap, healthMode, events, e => e.Result, danHealthMode);
 
         private static HitEvent createEvent(HitObject hitObject, HitResult result) => new HitEvent(0, 1, result, hitObject, null, null);
 

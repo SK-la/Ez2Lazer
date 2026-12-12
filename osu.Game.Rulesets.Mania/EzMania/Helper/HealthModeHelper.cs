@@ -28,6 +28,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
             { 0.0016, 0.0016, 0.0000, 0, -0.05, -0.09, -0.05 }, // IIDX
             { 0.0010, 0.0010, 0.0005, 0, -0.06, -0.10, -0.02 }, // LR2 Hard
             { 0.0015, 0.0012, 0.0003, 0, -0.05, -0.10, -0.05 }, // raja Hard
+            // Kool   Cool   Good        Bad    Poor   KPoor
+            { 0.0016, 0.0016, 0.0004, 0, -0.015, -0.025, -0.015 }, // IIDX Dan
         };
 
         /// <summary>
@@ -35,15 +37,16 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
         /// </summary>
         /// <remarks>
         /// 枚举值不是行号：Mania 私有档编码为 31+，必须显式映射，不能把枚举强转当作行号。
+        /// Dan 模式当前仅 IIDX_HD 有专属行（8），其余档回退各自常规行，后续 LR2 / Raja 段位规则直接补行。
         /// </remarks>
-        public static int GetRow(EzEnumHealthMode healthMode) => healthMode switch
+        public static int GetRow(EzEnumHealthMode healthMode, bool danHealthMode = false) => healthMode switch
         {
             EzEnumHealthMode.StableClassic => 1,
             EzEnumHealthMode.O2JamEasy => 1,
             EzEnumHealthMode.O2JamNormal => 2,
             EzEnumHealthMode.O2JamHard => 3,
             EzEnumHealthMode.Ez2Ac => 4,
-            EzEnumHealthMode.IIDX_HD => 5,
+            EzEnumHealthMode.IIDX_HD => danHealthMode ? 8 : 5,
             EzEnumHealthMode.LR2_HD => 6,
             EzEnumHealthMode.Raja_HD => 7,
             _ => 0,

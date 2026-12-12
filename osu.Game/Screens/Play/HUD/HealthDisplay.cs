@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -68,7 +68,11 @@ namespace osu.Game.Screens.Play.HUD
 
             initialHealthValue = health.Value;
 
-            if (PlayInitialIncreaseAnimation)
+            // [Ez] Course 等模式残血开局：血量在入局时已被钉到非满值，跳过从 0 充能的开场动画，
+            // 初始 Current 直接对齐当前血量；满血开局的常规游玩路径保持上游行为不变。
+            if (PlayInitialIncreaseAnimation && health.Value < 1)
+                Current.Value = health.Value;
+            else if (PlayInitialIncreaseAnimation)
                 startInitialAnimation();
             else
                 Current.Value = health.Value;
