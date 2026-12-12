@@ -7,6 +7,9 @@ import zipfile
 import hashlib
 import platform
 import re
+import json
+import stat
+import tempfile
 from datetime import datetime
 
 VELOPACK_TOOL_VERSION = '1.2.161'
@@ -195,7 +198,7 @@ def _snapshot_files_by_pattern(root_dir: str, patterns: tuple[str, ...]) -> dict
     return snapshot
 
 
-def zip_folder(src_dir: str, zip_path: str):
+def zip_folder(src_dir: str, zip_path: str, executable_paths: set[str] | None = None):
     """Create a deterministic zip of src_dir at zip_path.
 
     Determinism achieved by:
@@ -207,6 +210,7 @@ def zip_folder(src_dir: str, zip_path: str):
         os.remove(zip_path)
 
     FIXED_DATETIME = (1980, 1, 1, 0, 0, 0)  # year >= 1980 required by zip spec
+    executable_paths = {path.replace('\\', '/') for path in (executable_paths or set())}
 
     def _iter_files(root_dir):
         for root, dirs, files in os.walk(root_dir):
@@ -224,11 +228,16 @@ def zip_folder(src_dir: str, zip_path: str):
         for full, arcname in _iter_files(src_dir):
             zi = zipfile.ZipInfo(arcname)
             zi.date_time = FIXED_DATETIME
-            # Preserve source mode so macOS app launchers/binaries keep execute bits after unzip.
             mode = os.stat(full).st_mode & 0o777
             if mode == 0:
                 mode = 0o644
-            zi.external_attr = mode << 16
+            if arcname in executable_paths:
+                mode |= 0o111
+            if executable_paths:
+                zi.create_system = 3
+                zi.external_attr = (stat.S_IFREG | mode) << 16
+            else:
+                zi.external_attr = mode << 16
             with open(full, 'rb') as fh:
                 data = fh.read()
             zf.writestr(zi, data, compress_type=compression)
@@ -309,13 +318,38 @@ def _resolve_macos_launch_executable(app_resources: str, project_path: str) -> s
 
     for base in candidate_bases:
         full_path = os.path.join(app_resources, base)
-        if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+        if os.path.isfile(full_path):
             return base
 
     return None
 
 
-def _build_macos_launcher_script(executable_name: str | None) -> str:
+def _resolve_macos_runtime_major(app_resources: str, executable_name: str | None) -> int | None:
+    if not executable_name:
+        return None
+
+    runtime_config = os.path.join(app_resources, f'{executable_name}.runtimeconfig.json')
+    try:
+        with open(runtime_config, encoding='utf-8') as f:
+            runtime_options = json.load(f).get('runtimeOptions', {})
+    except (OSError, ValueError):
+        return None
+
+    frameworks = runtime_options.get('frameworks', [])
+    framework = runtime_options.get('framework')
+    if framework:
+        frameworks = [framework, *frameworks]
+
+    for framework in frameworks:
+        if framework.get('name') == 'Microsoft.NETCore.App':
+            major = framework.get('version', '').split('.', 1)[0]
+            if major.isdigit():
+                return int(major)
+
+    return None
+
+
+def _build_macos_launcher_script(executable_name: str | None, runtime_major: int | None) -> str:
     lines = [
         '#!/bin/sh',
         'SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"',
@@ -323,6 +357,16 @@ def _build_macos_launcher_script(executable_name: str | None) -> str:
         'LOG_DIR="${HOME}/Library/Logs/Ez2Lazer"',
         'mkdir -p "${LOG_DIR}"',
     ]
+
+    if runtime_major is not None:
+        lines.extend([
+            f'for RUNTIME_DIR in "${{HOME}}"/.dotnet/shared/Microsoft.NETCore.App/{runtime_major}.*; do',
+            '  if [ -d "${RUNTIME_DIR}" ]; then',
+            '    export DOTNET_ROOT="${HOME}/.dotnet"',
+            '    break',
+            '  fi',
+            'done',
+        ])
 
     if executable_name:
         lines.extend([
@@ -340,6 +384,29 @@ def _build_macos_launcher_script(executable_name: str | None) -> str:
         ])
 
     return '\n'.join(lines) + '\n'
+
+
+def _create_macos_dmg(app_bundle: str, dmg_path: str, volume_name: str) -> None:
+    with tempfile.TemporaryDirectory(prefix='ez2lazer-dmg-') as staging_dir:
+        staged_bundle = os.path.join(staging_dir, os.path.basename(app_bundle))
+        shutil.copytree(app_bundle, staged_bundle, symlinks=True)
+        os.symlink('/Applications', os.path.join(staging_dir, 'Applications'))
+
+        result = subprocess.run(
+            [
+                'hdiutil', 'create',
+                '-volname', volume_name,
+                '-srcfolder', staging_dir,
+                '-ov', '-format', 'UDZO',
+                dmg_path,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f'hdiutil create failed: {result.stderr.strip()}')
+        if result.stdout.strip():
+            print(result.stdout.strip())
 
 
 def velopack_framework_for(runtime: str) -> str | None:
@@ -830,6 +897,7 @@ def main():
 
     # Use asset names that match workflow-normalized names when tag present
     release_zip = os.path.join(artifacts_dir, f"Ez2Lazer_release_{target_platform}_{arch_name}{tag_suffix}.zip")
+    release_dmg = os.path.join(artifacts_dir, f"Ez2Lazer_release_{target_platform}_{arch_name}{tag_suffix}.dmg")
     debug_zip = os.path.join(artifacts_dir, f"Ez2Lazer_debug_{target_platform}_{arch_name}{tag_suffix}.zip")
 
     if not args.no_zip:
@@ -943,6 +1011,7 @@ def main():
                         pass
             # For macOS, create a minimal .app bundle containing the published files,
             # then zip the .app so Releases contain a mac-friendly bundle.
+            macos_bundle_created = False
             if str(target_platform).lower().startswith('mac') or 'osx' in str(target_platform).lower():
                 try:
                     print('Building .app bundle from release output')
@@ -967,15 +1036,20 @@ def main():
                             shutil.copy2(s, d)
 
                     launch_executable = _resolve_macos_launch_executable(resources_dir, args.project)
+                    runtime_major = _resolve_macos_runtime_major(resources_dir, launch_executable)
+
+                    if launch_executable:
+                        launch_target = os.path.join(resources_dir, launch_executable)
+                        try:
+                            os.chmod(launch_target, os.stat(launch_target).st_mode | 0o111)
+                        except OSError as e:
+                            raise RuntimeError(f'Could not make macOS apphost executable: {launch_target}') from e
 
                     launcher_exec = os.path.join(macos_dir, app_name)
                     with open(launcher_exec, 'w', encoding='utf-8') as f:
-                        f.write(_build_macos_launcher_script(launch_executable))
+                        f.write(_build_macos_launcher_script(launch_executable, runtime_major))
 
-                    try:
-                        os.chmod(launcher_exec, 0o755)
-                    except Exception:
-                        pass
+                    os.chmod(launcher_exec, 0o755)
                     bundle_executable_name = app_name
 
                     # minimal Info.plist
@@ -1086,9 +1160,13 @@ def main():
 
                     # zip the .app bundle
                     print('Zipping .app ->', release_zip)
-                    zip_folder(app_root, release_zip)
+                    executable_paths = {f'{app_name}.app/Contents/MacOS/{app_name}'}
+                    if launch_executable:
+                        executable_paths.add(f'{app_name}.app/Contents/Resources/{launch_executable}')
+                    zip_folder(app_root, release_zip, executable_paths)
+                    macos_bundle_created = True
                 except Exception as e:
-                    print('Failed to build .app bundle:', e)
+                    print('Failed to package macOS .app bundle:', e)
                     print('Falling back to zipping release folder')
                     # If release_dir missing or empty, try to find publish outputs elsewhere and copy them
                     if not os.path.exists(release_dir) or not _dir_has_files(release_dir):
@@ -1109,6 +1187,12 @@ def main():
                         zip_folder(release_dir, release_zip)
                     else:
                         print('Release folder still missing or empty after fallback; skipping zip')
+
+                if macos_bundle_created and sys.platform == 'darwin':
+                    print('Building macOS disk image ->', release_dmg)
+                    _create_macos_dmg(app_bundle, release_dmg, app_name)
+                elif macos_bundle_created:
+                    print('Skipping macOS disk image creation: hdiutil requires a macOS host')
             else:
                 print('Zipping release ->', release_zip)
                 zip_folder(release_dir, release_zip)
