@@ -86,6 +86,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = UserInterfaceStrings.UseNewResultsScreen,
+                    HintText = EzSettingsStrings.RESULTS_SCREEN_SOURCE_TOOLTIP,
                     Current = useResultsV2,
                 }),
                 new ResultsScreenV2Disclaimer
