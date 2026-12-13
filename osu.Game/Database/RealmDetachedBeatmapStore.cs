@@ -26,6 +26,8 @@ namespace osu.Game.Database
 
         private readonly Queue<OperationArgs> pendingOperations = new Queue<OperationArgs>();
 
+        private int pendingStructuralOperations;
+
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
@@ -117,7 +119,7 @@ namespace osu.Game.Database
                     int deletedIndex = changes.DeletedIndices[0];
                     int insertedIndex = changes.InsertedIndices[0];
 
-                    if (CanUseMoveAndReplaceFastPath(loaded.IsSet, pendingOperations.Count, deletedIndex, detachedBeatmapSets.Count, insertedIndex, sender.Count))
+                    if (CanUseMoveAndReplaceFastPath(loaded.IsSet, pendingOperations.Count, pendingStructuralOperations, deletedIndex, detachedBeatmapSets.Count, insertedIndex, sender.Count))
                     {
                         var deletedSet = detachedBeatmapSets[deletedIndex];
                         var insertedSet = sender[insertedIndex];
@@ -125,6 +127,7 @@ namespace osu.Game.Database
                         // Preserve selection when a beatmap update replaces a set with one that has the same online ID.
                         if (deletedSet.OnlineID == insertedSet.OnlineID)
                         {
+                            pendingStructuralOperations++;
                             pendingOperations.Enqueue(new OperationArgs
                             {
                                 Type = OperationType.MoveAndReplace,
@@ -141,6 +144,7 @@ namespace osu.Game.Database
 
             foreach (int i in changes.DeletedIndices.OrderDescending())
             {
+                pendingStructuralOperations++;
                 pendingOperations.Enqueue(new OperationArgs
                 {
                     Type = OperationType.Remove,
@@ -150,6 +154,7 @@ namespace osu.Game.Database
 
             foreach (int i in changes.InsertedIndices)
             {
+                pendingStructuralOperations++;
                 pendingOperations.Enqueue(new OperationArgs
                 {
                     Type = OperationType.Insert,
@@ -169,9 +174,16 @@ namespace osu.Game.Database
             }
         }
 
-        internal static bool CanUseMoveAndReplaceFastPath(bool initialListLoaded, int pendingOperationCount, int deletedIndex, int detachedCount, int insertedIndex, int senderCount) =>
+        internal static bool CanUseMoveAndReplaceFastPath(bool initialListLoaded,
+                                                          int pendingOperationCount,
+                                                          int pendingStructuralOperationCount,
+                                                          int deletedIndex,
+                                                          int detachedCount,
+                                                          int insertedIndex,
+                                                          int senderCount) =>
             initialListLoaded
-            && pendingOperationCount == 0
+            && pendingStructuralOperationCount <= pendingOperationCount
+            && pendingStructuralOperationCount == 0
             && deletedIndex >= 0
             && deletedIndex < detachedCount
             && insertedIndex >= 0
@@ -200,6 +212,9 @@ namespace osu.Game.Database
                 // Unbounded drain stalls SongSelect Update for frames; cap per frame and catch up over time.
                 DetachedBeatmapStoreFrameBudget.DrainForTimeBudget(pendingOperations, maxOps, timeBudgetMs, op =>
                 {
+                    if (op.Type != OperationType.Update)
+                        pendingStructuralOperations--;
+
                     switch (op.Type)
                     {
                         case OperationType.Insert:
