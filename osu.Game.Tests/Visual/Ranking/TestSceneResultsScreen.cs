@@ -390,6 +390,48 @@ namespace osu.Game.Tests.Visual.Ranking
         }
 
         [Test]
+        public void TestStatisticsPaging()
+        {
+            StatisticsPanel statisticsPanel = null;
+
+            loadResultsScreen(() =>
+            {
+                var score = TestResources.CreateTestScoreInfo();
+                score.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
+                score.BeatmapInfo = Beatmap.Value.BeatmapInfo;
+                return createResultsScreen(score);
+            });
+
+            AddUntilStep("wait for score panels", () => this.ChildrenOfType<ScorePanelList>().Single().AllPanelsVisible);
+            AddStep("open statistics", () => this.ChildrenOfType<ScorePanel>().Single(p => p.State == PanelState.Expanded).TriggerClick());
+            AddUntilStep("wait for statistics pages", () =>
+            {
+                statisticsPanel = this.ChildrenOfType<StatisticsPanel>().Single();
+                return statisticsPanel.PageCount > 1;
+            });
+
+            AddAssert("starts on first page", () => statisticsPanel.CurrentPage == 1);
+            AddStep("previous page at start stays put", () => statisticsPanel.PreviousPageButton.TriggerClick());
+            AddAssert("does not go before first page", () => statisticsPanel.CurrentPage == 1);
+            AddStep("advance to next page", () => statisticsPanel.NextPageButton.TriggerClick());
+            AddAssert("next page is shown", () => statisticsPanel.CurrentPage == 2);
+            AddStep("advance to last page", () =>
+            {
+                while (statisticsPanel.CurrentPage < statisticsPanel.PageCount)
+                    statisticsPanel.NextPageButton.TriggerClick();
+            });
+            AddAssert("last page is shown", () => statisticsPanel.CurrentPage == statisticsPanel.PageCount);
+            AddStep("next page at end stays put", () => statisticsPanel.NextPageButton.TriggerClick());
+            AddAssert("does not advance past last page", () => statisticsPanel.CurrentPage == statisticsPanel.PageCount);
+            AddStep("return to first page", () =>
+            {
+                while (statisticsPanel.CurrentPage > 1)
+                    statisticsPanel.PreviousPageButton.TriggerClick();
+            });
+            AddAssert("previous page is shown", () => statisticsPanel.CurrentPage == 1);
+        }
+
+        [Test]
         public void TestShowStatisticsAndClickOtherPanel()
         {
             TestResultsScreen screen = null;

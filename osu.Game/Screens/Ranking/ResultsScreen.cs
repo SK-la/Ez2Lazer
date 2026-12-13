@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -24,8 +23,6 @@ using osu.Game.EzOsuGame.Screens.Rotation;
 using osu.Game.EzOsuGame.Statistics;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
-using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
 using osu.Game.Online.Placeholders;
@@ -44,8 +41,6 @@ namespace osu.Game.Screens.Ranking
     public abstract partial class ResultsScreen : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>
     {
         protected const float BACKGROUND_BLUR = 10;
-        private static readonly float screen_height = 768 - TwoLayerButton.SIZE_EXTENDED.Y - EzUIStyleV1.FOOTER_HEIGHT;
-
         public override bool DisallowExternalBeatmapRulesetChanges => true;
 
         public override bool? AllowGlobalTrackControl => true;
@@ -56,12 +51,24 @@ namespace osu.Game.Screens.Ranking
 
         public readonly ScoreInfo? Score;
 
+        [Cached(typeof(IBindable<IScoreInfo>))]
+        private readonly Bindable<IScoreInfo?> ezSelectedScore = new Bindable<IScoreInfo?>();
+
         protected ScorePanelList ScorePanelList { get; private set; } = null!;
 
-        protected VerticalScrollContainer VerticalScrollContent { get; private set; } = null!;
+        protected Container VerticalScrollContent { get; private set; } = null!;
 
         [Resolved]
         private Player? player { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private OsuGame? game { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private ScoreManager? scoreManager { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private ScoreModelDownloader? scoreModelDownloader { get; set; }
 
         private ResultsEnvironmentControls environmentControls = null!;
 
@@ -83,6 +90,17 @@ namespace osu.Game.Screens.Ranking
         /// </summary>
         public bool AllowWatchingReplay { get; init; } = true;
 
+        public bool CanRetry => player != null && AllowRetry;
+
+        public bool CanWatchReplay
+        {
+            get
+            {
+                var score = SelectedScore.Value;
+                return AllowWatchingReplay && score != null && (score.HasOnlineReplay || scoreManager?.GetScore(score) != null);
+            }
+        }
+
         /// <summary>
         /// Whether the provided score is for a local user's play.
         /// This will trigger elements like the user's ranking to display.
@@ -102,6 +120,7 @@ namespace osu.Game.Screens.Ranking
             Score = score;
 
             SelectedScore.Value = score;
+            SelectedScore.BindValueChanged(selected => ezSelectedScore.Value = selected.NewValue);
 
             FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons);
         }
@@ -122,10 +141,9 @@ namespace osu.Game.Screens.Ranking
                     {
                         new Drawable[]
                         {
-                            VerticalScrollContent = new VerticalScrollContainer
+                            VerticalScrollContent = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                ScrollbarVisible = false,
                                 Child = new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
@@ -141,7 +159,7 @@ namespace osu.Game.Screens.Ranking
                                         {
                                             RelativeSizeAxes = Axes.Both,
                                             SelectedScore = { BindTarget = SelectedScore },
-                                            PostExpandAction = () => StatisticsPanel.ToggleVisibility()
+                                            PostExpandAction = ToggleStatisticsPanel
                                         },
                                         detachedPanelContainer = new Container<ScorePanel>
                                         {
@@ -187,8 +205,7 @@ namespace osu.Game.Screens.Ranking
                     {
                         if (!this.IsCurrentScreen()) return;
 
-                        skipExitTransition = true;
-                        player?.Restart(true);
+                        PerformRetry();
                     },
                 });
             }
@@ -223,6 +240,38 @@ namespace osu.Game.Screens.Ranking
             buttons.AddRange(environmentControls.CreateFooterButtons());
 
             return buttons;
+        }
+
+        public void ToggleStatisticsPanel()
+        {
+            if (SelectedScore.Value != null)
+                StatisticsPanel.ToggleVisibility();
+        }
+
+        public void PerformRetry()
+        {
+            if (!this.IsCurrentScreen() || !CanRetry)
+                return;
+
+            skipExitTransition = true;
+            player?.Restart(true);
+        }
+
+        public void WatchReplay()
+        {
+            if (!CanWatchReplay || SelectedScore.Value is not ScoreInfo score)
+                return;
+
+            var localScore = scoreManager?.GetScore(score);
+
+            if (localScore != null)
+            {
+                game?.PresentScore(localScore.ScoreInfo, ScorePresentType.Gameplay);
+                return;
+            }
+
+            if (score.HasOnlineReplay)
+                scoreModelDownloader?.Download(score);
         }
 
         protected override void LoadComplete()
@@ -410,8 +459,10 @@ namespace osu.Game.Screens.Ranking
 
         private void recordDisplayedScore(ScoreInfo score)
         {
-            if (!displayedScores.Contains(score))
-                displayedScores.Add(score);
+            if (displayedScores.Any(existing => existing is ScoreInfo existingScore && existingScore.ID == score.ID))
+                return;
+
+            displayedScores.Add(score);
         }
 
         private Task addScores(ScoreInfo[] scores)
@@ -573,8 +624,7 @@ namespace osu.Game.Screens.Ranking
                     if (EzQuickRotationResults.TryHandleSelect(this))
                         return true;
 
-                    if (SelectedScore.Value != null)
-                        StatisticsPanel.ToggleVisibility();
+                    ToggleStatisticsPanel();
                     return true;
             }
 
@@ -583,30 +633,6 @@ namespace osu.Game.Screens.Ranking
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
-        }
-
-        protected partial class VerticalScrollContainer : OsuScrollContainer
-        {
-            protected override Container<Drawable> Content => content;
-
-            private readonly Container content;
-
-            // Swallow plain wheel so the whole results page does not vertical-scroll;
-            // expanded statistics use their own OsuScrollContainer, collapsed list scrolls horizontally.
-            protected override bool OnScroll(ScrollEvent e) => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed;
-
-            public VerticalScrollContainer()
-            {
-                Masking = false;
-
-                base.Content.Add(content = new Container { RelativeSizeAxes = Axes.X });
-            }
-
-            protected override void Update()
-            {
-                base.Update();
-                content.Height = Math.Max(screen_height, DrawHeight);
-            }
         }
     }
 }

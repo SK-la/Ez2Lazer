@@ -18,6 +18,8 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.EzOsuGame.Localization;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -64,6 +66,21 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         private readonly Container content;
         private readonly LoadingSpinner spinner;
+        private readonly FillFlowContainer pageNavigation;
+        private readonly IconButton previousPageButton;
+        private readonly IconButton nextPageButton;
+        private readonly OsuSpriteText pageLabel;
+
+        private List<StatisticsPageContainer> pages = new List<StatisticsPageContainer>();
+        private int currentPage;
+
+        public int CurrentPage => pages.Count == 0 ? 0 : currentPage + 1;
+
+        public int PageCount => pages.Count;
+
+        public IconButton PreviousPageButton => previousPageButton;
+
+        public IconButton NextPageButton => nextPageButton;
 
         private bool wasOpened;
         private Sample? popInSample;
@@ -72,6 +89,40 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         public StatisticsPanel()
         {
+            previousPageButton = new IconButton
+            {
+                Icon = OsuIcon.Prev,
+                TooltipText = new EzLocalizationManager.EzLocalisableString("上一页", "Previous page"),
+                Action = () => changePage(-1),
+            };
+
+            nextPageButton = new IconButton
+            {
+                Icon = OsuIcon.Next,
+                TooltipText = new EzLocalizationManager.EzLocalisableString("下一页", "Next page"),
+                Action = () => changePage(1),
+            };
+
+            pageLabel = new OsuSpriteText
+            {
+                Font = OsuFont.Style.Caption1,
+            };
+
+            pageNavigation = new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Anchor = Anchor.BottomCentre,
+                Origin = Anchor.BottomCentre,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(8, 0),
+                Children = new Drawable[]
+                {
+                    previousPageButton,
+                    pageLabel,
+                    nextPageButton,
+                },
+            };
+
             InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.Both,
@@ -82,7 +133,13 @@ namespace osu.Game.Screens.Ranking.Statistics
                 },
                 Children = new Drawable[]
                 {
-                    content = new Container { RelativeSizeAxes = Axes.Both },
+                    content = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Bottom = IconButton.DEFAULT_BUTTON_SIZE + 10 },
+                        Masking = true,
+                    },
+                    pageNavigation,
                     spinner = new LoadingSpinner()
                 }
             };
@@ -104,6 +161,10 @@ namespace osu.Game.Screens.Ranking.Statistics
 
             foreach (var child in content)
                 child.FadeOut(150).Expire();
+
+            pages.Clear();
+            currentPage = 0;
+            updatePageNavigation();
 
             spinner.Hide();
 
@@ -145,91 +206,29 @@ namespace osu.Game.Screens.Ranking.Statistics
                     return;
 
                 bool hitEventsAvailable = newScore.HitEvents.Count != 0;
-                Container<Drawable> container;
-
                 var statisticItems = CreateStatisticItems(newScore, task.GetResultSafely()).ToArray();
+                bool anyRequiredHitEvents = false;
+                var availableItems = new List<StatisticItem>();
 
-                if (!hitEventsAvailable && statisticItems.All(c => c.RequiresHitEvents))
+                foreach (var item in statisticItems)
                 {
-                    container = new FillFlowContainer
+                    if (!hitEventsAvailable && item.RequiresHitEvents)
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Direction = FillDirection.Vertical,
-                        Children = new Drawable[]
-                        {
-                            new MessagePlaceholder("Extended statistics are only available after watching a replay!"),
-                            new ReplayDownloadButton(newScore)
-                            {
-                                Scale = new Vector2(1.5f),
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                            },
-                        }
-                    };
-                }
-                else
-                {
-                    FillFlowContainer flow;
-                    // Independent vertical scroll for the expanded statistics region (left list stays horizontal).
-                    // Restored after #38643 removed this container; outer ResultsScreen VerticalScrollContainer
-                    // intentionally does not wheel-scroll the whole page.
-                    container = new OsuScrollContainer(Direction.Vertical)
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Masking = false,
-                        ScrollbarOverlapsContent = false,
-                        Alpha = 0,
-                        Child = flow = new FillFlowContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Direction = FillDirection.Full,
-                        }
-                    };
-
-                    bool anyRequiredHitEvents = false;
-
-                    foreach (var item in statisticItems)
-                    {
-                        if (!hitEventsAvailable && item.RequiresHitEvents)
-                        {
-                            anyRequiredHitEvents = true;
-                            continue;
-                        }
-
-                        flow.Add(new StatisticItemContainer(item)
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                        });
+                        anyRequiredHitEvents = true;
+                        continue;
                     }
 
-                    if (anyRequiredHitEvents)
-                    {
-                        flow.Add(new FillFlowContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Direction = FillDirection.Vertical,
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Children = new Drawable[]
-                            {
-                                new MessagePlaceholder("More statistics available after watching a replay!"),
-                                new ReplayDownloadButton(newScore)
-                                {
-                                    Scale = new Vector2(1.5f),
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                },
-                            }
-                        });
-                    }
+                    availableItems.Add(item);
                 }
+
+                var statisticPages = createPages(availableItems, newScore, anyRequiredHitEvents);
+                var container = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Children = statisticPages,
+                };
 
                 LoadComponentAsync(container, d =>
                 {
@@ -238,9 +237,138 @@ namespace osu.Game.Screens.Ranking.Statistics
 
                     spinner.Hide();
                     content.Add(d);
+                    pages = statisticPages;
+                    currentPage = 0;
+                    updatePageNavigation();
                     d.FadeIn(250, Easing.OutQuint);
                 }, localCancellationSource.Token);
             }), localCancellationSource.Token);
+        }
+
+        private static List<StatisticsPageContainer> createPages(IReadOnlyList<StatisticItem> items, ScoreInfo score, bool includeReplayPrompt)
+        {
+            var result = new List<StatisticsPageContainer>();
+            var halfWidthItems = new List<StatisticItem>();
+
+            void addItemsPage(IReadOnlyList<StatisticItem> pageItems)
+            {
+                var itemContainers = new List<Drawable>();
+
+                foreach (var item in pageItems)
+                {
+                    itemContainers.Add(new StatisticItemContainer(item)
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Width = item.FullWidth || pageItems.Count == 1 ? 1 : 0.5f,
+                    });
+                }
+
+                result.Add(new StatisticsPageContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Full,
+                        Children = itemContainers,
+                    },
+                });
+            }
+
+            void flushHalfWidthItems()
+            {
+                if (halfWidthItems.Count == 0)
+                    return;
+
+                addItemsPage(halfWidthItems.ToArray());
+                halfWidthItems.Clear();
+            }
+
+            foreach (var item in items)
+            {
+                if (item.FullWidth)
+                {
+                    flushHalfWidthItems();
+                    addItemsPage(new[] { item });
+                    continue;
+                }
+
+                halfWidthItems.Add(item);
+
+                if (halfWidthItems.Count == 2)
+                    flushHalfWidthItems();
+            }
+
+            flushHalfWidthItems();
+
+            if (includeReplayPrompt)
+            {
+                result.Add(new StatisticsPageContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Direction = FillDirection.Vertical,
+                        Children = new Drawable[]
+                        {
+                            new MessagePlaceholder(new EzLocalizationManager.EzLocalisableString("观看回放后可查看更多分析。", "More statistics are available after watching a replay.")),
+                            new ReplayDownloadButton(score)
+                            {
+                                Scale = new Vector2(1.5f),
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                            },
+                        },
+                    },
+                });
+            }
+
+            return result;
+        }
+
+        private void changePage(int offset)
+        {
+            int nextPage = currentPage + offset;
+
+            if (nextPage < 0 || nextPage >= pages.Count)
+                return;
+
+            pages[currentPage].Active = false;
+            pages[currentPage].FadeOut(120, Easing.OutQuint);
+
+            currentPage = nextPage;
+            pages[currentPage].Active = true;
+            pages[currentPage].FadeIn(180, Easing.OutQuint);
+
+            updatePageNavigation();
+        }
+
+        private void updatePageNavigation()
+        {
+            bool hasMultiplePages = pages.Count > 1;
+            pageNavigation.Alpha = hasMultiplePages ? 1 : 0;
+            pageLabel.Text = pages.Count == 0 ? string.Empty : $"{currentPage + 1} / {pages.Count}";
+            previousPageButton.Enabled.Value = hasMultiplePages && currentPage > 0;
+            nextPageButton.Enabled.Value = hasMultiplePages && currentPage < pages.Count - 1;
+
+            for (int i = 0; i < pages.Count; i++)
+            {
+                pages[i].Alpha = i == currentPage ? 1 : 0;
+                pages[i].Active = i == currentPage;
+            }
+        }
+
+        private partial class StatisticsPageContainer : Container
+        {
+            public bool Active { get; set; }
+
+            protected override bool ShouldBeConsideredForInput(Drawable child) => Active && base.ShouldBeConsideredForInput(child);
         }
 
         /// <summary>
