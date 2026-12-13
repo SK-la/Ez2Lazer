@@ -18,12 +18,15 @@ namespace osu.Game.Screens.Ranking.Statistics
     /// </summary>
     internal partial class StatisticItemContainer : CompositeDrawable
     {
+        public bool FullWidth { get; }
+
         /// <summary>
         /// Creates a new <see cref="StatisticItemContainer"/>.
         /// </summary>
         /// <param name="item">The <see cref="StatisticItem"/> to display.</param>
         public StatisticItemContainer(StatisticItem item)
         {
+            FullWidth = item.FullWidth;
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
 

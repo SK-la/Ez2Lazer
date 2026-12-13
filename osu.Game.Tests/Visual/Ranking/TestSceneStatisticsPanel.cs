@@ -17,6 +17,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
@@ -92,6 +93,70 @@ namespace osu.Game.Tests.Visual.Ranking
         public void TestScoreWithoutStatistics()
         {
             loadPanel(TestResources.CreateTestScoreInfo());
+        }
+
+        [Test]
+        public void TestScoreWithoutLocalIdentifiersDoesNotLogMissingScore()
+        {
+            bool loggedMissingScore = false;
+            var score = TestResources.CreateTestScoreInfo();
+
+            void onNewEntry(LogEntry entry)
+            {
+                if (entry.Message == "The requested score could not be found locally.")
+                    loggedMissingScore = true;
+            }
+
+            AddStep("look up score without local identifiers", () =>
+            {
+                Logger.NewEntry += onNewEntry;
+
+                try
+                {
+                    scoreManager.GetScore(score);
+                }
+                finally
+                {
+                    Logger.NewEntry -= onNewEntry;
+                }
+            });
+
+            AddAssert("no local score failure is logged", () => !loggedMissingScore);
+        }
+
+        [Test]
+        public void TestStatisticsPaginationMovesOverflowRows()
+        {
+            StatisticsPanel statisticsPanel = null!;
+            var score = TestResources.CreateTestScoreInfo();
+
+            AddStep("load statistics panel", () =>
+            {
+                score.HitEvents = CreatePositionDistributedHitEvents();
+
+                Child = new PopoverContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = statisticsPanel = new TestPaginatedStatisticsPanel
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        State = { Value = Visibility.Visible },
+                        Score = { Value = score },
+                    }
+                };
+            });
+
+            AddUntilStep("wait for paginated statistics", () => statisticsPanel.PageCount > 1);
+            AddAssert("multiple rows fit on each page", () => statisticsPanel.PageCount < statisticsPanel.ChildrenOfType<StatisticItemContainer>().Count());
+            AddAssert("starts on the first page", () => statisticsPanel.CurrentPage == 1);
+            AddStep("previous page at start stays put", () => statisticsPanel.PreviousPageButton.TriggerClick());
+            AddAssert("does not go before the first page", () => statisticsPanel.CurrentPage == 1);
+            AddStep("advance to the next page", () => statisticsPanel.NextPageButton.TriggerClick());
+            AddAssert("next page is shown", () => statisticsPanel.CurrentPage == 2);
+            AddStep("next page at end stays put", () => statisticsPanel.NextPageButton.TriggerClick());
+            AddAssert("does not go after the last page", () => statisticsPanel.CurrentPage == statisticsPanel.PageCount);
+            AddStep("return to the first page", () => statisticsPanel.PreviousPageButton.TriggerClick());
+            AddAssert("first page is restored", () => statisticsPanel.CurrentPage == 1);
         }
 
         [Test]
@@ -483,6 +548,21 @@ namespace osu.Game.Tests.Visual.Ranking
                 public bool CanConvert() => true;
 
                 public IBeatmap Convert(CancellationToken cancellationToken = default) => Beatmap.Clone();
+            }
+        }
+
+        private partial class TestPaginatedStatisticsPanel : StatisticsPanel
+        {
+            protected override IEnumerable<StatisticItem> CreateStatisticItems(ScoreInfo newScore, IBeatmap playableBeatmap)
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    yield return new StatisticItem($"Statistic {i + 1}", () => new Box
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = 100,
+                    }, fullWidth: i % 3 == 0);
+                }
             }
         }
 
