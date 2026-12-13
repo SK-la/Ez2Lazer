@@ -97,12 +97,15 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
             current.BindValueChanged(_ =>
             {
-                updateState();
-                background.FlashOnCommit();
+                Schedule(() =>
+                {
+                    updateState();
+                    background.FlashOnCommit();
+                });
 
                 ValueChanged?.Invoke();
             });
-            current.BindDisabledChanged(_ => updateState(), true);
+            current.BindDisabledChanged(_ => Schedule(updateState), true);
         }
 
         protected override bool OnHover(HoverEvent e)
