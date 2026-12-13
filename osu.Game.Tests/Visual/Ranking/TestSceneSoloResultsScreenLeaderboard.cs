@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Audio;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -98,6 +99,14 @@ namespace osu.Game.Tests.Visual.Ranking
 
             AddStep("show results", () => LoadScreen(new SoloResultsScreen(localScore)));
             AddUntilStep("wait for loaded", () => ((Drawable)Stack.CurrentScreen).IsLoaded);
+            AddUntilStep("Ez results source contains the presented score", () =>
+            {
+                if (Stack.CurrentScreen is not SoloResultsScreen results
+                    || !results.Dependencies!.TryGet<IBindableList<IScoreInfo>>(out var displayedScores))
+                    return false;
+
+                return displayedScores.Any(displayedScore => displayedScore is ScoreInfo scoreInfo && scoreInfo.ID == localScore.ID);
+            });
             AddUntilStep("local score is #16", () => this.ChildrenOfType<ScorePanelList>().Single().GetPanelForScore(localScore).ScorePosition.Value, () => Is.EqualTo(16));
         }
 
