@@ -11,8 +11,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Audio;
-using osu.Framework.IO.Stores;
-using osu.Game.Beatmaps.ExternalLibraries;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
@@ -76,34 +74,6 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestExternalResourceRegistryReturnsRegisteredStore()
-        {
-            const string contentRoot = "C:/library/virtual-test/bundle-1";
-            byte[] audio = { 2, 3, 5, 7 };
-            var source = new FakeExternalSource(contentRoot, new Dictionary<string, byte[]>
-            {
-                ["sound/bgm_000.ogg"] = audio,
-            });
-            ExternalBeatmapResourceSourceRegistry.Register(source);
-
-            try
-            {
-                var store = ExternalBeatmapResourceSourceRegistry.TryCreateStore(contentRoot);
-
-                Assert.That(store, Is.SameAs(source.Store));
-                Assert.That(store, Is.InstanceOf<IAuthoritativeExternalBeatmapResourceStore>());
-
-                using Stream? track = store!.GetStream("sound/bgm_000.ogg");
-                Assert.That(readAll(track!), Is.EqualTo(audio));
-                Assert.That(store.GetStream("sound/missing.ogg"), Is.Null);
-            }
-            finally
-            {
-                ExternalBeatmapResourceSourceRegistry.Unregister(source);
-            }
-        }
-
-        [Test]
         public void TestAudioStoreFallsBackToMatchingExtension()
         {
             byte[] expected = { 5, 8, 13, 21 };
@@ -161,49 +131,6 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 stream.CopyTo(result);
                 return result.ToArray();
-            }
-        }
-
-        private sealed class FakeExternalSource : IExternalBeatmapResourceSource
-        {
-            private readonly string contentRoot;
-
-            public FakeExternalSource(string contentRoot, Dictionary<string, byte[]> assets)
-            {
-                this.contentRoot = contentRoot;
-                Store = new FakeAuthoritativeStore(assets);
-            }
-
-            public IResourceStore<byte[]> Store { get; }
-
-            public bool TryCreateStore(string root, out IResourceStore<byte[]> store)
-            {
-                store = Store;
-                return string.Equals(root, contentRoot, StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
-        private sealed class FakeAuthoritativeStore : IAuthoritativeExternalBeatmapResourceStore
-        {
-            private readonly Dictionary<string, byte[]> assets;
-
-            public FakeAuthoritativeStore(Dictionary<string, byte[]> assets) => this.assets = assets;
-
-            public byte[] Get(string name) => assets.GetValueOrDefault(name)!;
-
-            public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(Get(name));
-            }
-
-            public Stream? GetStream(string name)
-                => assets.TryGetValue(name, out byte[]? bytes) ? new MemoryStream(bytes, writable: false) : null;
-
-            public IEnumerable<string> GetAvailableResources() => assets.Keys;
-
-            public void Dispose()
-            {
             }
         }
 

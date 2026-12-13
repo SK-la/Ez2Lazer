@@ -104,6 +104,75 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestPreferredScoreHashUsesSha256AndFallsBackToMd5()
+        {
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.ASCII.GetBytes("abc"));
+
+            Assert.That(hashes.Md5, Is.EqualTo("900150983cd24fb0d6963f7d28e17f72"));
+            Assert.That(hashes.Sha256, Is.EqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+            Assert.That(hashes.PreferredScoreHash, Is.EqualTo(hashes.Sha256));
+            Assert.That(new BmsContentHashes(hashes.Md5, string.Empty).PreferredScoreHash, Is.EqualTo(hashes.Md5));
+        }
+
+        [Test]
+        public void TestLocalScoresFromMatchingChartHashIncludeBothSources()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            byte[] chartBytes = Encoding.UTF8.GetBytes(sp_7k_chart);
+            string pathKey = "ordinary-bms-path-key";
+            string chartHash = BmsContentHash.ComputeBytes(chartBytes).PreferredScoreHash;
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Same content", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+            };
+            synchronize(rulesetInfo, source);
+
+            Guid ordinaryScoreId = Guid.NewGuid();
+            Guid backbeatScoreId = Guid.NewGuid();
+            write(r =>
+            {
+                RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                var ordinaryBeatmap = new BeatmapInfo(managedRuleset, new BeatmapDifficulty(), new BeatmapMetadata())
+                {
+                    ID = Guid.NewGuid(),
+                    Hash = chartHash,
+                    MD5Hash = pathKey,
+                };
+                r.Add(ordinaryBeatmap);
+                r.Add(new ScoreInfo(ordinaryBeatmap, managedRuleset) { ID = ordinaryScoreId, BeatmapHash = chartHash, TotalScore = 100 });
+
+                BeatmapInfo backbeatBeatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                r.Add(new ScoreInfo(backbeatBeatmap, managedRuleset) { ID = backbeatScoreId, BeatmapHash = chartHash, TotalScore = 200 });
+            });
+
+            List<ScoreInfo> scores = Task.Run(() => BmsLocalScoreQueries.GetTopLocalScores(realm, pathKey)).GetAwaiter().GetResult();
+
+            Assert.That(scores.Select(score => score.ID), Is.EquivalentTo(new[] { ordinaryScoreId, backbeatScoreId }));
+        }
+
+        [Test]
+        public void TestBackbeatHashUsesChartBytesAndPreservesBundleLookup()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Same content", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+            };
+
+            synchronize(rulesetInfo, source);
+
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(sp_7k_chart));
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                Assert.That(beatmap.Hash, Is.EqualTo(hashes.PreferredScoreHash));
+                Assert.That(beatmap.MD5Hash, Is.Empty, "MD5 remains separate from the BMS path-key field");
+                Assert.That(BackbeatVirtualLibrary.TryGetBundleId(beatmap, out string id), Is.True);
+                Assert.That(id, Is.EqualTo(bundle_a));
+            });
+        }
+
+        [Test]
         public void TestSynchronizeAddsStandaloneRowsAndRemovesOnlyBackbeatRows()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -251,7 +320,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BeatmapInfo? migrated = r.Find<BeatmapInfo>(beatmapId);
                 Assert.That(migrated, Is.Not.Null);
                 Assert.That(migrated!.BeatmapSet, Is.Null);
-                Assert.That(migrated.Hash, Is.EqualTo(bundle_a));
+                Assert.That(migrated.Hash, Is.EqualTo(legacyHash));
                 Assert.That(r.Find<BeatmapInfo>(unexpectedBeatmapId), Is.Null,
                     "non-deterministic children from a Backbeat-owned set must not become untagged setless rows");
                 ScoreInfo? linkedScore = r.Find<ScoreInfo>(scoreId);
@@ -261,6 +330,38 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(r.Find<BeatmapSetInfo>(BackbeatVirtualLibrary.CreateSetId(bundle_a)), Is.Null);
                 Assert.That(r.Find<RealmFile>(new string('b', 64)), Is.Null,
                     "the legacy synthetic external-file row must be removed after its set usage is detached");
+            });
+        }
+
+        [Test]
+        public void TestRecreatedRowMigratesLegacyBundleScoreHashToContentHash()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Legacy score", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+            };
+            synchronize(rulesetInfo, source);
+
+            Guid scoreId = Guid.NewGuid();
+            write(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                r.Add(new ScoreInfo(beatmap, managedRuleset) { ID = scoreId, BeatmapHash = bundle_a });
+            });
+
+            BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
+            synchronize(rulesetInfo, source);
+
+            string expectedHash = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(sp_7k_chart)).PreferredScoreHash;
+            read(r =>
+            {
+                ScoreInfo score = r.Find<ScoreInfo>(scoreId)!;
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                Assert.That(score.BeatmapInfo?.ID, Is.EqualTo(beatmap.ID));
+                Assert.That(score.BeatmapHash, Is.EqualTo(expectedHash));
+                Assert.That(beatmap.Hash, Is.EqualTo(expectedHash));
             });
         }
 
@@ -376,7 +477,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!;
                 RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
-                r.Add(new ScoreInfo(beatmap, managedRuleset) { ID = scoreId, BeatmapHash = bundleId });
+                r.Add(new ScoreInfo(beatmap, managedRuleset) { ID = scoreId, BeatmapHash = beatmap.Hash });
             });
 
             return scoreId;

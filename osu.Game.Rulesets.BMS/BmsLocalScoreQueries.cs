@@ -9,15 +9,15 @@ using osuTK.Graphics;
 namespace osu.Game.Rulesets.BMS
 {
     /// <summary>
-    /// Local score lookups for BMS beatmaps indexed in Realm (MD5 + ruleset short name "bms").
+    /// Local score lookups for BMS beatmaps indexed by their path key and content hash.
     /// </summary>
     internal static class BmsLocalScoreQueries
     {
         private const string bms_ruleset_short_name = "bms";
 
-        public static ScoreInfo? GetBestLocalScore(RealmAccess realm, string beatmapMd5)
+        public static ScoreInfo? GetBestLocalScore(RealmAccess realm, string beatmapPathKey)
         {
-            if (string.IsNullOrEmpty(beatmapMd5))
+            if (string.IsNullOrEmpty(beatmapPathKey))
                 return null;
 
             return realm.Run(r =>
@@ -27,16 +27,23 @@ namespace osu.Game.Rulesets.BMS
                     return null;
 
                 BeatmapInfo? bm = r.All<BeatmapInfo>()
-                                   .FirstOrDefault(b => b.MD5Hash == beatmapMd5 && b.Ruleset == bmsRuleset);
+                                   .FirstOrDefault(b => b.MD5Hash == beatmapPathKey && b.Ruleset == bmsRuleset);
 
-                ScoreInfo? best = bm?.Scores.Where(s => !s.DeletePending).OrderByDescending(s => s.TotalScore).FirstOrDefault();
+                ScoreInfo? best = bm == null
+                    ? null
+                    : r.All<ScoreInfo>()
+                       .Where(s => s.BeatmapHash == bm.Hash)
+                       .ToArray()
+                       .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                       .OrderByDescending(s => s.TotalScore)
+                       .FirstOrDefault();
                 return best?.Detach();
             });
         }
 
-        public static List<ScoreInfo> GetTopLocalScores(RealmAccess realm, string beatmapMd5, int take = 5)
+        public static List<ScoreInfo> GetTopLocalScores(RealmAccess realm, string beatmapPathKey, int take = 5)
         {
-            if (string.IsNullOrEmpty(beatmapMd5))
+            if (string.IsNullOrEmpty(beatmapPathKey))
                 return new List<ScoreInfo>();
 
             return realm.Run(r =>
@@ -46,15 +53,14 @@ namespace osu.Game.Rulesets.BMS
                     return new List<ScoreInfo>();
 
                 BeatmapInfo? bm = r.All<BeatmapInfo>()
-                                   .FirstOrDefault(b => b.MD5Hash == beatmapMd5 && b.Ruleset == bmsRuleset);
+                                   .FirstOrDefault(b => b.MD5Hash == beatmapPathKey && b.Ruleset == bmsRuleset);
                 if (bm == null)
                     return new List<ScoreInfo>();
 
-                // Realm does not support translating Take() on this collection query path.
-                // Materialise first, then apply ordering/Take in-memory.
-                return bm.Scores
-                         .AsEnumerable()
-                         .Where(s => !s.DeletePending)
+                return r.All<ScoreInfo>()
+                         .Where(s => s.BeatmapHash == bm.Hash)
+                         .ToArray()
+                         .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
                          .OrderByDescending(s => s.TotalScore)
                          .Take(take)
                          .Select(s => s.Detach())

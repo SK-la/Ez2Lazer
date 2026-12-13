@@ -1,9 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
-using osu.Game.Beatmaps.ExternalLibraries;
 using osu.Game.Rulesets.BMS.Beatmaps;
 
 namespace osu.Game.Rulesets.BMS.Audio
@@ -26,11 +24,6 @@ namespace osu.Game.Rulesets.BMS.Audio
         public static readonly BackbeatContentService Instance = new BackbeatContentService();
 
         private static string? manualStoreDirectory;
-
-        static BackbeatContentService()
-        {
-            BackbeatExternalResourceSource.EnsureRegistered();
-        }
 
         private readonly object gate = new object();
         private IBackbeatStoreReader? reader;
@@ -194,151 +187,6 @@ namespace osu.Game.Rulesets.BMS.Audio
             }
         }
 
-        public bool TryCreateResourceStore(string bundleId, out IResourceStore<byte[]>? store)
-        {
-            store = null;
-            BackbeatBmsChart? chart = TryOpenChart(bundleId);
-
-            if (chart == null)
-                return false;
-
-            store = new BackbeatBmsResourceStore(chart, BackbeatVirtualLibrary.GetChartFilename(bundleId, chart.Extension));
-            return true;
-        }
     }
 
-    /// <summary>
-    /// Resource store backed by one Backbeat bundle: the chart filename resolves to decompressed chart
-    /// bytes, every other path resolves through the bundle's asset map.
-    /// </summary>
-    public sealed class BackbeatBmsResourceStore : IAuthoritativeExternalBeatmapResourceStore
-    {
-        private readonly BackbeatBmsChart chart;
-        private readonly string chartFilename;
-
-        public BackbeatBmsResourceStore(BackbeatBmsChart chart, string chartFilename)
-        {
-            this.chart = chart;
-            this.chartFilename = chartFilename;
-        }
-
-        public byte[] Get(string name)
-        {
-            using Stream? stream = GetStream(name);
-
-            if (stream == null)
-                return null!;
-
-            using var memory = new MemoryStream();
-            stream.CopyTo(memory);
-            return memory.ToArray();
-        }
-
-        public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(Get(name));
-        }
-
-        public Stream? GetStream(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name))
-                return null;
-
-            string normalized = name.Replace('\\', '/').TrimStart('/');
-
-            if (string.Equals(normalized, chartFilename, StringComparison.OrdinalIgnoreCase)
-                || normalized.EndsWith("/" + chartFilename, StringComparison.OrdinalIgnoreCase))
-                return chart.OpenChartStream();
-
-            Stream? asset = chart.OpenStream(normalized);
-
-            if (asset == null && BmsAudioResourceResolver.IsAudioFilename(normalized))
-                asset = BmsAudioResourceResolver.OpenWithExtensionFallback(chart.OpenStream, normalized);
-
-            if (asset == null)
-            {
-                string fileName = Path.GetFileName(normalized);
-
-                if (!string.Equals(fileName, normalized, StringComparison.OrdinalIgnoreCase))
-                {
-                    asset = chart.OpenStream(fileName);
-
-                    if (asset == null && BmsAudioResourceResolver.IsAudioFilename(fileName))
-                        asset = BmsAudioResourceResolver.OpenWithExtensionFallback(chart.OpenStream, fileName);
-                }
-            }
-
-            return asset;
-        }
-
-        public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
-
-        public void Dispose()
-        {
-        }
-    }
-
-    internal sealed class UnavailableBackbeatResourceStore : IAuthoritativeExternalBeatmapResourceStore
-    {
-        public static readonly UnavailableBackbeatResourceStore Instance = new UnavailableBackbeatResourceStore();
-
-        private UnavailableBackbeatResourceStore()
-        {
-        }
-
-        public byte[] Get(string name) => null!;
-
-        public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult<byte[]>(null!);
-        }
-
-        public Stream? GetStream(string name) => null;
-
-        public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
-
-        public void Dispose()
-        {
-        }
-    }
-
-    /// <summary>
-    /// Bridges configured Backbeat virtual content roots into osu! resource stores.
-    /// </summary>
-    public sealed class BackbeatExternalResourceSource : IExternalBeatmapResourceSource
-    {
-        public static readonly BackbeatExternalResourceSource Instance = new BackbeatExternalResourceSource();
-
-        private static bool registered;
-
-        public static void EnsureRegistered()
-        {
-            if (registered)
-                return;
-
-            ExternalBeatmapResourceSourceRegistry.Register(Instance);
-            registered = true;
-        }
-
-        private BackbeatExternalResourceSource()
-        {
-        }
-
-        public bool TryCreateStore(string contentRoot, out IResourceStore<byte[]> store)
-        {
-            store = null!;
-
-            if (!BackbeatVirtualLibrary.TryGetBundleId(contentRoot, out string bundleId))
-                return false;
-
-            if (!BackbeatContentService.Instance.TryCreateResourceStore(bundleId, out IResourceStore<byte[]>? created) || created == null)
-                store = UnavailableBackbeatResourceStore.Instance;
-            else
-                store = created;
-
-            return true;
-        }
-    }
 }

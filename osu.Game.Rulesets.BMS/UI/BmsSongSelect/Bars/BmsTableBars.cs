@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 
@@ -73,29 +74,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             var bars = new List<BmsBar>(Level.Entries.Count);
 
             foreach (BmsTableEntry entry in Level.Entries)
-            {
-                if (tryResolve(context, entry, out BmsChartSummary summary))
-                    bars.Add(new BmsSongBar(summary));
-                else
-                    bars.Add(new BmsMissingChartBar(entry, Level.Name));
-            }
+                bars.Add(resolve(context, entry, Level.Name));
 
             return bars;
         }
 
-        private static bool tryResolve(BmsBarContext context, BmsTableEntry entry, out BmsChartSummary summary)
+        private static BmsBar resolve(BmsBarContext context, BmsTableEntry entry, string levelName)
         {
-            summary = null!;
-
             if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Sha256, out summary))
-                return true;
+                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Sha256, out BmsChartSummary summary))
+                return new BmsSongBar(summary);
 
             if (!string.IsNullOrEmpty(entry.Md5)
                 && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Md5, out summary))
-                return true;
+                return new BmsSongBar(summary);
 
-            return false;
+            if (!string.IsNullOrEmpty(entry.Sha256)
+                && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out BackbeatBundleEntry bundle))
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(bundle, context);
+
+            if (!string.IsNullOrEmpty(entry.Md5)
+                && context.TryGetBackbeatBundleByContentHash(entry.Md5, out bundle))
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(bundle, context);
+
+            return new BmsMissingChartBar(entry, levelName);
         }
     }
 

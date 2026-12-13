@@ -50,7 +50,6 @@ namespace osu.Game.Rulesets.BMS
         static BMSRuleset()
         {
             BMSBeatmapDecoder.Register();
-            BackbeatExternalResourceSource.EnsureRegistered();
         }
 
         public override string Description => "BMS - Be-Music Source";

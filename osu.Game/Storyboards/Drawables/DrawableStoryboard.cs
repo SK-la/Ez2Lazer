@@ -161,17 +161,14 @@ namespace osu.Game.Storyboards.Drawables
             private readonly IResourceStore<byte[]> realmFileStore;
             private readonly Storyboard storyboard;
             private readonly RealmAccess realm;
-            private readonly BeatmapSetInfo? beatmapSet;
             private IResourceStore<byte[]>? externalFileStore;
             private bool externalStoreResolved;
-            private bool externalStoreIsAuthoritative;
 
             public StoryboardResourceLookupStore(Storyboard storyboard, RealmAccess realm, GameHost host)
             {
                 realmFileStore = new RealmFileStore(realm, host.Storage).Store;
                 this.storyboard = storyboard;
                 this.realm = realm;
-                beatmapSet = storyboard.BeatmapInfo.BeatmapSet as BeatmapSetInfo;
             }
 
             public void Dispose()
@@ -198,15 +195,14 @@ namespace osu.Game.Storyboards.Drawables
             {
                 string? storagePath = storyboard.GetStoragePathFromStoryboardPath(name);
 
-                IResourceStore<byte[]>? external = getExternalFileStore();
-
-                if (!string.IsNullOrEmpty(storagePath) && !externalStoreIsAuthoritative)
+                if (!string.IsNullOrEmpty(storagePath))
                 {
                     Stream? realmStream = realmFileStore.GetStream(storagePath);
                     if (realmStream != null)
                         return realmStream;
                 }
 
+                IResourceStore<byte[]>? external = getExternalFileStore();
                 if (external == null)
                     return null;
 
@@ -217,19 +213,12 @@ namespace osu.Game.Storyboards.Drawables
                         return mapped;
                 }
 
-                // Fall back to relative / basename lookup used by external resource stores.
-                Stream? relative = external.GetStream(name);
-                if (relative != null || externalStoreIsAuthoritative)
-                    return relative;
-
-                return !string.IsNullOrEmpty(storagePath) ? realmFileStore.GetStream(storagePath) : null;
+                // Fall back to relative / basename lookup used by ExternalBeatmapFileStore.
+                return external.GetStream(name);
             }
 
-            public IEnumerable<string> GetAvailableResources()
-            {
-                IResourceStore<byte[]>? external = getExternalFileStore();
-                return externalStoreIsAuthoritative ? external?.GetAvailableResources() ?? Array.Empty<string>() : realmFileStore.GetAvailableResources();
-            }
+            public IEnumerable<string> GetAvailableResources() =>
+                realmFileStore.GetAvailableResources();
 
             private IResourceStore<byte[]>? getExternalFileStore()
             {
@@ -238,7 +227,7 @@ namespace osu.Game.Storyboards.Drawables
 
                 externalStoreResolved = true;
 
-                if (beatmapSet == null)
+                if (storyboard.BeatmapInfo.BeatmapSet is not BeatmapSetInfo beatmapSet)
                     return null;
 
                 if (!beatmapSet.IsExternallyHosted && !ExternalBeatmapPathEncoding.IsExternalSetHash(beatmapSet.Hash))
@@ -253,17 +242,9 @@ namespace osu.Game.Storyboards.Drawables
                         return null;
                 }
 
-                externalFileStore = ExternalBeatmapResourceSourceRegistry.TryCreateStore(contentRoot);
-                if (externalFileStore != null)
-                {
-                    externalStoreIsAuthoritative = externalFileStore is IAuthoritativeExternalBeatmapResourceStore;
-                    return externalFileStore;
-                }
-
-                externalFileStore = new ExternalBeatmapFileStore(
+                return externalFileStore = new ExternalBeatmapFileStore(
                     contentRoot,
                     ExternalBeatmapFileMappingsBuilder.Build(storyboard.BeatmapInfo, realm));
-                return externalFileStore;
             }
         }
     }

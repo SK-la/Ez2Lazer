@@ -20,6 +20,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private const int batch_size = 200;
         private const string key_count_marker = "kcv2";
+        private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
         private static bool autoSyncAttempted;
 
@@ -68,13 +69,18 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 foreach (BeatmapSetInfo set in getLegacyBackbeatSets(r))
                 {
-                    if (BackbeatVirtualLibrary.TryGetBundleId(set, out string bundleId) && desired.ContainsKey(bundleId))
+                    if (!BackbeatVirtualLibrary.TryGetBundleId(set, out string bundleId))
+                    {
+                        removeLegacySet(r, set);
+                        continue;
+                    }
+
+                    if (desired.ContainsKey(bundleId))
                         migrateLegacySet(r, set, bundleId);
                     else
-                        removeLegacySet(r, set);
+                        removeLegacySet(r, set, bundleId);
                 }
             });
-            HashSet<string> bundlesWithDetachedScores = findBundleIdsWithDetachedScores(realm);
             int total = desired.Count;
             int failures = 0;
 
@@ -83,7 +89,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 cancellationToken.ThrowIfCancellationRequested();
                 List<BackbeatBundleEntry> batch = desired.Values.Skip(start).Take(batch_size).ToList();
                 HashSet<string> alreadyCounted = findBundlesWithKeyCountMarker(realm, batch);
-                Dictionary<string, int> keyCounts = resolveKeyCounts(source, batch, alreadyCounted, cancellationToken, out int batchFailures);
+                Dictionary<string, string> projectedHashes = findProjectedScoreHashes(realm, batch);
+                Dictionary<string, BundleProjection> projections = resolveBundleProjections(source, batch, alreadyCounted, projectedHashes, cancellationToken, out int batchFailures);
                 failures += batchFailures;
 
                 realm.Write(r =>
@@ -94,8 +101,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                     foreach (BackbeatBundleEntry bundle in batch)
                     {
-                        int? keyCount = keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : null;
-                        upsertBundle(r, managedRuleset, bundle, keyCount, bundlesWithDetachedScores);
+                        BundleProjection projection = projections[bundle.BundleId];
+                        upsertBundle(r, managedRuleset, bundle, projection);
                     }
                 });
                 reportProgress?.Invoke(total == 0 ? 1 : Math.Min(1, (double)(start + batch.Count) / total));
@@ -108,7 +115,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 int removedBeatmaps = removeStaleBeatmaps(r, desired);
                 foreach (BeatmapSetInfo set in getLegacyBackbeatSets(r))
-                    removeLegacySet(r, set);
+                {
+                    BackbeatVirtualLibrary.TryGetBundleId(set, out string bundleId);
+                    removeLegacySet(r, set, bundleId);
+                }
                 return removedBeatmaps;
             });
             reportProgress?.Invoke(1);
@@ -124,17 +134,18 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             foreach (BeatmapSetInfo set in getLegacyBackbeatSets(realm))
-                removeLegacySet(realm, set);
+            {
+                BackbeatVirtualLibrary.TryGetBundleId(set, out string bundleId);
+                removeLegacySet(realm, set, bundleId);
+            }
         }
 
-        // Scores outlive their Backbeat row, so only rows re-created for a bundle that left scores behind
-        // need the hash-matched relink.
-        private static HashSet<string> findBundleIdsWithDetachedScores(RealmAccess realm)
-            => realm.Run(r => r.All<ScoreInfo>()
-                               .Where(s => s.BeatmapInfo == null && s.BeatmapHash.StartsWith(BackbeatVirtualLibrary.BUNDLE_ID_PREFIX, StringComparison.Ordinal))
-                               .ToArray()
-                               .Select(s => s.BeatmapHash)
-                               .ToHashSet(StringComparer.Ordinal));
+        private static Dictionary<string, string> findProjectedScoreHashes(RealmAccess realm, IReadOnlyList<BackbeatBundleEntry> bundles)
+            => realm.Run(r => bundles
+                               .Select(bundle => (bundle.BundleId, Beatmap: r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId))))
+                               .Where(entry => entry.Beatmap?.Metadata.Tags?.Contains(score_hash_marker, StringComparison.Ordinal) == true
+                                               && (BmsContentHash.LooksLikeSha256(entry.Beatmap.Hash) || BmsContentHash.LooksLikeMd5(entry.Beatmap.Hash)))
+                               .ToDictionary(entry => entry.BundleId, entry => entry.Beatmap!.Hash, StringComparer.Ordinal));
 
         private static BeatmapSetInfo[] getLegacyBackbeatSets(Realm realm)
             => realm.All<BeatmapSetInfo>().ToArray()
@@ -154,10 +165,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     bool keyCountWasCounted = beatmap.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true;
                     beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, (int)beatmap.Difficulty.CircleSize,
                         keyCountWasCounted ? key_count_marker : null);
-                    beatmap.Hash = bundleId;
-                    foreach (ScoreInfo score in beatmap.Scores)
-                        score.BeatmapHash = bundleId;
-
                     beatmap.BeatmapSet = null;
                 }
                 else
@@ -171,12 +178,37 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             removeOrphanedFiles(realm, files);
         }
 
-        private static void removeLegacySet(Realm realm, BeatmapSetInfo set)
+        private static void rekeyScores(Realm realm, BeatmapInfo beatmap, string previousHash, string newHash)
+        {
+            beatmap.Hash = newHash;
+
+            if (string.IsNullOrEmpty(newHash))
+                return;
+
+            foreach (ScoreInfo score in realm.All<ScoreInfo>().ToArray()
+                                 .Where(s => s.Ruleset.ShortName == beatmap.Ruleset.ShortName
+                                             && (s.BeatmapHash == newHash || (!string.IsNullOrEmpty(previousHash) && s.BeatmapHash == previousHash))))
+            {
+                if (score.BeatmapHash != newHash)
+                    score.BeatmapHash = newHash;
+
+                if (score.BeatmapInfo == null)
+                    score.BeatmapInfo = beatmap;
+            }
+        }
+
+        private static void removeLegacySet(Realm realm, BeatmapSetInfo set, string? bundleId = null)
         {
             RealmFile[] files = set.Files.Select(usage => usage.File).ToArray();
 
             foreach (BeatmapInfo beatmap in set.Beatmaps.ToArray())
             {
+                if (bundleId != null && beatmap.ID == BackbeatVirtualLibrary.CreateBeatmapId(bundleId))
+                {
+                    foreach (ScoreInfo score in realm.All<ScoreInfo>().Where(s => s.BeatmapHash == beatmap.Hash).ToArray())
+                        score.BeatmapHash = bundleId;
+                }
+
                 realm.Remove(beatmap.Metadata);
                 realm.Remove(beatmap);
             }
@@ -203,17 +235,26 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static bool hasKeyCountMarker(BeatmapInfo? beatmap)
             => beatmap?.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true;
 
-        private static Dictionary<string, int> resolveKeyCounts(IBackbeatContentSource source, IReadOnlyList<BackbeatBundleEntry> batch,
-                                                                IReadOnlyCollection<string> alreadyCounted, CancellationToken cancellationToken, out int failures)
+        private static Dictionary<string, BundleProjection> resolveBundleProjections(IBackbeatContentSource source, IReadOnlyList<BackbeatBundleEntry> batch,
+                                                                                   IReadOnlyCollection<string> alreadyCounted, IReadOnlyDictionary<string, string> projectedHashes,
+                                                                                   CancellationToken cancellationToken, out int failures)
         {
-            var result = new Dictionary<string, int>(StringComparer.Ordinal);
+            var result = new Dictionary<string, BundleProjection>(StringComparer.Ordinal);
             failures = 0;
 
             foreach (BackbeatBundleEntry bundle in batch)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (alreadyCounted.Contains(bundle.BundleId))
+                bool keyCountWasCounted = alreadyCounted.Contains(bundle.BundleId);
+                bool hasProjectedHash = projectedHashes.TryGetValue(bundle.BundleId, out string? projectedHash);
+                int? keyCount = null;
+                string? scoreHash = projectedHash;
+
+                if (keyCountWasCounted && hasProjectedHash)
+                {
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, null, true);
                     continue;
+                }
 
                 try
                 {
@@ -222,19 +263,36 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     if (chart == null)
                     {
                         failures++;
+                        result[bundle.BundleId] = new BundleProjection(scoreHash, keyCount, hasProjectedHash);
                         continue;
                     }
 
-                    result[bundle.BundleId] = BmsChartKeyCounter.CountLanes(chart.ChartData.Span, bundle.Extension);
+                    if (!keyCountWasCounted)
+                        keyCount = BmsChartKeyCounter.CountLanes(chart.ChartData.Span, bundle.Extension);
+
+                    bool hasContentHash = hasProjectedHash;
+                    if (!hasProjectedHash && !chart.ChartData.IsEmpty)
+                    {
+                        scoreHash = BmsContentHash.ComputeBytes(chart.ChartData.Span).PreferredScoreHash;
+                        hasContentHash = !string.IsNullOrEmpty(scoreHash);
+                    }
+
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, keyCount, hasContentHash);
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { failures++; }
+                catch
+                {
+                    failures++;
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, keyCount, hasProjectedHash);
+                }
             }
 
             return result;
         }
 
-        private static void upsertBundle(Realm realm, RulesetInfo ruleset, BackbeatBundleEntry bundle, int? keyCount, IReadOnlySet<string> bundlesWithDetachedScores)
+        private readonly record struct BundleProjection(string? ScoreHash, int? KeyCount, bool HasContentHash);
+
+        private static void upsertBundle(Realm realm, RulesetInfo ruleset, BackbeatBundleEntry bundle, BundleProjection projection)
         {
             Guid beatmapId = BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId);
             BeatmapInfo? beatmap = realm.Find<BeatmapInfo>(beatmapId);
@@ -246,29 +304,32 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 realm.Add(beatmap, update: true);
             }
 
+            string previousHash = beatmap.Hash;
+            string scoreHash = projection.ScoreHash ?? (isNew ? bundle.BundleId : previousHash);
+            bool keyCountWasCounted = hasKeyCountMarker(beatmap);
+
             beatmap.Ruleset = ruleset;
             beatmap.BeatmapSet = null;
-            beatmap.Hash = bundle.BundleId;
+            rekeyScores(realm, beatmap, previousHash, scoreHash);
+            if (!string.Equals(previousHash, bundle.BundleId, StringComparison.Ordinal))
+                rekeyScores(realm, beatmap, bundle.BundleId, scoreHash);
             beatmap.MD5Hash = string.Empty;
-
-            // Removing a row (library disabled, bundle gone) detaches its scores instead of deleting them.
-            if (isNew && bundlesWithDetachedScores.Contains(bundle.BundleId))
-                beatmap.UpdateLocalScores(realm);
-
             beatmap.OnlineID = -1;
             beatmap.Status = BeatmapOnlineStatus.LocallyModified;
             beatmap.DifficultyName = string.IsNullOrWhiteSpace(bundle.Extension) ? "Backbeat" : bundle.Extension.ToUpperInvariant();
 
-            if (keyCount.HasValue)
-            {
-                beatmap.Difficulty.CircleSize = keyCount.Value;
-                beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, keyCount.Value, key_count_marker);
-            }
+            if (projection.KeyCount.HasValue)
+                beatmap.Difficulty.CircleSize = projection.KeyCount.Value;
             else if (isNew)
-            {
                 beatmap.Difficulty.CircleSize = BmsChartKeyCounter.FALLBACK_KEY_COUNT;
-                beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, BmsChartKeyCounter.FALLBACK_KEY_COUNT, null);
-            }
+
+            var markers = new List<string>();
+            if (projection.KeyCount.HasValue || keyCountWasCounted)
+                markers.Add(key_count_marker);
+            if (projection.HasContentHash)
+                markers.Add(score_hash_marker);
+            beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, (int)beatmap.Difficulty.CircleSize,
+                markers.Count == 0 ? null : string.Join(" ", markers));
 
             beatmap.BPM = 0;
             beatmap.Length = 0;

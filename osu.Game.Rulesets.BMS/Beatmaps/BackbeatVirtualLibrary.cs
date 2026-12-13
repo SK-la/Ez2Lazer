@@ -13,6 +13,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         public const string VIRTUAL_DIRECTORY_NAME = "backbeat-virtual";
         public const string BUNDLE_ID_PREFIX = "b-";
+        public const string SCORE_HASH_TAG_MARKER = "scorehashv1";
         private const string bundle_tag_prefix = "backbeat-bundle:";
 
         public static string GetRootDirectory(Storage storage) => Path.Combine(BmsStoragePaths.GetStorageRootPath(storage), VIRTUAL_DIRECTORY_NAME);

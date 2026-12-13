@@ -152,6 +152,26 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         }
 
         private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, IReadOnlyDictionary<string, int> keyCounts)
+            => createSongBar(bundle, keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : BmsChartKeyCounter.FALLBACK_KEY_COUNT);
+
+        internal static BmsSongBar CreateSongBarForDifficultyTable(BackbeatBundleEntry bundle, BmsBarContext context)
+        {
+            int keyCount = BmsChartKeyCounter.FALLBACK_KEY_COUNT;
+
+            try
+            {
+                if (context.BackbeatKeyCountLookup?.Invoke(new[] { bundle.BundleId }).TryGetValue(bundle.BundleId, out int projectedKeyCount) == true)
+                    keyCount = projectedKeyCount;
+            }
+            catch
+            {
+                // Key counts only decorate the bar; source resolution must remain available.
+            }
+
+            return createSongBar(bundle, keyCount);
+        }
+
+        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, int keyCount)
         {
             string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
 
@@ -165,7 +185,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 title,
                 "Backbeat",
                 ParseLevel(title),
-                keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : BmsChartKeyCounter.FALLBACK_KEY_COUNT,
+                keyCount,
                 0,
                 -1,
                 -1);

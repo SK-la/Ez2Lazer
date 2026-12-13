@@ -42,7 +42,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         [Test]
         public void TestBundleWithoutRealmProjectionResolvesThroughDetachedIdentity()
         {
-            var chart = new BackbeatBmsChart(bundle_id, "Chart", "bms", Array.Empty<byte>(), _ => null);
+            var chart = new BackbeatBmsChart(bundle_id, "Chart", "bms", System.Text.Encoding.UTF8.GetBytes("#TITLE Shared\n#00111:01\n"), _ => null);
             var manager = new BMSBeatmapManager(root);
 
             bool resolved = BmsSongSelectPlayHelper.TryResolveBackbeatSource(
@@ -62,8 +62,8 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
                 Assert.That(beatmapInfo, Is.Not.Null);
                 Assert.That(beatmapInfo!.BeatmapSet, Is.Null, "Backbeat rows stay standalone");
                 Assert.That(beatmapInfo.ID, Is.EqualTo(BackbeatVirtualLibrary.CreateBeatmapId(bundle_id)));
-                Assert.That(beatmapInfo.Hash, Is.EqualTo(bundle_id));
-                Assert.That(beatmapInfo.MD5Hash, Is.Empty, "the bundle id is a score anchor, never an MD5");
+                Assert.That(beatmapInfo.Hash, Is.EqualTo(BmsContentHash.ComputeBytes(chart.ChartData.Span).PreferredScoreHash));
+                Assert.That(beatmapInfo.MD5Hash, Is.Empty, "the bundle id is a source identity, never an MD5");
                 Assert.That(BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmapInfo), Is.True);
                 Assert.That(chartPath, Is.EqualTo(BackbeatVirtualLibrary.GetVirtualChartPath(bundle_id, "bms")));
                 Assert.That(resourceProvider, Is.SameAs(chart));

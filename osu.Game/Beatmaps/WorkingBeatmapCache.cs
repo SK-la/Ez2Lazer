@@ -182,7 +182,6 @@ namespace osu.Game.Beatmaps
             private readonly IBeatmapResourceProvider resources;
 
             private readonly IResourceStore<byte[]> beatmapFileStore;
-            private readonly bool beatmapFileStoreIsAuthoritative;
 
             /// <summary>
             /// Track store mounted on <see cref="beatmapFileStore"/> for externally hosted sets.
@@ -200,7 +199,6 @@ namespace osu.Game.Beatmaps
             {
                 this.resources = resources;
                 beatmapFileStore = createBeatmapFileStore(beatmapInfo, resources);
-                beatmapFileStoreIsAuthoritative = beatmapFileStore is IAuthoritativeExternalBeatmapResourceStore;
             }
 
             private static IResourceStore<byte[]> createBeatmapFileStore(BeatmapInfo beatmapInfo, IBeatmapResourceProvider resources)
@@ -220,11 +218,6 @@ namespace osu.Game.Beatmaps
                     if (!ExternalBeatmapPathEncoding.TryResolveContentRoot(beatmapSet, out contentRoot))
                         return resources.Files;
                 }
-
-                IResourceStore<byte[]> virtualStore = ExternalBeatmapResourceSourceRegistry.TryCreateStore(contentRoot);
-
-                if (virtualStore != null)
-                    return virtualStore;
 
                 return new ExternalBeatmapFileStore(contentRoot, ExternalBeatmapFileMappingsBuilder.Build(beatmapInfo, resources.RealmAccess));
             }
@@ -338,9 +331,6 @@ namespace osu.Game.Beatmaps
                             return externalTexture;
                     }
 
-                    if (beatmapFileStoreIsAuthoritative)
-                        return null;
-
                     string fileStorePath = BeatmapSetInfo.GetPathForFile(Metadata.BackgroundFile);
                     var texture = store.Get(fileStorePath);
 
@@ -406,9 +396,6 @@ namespace osu.Game.Beatmaps
                             return externalTrack;
                     }
 
-                    if (beatmapFileStoreIsAuthoritative)
-                        return null;
-
                     string fileStorePath = BeatmapSetInfo.GetPathForFile(Metadata.AudioFile);
                     var track = resources.Tracks.Get(fileStorePath);
 
@@ -459,11 +446,9 @@ namespace osu.Game.Beatmaps
 
                 try
                 {
-                    string fileStorePath = BeatmapSetInfo.GetPathForFile(Metadata.AudioFile) ?? string.Empty;
+                    string fileStorePath = BeatmapSetInfo.GetPathForFile(Metadata.AudioFile);
 
-                    var trackData = !string.IsNullOrEmpty(fileStorePath)
-                        ? GetStream(fileStorePath)
-                        : GetStream(Metadata.AudioFile);
+                    var trackData = GetStream(fileStorePath);
 
                     if (trackData == null)
                     {

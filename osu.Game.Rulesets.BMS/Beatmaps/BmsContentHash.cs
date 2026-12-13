@@ -12,6 +12,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public readonly record struct BmsContentHashes(string Md5, string Sha256)
     {
         public bool IsValid => Md5.Length == 32 && Sha256.Length == 64;
+
+        /// <summary>
+        /// The score identity, preferring SHA-256 and falling back to MD5 when SHA-256 is unavailable.
+        /// </summary>
+        public string PreferredScoreHash
+            => BmsContentHash.LooksLikeSha256(Sha256) ? Sha256.ToLowerInvariant()
+             : BmsContentHash.LooksLikeMd5(Md5) ? Md5.ToLowerInvariant()
+             : string.Empty;
     }
 
     public static class BmsContentHash

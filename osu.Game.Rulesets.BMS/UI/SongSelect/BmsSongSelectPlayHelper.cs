@@ -110,6 +110,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             out string chartPath,
             out IBmsChartResourceProvider? resourceProvider)
         {
+            chartPath = string.Empty;
+            resourceProvider = null;
             beatmapInfo = findProjection(realm, bundleId)
                           ?? new BeatmapInfo(bmsRulesetInfo, new BeatmapDifficulty(), new BeatmapMetadata
                           {
@@ -122,7 +124,19 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                               DifficultyName = "Backbeat",
                           };
 
-            return TryResolveSource(beatmapManager, beatmapInfo, backbeatSource, out chartPath, out _, out resourceProvider);
+            BackbeatBmsChart? chart = backbeatSource.TryOpenChart(bundleId);
+            if (chart == null)
+                return false;
+
+            string bundleTag = $"backbeat-bundle:{bundleId}";
+            if (beatmapInfo.Metadata.Tags?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(bundleTag, StringComparer.Ordinal) != true)
+                beatmapInfo.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, (int)beatmapInfo.Difficulty.CircleSize, null);
+
+            if (!chart.ChartData.IsEmpty)
+                beatmapInfo.Hash = BmsContentHash.ComputeBytes(chart.ChartData.Span).PreferredScoreHash;
+            chartPath = BackbeatVirtualLibrary.GetVirtualChartPath(bundleId, chart.Extension);
+            resourceProvider = chart;
+            return true;
         }
 
         // The projection only adds metadata; its id and hash equal the detached identity's, so a failed lookup is not fatal.

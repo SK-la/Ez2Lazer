@@ -3,11 +3,8 @@
 
 using System;
 using System.IO;
-using System.Text;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
-using osu.Game.Beatmaps.ExternalLibraries;
-using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 
 namespace osu.Game.Rulesets.BMS.Tests
@@ -54,56 +51,5 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Is.EqualTo(Path.Combine(BackbeatVirtualLibrary.VIRTUAL_DIRECTORY_NAME, $"{bundle_id}.bms")));
         }
 
-        [Test]
-        public void TestResourceStoreResolvesChartAndAssets()
-        {
-            const string chartText = "#TITLE Backbeat resource test\n#WAV01 kick.wav\n#00111:01\n";
-            byte[] assetBytes = { 4, 8, 15, 16, 23, 42 };
-            var chart = new BackbeatBmsChart(bundle_id, "Test", "bms", Encoding.UTF8.GetBytes(chartText),
-                path => path == "kick.wav" ? new MemoryStream(assetBytes, writable: false) : null);
-            var store = new BackbeatBmsResourceStore(chart, BackbeatVirtualLibrary.GetChartFilename(bundle_id, "bms"));
-
-            using (Stream? chartStream = store.GetStream(BackbeatVirtualLibrary.GetChartFilename(bundle_id, "bms")))
-            {
-                Assert.That(chartStream, Is.Not.Null);
-                using var reader = new StreamReader(chartStream!);
-                Assert.That(reader.ReadToEnd(), Is.EqualTo(chartText));
-            }
-
-            Assert.That(store.Get("kick.wav"), Is.EqualTo(assetBytes));
-            Assert.That(store.Get("missing.wav"), Is.Null);
-        }
-
-        [Test]
-        public void TestBackbeatResourceStoreResolvesWaveAudioToOggButKeepsOtherAssetsExact()
-        {
-            byte[] audio = { 7, 11, 13 };
-            byte[] image = { 17, 19, 23 };
-            var chart = new BackbeatBmsChart(bundle_id, "Test", "bms", Array.Empty<byte>(), path => path switch
-            {
-                "audio/bgm_000.ogg" => new MemoryStream(audio, writable: false),
-                "stage.png" => new MemoryStream(image, writable: false),
-                _ => null,
-            });
-            var store = new BackbeatBmsResourceStore(chart, BackbeatVirtualLibrary.GetChartFilename(bundle_id, "bms"));
-
-            using Stream? track = store.GetStream("audio/bgm_000.wav");
-            Assert.That(readAll(track!), Is.EqualTo(audio));
-
-            using Stream? background = store.GetStream("stage.png");
-            Assert.That(readAll(background!), Is.EqualTo(image));
-            Assert.That(store.GetStream("stage.jpg"), Is.Null, "non-audio resources must not get extension substitution");
-            Assert.That(store, Is.InstanceOf<IAuthoritativeExternalBeatmapResourceStore>());
-        }
-
-        private static byte[] readAll(Stream stream)
-        {
-            using (stream)
-            using (var memory = new MemoryStream())
-            {
-                stream.CopyTo(memory);
-                return memory.ToArray();
-            }
-        }
     }
 }
