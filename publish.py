@@ -1,16 +1,16 @@
-import subprocess
-import os
-import ntpath
-import sys
 import argparse
-import shutil
-import zipfile
 import hashlib
+import json
+import ntpath
+import os
 import platform
 import re
-import json
+import shutil
 import stat
+import subprocess
+import sys
 import tempfile
+import zipfile
 from datetime import datetime
 
 VELOPACK_TOOL_VERSION = '1.2.161'
@@ -46,10 +46,10 @@ def run_publish(
         msbuild_properties: dict | None = None,
 ) -> int:
     # Map simple os identifier to RID when possible (pass via -r)
-    def _rid_for(os_id: str) -> str | None:
-        if not os_id:
+    def _rid_for(os_id1: str) -> str | None:
+        if not os_id1:
             return None
-        low = str(os_id).lower()
+        low = str(os_id1).lower()
         resolved_arch = resolve_arch(arch)
         if low in ('osx', 'macos', 'darwin'):
             return f'osx-{resolved_arch}'
@@ -58,7 +58,7 @@ def run_publish(
         if low in ('win', 'windows'):
             return f'win-{resolved_arch}'
         # allow full RID passthrough
-        return os_id
+        return os_id1
 
     rid = _rid_for(os_id)
     cmd = ["dotnet", "publish", project_csproj, "-c", config, "-o", out_dir, "--self-contained", "false"]
@@ -99,7 +99,6 @@ def run_cleanup(script_path: str, target_dir: str, platform: str = None, arch: s
 
 def clean_publish_folder(release_dir=None, platform=None, arch: str | None = None):
     from pathlib import Path
-    import fnmatch
 
     if release_dir is None:
         release_dir = Path(__file__).parent / "Release"
@@ -218,11 +217,11 @@ def zip_folder(src_dir: str, zip_path: str, executable_paths: set[str] | None = 
             dirs.sort()
             files.sort()
             for f in files:
-                full = os.path.join(root, f)
-                rel = os.path.relpath(full, root_dir)
+                full_path = os.path.join(root, f)
+                rel = os.path.relpath(full_path, root_dir)
                 # normalize to forward slashes inside zip
-                arcname = rel.replace(os.path.sep, '/')
-                yield full, arcname
+                arc_name = rel.replace(os.path.sep, '/')
+                yield full_path, arc_name
 
     compression = zipfile.ZIP_DEFLATED
     with zipfile.ZipFile(zip_path, 'w', compression=compression) as zf:
@@ -295,7 +294,7 @@ def _is_safe_bundle_name(name: str) -> bool:
 
 def _resolve_path_within(root_dir: str, relative_path: str) -> str:
     if not isinstance(relative_path, str):
-        raise ValueError(f'Expected a relative path inside {root_dir}: {relative_path}')
+        raise TypeError(f'Expected a relative path inside {root_dir}: {relative_path}')
 
     normalized_path = relative_path.replace('\\', '/')
     if os.path.isabs(normalized_path) or ntpath.isabs(normalized_path) or ntpath.splitdrive(normalized_path)[0]:
@@ -324,7 +323,7 @@ def _resolve_macos_launch_executable(app_resources: str, project_path: str) -> s
                 continue
             base = name[:-len(suffix)]
             low = base.lower()
-            if low.startswith('microsoft.') or low.startswith('system.'):
+            if low.startswith(('microsoft.', 'system.')):
                 continue
             if _is_safe_bundle_name(base):
                 entrypoint_bases.add(base)
@@ -442,6 +441,7 @@ def _create_macos_dmg(app_bundle: str, dmg_path: str, volume_name: str) -> None:
                 dmg_path,
             ],
             capture_output=True,
+            check=False,
             text=True,
         )
         if result.returncode != 0:
@@ -724,7 +724,7 @@ def main():
 
     def _github_tag_exists(owner: str, repo: str, tag: str) -> bool:
         # Query GitHub Releases API for an exact tag. Requires GITHUB_TOKEN for higher rate limits
-        import urllib.request, urllib.error, json
+        import urllib.request
         api = f'https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}'
         req = urllib.request.Request(api, headers={
             'Accept': 'application/vnd.github.v3+json'
@@ -736,8 +736,8 @@ def main():
             with urllib.request.urlopen(req, timeout=10) as resp:
                 # 200 means tag exists as a release
                 return resp.getcode() == 200
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
+        except urllib.error.HTTPError as er:
+            if er.code == 404:
                 return False
             # on other errors, conservatively assume not found so we can continue with local checks
             return False
@@ -775,12 +775,12 @@ def main():
             owner_repo = _parse_owner_repo_from_url(VELOPACK_GITHUB_REPO_URL)
 
         while True:
-            candidate = f"{base_inner}.{patch}"
+            candidate1 = f"{base_inner}.{patch}"
             exists = False
             # 1) check GitHub releases when we know owner/repo and token may be available
             if owner_repo:
                 try:
-                    exists = _github_tag_exists(owner_repo[0], owner_repo[1], candidate)
+                    exists = _github_tag_exists(owner_repo[0], owner_repo[1], candidate1)
                 except Exception:
                     exists = False
             # # 2) fallback to local git tags
@@ -791,8 +791,8 @@ def main():
             #         exists = False
 
             if not exists:
-                print(f"No --tag provided; selected tag {candidate}")
-                return candidate
+                print(f"No --tag provided; selected tag {candidate1}")
+                return candidate1
 
             # tag exists, increment patch and try again
             patch += 1
