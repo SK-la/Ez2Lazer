@@ -272,8 +272,10 @@ namespace osu.Game.Skinning
                     skins.Add(s);
             });
 
-            return skins;
+            return DistinctSkins(skins);
         }
+
+        internal static List<Live<SkinInfo>> DistinctSkins(IEnumerable<Live<SkinInfo>> skins) => skins.Distinct().ToList();
 
         public void SelectRandomSkin()
         {
@@ -732,7 +734,7 @@ namespace osu.Game.Skinning
             RetroSkin = GetSkin(RetroSkinInfo.Value);
 
             if (previous != null && !ReferenceEquals(previous, RetroSkin)
-                && previous != trianglesSkin && previous != argonSkin && previous != DefaultClassicSkin)
+                                 && previous != trianglesSkin && previous != argonSkin && previous != DefaultClassicSkin)
                 previous.Dispose();
         }
 

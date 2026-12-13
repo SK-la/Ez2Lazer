@@ -242,6 +242,15 @@ namespace osu.Game.EzOsuGame.Localization
             "把传统皮肤文件夹或导入的 .osk 放在 EzResources/LegacySkin/。每个子文件夹是一套皮肤。Classic 仍是内置皮肤；目录为空时不影响它。",
             "Place legacy skin folders, or imported .osk files, under EzResources/LegacySkin/. Each subfolder is one skin. Classic stays built in, including when this folder is empty.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString LEGACY_SKIN_INDEX_READ_FAILED = new EzLocalizationManager.EzLocalisableString(
+            "无法读取传统皮肤目录索引：{0}", "Failed to read the legacy skin folder index: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString LEGACY_SKIN_INDEX_WRITE_FAILED = new EzLocalizationManager.EzLocalisableString(
+            "无法写入传统皮肤目录索引：{0}", "Failed to write the legacy skin folder index: {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString LEGACY_SKIN_INDEX_TEMPORARY_CLEANUP_FAILED = new EzLocalizationManager.EzLocalisableString(
+            "无法清理传统皮肤目录索引临时文件：{0}", "Failed to clean up the temporary legacy skin folder index file: {0}");
+
         public static readonly EzLocalizationManager.EzLocalisableString LEGACY_SKIN_FOLDER_WATCH_INTERRUPTED = new EzLocalizationManager.EzLocalisableString(
             "传统皮肤目录监视中断，可以在设置里重扫。",
             "Legacy skin folder watching was interrupted. You can rescan it in Settings.");
@@ -261,8 +270,7 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString FIRST_USE_ACKNOWLEDGE = new EzLocalizationManager.EzLocalisableString(
             "知道了", "Got it");
 
-        public static readonly EzLocalizationManager.EzLocalisableString NOTIFY_MUTABLE_SKIN_COPY_CREATED = new(
-            "已创建可编辑副本「{0}」，后续布局改动写入该副本",
-            "Created editable copy \"{0}\"; layout changes will save to this copy.");
+        public static readonly EzLocalizationManager.EzLocalisableString NOTIFY_MUTABLE_SKIN_COPY_CREATED =
+            new EzLocalizationManager.EzLocalisableString("已创建可编辑副本「{0}」，后续布局改动写入该副本", "Created editable copy \"{0}\"; layout changes will save to this copy.");
     }
 }
