@@ -242,6 +242,10 @@ namespace osu.Game.EzOsuGame.Localization
             "把传统皮肤文件夹或导入的 .osk 放在 EzResources/LegacySkin/。每个子文件夹是一套皮肤。Classic 仍是内置皮肤；目录为空时不影响它。",
             "Place legacy skin folders, or imported .osk files, under EzResources/LegacySkin/. Each subfolder is one skin. Classic stays built in, including when this folder is empty.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString LEGACY_SKIN_FOLDER_WATCH_INTERRUPTED = new EzLocalizationManager.EzLocalisableString(
+            "传统皮肤目录监视中断，可以在设置里重扫。",
+            "Legacy skin folder watching was interrupted. You can rescan it in Settings.");
+
         public static readonly LocalisableString LEGACY_SKIN_STORAGE_HEADER = new EzLocalizationManager.EzLocalisableString(
             "传统皮肤改为文件夹保存", "Legacy skins now live in a folder");
 
