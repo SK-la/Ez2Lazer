@@ -195,12 +195,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
 
         private static HashSet<string> findBundlesWithKeyCountMarker(RealmAccess realm, IReadOnlyList<BackbeatBundleEntry> batch)
-            => realm.Run(r => r.All<BeatmapInfo>().ToArray()
-                               .Where(BackbeatVirtualLibrary.IsBackbeatBeatmap)
-                               .Where(b => b.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true)
-                               .Select(b => BackbeatVirtualLibrary.TryGetBundleId(b, out string id) ? id : string.Empty)
-                               .Where(id => batch.Any(b => b.BundleId == id))
+            => realm.Run(r => batch
+                               .Where(b => hasKeyCountMarker(r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(b.BundleId))))
+                               .Select(b => b.BundleId)
                                .ToHashSet(StringComparer.Ordinal));
+
+        private static bool hasKeyCountMarker(BeatmapInfo? beatmap)
+            => beatmap?.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true;
 
         private static Dictionary<string, int> resolveKeyCounts(IBackbeatContentSource source, IReadOnlyList<BackbeatBundleEntry> batch,
                                                                 IReadOnlyCollection<string> alreadyCounted, CancellationToken cancellationToken, out int failures)
