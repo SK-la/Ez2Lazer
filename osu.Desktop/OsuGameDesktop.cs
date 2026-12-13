@@ -161,6 +161,7 @@ namespace osu.Desktop
             {
                 case RuntimeInfo.Platform.Windows:
                     LoadComponentAsync(new GameplayWinKeyBlocker(), Add);
+                    LoadComponentAsync(new GameplayImeBlocker(), Add);
                     break;
 
                 case RuntimeInfo.Platform.macOS when !IsPackageManaged && IsDeployedBuild:
