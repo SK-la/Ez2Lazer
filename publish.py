@@ -1089,13 +1089,6 @@ def main():
                     launch_executable = _resolve_macos_launch_executable(resources_dir, args.project)
                     runtime_major = _resolve_macos_runtime_major(resources_dir, launch_executable)
 
-                    if launch_executable:
-                        launch_target = _resolve_path_within(resources_dir, launch_executable)
-                        try:
-                            os.chmod(launch_target, MACOS_EXECUTABLE_MODE)
-                        except OSError as e:
-                            raise RuntimeError(f'Could not make macOS apphost executable: {launch_target}') from e
-
                     launcher_exec = os.path.join(macos_dir, app_name)
                     with open(launcher_exec, 'w', encoding='utf-8') as f:
                         f.write(_build_macos_launcher_script(launch_executable, runtime_major))
