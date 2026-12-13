@@ -230,7 +230,7 @@ namespace osu.Game.EzOsuGame.Edit
         public void Activate()
         {
             Schedule(refreshScene);
-            this.FadeInFromZero(200, Easing.OutQuint);
+            Schedule(() => this.FadeInFromZero(200, Easing.OutQuint));
         }
 
         public void Deactivate()
