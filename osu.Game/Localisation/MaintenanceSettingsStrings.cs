@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Localisation;
+using osu.Game.EzOsuGame.Localization;
 
 namespace osu.Game.Localisation
 {
@@ -43,6 +44,13 @@ namespace osu.Game.Localisation
         /// "The target directory already seems to have an Ez2Lazer install. Use that data instead? Ez2Lazer will restart."
         /// </summary>
         public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"The target directory already seems to have an Ez2Lazer install. Use that data instead? Ez2Lazer will restart.");
+
+        /// <summary>
+        /// The selected migration destination is non-empty and cannot be used safely.
+        /// </summary>
+        public static readonly EzLocalizationManager.EzLocalisableString MIGRATION_TARGET_NOT_EMPTY = new EzLocalizationManager.EzLocalisableString(
+            "迁移目标目录已包含文件或文件夹。为避免覆盖现有数据，请选择空目录。",
+            "The migration destination already contains files or folders. Choose an empty directory to avoid overwriting existing data.");
 
         /// <summary>
         /// "Delete ALL beatmaps"
