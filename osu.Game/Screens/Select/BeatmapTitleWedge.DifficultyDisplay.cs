@@ -28,6 +28,7 @@ using osu.Game.Online.Chat;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.UI;
 using osuTK;
 using osuTK.Graphics;
 
@@ -387,25 +388,39 @@ namespace osu.Game.Screens.Select
 
                 Task.Run(() =>
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    // 只读消费者：选歌界面的统计展示与难度/分析/预览共用同一次转换。
-                    var playableBeatmap = EzPlayableBeatmapCache.GetShared(selectedBeatmap, selectedRuleset, selectedMods, cancellationToken);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    var statistics = playableBeatmap.GetStatistics()
-                                                    .Select(s => new StatisticDifficulty.Data(s.Name, s.BarDisplayLength ?? 0, s.BarDisplayLength ?? 0, 1, s.Content))
-                                                    .ToList();
-
-                    Schedule(() =>
+                    try
                     {
-                        if (cancellationToken.IsCancellationRequested)
-                            return;
+                        cancellationToken.ThrowIfCancellationRequested();
 
-                        countStatisticsDisplay.FadeIn(200, Easing.OutQuint);
-                        countStatisticsDisplay.Statistics = statistics;
-                    });
+                        // 只读消费者：选歌界面的统计展示与难度/分析/预览共用同一次转换。
+                        var playableBeatmap = EzPlayableBeatmapCache.GetShared(selectedBeatmap, selectedRuleset, selectedMods, cancellationToken);
+
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        var statistics = playableBeatmap.GetStatistics()
+                                                        .Select(s => new StatisticDifficulty.Data(s.Name, s.BarDisplayLength ?? 0, s.BarDisplayLength ?? 0, 1, s.Content))
+                                                        .ToList();
+
+                        Schedule(() =>
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                                return;
+
+                            countStatisticsDisplay.FadeIn(200, Easing.OutQuint);
+                            countStatisticsDisplay.Statistics = statistics;
+                        });
+                    }
+                    catch (BeatmapInvalidForRulesetException)
+                    {
+                        Schedule(() =>
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                                return;
+
+                            countStatisticsDisplay.Statistics = Array.Empty<StatisticDifficulty.Data>();
+                            countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
+                        });
+                    }
                 }, cancellationToken);
             }
 
