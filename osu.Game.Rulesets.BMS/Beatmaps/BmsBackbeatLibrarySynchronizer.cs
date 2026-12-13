@@ -74,6 +74,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         removeLegacySet(r, set);
                 }
             });
+            HashSet<string> bundlesWithDetachedScores = findBundleIdsWithDetachedScores(realm);
             int total = desired.Count;
             int failures = 0;
 
@@ -92,7 +93,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         throw new InvalidOperationException("BMS ruleset is not available in realm.");
 
                     foreach (BackbeatBundleEntry bundle in batch)
-                        upsertBundle(r, managedRuleset, bundle, keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : null);
+                    {
+                        int? keyCount = keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : null;
+                        upsertBundle(r, managedRuleset, bundle, keyCount, bundlesWithDetachedScores);
+                    }
                 });
                 reportProgress?.Invoke(total == 0 ? 1 : Math.Min(1, (double)(start + batch.Count) / total));
             }
@@ -122,6 +126,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             foreach (BeatmapSetInfo set in getLegacyBackbeatSets(realm))
                 removeLegacySet(realm, set);
         }
+
+        // Scores outlive their Backbeat row, so only rows re-created for a bundle that left scores behind
+        // need the hash-matched relink.
+        private static HashSet<string> findBundleIdsWithDetachedScores(RealmAccess realm)
+            => realm.Run(r => r.All<ScoreInfo>()
+                               .Where(s => s.BeatmapInfo == null && s.BeatmapHash.StartsWith(BackbeatVirtualLibrary.BUNDLE_ID_PREFIX, StringComparison.Ordinal))
+                               .ToArray()
+                               .Select(s => s.BeatmapHash)
+                               .ToHashSet(StringComparer.Ordinal));
 
         private static BeatmapSetInfo[] getLegacyBackbeatSets(Realm realm)
             => realm.All<BeatmapSetInfo>().ToArray()
@@ -220,7 +233,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return result;
         }
 
-        private static void upsertBundle(Realm realm, RulesetInfo ruleset, BackbeatBundleEntry bundle, int? keyCount)
+        private static void upsertBundle(Realm realm, RulesetInfo ruleset, BackbeatBundleEntry bundle, int? keyCount, IReadOnlySet<string> bundlesWithDetachedScores)
         {
             Guid beatmapId = BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId);
             BeatmapInfo? beatmap = realm.Find<BeatmapInfo>(beatmapId);
@@ -236,6 +249,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             beatmap.BeatmapSet = null;
             beatmap.Hash = bundle.BundleId;
             beatmap.MD5Hash = string.Empty;
+
+            // Removing a row (library disabled, bundle gone) detaches its scores instead of deleting them.
+            if (isNew && bundlesWithDetachedScores.Contains(bundle.BundleId))
+                beatmap.UpdateLocalScores(realm);
+
             beatmap.OnlineID = -1;
             beatmap.Status = BeatmapOnlineStatus.LocallyModified;
             beatmap.DifficultyName = string.IsNullOrWhiteSpace(bundle.Extension) ? "Backbeat" : bundle.Extension.ToUpperInvariant();

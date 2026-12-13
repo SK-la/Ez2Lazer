@@ -95,6 +95,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void SetUp()
         {
             BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
+            write(r =>
+            {
+                foreach (ScoreInfo score in r.All<ScoreInfo>().ToArray())
+                    r.Remove(score);
+            });
             Assert.That(countBackbeatBeatmaps(), Is.Zero, "each test must start from an empty Backbeat projection");
         }
 
@@ -260,6 +265,72 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestRecreatedRowTakesBackScoresDetachedByRemoval()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Scores survive disable", "bms"));
+
+            synchronize(rulesetInfo, source);
+            Guid scoreId = addScore(bundle_a);
+
+            // Disabling the library removes the row. The score is kept, only detached.
+            BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
+
+            Assert.That(isScoreDetached(scoreId), Is.True);
+
+            // Re-enabling re-creates the row for the same bundle and must take the score back.
+            synchronize(rulesetInfo, source);
+
+            assertScoreIsAttachedTo(scoreId, bundle_a);
+        }
+
+        [Test]
+        public void TestReturningBundleTakesBackScoresDetachedByStaleRemoval()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var fullSource = new FakeSource(
+                new BackbeatBundleEntry(bundle_a, "Stays", "bms"),
+                new BackbeatBundleEntry(bundle_b, "Leaves and returns", "bms"));
+
+            synchronize(rulesetInfo, fullSource);
+            Guid scoreId = addScore(bundle_b);
+
+            // The bundle leaves the store: its row is removed as stale and the score is detached.
+            var reduced = synchronize(rulesetInfo, new FakeSource(new BackbeatBundleEntry(bundle_a, "Stays", "bms")));
+
+            Assert.That(reduced.Removed, Is.EqualTo(1));
+            Assert.That(isScoreDetached(scoreId), Is.True);
+
+            // The bundle is installed again: the new row must take the score back.
+            synchronize(rulesetInfo, fullSource);
+
+            assertScoreIsAttachedTo(scoreId, bundle_b);
+        }
+
+        [Test]
+        public void TestRecreatedRowDoesNotTakeScoresOfOtherBundles()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+
+            synchronize(rulesetInfo, new FakeSource(
+                new BackbeatBundleEntry(bundle_a, "Re-created", "bms"),
+                new BackbeatBundleEntry(bundle_b, "Gone", "bms")));
+            Guid foreignScoreId = addScore(bundle_b);
+
+            // Both rows are removed, then only the first bundle comes back.
+            BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
+            synchronize(rulesetInfo, new FakeSource(new BackbeatBundleEntry(bundle_a, "Re-created", "bms")));
+
+            Assert.That(isScoreDetached(foreignScoreId), Is.True, "a score only belongs to its own bundle");
+
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                Assert.That(beatmap.Scores.Count(), Is.Zero);
+            });
+        }
+
+        [Test]
         public void TestUnreadableChartIsRetriedOnNextSync()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -296,6 +367,35 @@ namespace osu.Game.Rulesets.BMS.Tests
             => read(r => r.All<BeatmapInfo>()
                                .ToArray()
                                .Count(BackbeatVirtualLibrary.IsBackbeatBeatmap));
+
+        private Guid addScore(string bundleId)
+        {
+            Guid scoreId = Guid.NewGuid();
+
+            write(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!;
+                RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                r.Add(new ScoreInfo(beatmap, managedRuleset) { ID = scoreId, BeatmapHash = bundleId });
+            });
+
+            return scoreId;
+        }
+
+        private bool isScoreDetached(Guid scoreId)
+            => read(r => r.Find<ScoreInfo>(scoreId)!.BeatmapInfo == null);
+
+        private void assertScoreIsAttachedTo(Guid scoreId, string bundleId)
+        {
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!;
+                ScoreInfo score = r.Find<ScoreInfo>(scoreId)!;
+
+                Assert.That(score.BeatmapInfo?.ID, Is.EqualTo(beatmap.ID));
+                Assert.That(beatmap.Scores.Count(), Is.EqualTo(1));
+            });
+        }
 
         // NUnit installs a SynchronizationContext on the test thread. A Realm opened there posts change notifications
         // to it, and one still queued after the instance is gone takes the test host down (0xC0000005 in

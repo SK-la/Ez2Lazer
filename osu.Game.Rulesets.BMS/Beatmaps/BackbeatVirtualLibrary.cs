@@ -12,6 +12,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public static class BackbeatVirtualLibrary
     {
         public const string VIRTUAL_DIRECTORY_NAME = "backbeat-virtual";
+        public const string BUNDLE_ID_PREFIX = "b-";
         private const string bundle_tag_prefix = "backbeat-bundle:";
 
         public static string GetRootDirectory(Storage storage) => Path.Combine(BmsStoragePaths.GetStorageRootPath(storage), VIRTUAL_DIRECTORY_NAME);
@@ -79,7 +80,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static bool TryValidateBundleId(string? value, out string bundleId)
         {
             bundleId = string.Empty;
-            if (value == null || value.Length != 66 || !value.StartsWith("b-", StringComparison.Ordinal) || value.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
+            if (value == null || value.Length != 66 || !value.StartsWith(BUNDLE_ID_PREFIX, StringComparison.Ordinal) || value.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
                 return false;
             bundleId = value;
             return true;
