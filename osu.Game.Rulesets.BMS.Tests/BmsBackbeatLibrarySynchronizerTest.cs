@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
@@ -15,6 +16,7 @@ using osu.Game.Models;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Scoring;
+using Realms;
 
 namespace osu.Game.Rulesets.BMS.Tests
 {
@@ -63,9 +65,10 @@ namespace osu.Game.Rulesets.BMS.Tests
             Directory.CreateDirectory(directory);
 
             storage = new NativeStorage(directory);
-            realm = new RealmAccess(storage, "backbeat-sync-test", useDevelopmentVersionedFilenames: false);
+            // The constructor opens a Realm as well, so it also runs off the test thread (see read/write below).
+            realm = Task.Run(() => new RealmAccess(storage, "backbeat-sync-test", useDevelopmentVersionedFilenames: false)).GetAwaiter().GetResult();
 
-            realm.Write(r => r.Add(new RulesetInfo
+            write(r => r.Add(new RulesetInfo
             {
                 ShortName = "bms",
                 Name = "BMS",
@@ -113,14 +116,14 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BeatmapSet = null,
             };
             unrelated.Metadata.Source = "Local";
-            realm.Write(r => r.Add(unrelated, update: true));
+            write(r => r.Add(unrelated, update: true));
 
             var first = synchronize(rulesetInfo, source);
 
             Assert.That(first.Total, Is.EqualTo(2));
             Assert.That(countBackbeatBeatmaps(), Is.EqualTo(2));
 
-            realm.Run(r =>
+            read(r =>
             {
                 BeatmapInfo? beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a));
                 Assert.That(beatmap, Is.Not.Null);
@@ -150,11 +153,11 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(second.Total, Is.EqualTo(1));
             Assert.That(second.Removed, Is.EqualTo(1));
             Assert.That(countBackbeatBeatmaps(), Is.EqualTo(1));
-            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
+            Assert.That(read(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
 
             BmsBackbeatLibrarySynchronizer.RemoveAllAsync(storage, realm).GetAwaiter().GetResult();
             Assert.That(countBackbeatBeatmaps(), Is.Zero);
-            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
+            Assert.That(read(r => r.Find<BeatmapInfo>(unrelatedId)), Is.Not.Null);
         }
 
         [Test]
@@ -189,7 +192,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(result.Removed, Is.EqualTo(1));
             Assert.That(updated.OpenCount, Is.EqualTo(1));
             Assert.That(getCircleSize(bundle_b), Is.EqualTo(8));
-            Assert.That(realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))), Is.Null);
+            Assert.That(read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))), Is.Null);
         }
 
         [Test]
@@ -200,7 +203,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Guid scoreId = Guid.NewGuid();
             string legacyHash = new string('a', 64);
             Guid unexpectedBeatmapId = Guid.NewGuid();
-            realm.Write(r =>
+            write(r =>
             {
                 RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
                 var legacyBeatmap = new BeatmapInfo(managedRuleset, new BeatmapDifficulty(), new BeatmapMetadata())
@@ -238,7 +241,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             synchronize(new RulesetInfo { ShortName = "bms", Name = "BMS" },
                 new FakeSource(new BackbeatBundleEntry(bundle_a, "Migrated", "bms")));
 
-            realm.Run(r =>
+            read(r =>
             {
                 BeatmapInfo? migrated = r.Find<BeatmapInfo>(beatmapId);
                 Assert.That(migrated, Is.Not.Null);
@@ -280,19 +283,28 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         private BeatmapInfo getBeatmap(string bundleId)
-            => realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Detach());
+            => read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Detach());
 
         private BackbeatSyncResult synchronize(RulesetInfo rulesetInfo, IBackbeatContentSource source)
             => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force: true, CancellationToken.None)
                                              .GetAwaiter().GetResult();
 
         private float getCircleSize(string bundleId)
-            => realm.Run(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Difficulty.CircleSize);
+            => read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Difficulty.CircleSize);
 
         private int countBackbeatBeatmaps()
-            => realm.Run(r => r.All<BeatmapInfo>()
+            => read(r => r.All<BeatmapInfo>()
                                .ToArray()
                                .Count(BackbeatVirtualLibrary.IsBackbeatBeatmap));
+
+        // NUnit installs a SynchronizationContext on the test thread. A Realm opened there posts change notifications
+        // to it, and one still queued after the instance is gone takes the test host down (0xC0000005 in
+        // scheduler_invoke_function). The thread pool has no such context, so every Realm here is opened on it.
+        private void read(Action<Realm> action) => Task.Run(() => realm.Run(action)).GetAwaiter().GetResult();
+
+        private T read<T>(Func<Realm, T> action) => Task.Run(() => realm.Run(action)).GetAwaiter().GetResult();
+
+        private void write(Action<Realm> action) => Task.Run(() => realm.Write(action)).GetAwaiter().GetResult();
 
         private sealed class FakeSource : IBackbeatContentSource
         {
