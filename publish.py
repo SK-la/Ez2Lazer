@@ -1,5 +1,6 @@
 import subprocess
 import os
+import ntpath
 import sys
 import argparse
 import shutil
@@ -232,7 +233,7 @@ def zip_folder(src_dir: str, zip_path: str, executable_paths: set[str] | None = 
             if mode == 0:
                 mode = 0o644
             if arcname in executable_paths:
-                mode |= 0o111
+                mode = stat.S_IRUSR | stat.S_IXUSR
             if executable_paths:
                 zi.create_system = 3
                 zi.external_attr = (stat.S_IFREG | mode) << 16
@@ -292,6 +293,27 @@ def _is_safe_bundle_name(name: str) -> bool:
     return all(ch in allowed for ch in name)
 
 
+def _resolve_path_within(root_dir: str, relative_path: str) -> str:
+    if not isinstance(relative_path, str):
+        raise ValueError(f'Expected a relative path inside {root_dir}: {relative_path}')
+
+    normalized_path = relative_path.replace('\\', '/')
+    if os.path.isabs(normalized_path) or ntpath.isabs(normalized_path) or ntpath.splitdrive(normalized_path)[0]:
+        raise ValueError(f'Expected a relative path inside {root_dir}: {relative_path}')
+
+    root = os.path.realpath(root_dir)
+    resolved_path = os.path.realpath(os.path.join(root, normalized_path.replace('/', os.path.sep)))
+    try:
+        common_path = os.path.commonpath((root, resolved_path))
+    except ValueError as e:
+        raise ValueError(f'Path is outside {root_dir}: {relative_path}') from e
+
+    if os.path.normcase(common_path) != os.path.normcase(root):
+        raise ValueError(f'Path is outside {root_dir}: {relative_path}')
+
+    return resolved_path
+
+
 def _resolve_macos_launch_executable(app_resources: str, project_path: str) -> str | None:
     published_files = sorted(os.listdir(app_resources))
     entrypoint_bases: set[str] = set()
@@ -325,24 +347,38 @@ def _resolve_macos_launch_executable(app_resources: str, project_path: str) -> s
 
 
 def _resolve_macos_runtime_major(app_resources: str, executable_name: str | None) -> int | None:
-    if not executable_name:
+    if not executable_name or not _is_safe_bundle_name(executable_name):
         return None
 
-    runtime_config = os.path.join(app_resources, f'{executable_name}.runtimeconfig.json')
+    try:
+        runtime_config = _resolve_path_within(app_resources, f'{executable_name}.runtimeconfig.json')
+    except ValueError:
+        return None
     try:
         with open(runtime_config, encoding='utf-8') as f:
-            runtime_options = json.load(f).get('runtimeOptions', {})
+            config = json.load(f)
     except (OSError, ValueError):
+        return None
+
+    if not isinstance(config, dict):
+        return None
+    runtime_options = config.get('runtimeOptions', {})
+    if not isinstance(runtime_options, dict):
         return None
 
     frameworks = runtime_options.get('frameworks', [])
     framework = runtime_options.get('framework')
-    if framework:
+    if isinstance(framework, dict):
         frameworks = [framework, *frameworks]
+    if not isinstance(frameworks, list):
+        return None
 
     for framework in frameworks:
-        if framework.get('name') == 'Microsoft.NETCore.App':
-            major = framework.get('version', '').split('.', 1)[0]
+        if isinstance(framework, dict) and framework.get('name') == 'Microsoft.NETCore.App':
+            version = framework.get('version')
+            if not isinstance(version, str):
+                continue
+            major = version.split('.', 1)[0]
             if major.isdigit():
                 return int(major)
 
@@ -387,6 +423,11 @@ def _build_macos_launcher_script(executable_name: str | None, runtime_major: int
 
 
 def _create_macos_dmg(app_bundle: str, dmg_path: str, volume_name: str) -> None:
+    if not _is_safe_bundle_name(volume_name) or volume_name.startswith('-'):
+        raise ValueError(f'Invalid disk image volume name: {volume_name}')
+
+    app_bundle = os.path.abspath(app_bundle)
+    dmg_path = os.path.abspath(dmg_path)
     with tempfile.TemporaryDirectory(prefix='ez2lazer-dmg-') as staging_dir:
         staged_bundle = os.path.join(staging_dir, os.path.basename(app_bundle))
         shutil.copytree(app_bundle, staged_bundle, symlinks=True)
@@ -972,8 +1013,7 @@ def main():
                     print(f"Cloning resources {args.resources_github_repo}@{args.deps_github_branch} into {tmpres}")
                     subprocess.run(["git", "clone", "--depth", "1", "--branch", args.deps_github_branch,
                                     f"https://github.com/{args.resources_github_repo}.git", tmpres])
-                    srcres = os.path.join(tmpres,
-                                          args.resources_github_path.replace('/', '\\' if os.name == 'nt' else '/'))
+                    srcres = _resolve_path_within(tmpres, args.resources_github_path)
                     if os.path.exists(srcres):
                         destres = os.path.join(release_dir, 'Resources')
                         shutil.rmtree(destres, ignore_errors=True)
@@ -1039,9 +1079,9 @@ def main():
                     runtime_major = _resolve_macos_runtime_major(resources_dir, launch_executable)
 
                     if launch_executable:
-                        launch_target = os.path.join(resources_dir, launch_executable)
+                        launch_target = _resolve_path_within(resources_dir, launch_executable)
                         try:
-                            os.chmod(launch_target, os.stat(launch_target).st_mode | 0o111)
+                            os.chmod(launch_target, stat.S_IRUSR | stat.S_IXUSR)
                         except OSError as e:
                             raise RuntimeError(f'Could not make macOS apphost executable: {launch_target}') from e
 
@@ -1049,7 +1089,7 @@ def main():
                     with open(launcher_exec, 'w', encoding='utf-8') as f:
                         f.write(_build_macos_launcher_script(launch_executable, runtime_major))
 
-                    os.chmod(launcher_exec, 0o755)
+                    os.chmod(launcher_exec, stat.S_IRUSR | stat.S_IXUSR)
                     bundle_executable_name = app_name
 
                     # minimal Info.plist
