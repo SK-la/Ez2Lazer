@@ -118,6 +118,12 @@ namespace osu.Game.Scoring
 
             if (databasedScoreInfo == null)
             {
+                bool hasHash = originalScoreInfo is ScoreInfo scoreWithHash && !string.IsNullOrEmpty(scoreWithHash.Hash);
+                bool hasOnlineId = originalScoreInfo.OnlineID > 0 || originalScoreInfo.LegacyOnlineID > 0;
+
+                if (!hasHash && !hasOnlineId)
+                    return null;
+
                 Logger.Log("The requested score could not be found locally.", LoggingTarget.Information);
                 return null;
             }

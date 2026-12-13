@@ -72,6 +72,10 @@ namespace osu.Game.Screens.Ranking.Statistics
         private readonly OsuSpriteText pageLabel;
 
         private List<StatisticsPageContainer> pages = new List<StatisticsPageContainer>();
+        private List<StatisticItemContainer>? itemsAwaitingPagination;
+        private StatisticsPageContainer? pageAwaitingPagination;
+        private ScoreInfo? scoreAwaitingPagination;
+        private bool replayPromptAwaitingPagination;
         private int currentPage;
 
         public int CurrentPage => pages.Count == 0 ? 0 : currentPage + 1;
@@ -158,6 +162,10 @@ namespace osu.Game.Screens.Ranking.Statistics
         {
             loadCancellation?.Cancel();
             loadCancellation = null;
+            itemsAwaitingPagination = null;
+            pageAwaitingPagination = null;
+            scoreAwaitingPagination = null;
+            replayPromptAwaitingPagination = false;
 
             foreach (var child in content)
                 child.FadeOut(150).Expire();
@@ -221,87 +229,82 @@ namespace osu.Game.Screens.Ranking.Statistics
                     availableItems.Add(item);
                 }
 
-                var statisticPages = createPages(availableItems, newScore, anyRequiredHitEvents);
-                var container = new Container
+                var itemContainers = availableItems.Select(item => new StatisticItemContainer(item)
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Children = statisticPages,
-                };
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopCentre,
+                }).ToList();
+                var measurementPage = createStatisticsPage(itemContainers);
 
-                LoadComponentAsync(container, d =>
+                LoadComponentAsync(measurementPage, d =>
                 {
                     if (Score.Value?.Equals(newScore) != true)
                         return;
 
-                    spinner.Hide();
                     content.Add(d);
-                    pages = statisticPages;
-                    currentPage = 0;
-                    updatePageNavigation();
-                    d.FadeIn(250, Easing.OutQuint);
+                    pageAwaitingPagination = (StatisticsPageContainer)d;
+                    itemsAwaitingPagination = itemContainers;
+                    scoreAwaitingPagination = newScore;
+                    replayPromptAwaitingPagination = anyRequiredHitEvents;
                 }, localCancellationSource.Token);
             }), localCancellationSource.Token);
         }
 
-        private static List<StatisticsPageContainer> createPages(IReadOnlyList<StatisticItem> items, ScoreInfo score, bool includeReplayPrompt)
+        private static List<StatisticsPageContainer> createPages(IReadOnlyList<StatisticItemContainer> items, float pageHeight, ScoreInfo score, bool includeReplayPrompt)
         {
             var result = new List<StatisticsPageContainer>();
-            var halfWidthItems = new List<StatisticItem>();
+            var currentPageItems = new List<StatisticItemContainer>();
+            var halfWidthRow = new List<StatisticItemContainer>();
+            float currentPageHeight = 0;
 
-            void addItemsPage(IReadOnlyList<StatisticItem> pageItems)
+            void addPage()
             {
-                var itemContainers = new List<Drawable>();
-
-                foreach (var item in pageItems)
-                {
-                    itemContainers.Add(new StatisticItemContainer(item)
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Width = item.FullWidth || pageItems.Count == 1 ? 1 : 0.5f,
-                    });
-                }
-
-                result.Add(new StatisticsPageContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = new FillFlowContainer
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Full,
-                        Children = itemContainers,
-                    },
-                });
-            }
-
-            void flushHalfWidthItems()
-            {
-                if (halfWidthItems.Count == 0)
+                if (currentPageItems.Count == 0)
                     return;
 
-                addItemsPage(halfWidthItems.ToArray());
-                halfWidthItems.Clear();
+                result.Add(createStatisticsPage(currentPageItems));
+                currentPageItems.Clear();
+                currentPageHeight = 0;
+            }
+
+            void addRow(IReadOnlyList<StatisticItemContainer> row)
+            {
+                float rowHeight = row.Max(item => item.DrawHeight);
+
+                if (currentPageItems.Count > 0 && currentPageHeight + rowHeight > pageHeight)
+                    addPage();
+
+                currentPageItems.AddRange(row);
+                currentPageHeight += rowHeight;
             }
 
             foreach (var item in items)
             {
                 if (item.FullWidth)
                 {
-                    flushHalfWidthItems();
-                    addItemsPage(new[] { item });
+                    if (halfWidthRow.Count > 0)
+                    {
+                        addRow(halfWidthRow);
+                        halfWidthRow.Clear();
+                    }
+
+                    addRow(new[] { item });
                     continue;
                 }
 
-                halfWidthItems.Add(item);
+                halfWidthRow.Add(item);
 
-                if (halfWidthItems.Count == 2)
-                    flushHalfWidthItems();
+                if (halfWidthRow.Count == 2)
+                {
+                    addRow(halfWidthRow);
+                    halfWidthRow.Clear();
+                }
             }
 
-            flushHalfWidthItems();
+            if (halfWidthRow.Count > 0)
+                addRow(halfWidthRow);
+
+            addPage();
 
             if (includeReplayPrompt)
             {
@@ -330,6 +333,24 @@ namespace osu.Game.Screens.Ranking.Statistics
             }
 
             return result;
+        }
+
+        private static StatisticsPageContainer createStatisticsPage(IReadOnlyList<StatisticItemContainer> items)
+        {
+            var itemFlow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Children = items,
+            };
+
+            return new StatisticsPageContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                ItemFlow = itemFlow,
+                Child = itemFlow,
+            };
         }
 
         private void changePage(int offset)
@@ -366,6 +387,8 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         private partial class StatisticsPageContainer : Container
         {
+            public FillFlowContainer? ItemFlow { get; init; }
+
             public bool Active { get; set; }
 
             protected override bool ShouldBeConsideredForInput(Drawable child) => Active && base.ShouldBeConsideredForInput(child);
@@ -495,6 +518,45 @@ namespace osu.Game.Screens.Ranking.Statistics
                 popOutSample?.Play();
                 this.HidePopover(); // targeted at the user tag control
             }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (pageAwaitingPagination == null)
+                return;
+
+            if (content.ChildSize.Y <= 0 || itemsAwaitingPagination!.Any(item => item.DrawHeight <= 0))
+                return;
+
+            finishPagination();
+        }
+
+        private void finishPagination()
+        {
+            var measurementPage = pageAwaitingPagination!;
+            var items = itemsAwaitingPagination!;
+            var score = scoreAwaitingPagination!;
+
+            foreach (var item in items)
+                measurementPage.ItemFlow!.Remove(item, false);
+
+            content.Remove(measurementPage, false);
+
+            pages = createPages(items, content.ChildSize.Y, score, replayPromptAwaitingPagination);
+
+            foreach (var page in pages)
+                content.Add(page);
+
+            itemsAwaitingPagination = null;
+            pageAwaitingPagination = null;
+            scoreAwaitingPagination = null;
+            replayPromptAwaitingPagination = false;
+
+            currentPage = 0;
+            updatePageNavigation();
+            spinner.Hide();
         }
 
         protected override void Dispose(bool isDisposing)
