@@ -29,8 +29,10 @@ namespace osu.Game.EzOsuGame
     public static class EzLegacySkinFolders
     {
         private const string meta_filename = "skininfo.json";
+        private const string identity_index_filename = ".skin-id-index.json";
         private const string migration_marker = ".migrated";
         private static readonly Lock scan_lock = new Lock();
+        private static readonly StringComparer folder_name_comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
         public static readonly Encoding UTF8_NO_BOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
@@ -147,7 +149,7 @@ namespace osu.Game.EzOsuGame
                     return skins;
                 }
 
-                var usedIds = new HashSet<Guid>();
+                var folders = new List<(string Directory, string Name, SkinInfo Skin)>();
 
                 foreach (string directory in directories)
                 {
@@ -158,31 +160,49 @@ namespace osu.Game.EzOsuGame
 
                     try
                     {
-                        SkinInfo skin = createInfo(folderName, directory);
-
-                        if (!usedIds.Add(skin.ID))
-                        {
-                            skin.ID = createUniqueFolderId(folderName, usedIds);
-
-                            FolderMeta metadata = readMeta(directory) ?? new FolderMeta
-                            {
-                                Name = skin.Name,
-                                Creator = skin.Creator,
-                                InstantiationInfo = skin.InstantiationInfo,
-                            };
-
-                            metadata.ID = skin.ID;
-                            writeMeta(directory, metadata);
-                            usedIds.Add(skin.ID);
-                        }
-
-                        skins.Add(skin);
+                        folders.Add((directory, folderName, createInfo(folderName, directory)));
                     }
                     catch (Exception e)
                     {
                         Logger.Error(e, $"跳过无法读取的传统皮肤文件夹「{folderName}」。");
                     }
                 }
+
+                Dictionary<string, Guid> existingIndex = readIdentityIndex(rootDirectory);
+                var nextIndex = new Dictionary<string, Guid>(folder_name_comparer);
+                var usedIds = new HashSet<Guid>();
+
+                foreach (var folder in folders)
+                {
+                    if (!existingIndex.TryGetValue(folder.Name, out Guid registeredId) || registeredId == Guid.Empty || !usedIds.Add(registeredId))
+                        continue;
+
+                    setFolderId(folder.Directory, folder.Skin, registeredId);
+                    nextIndex[folder.Name] = registeredId;
+                }
+
+                foreach (var duplicateGroup in folders.Where(f => !nextIndex.ContainsKey(f.Name)).GroupBy(f => f.Skin.ID))
+                {
+                    var candidates = duplicateGroup.OrderBy(f => f.Skin.ID == idForFolder(f.Name) ? 0 : 1)
+                                                   .ThenBy(f => getDirectoryCreationTimeUtc(f.Directory))
+                                                   .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                                                   .ThenBy(f => f.Name, StringComparer.Ordinal)
+                                                   .ToArray();
+
+                    bool canKeepExistingId = !usedIds.Contains(duplicateGroup.Key);
+
+                    foreach (var folder in candidates)
+                    {
+                        Guid id = canKeepExistingId ? duplicateGroup.Key : createUniqueId(usedIds);
+                        canKeepExistingId = false;
+                        usedIds.Add(id);
+                        setFolderId(folder.Directory, folder.Skin, id);
+                        nextIndex[folder.Name] = id;
+                    }
+                }
+
+                writeIdentityIndex(rootDirectory, nextIndex);
+                skins.AddRange(folders.Select(f => f.Skin));
 
                 return skins;
             }
@@ -1046,15 +1066,28 @@ namespace osu.Game.EzOsuGame
             return new Guid(hash.AsSpan(0, 16));
         }
 
-        private static Guid createUniqueFolderId(string folderName, HashSet<Guid> usedIds)
+        private static Guid createUniqueId(HashSet<Guid> usedIds)
         {
-            Guid id = idForFolder(folderName);
-            int suffix = 2;
+            Guid id;
 
-            while (usedIds.Contains(id))
-                id = idForFolder($"{folderName} ({suffix++})");
+            do
+            {
+                id = Guid.NewGuid();
+            } while (usedIds.Contains(id));
 
             return id;
+        }
+
+        private static DateTime getDirectoryCreationTimeUtc(string directory)
+        {
+            try
+            {
+                return Directory.GetCreationTimeUtc(directory);
+            }
+            catch
+            {
+                return DateTime.MaxValue;
+            }
         }
 
         private static string firstNonEmpty(params string?[] values)
@@ -1083,6 +1116,81 @@ namespace osu.Game.EzOsuGame
             {
                 Logger.Log($"无法读取 {path}：{e.Message}", LoggingTarget.Database, LogLevel.Error);
                 return null;
+            }
+        }
+
+        private static void setFolderId(string directory, SkinInfo skin, Guid id)
+        {
+            skin.ID = id;
+
+            FolderMeta meta = readMeta(directory) ?? new FolderMeta
+            {
+                Name = skin.Name,
+                Creator = skin.Creator,
+                InstantiationInfo = skin.InstantiationInfo,
+            };
+
+            if (meta.ID == id)
+                return;
+
+            meta.ID = id;
+            writeMeta(directory, meta);
+        }
+
+        private static Dictionary<string, Guid> readIdentityIndex(string rootDirectory)
+        {
+            string path = Path.Combine(rootDirectory, identity_index_filename);
+
+            if (!File.Exists(path))
+                return new Dictionary<string, Guid>(folder_name_comparer);
+
+            try
+            {
+                Dictionary<string, Guid>? loaded = JsonConvert.DeserializeObject<Dictionary<string, Guid>>(File.ReadAllText(path));
+                var index = new Dictionary<string, Guid>(folder_name_comparer);
+
+                if (loaded != null)
+                {
+                    foreach (var entry in loaded)
+                        index[entry.Key] = entry.Value;
+                }
+
+                return index;
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, $"无法读取传统皮肤目录索引：{path}");
+                return new Dictionary<string, Guid>(folder_name_comparer);
+            }
+        }
+
+        private static void writeIdentityIndex(string rootDirectory, Dictionary<string, Guid> index)
+        {
+            string path = Path.Combine(rootDirectory, identity_index_filename);
+            string temporary = path + ".tmp";
+            string contents = JsonConvert.SerializeObject(index.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToDictionary(entry => entry.Key, entry => entry.Value), Formatting.Indented);
+
+            try
+            {
+                if (File.Exists(path) && File.ReadAllText(path) == contents)
+                    return;
+
+                File.WriteAllText(temporary, contents, UTF8_NO_BOM);
+                File.Move(temporary, path, overwrite: true);
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, $"无法写入传统皮肤目录索引：{path}");
+
+                try
+                {
+                    if (File.Exists(temporary))
+                        File.Delete(temporary);
+                }
+                catch (Exception cleanupException)
+                {
+                    Logger.Error(cleanupException, $"无法清理传统皮肤目录索引临时文件：{temporary}");
+                }
             }
         }
 
