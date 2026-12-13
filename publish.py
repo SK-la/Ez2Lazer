@@ -1206,6 +1206,11 @@ def main():
                     print('Zipping .app ->', release_zip)
                     executable_paths = {f'{app_name}.app/Contents/MacOS/{app_name}'}
                     if launch_executable:
+                        if (
+                                launch_executable in {'.', '..'}
+                                or not re.fullmatch(r'[A-Za-z0-9._!-]+', launch_executable)
+                        ):
+                            raise RuntimeError(f'Unsafe macOS apphost name: {launch_executable}')
                         executable_paths.add(f'{app_name}.app/Contents/Resources/{launch_executable}')
                     zip_folder(app_root, release_zip, executable_paths)
                     macos_bundle_created = True
