@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using Newtonsoft.Json;
 using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
@@ -29,6 +30,7 @@ namespace osu.Game.EzOsuGame
     {
         private const string meta_filename = "skininfo.json";
         private const string migration_marker = ".migrated";
+        private static readonly Lock scan_lock = new Lock();
 
         public static readonly Encoding UTF8_NO_BOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
@@ -116,46 +118,74 @@ namespace osu.Game.EzOsuGame
             }
         }
 
-        public static List<SkinInfo> Scan()
+        public static List<SkinInfo> Scan() => Scan(RootDirectory);
+
+        internal static List<SkinInfo> Scan(string? rootDirectory)
         {
-            var skins = new List<SkinInfo>();
-
-            if (RootDirectory == null)
-                return skins;
-
-            IEnumerable<string> directories;
-
-            try
+            lock (scan_lock)
             {
-                if (!Directory.Exists(RootDirectory))
+                var skins = new List<SkinInfo>();
+
+                if (rootDirectory == null)
                     return skins;
 
-                directories = Directory.EnumerateDirectories(RootDirectory);
-            }
-            catch (Exception e)
-            {
-                Logger.Error(e, "无法枚举传统皮肤目录。");
-                return skins;
-            }
-
-            foreach (string directory in directories)
-            {
-                string folderName = Path.GetFileName(directory);
-
-                if (string.IsNullOrEmpty(folderName) || folderName[0] == '.' || folderName.EndsWith(".deleting", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                IEnumerable<string> directories;
 
                 try
                 {
-                    skins.Add(createInfo(folderName, directory));
+                    if (!Directory.Exists(rootDirectory))
+                        return skins;
+
+                    directories = Directory.EnumerateDirectories(rootDirectory)
+                                           .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)
+                                           .ThenBy(d => Path.GetFileName(d), StringComparer.Ordinal)
+                                           .ToArray();
                 }
                 catch (Exception e)
                 {
-                    Logger.Error(e, $"跳过无法读取的传统皮肤文件夹「{folderName}」。");
+                    Logger.Error(e, "无法枚举传统皮肤目录。");
+                    return skins;
                 }
-            }
 
-            return skins;
+                var usedIds = new HashSet<Guid>();
+
+                foreach (string directory in directories)
+                {
+                    string folderName = Path.GetFileName(directory);
+
+                    if (string.IsNullOrEmpty(folderName) || folderName[0] == '.' || folderName.EndsWith(".deleting", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    try
+                    {
+                        SkinInfo skin = createInfo(folderName, directory);
+
+                        if (!usedIds.Add(skin.ID))
+                        {
+                            skin.ID = createUniqueFolderId(folderName, usedIds);
+
+                            FolderMeta metadata = readMeta(directory) ?? new FolderMeta
+                            {
+                                Name = skin.Name,
+                                Creator = skin.Creator,
+                                InstantiationInfo = skin.InstantiationInfo,
+                            };
+
+                            metadata.ID = skin.ID;
+                            writeMeta(directory, metadata);
+                            usedIds.Add(skin.ID);
+                        }
+
+                        skins.Add(skin);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Error(e, $"跳过无法读取的传统皮肤文件夹「{folderName}」。");
+                    }
+                }
+
+                return skins;
+            }
         }
 
         public static IEnumerable<string> ImageFileNames(string directory)
@@ -1014,6 +1044,17 @@ namespace osu.Game.EzOsuGame
         {
             byte[] hash = MD5.HashData(Encoding.UTF8.GetBytes("legacyfolder:" + folderName));
             return new Guid(hash.AsSpan(0, 16));
+        }
+
+        private static Guid createUniqueFolderId(string folderName, HashSet<Guid> usedIds)
+        {
+            Guid id = idForFolder(folderName);
+            int suffix = 2;
+
+            while (usedIds.Contains(id))
+                id = idForFolder($"{folderName} ({suffix++})");
+
+            return id;
         }
 
         private static string firstNonEmpty(params string?[] values)
