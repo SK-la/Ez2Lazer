@@ -315,6 +315,14 @@ def _resolve_path_within(root_dir: str, relative_path: str) -> str:
     return resolved_path
 
 
+def _resolve_artifacts_directory(output_root: str) -> str:
+    root = os.path.realpath(output_root)
+    artifacts_path = os.path.join(root, 'artifacts')
+    if os.path.islink(artifacts_path):
+        raise ValueError(f'Artifacts directory must not be a symlink: {artifacts_path}')
+    return _resolve_path_within(root, 'artifacts')
+
+
 def _remove_readonly(func, path, exc_info):
     if os.name != 'nt':
         raise exc_info[1]
@@ -807,8 +815,12 @@ def main():
             # tag exists, increment patch and try again
             patch += 1
 
-    # Resolve tag (use provided tag or generate from UTC date and bump patch if necessary)
+    # Resolve tag before using it in artifact names.
     args.tag = resolve_tag(args.tag)
+    if not re.fullmatch(r'\d+\.\d+\.\d+', args.tag or ''):
+        print(f"Invalid tag '{args.tag}'. Tags must be a 3-part numeric version like '2026.522.0'.")
+        print("If you need a different pack version, pass --pack-version explicitly (e.g. '2026.522.0-ez2lazer').")
+        sys.exit(2)
 
     tag_suffix = f"_{args.tag}"
     arch_name = resolve_arch(args.arch)
@@ -836,12 +848,6 @@ def main():
     # Velopack expects a 3-part SemVer core (major.minor.patch) with optional prerelease.
     def _is_semver3_with_prerelease(v: str) -> bool:
         return re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?", v) is not None
-
-    # Enforce strict 3-part tag core (e.g. 2026.522.0). Do not auto-normalize: fail fast so user provides correct tag.
-    if not re.fullmatch(r"\d+\.\d+\.\d+", args.tag or ""):
-        print(f"Invalid tag '{args.tag}'. Tags must be a 3-part numeric version like '2026.522.0'.")
-        print("If you need a different pack version, pass --pack-version explicitly (e.g. '2026.522.0-ez2lazer').")
-        sys.exit(2)
 
     if not _is_semver3_with_prerelease(pack_version):
         print(
@@ -881,6 +887,10 @@ def main():
             else:
                 target_platform = host_platform
 
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._!-]*', target_platform):
+        print(f"Invalid platform '{target_platform}'. Platform names must be a safe path component.")
+        sys.exit(2)
+
     # If platform was inferred from filename and doesn't match host, skip to avoid accidental runs
     if not explicit and target_platform != host_platform:
         print(
@@ -905,15 +915,15 @@ def main():
 
     # fixed folder names
     # Place all outputs under <outroot>/artifacts for a unified layout across platforms
-    base_out = args.outroot
-    artifacts_dir = os.path.join(base_out, 'artifacts')
+    base_out = os.path.realpath(args.outroot)
+    artifacts_dir = _resolve_artifacts_directory(base_out)
     try:
         os.makedirs(artifacts_dir, exist_ok=True)
     except PermissionError:
         fallback = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'artifacts')
         print(f"Permission denied creating {artifacts_dir}, falling back to {fallback}")
-        os.makedirs(fallback, exist_ok=True)
-        artifacts_dir = fallback
+        artifacts_dir = _resolve_artifacts_directory(os.path.dirname(os.path.abspath(__file__)))
+        os.makedirs(artifacts_dir, exist_ok=True)
 
     # Use the target platform (not host) for artifact folder and asset naming
     release_dir = os.path.join(artifacts_dir, f'Ez2Lazer_release_{target_platform}_{arch_name}')
