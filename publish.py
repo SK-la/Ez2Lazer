@@ -816,18 +816,18 @@ def main():
             patch += 1
 
     # Resolve tag before using it in artifact names.
-    args.tag = resolve_tag(args.tag)
-    if not re.fullmatch(r'\d+\.\d+\.\d+', args.tag or ''):
-        print(f"Invalid tag '{args.tag}'. Tags must be a 3-part numeric version like '2026.522.0'.")
+    tag = resolve_tag(args.tag)
+    if not re.fullmatch(r'\d+\.\d+\.\d+', tag or ''):
+        print(f"Invalid tag '{tag}'. Tags must be a 3-part numeric version like '2026.522.0'.")
         print("If you need a different pack version, pass --pack-version explicitly (e.g. '2026.522.0-ez2lazer').")
         sys.exit(2)
 
-    tag_suffix = f"_{args.tag}"
+    tag_suffix = f"_{tag}"
     arch_name = resolve_arch(args.arch)
 
     msbuild_properties = None
     if args.official_build:
-        release_version = args.release_version or args.tag
+        release_version = args.release_version or tag
         # Require strict 3-part numeric version for ReleaseVersion (e.g. 2026.522.0)
         if not re.fullmatch(r'\d+\.\d+\.\d+', release_version):
             print(f"Invalid release version '{release_version}'.")
@@ -843,7 +843,7 @@ def main():
         print(f'  AssemblyVersion will be: {release_version}')
         print(f'  InformationalVersion will be: {release_version}-ez2lazer')
 
-    pack_version = args.pack_version or f'{args.tag}-ez2lazer'
+    pack_version = args.pack_version or f'{tag}-ez2lazer'
 
     # Velopack expects a 3-part SemVer core (major.minor.patch) with optional prerelease.
     def _is_semver3_with_prerelease(v: str) -> bool:
