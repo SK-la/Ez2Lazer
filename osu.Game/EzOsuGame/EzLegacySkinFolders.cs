@@ -15,6 +15,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Database;
 using osu.Game.Extensions;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.IO;
 using osu.Game.IO.Archives;
 using osu.Game.Skinning;
@@ -30,6 +31,8 @@ namespace osu.Game.EzOsuGame
     {
         private const string meta_filename = "skininfo.json";
         private const string identity_index_filename = ".skin-id-index.json";
+        private const string identity_index_temporary_extension = ".tmp";
+
         private const string migration_marker = ".migrated";
         private static readonly Lock scan_lock = new Lock();
         private static readonly StringComparer folder_name_comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -149,7 +152,7 @@ namespace osu.Game.EzOsuGame
                     return skins;
                 }
 
-                var folders = new List<(string Directory, string Name, SkinInfo Skin)>();
+                var folders = new List<(string Directory, string Name, Guid? MetadataId, SkinInfo Skin)>();
 
                 foreach (string directory in directories)
                 {
@@ -160,7 +163,8 @@ namespace osu.Game.EzOsuGame
 
                     try
                     {
-                        folders.Add((directory, folderName, createInfo(folderName, directory)));
+                        FolderMeta? metadata = readMeta(directory);
+                        folders.Add((directory, folderName, metadata?.ID is Guid id && id != Guid.Empty ? id : null, createInfo(folderName, directory, metadata)));
                     }
                     catch (Exception e)
                     {
@@ -174,7 +178,10 @@ namespace osu.Game.EzOsuGame
 
                 foreach (var folder in folders)
                 {
-                    if (!existingIndex.TryGetValue(folder.Name, out Guid registeredId) || registeredId == Guid.Empty || !usedIds.Add(registeredId))
+                    if (!existingIndex.TryGetValue(folder.Name, out Guid registeredId)
+                        || registeredId == Guid.Empty
+                        || folder.MetadataId.HasValue && folder.MetadataId.Value != registeredId
+                        || !usedIds.Add(registeredId))
                         continue;
 
                     setFolderId(folder.Directory, folder.Skin, registeredId);
@@ -742,11 +749,13 @@ namespace osu.Game.EzOsuGame
         }
 
         private static SkinInfo createInfo(string folderName, string directory)
+            => createInfo(folderName, directory, readMeta(directory));
+
+        private static SkinInfo createInfo(string folderName, string directory, FolderMeta? meta)
         {
             promoteLayoutLayersIfPresent(directory);
 
             (string iniName, string iniCreator) = readIni(directory);
-            FolderMeta? meta = readMeta(directory);
 
             return new SkinInfo
             {
@@ -1159,7 +1168,7 @@ namespace osu.Game.EzOsuGame
             }
             catch (Exception e)
             {
-                Logger.Error(e, $"无法读取传统皮肤目录索引：{path}");
+                Logger.Error(e, string.Format(EzSkinStrings.LEGACY_SKIN_INDEX_READ_FAILED.ToString(), path));
                 return new Dictionary<string, Guid>(folder_name_comparer);
             }
         }
@@ -1167,7 +1176,7 @@ namespace osu.Game.EzOsuGame
         private static void writeIdentityIndex(string rootDirectory, Dictionary<string, Guid> index)
         {
             string path = Path.Combine(rootDirectory, identity_index_filename);
-            string temporary = path + ".tmp";
+            string temporary = path + identity_index_temporary_extension;
             string contents = JsonConvert.SerializeObject(index.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToDictionary(entry => entry.Key, entry => entry.Value), Formatting.Indented);
 
             try
@@ -1180,7 +1189,7 @@ namespace osu.Game.EzOsuGame
             }
             catch (Exception e)
             {
-                Logger.Error(e, $"无法写入传统皮肤目录索引：{path}");
+                Logger.Error(e, string.Format(EzSkinStrings.LEGACY_SKIN_INDEX_WRITE_FAILED.ToString(), path));
 
                 try
                 {
@@ -1189,7 +1198,7 @@ namespace osu.Game.EzOsuGame
                 }
                 catch (Exception cleanupException)
                 {
-                    Logger.Error(cleanupException, $"无法清理传统皮肤目录索引临时文件：{temporary}");
+                    Logger.Error(cleanupException, string.Format(EzSkinStrings.LEGACY_SKIN_INDEX_TEMPORARY_CLEANUP_FAILED.ToString(), temporary));
                 }
             }
         }

@@ -106,6 +106,37 @@ namespace osu.Game.Tests.NonVisual.Skinning
             }
         }
 
+        [Test]
+        public void TestRenamedFoldersKeepTheirMetadataIdsWhenNamesAreReused()
+        {
+            Guid firstId = Guid.NewGuid();
+            Guid secondId = Guid.NewGuid();
+            string root = Path.Combine(Path.GetTempPath(), $"skin-manager-{Guid.NewGuid():N}");
+            string firstDirectory = Path.Combine(root, "Foo");
+            string secondDirectory = Path.Combine(root, "Baz");
+            string renamedDirectory = Path.Combine(root, "Bar");
+
+            try
+            {
+                createSkinFolder(firstDirectory, firstId);
+                createSkinFolder(secondDirectory, secondId);
+                EzLegacySkinFolders.Scan(root);
+
+                Directory.Move(firstDirectory, renamedDirectory);
+                Directory.Move(secondDirectory, firstDirectory);
+
+                var skins = EzLegacySkinFolders.Scan(root);
+
+                Assert.That(skins.Single(s => s.Hash == "Bar").ID, Is.EqualTo(firstId));
+                Assert.That(skins.Single(s => s.Hash == "Foo").ID, Is.EqualTo(secondId));
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, true);
+            }
+        }
+
         private static Guid idForFolder(string name) => new Guid(MD5.HashData(Encoding.UTF8.GetBytes("legacyfolder:" + name)).AsSpan(0, 16));
 
         private static void createSkinFolder(string directory, Guid id)
