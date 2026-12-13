@@ -425,11 +425,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (barContext.BackbeatContentSource == null)
                 return;
 
+            BmsBarContext context = barContext;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    BackbeatSyncResult result = await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                    await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
                         storage,
                         realm,
                         bmsRulesetInfo,
@@ -437,13 +438,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         force: false,
                         CancellationToken.None).ConfigureAwait(false);
 
-                    if (!result.Changed)
-                        return;
+                    context.BuildBackbeatHashIndex();
 
                     Schedule(() =>
                     {
-                        if (this.IsCurrentScreen())
-                            navigator.RefreshOpenBackbeatSource();
+                        if (!this.IsCurrentScreen() || context != barContext)
+                            return;
+
+                        navigator.RefreshOpenBackbeatSource();
+                        navigator.RefreshOpenTableLevel();
                     });
                 }
                 catch (Exception ex)

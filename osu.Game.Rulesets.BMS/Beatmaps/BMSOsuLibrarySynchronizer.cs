@@ -144,7 +144,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 destinationBeatmap.DifficultyName = targetBeatmap.DifficultyName;
                 destinationBeatmap.Ruleset = targetBeatmap.Ruleset;
-                updateBeatmapScoreHash(realm, destinationBeatmap, targetBeatmap.Hash);
+                UpdateBeatmapScoreHash(realm, destinationBeatmap, targetBeatmap.Hash);
                 destinationBeatmap.MD5Hash = targetBeatmap.MD5Hash;
                 destinationBeatmap.Status = BeatmapOnlineStatus.LocallyModified;
                 destinationBeatmap.BeatmapSet = destinationSet;
@@ -260,19 +260,63 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return relativeFilename.Replace('\\', '/');
         }
 
-        private static void updateBeatmapScoreHash(Realm realm, BeatmapInfo beatmap, string newHash)
+        internal static void UpdateBeatmapScoreHash(Realm realm, BeatmapInfo beatmap, string newHash)
         {
             string previousHash = beatmap.Hash;
+            if (previousHash == newHash)
+                return;
+
+            string rulesetShortName = beatmap.Ruleset.ShortName;
+            var candidates = new Dictionary<Guid, ScoreInfo>();
+
+            if (!string.IsNullOrEmpty(previousHash))
+            {
+                foreach (ScoreInfo score in realm.All<ScoreInfo>()
+                                                 .Filter("Ruleset.ShortName == $0 AND BeatmapHash == $1", rulesetShortName, previousHash))
+                    candidates.TryAdd(score.ID, score);
+            }
+
+            foreach (ScoreInfo score in realm.All<ScoreInfo>()
+                                             .Filter("Ruleset.ShortName == $0 AND BeatmapHash == $1", rulesetShortName, newHash))
+                candidates.TryAdd(score.ID, score);
+
+            bool? oldHashStillUsed = null;
+            var scoresToRelink = new List<ScoreInfo>();
+
+            foreach (ScoreInfo score in candidates.Values)
+            {
+                if (score.BeatmapHash == newHash)
+                    continue;
+
+                if (score.BeatmapInfo != null)
+                {
+                    if (score.BeatmapInfo.ID != beatmap.ID)
+                        continue;
+
+                    scoresToRelink.Add(score);
+                }
+                else
+                {
+                    oldHashStillUsed ??= realm.All<BeatmapInfo>()
+                                              .Filter("Ruleset.ShortName == $0 AND Hash == $1 AND ID != $2", rulesetShortName, previousHash, beatmap.ID)
+                                              .Any();
+                    if (oldHashStillUsed.Value)
+                        continue;
+                }
+
+                score.BeatmapHash = newHash;
+            }
+
             beatmap.Hash = newHash;
 
-            foreach (ScoreInfo score in realm.All<ScoreInfo>().ToArray()
-                                 .Where(s => s.Ruleset.ShortName == beatmap.Ruleset.ShortName
-                                             && (s.BeatmapHash == newHash || (!string.IsNullOrEmpty(previousHash) && s.BeatmapHash == previousHash))))
-            {
-                if (score.BeatmapHash != newHash)
-                    score.BeatmapHash = newHash;
+            foreach (ScoreInfo score in scoresToRelink)
+                score.BeatmapInfo = beatmap;
 
-                if (score.BeatmapInfo == null)
+            if (!realm.All<BeatmapInfo>()
+                      .Filter("Ruleset.ShortName == $0 AND Hash == $1 AND ID != $2", rulesetShortName, newHash, beatmap.ID)
+                      .Any())
+            {
+                foreach (ScoreInfo score in candidates.Values.Where(s => s.BeatmapHash == newHash && s.BeatmapInfo == null))
                     score.BeatmapInfo = beatmap;
             }
         }

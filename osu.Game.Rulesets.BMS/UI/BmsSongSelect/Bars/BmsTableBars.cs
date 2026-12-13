@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 
@@ -90,12 +89,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 return new BmsSongBar(summary);
 
             if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out BackbeatBundleEntry bundle))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(bundle, context);
+                && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out BmsBackbeatChartProjection projection))
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
 
             if (!string.IsNullOrEmpty(entry.Md5)
-                && context.TryGetBackbeatBundleByContentHash(entry.Md5, out bundle))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(bundle, context);
+                && context.TryGetBackbeatBundleByContentHash(entry.Md5, out projection))
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
 
             return new BmsMissingChartBar(entry, levelName);
         }

@@ -166,7 +166,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
                 Assert.That(beatmap.Hash, Is.EqualTo(hashes.PreferredScoreHash));
-                Assert.That(beatmap.MD5Hash, Is.Empty, "MD5 remains separate from the BMS path-key field");
+                Assert.That(beatmap.MD5Hash, Is.EqualTo(hashes.Md5), "the projection stores the MD5 fallback alongside its SHA-256 score identity");
                 Assert.That(BackbeatVirtualLibrary.TryGetBundleId(beatmap, out string id), Is.True);
                 Assert.That(id, Is.EqualTo(bundle_a));
             });
@@ -334,6 +334,40 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestLocalReimportDoesNotRekeyAnotherBeatmapsLinkedScoreWithSharedContentHash()
+        {
+            Guid targetBeatmapId = Guid.NewGuid();
+            Guid otherBeatmapId = Guid.NewGuid();
+            Guid targetScoreId = Guid.NewGuid();
+            Guid otherScoreId = Guid.NewGuid();
+            const string sharedOldHash = "shared-old-hash";
+            const string newHash = "new-content-hash";
+
+            write(r =>
+            {
+                RulesetInfo ruleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                var target = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = targetBeatmapId, Hash = sharedOldHash };
+                var other = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = otherBeatmapId, Hash = sharedOldHash };
+                r.Add(target, update: true);
+                r.Add(other, update: true);
+                r.Add(new ScoreInfo(target, ruleset) { ID = targetScoreId, BeatmapHash = sharedOldHash });
+                r.Add(new ScoreInfo(other, ruleset) { ID = otherScoreId, BeatmapHash = sharedOldHash });
+
+                BMSOsuLibrarySynchronizer.UpdateBeatmapScoreHash(r, target, newHash);
+            });
+
+            read(r =>
+            {
+                ScoreInfo targetScore = r.Find<ScoreInfo>(targetScoreId)!;
+                ScoreInfo otherScore = r.Find<ScoreInfo>(otherScoreId)!;
+                Assert.That(targetScore.BeatmapHash, Is.EqualTo(newHash));
+                Assert.That(targetScore.BeatmapInfo?.ID, Is.EqualTo(targetBeatmapId));
+                Assert.That(otherScore.BeatmapHash, Is.EqualTo(sharedOldHash));
+                Assert.That(otherScore.BeatmapInfo?.ID, Is.EqualTo(otherBeatmapId));
+            });
+        }
+
+        [Test]
         public void TestRecreatedRowMigratesLegacyBundleScoreHashToContentHash()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -362,6 +396,44 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(score.BeatmapInfo?.ID, Is.EqualTo(beatmap.ID));
                 Assert.That(score.BeatmapHash, Is.EqualTo(expectedHash));
                 Assert.That(beatmap.Hash, Is.EqualTo(expectedHash));
+            });
+        }
+
+        [Test]
+        public void TestSynchronizeDoesNotRekeyAnotherBeatmapsLinkedScoreWithSharedContentHash()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Shared", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+            };
+            synchronize(rulesetInfo, source);
+
+            Guid otherBeatmapId = Guid.NewGuid();
+            Guid otherScoreId = Guid.NewGuid();
+            write(r =>
+            {
+                RulesetInfo managedRuleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
+                BeatmapInfo target = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+                var otherBeatmap = new BeatmapInfo(managedRuleset, new BeatmapDifficulty(), new BeatmapMetadata())
+                {
+                    ID = otherBeatmapId,
+                    Hash = bundle_a,
+                };
+                r.Add(otherBeatmap, update: true);
+                r.Add(new ScoreInfo(otherBeatmap, managedRuleset) { ID = otherScoreId, BeatmapHash = bundle_a });
+
+                // Move the target projection to a synthetic prior key without changing the other score relation.
+                target.Hash = "legacy-target-hash";
+            });
+
+            synchronize(rulesetInfo, source);
+
+            read(r =>
+            {
+                ScoreInfo otherScore = r.Find<ScoreInfo>(otherScoreId)!;
+                Assert.That(otherScore.BeatmapInfo?.ID, Is.EqualTo(otherBeatmapId));
+                Assert.That(otherScore.BeatmapHash, Is.EqualTo(bundle_a));
             });
         }
 
@@ -466,8 +538,8 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private int countBackbeatBeatmaps()
             => read(r => r.All<BeatmapInfo>()
-                               .ToArray()
-                               .Count(BackbeatVirtualLibrary.IsBackbeatBeatmap));
+                          .ToArray()
+                          .Count(BackbeatVirtualLibrary.IsBackbeatBeatmap));
 
         private Guid addScore(string bundleId)
         {

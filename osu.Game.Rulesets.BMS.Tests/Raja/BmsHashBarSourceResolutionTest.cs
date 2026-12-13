@@ -55,7 +55,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             BmsTableEntry entry = tableEntry(chart_text);
 
             BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                .GetChildren(createContext(manager, backbeat)).Single();
+                            .GetChildren(createContext(manager, backbeat)).Single();
 
             Assert.That(result, Is.TypeOf<BmsSongBar>());
             Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.Null);
@@ -63,64 +63,114 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         }
 
         [Test]
-        public void TestBackbeatIsUsedWhenLocalChartIsMissing()
+        public void TestOpenTableLevelRefreshesWhenBackbeatProjectionArrives()
         {
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
             var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
-            BmsTableEntry entry = tableEntry(chart_text);
+            BmsBarContext context = createContext(createManager(), backbeat);
+            var level = new BmsTableLevel { Name = "10", Entries = new[] { new BmsTableEntry { Sha256 = hashes.Sha256, Md5 = hashes.Md5 } } };
+            var table = new BmsDifficultyTable { Name = "Test table", Levels = new[] { level } };
+            var navigator = new BmsSongSelectNavigator(context, new SingleTableProvider(table));
+            navigator.Reset();
+            navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsTableBar));
+            navigator.ActivateSource();
+            navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsHashBar));
+            navigator.ActivateSource();
 
-            BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                .GetChildren(createContext(createManager(), backbeat)).Single();
+            Assert.That(navigator.ListBars.Single(), Is.TypeOf<BmsMissingChartBar>());
 
-            Assert.That(result, Is.TypeOf<BmsSongBar>());
-            Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.EqualTo(bundle_id));
-            Assert.That(backbeat.OpenCount, Is.EqualTo(1));
+            context.SetBackbeatProjectionsForTesting(new[]
+            {
+                new BmsBackbeatChartProjection(new BackbeatBundleEntry(bundle_id, "Backbeat", "bms"), hashes.Sha256, hashes.Md5, 7),
+            });
+            navigator.RefreshOpenTableLevel();
+
+            Assert.That(((BmsSongBar)navigator.ListBars.Single()).BackbeatBundleId, Is.EqualTo(bundle_id));
+            Assert.That(backbeat.OpenCount, Is.Zero);
         }
 
         [Test]
-        public void TestBackbeatCanMatchMd5WhenTableHasNoSha256()
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(chart_text);
-            BmsContentHashes hashes = BmsContentHash.ComputeBytes(bytes);
-            var entry = new BmsTableEntry { Md5 = hashes.Md5 };
-            var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
-
-            BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                .GetChildren(createContext(createManager(), backbeat)).Single();
-
-            Assert.That(result, Is.TypeOf<BmsSongBar>());
-            Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.EqualTo(bundle_id));
-        }
-
-        [Test]
-        public void TestBackbeatSha256MatchPrecedesMd5Fallback()
+        public void TestBackbeatProjectionUsesSha256MatchBeforeMd5Fallback()
         {
             const string other_bundle_id = "b-0000000000000000000000000000000000000000000000000000000000000002";
             const string other_chart = "#TITLE Other chart\n#00111:02\n";
             BmsContentHashes preferred = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
             BmsContentHashes fallback = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(other_chart));
-            var entry = new BmsTableEntry { Sha256 = preferred.Sha256, Md5 = fallback.Md5 };
             var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
-            backbeat.AddBundle(other_bundle_id, other_chart);
+            BmsBarContext context = createContext(createManager(), backbeat);
+            context.SetBackbeatProjectionsForTesting(new[]
+            {
+                new BmsBackbeatChartProjection(new BackbeatBundleEntry(bundle_id, "Preferred", "bms"), preferred.Sha256, preferred.Md5, 7),
+                new BmsBackbeatChartProjection(new BackbeatBundleEntry(other_bundle_id, "Fallback", "bms"), fallback.Sha256, fallback.Md5, 7),
+            });
+            var entry = new BmsTableEntry { Sha256 = preferred.Sha256, Md5 = fallback.Md5 };
 
             BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                .GetChildren(createContext(createManager(), backbeat)).Single();
+                            .GetChildren(context).Single();
 
             Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.EqualTo(bundle_id));
+            Assert.That(backbeat.OpenCount, Is.Zero);
         }
 
         [Test]
-        public void TestUnmatchedOrUnreadableBackbeatRemainsMissing()
+        public void TestBackbeatProjectionMatchesShaAndMd5WithoutOpeningBundle()
+        {
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
+            var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
+            BmsBarContext context = createContext(createManager(), backbeat);
+            context.SetBackbeatProjectionsForTesting(new[]
+            {
+                new BmsBackbeatChartProjection(new BackbeatBundleEntry(bundle_id, "Backbeat", "bms"), hashes.Sha256, hashes.Md5, 7),
+            });
+
+            BmsTableEntry shaEntry = new BmsTableEntry { Sha256 = hashes.Sha256 };
+            BmsTableEntry md5Entry = new BmsTableEntry { Md5 = hashes.Md5 };
+            var level = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { shaEntry, md5Entry } });
+
+            IReadOnlyList<BmsBar> bars = level.GetChildren(context);
+
+            Assert.That(bars.OfType<BmsSongBar>().Select(bar => bar.BackbeatBundleId), Is.EqualTo(new[] { bundle_id, bundle_id }));
+            Assert.That(backbeat.OpenCount, Is.Zero);
+        }
+
+        [Test]
+        public void TestBackbeatRemainsMissingUntilProjectionIsReady()
+        {
+            var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
+            BmsTableEntry entry = tableEntry(chart_text);
+
+            BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
+                            .GetChildren(createContext(createManager(), backbeat)).Single();
+
+            Assert.That(result, Is.TypeOf<BmsMissingChartBar>());
+            Assert.That(backbeat.OpenCount, Is.Zero, "opening a difficulty table must not open chart bundles");
+        }
+
+        [Test]
+        public void TestBackbeatMd5LookupDoesNotOpenChartBundles()
+        {
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
+            var entry = new BmsTableEntry { Md5 = hashes.Md5 };
+            var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
+
+            BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
+                            .GetChildren(createContext(createManager(), backbeat)).Single();
+
+            Assert.That(result, Is.TypeOf<BmsMissingChartBar>());
+            Assert.That(backbeat.OpenCount, Is.Zero);
+        }
+
+        [Test]
+        public void TestUnmatchedBackbeatRemainsMissingWithoutOpeningBundles()
         {
             var entry = new BmsTableEntry { Sha256 = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes("other chart")).Sha256 };
             var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
             var level = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } });
 
             BmsBar unmatched = level.GetChildren(createContext(createManager(), backbeat)).Single();
-            backbeat.ThrowOnOpen = true;
-            BmsBar unreadable = level.GetChildren(createContext(createManager(), backbeat)).Single();
 
             Assert.That(unmatched, Is.TypeOf<BmsMissingChartBar>());
-            Assert.That(unreadable, Is.TypeOf<BmsMissingChartBar>());
+            Assert.That(backbeat.OpenCount, Is.Zero);
         }
 
         private BMSBeatmapManager createManager(string? content = null)
@@ -170,6 +220,18 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         {
             BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart));
             return new BmsTableEntry { Sha256 = hashes.Sha256, Md5 = hashes.Md5 };
+        }
+
+        private sealed class SingleTableProvider : IBmsDifficultyTableProvider
+        {
+            private readonly BmsTableBar table;
+
+            public SingleTableProvider(BmsDifficultyTable value)
+            {
+                table = new BmsTableBar(value);
+            }
+
+            public IReadOnlyList<BmsTableBar> GetTables() => new[] { table };
         }
 
         private sealed class FakeBackbeatSource : IBackbeatContentSource

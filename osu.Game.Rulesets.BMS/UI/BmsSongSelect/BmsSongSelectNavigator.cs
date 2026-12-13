@@ -158,6 +158,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Changed?.Invoke();
         }
 
+        public void RefreshOpenTableLevel()
+        {
+            if (currentDirectory is not BmsHashBar)
+                return;
+
+            refreshList();
+            Changed?.Invoke();
+        }
+
         /// <summary>
         /// Re-opens the Backbeat source that is currently open so it re-reads the store and the projected key counts.
         /// </summary>
