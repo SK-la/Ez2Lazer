@@ -1068,12 +1068,19 @@ def main():
                     app_name = 'Ez2Lazer'
                     app_root = os.path.join(artifacts_dir, f'{app_name}')
                     artifacts_root = os.path.realpath(artifacts_dir)
-                    app_bundle = os.path.realpath(os.path.join(app_root, f'{app_name}.app'))
+                    unresolved_bundle = os.path.join(app_root, f'{app_name}.app')
+                    if os.path.islink(app_root) or os.path.islink(unresolved_bundle):
+                        raise RuntimeError(f'App bundle path must not be a symlink: {unresolved_bundle}')
+
+                    app_bundle = os.path.realpath(unresolved_bundle)
                     try:
                         bundle_common_path = os.path.commonpath((artifacts_root, app_bundle))
                     except ValueError as e:
                         raise RuntimeError(f'App bundle path is outside artifacts directory: {app_bundle}') from e
-                    if os.path.normcase(bundle_common_path) != os.path.normcase(artifacts_root):
+                    if (
+                            os.path.normcase(bundle_common_path) != os.path.normcase(artifacts_root)
+                            or os.path.normcase(app_bundle) == os.path.normcase(artifacts_root)
+                    ):
                         raise RuntimeError(f'App bundle path is outside artifacts directory: {app_bundle}')
 
                     # Clean existing
