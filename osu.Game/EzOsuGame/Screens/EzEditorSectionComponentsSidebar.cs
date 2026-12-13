@@ -155,7 +155,7 @@ namespace osu.Game.EzOsuGame.Screens
             base.Dispose(isDisposing);
         }
 
-        private void onGameThemeCandidatesChanged() => rebuildIfDisplayed();
+        private void onGameThemeCandidatesChanged() => Schedule(rebuildIfDisplayed);
 
         private void rebuildIfDisplayed()
         {
