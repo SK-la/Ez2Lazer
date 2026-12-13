@@ -1067,7 +1067,15 @@ def main():
                     print('Building .app bundle from release output')
                     app_name = 'Ez2Lazer'
                     app_root = os.path.join(artifacts_dir, f'{app_name}')
-                    app_bundle = os.path.join(app_root, f'{app_name}.app')
+                    artifacts_root = os.path.realpath(artifacts_dir)
+                    app_bundle = os.path.realpath(os.path.join(app_root, f'{app_name}.app'))
+                    try:
+                        bundle_common_path = os.path.commonpath((artifacts_root, app_bundle))
+                    except ValueError as e:
+                        raise RuntimeError(f'App bundle path is outside artifacts directory: {app_bundle}') from e
+                    if os.path.normcase(bundle_common_path) != os.path.normcase(artifacts_root):
+                        raise RuntimeError(f'App bundle path is outside artifacts directory: {app_bundle}')
+
                     # Clean existing
                     if os.path.exists(app_bundle):
                         shutil.rmtree(app_bundle, onerror=_remove_readonly)
@@ -1089,7 +1097,14 @@ def main():
                     launch_executable = _resolve_macos_launch_executable(resources_dir, args.project)
                     runtime_major = _resolve_macos_runtime_major(resources_dir, launch_executable)
 
-                    launcher_exec = os.path.join(macos_dir, app_name)
+                    launcher_exec = os.path.realpath(os.path.join(macos_dir, app_name))
+                    try:
+                        launcher_common_path = os.path.commonpath((app_bundle, launcher_exec))
+                    except ValueError as e:
+                        raise RuntimeError(f'Launcher path is outside app bundle: {launcher_exec}') from e
+                    if os.path.normcase(launcher_common_path) != os.path.normcase(app_bundle):
+                        raise RuntimeError(f'Launcher path is outside app bundle: {launcher_exec}')
+
                     with open(launcher_exec, 'w', encoding='utf-8') as f:
                         f.write(_build_macos_launcher_script(launch_executable, runtime_major))
 
