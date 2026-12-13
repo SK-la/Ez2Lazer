@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Game.Graphics;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Footer;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osuTK;
@@ -35,7 +36,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         private OsuColour colours { get; set; } = null!;
 
         [BackgroundDependencyLoader]
-        private void load(IResultsScreenV2 results, SkinEditor? skinEditor)
+        private void load(IResultsScreenV2? results, ResultsScreen? v1Results, SkinEditor? skinEditor)
         {
             Anchor = Anchor.BottomCentre;
             Origin = Anchor.BottomCentre;
@@ -43,9 +44,16 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             if (skinEditor == null)
             {
-                leasedFooterContent = results.FooterContent.BeginLease(true);
-
-                leasedFooterContent?.Value = results.CreateFooterContent();
+                if (results != null)
+                {
+                    leasedFooterContent = results.FooterContent.BeginLease(true);
+                    leasedFooterContent?.Value = results.CreateFooterContent();
+                }
+                else if (v1Results != null)
+                {
+                    leasedFooterContent = v1Results.FooterContent.BeginLease(true);
+                    leasedFooterContent?.Value = ScreenFooterContent.Argon(leftButtons: v1Results.CreateFooterButtons);
+                }
             }
             else
             {

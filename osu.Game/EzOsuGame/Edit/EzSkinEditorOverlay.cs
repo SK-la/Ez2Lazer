@@ -26,6 +26,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
@@ -351,6 +352,7 @@ namespace osu.Game.EzOsuGame.Edit
                 screen.Push(new SoloResultsScreen(createEditorPreviewScore())
                 {
                     AllowRetry = false,
+                    IsLocalPlay = true,
                 });
             }, new[] { typeof(MainMenu) });
         }
@@ -369,12 +371,26 @@ namespace osu.Game.EzOsuGame.Edit
         private ScoreInfo createEditorPreviewScore() => new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
         {
             User = api.LocalUser.Value,
-            TotalScore = 1_000_000,
-            Accuracy = 1,
-            MaxCombo = 1000,
-            Rank = ScoreRank.X,
+            TotalScore = 987_654,
+            Accuracy = 0.9876,
+            MaxCombo = 987,
+            Rank = ScoreRank.A,
             Date = DateTimeOffset.Now,
             Position = 1,
+            Mods = mods.Value.ToArray(),
+            Statistics = new Dictionary<HitResult, int>
+            {
+                [HitResult.Great] = 987,
+                [HitResult.Ok] = 11,
+                [HitResult.Meh] = 1,
+                [HitResult.Miss] = 1,
+            },
+            MaximumStatistics = new Dictionary<HitResult, int>
+            {
+                [HitResult.Great] = 1_000,
+                [HitResult.Ok] = 12,
+                [HitResult.Meh] = 2,
+            },
         };
 
         private void enterBeatmapCompose()
