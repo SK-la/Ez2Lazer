@@ -46,7 +46,6 @@ namespace osu.Game.Rulesets.BMS.UI
         private SettingsNote speedNote = null!;
         private SettingsNote backbeatNote = null!;
         private Bindable<bool> backbeatEnabled = null!;
-        private CancellationTokenSource? backbeatSyncCancellation;
         private Bindable<double>? maniaScrollSpeed;
         private Bindable<double>? maniaBaseSpeed;
         private Bindable<double>? maniaTimePerSpeed;

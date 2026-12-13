@@ -176,7 +176,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             foreach (RealmFile file in files)
             {
-                if (file.IsValid && file.Usages.Count() == 0)
+                if (file.IsValid && !file.Usages.Any())
                     realm.Remove(file);
             }
         }

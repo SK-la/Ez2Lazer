@@ -52,7 +52,8 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (response.Content.Headers.ContentLength is > max_bundle_json_bytes)
                 throw new InvalidDataException("Backbeat bundle response exceeds the supported limit.");
 
-            await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var _ = responseStream.ConfigureAwait(false);
             byte[] jsonBytes = await readLimitedAsync(responseStream, max_bundle_json_bytes, cancellationToken).ConfigureAwait(false);
             using JsonDocument document = JsonDocument.Parse(jsonBytes);
             JsonElement root = document.RootElement;
@@ -91,7 +92,8 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (response.Content.Headers.ContentLength is > max_asset_bytes)
                 throw new InvalidDataException("Backbeat asset response exceeds the supported limit.");
 
-            await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var _ = responseStream.ConfigureAwait(false);
             byte[] bytes = await readLimitedAsync(responseStream, max_asset_bytes, cancellationToken).ConfigureAwait(false);
             if (!matchesSha256(bytes, sha256))
                 throw new InvalidDataException("Downloaded Backbeat asset SHA-256 did not match its requested ID.");
@@ -150,7 +152,8 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (response.Content.Headers.ContentLength is long length && length > maxBytes)
                 throw new InvalidDataException("Backbeat response exceeds the supported limit.");
 
-            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var _ = stream.ConfigureAwait(false);
             return await readLimitedAsync(stream, maxBytes, cancellationToken).ConfigureAwait(false);
         }
 

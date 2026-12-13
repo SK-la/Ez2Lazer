@@ -34,7 +34,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             using var handler = new FakeHandler(_ => json);
             using var http = new HttpClient(handler);
             using var client = new BackbeatHttpClient(http);
-            BackbeatUninstalledBundle result = await client.DownloadBundleAsync(new Uri("https://data.test/"), bundleId);
+            BackbeatUninstalledBundle result = await client.DownloadBundleAsync(new Uri("https://data.test/"), bundleId).ConfigureAwait(false);
 
             Assert.That(result.BundleId, Is.EqualTo(bundleId));
             Assert.That(result.ChartBytes, Is.EqualTo(chart));
@@ -49,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             using var http = new HttpClient(handler);
             using var client = new BackbeatHttpClient(http);
 
-            Assert.ThrowsAsync<InvalidDataException>(async () => await client.DownloadBundleAsync(new Uri("https://data.test/"), "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadBundleAsync(new Uri("https://data.test/"), "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
         }
 
         [Test]
@@ -59,7 +59,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             string hash = Convert.ToHexString(SHA256.HashData(asset)).ToLowerInvariant();
             using var client = new BackbeatHttpClient(new HttpClient(new FakeHandler(_ => string.Empty, _ => asset)));
 
-            Assert.That(await client.DownloadAssetAsync(new Uri("https://data.test"), hash), Is.EqualTo(asset));
+            Assert.That(await client.DownloadAssetAsync(new Uri("https://data.test"), hash).ConfigureAwait(false), Is.EqualTo(asset));
         }
 
         [Test]
@@ -67,7 +67,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             using var client = new BackbeatHttpClient(new HttpClient(new FakeHandler(_ => string.Empty, _ => new byte[] { 1, 2, 3 })));
 
-            Assert.ThrowsAsync<InvalidDataException>(async () => await client.DownloadAssetAsync(new Uri("https://data.test"), new string('a', 64)));
+            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAssetAsync(new Uri("https://data.test"), new string('a', 64)));
         }
 
         [Test]
@@ -78,7 +78,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 : "{\"name\":\"Demo\",\"gamemode\":\"bms-7k\",\"updated\":\"2026-10-01T00:00:00Z\",\"tags\":{},\"assets\":{},\"bundles\":[]}");
             using var client = new BackbeatHttpClient(new HttpClient(handler));
 
-            BackbeatCollectionDocument result = await client.DownloadCollectionAsync(new Uri("https://collections.test/packs/demo"));
+            BackbeatCollectionDocument result = await client.DownloadCollectionAsync(new Uri("https://collections.test/packs/demo")).ConfigureAwait(false);
 
             Assert.That(result.Kind, Is.EqualTo("pack"));
             Assert.That(Encoding.UTF8.GetString(result.JsonBytes), Does.Contain("Demo"));
