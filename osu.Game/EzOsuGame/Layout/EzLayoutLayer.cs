@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.MusicPlayer;
 using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Rulesets;
@@ -196,7 +197,7 @@ namespace osu.Game.EzOsuGame.Layout
             unbindPendingPlayer();
 
             onSongSelect = screen is SongSelect;
-            onResults = screen is ResultsScreen;
+            onResults = EzSkinEditorSceneRegistry.IsResultsScreen(screen?.GetType());
             onMusicPlayer = screen is EzVisualizerScreen;
             bool onPlayer = screen is Player;
 

@@ -39,6 +39,7 @@ using osu.Game.Screens.Edit.Components.Menus;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
@@ -66,6 +67,7 @@ namespace osu.Game.Tests.Visual.Edit
             AddAssert("player maps to gameplay", () => EzSkinEditorSceneRegistry.ResolveCurrentScene(typeof(Player)) == EzEditorSceneType.GameplayHud);
             AddAssert("song select maps to song select", () => EzSkinEditorSceneRegistry.ResolveCurrentScene(typeof(SoloSongSelect)) == EzEditorSceneType.SongSelectHud);
             AddAssert("results maps to results", () => EzSkinEditorSceneRegistry.ResolveCurrentScene(typeof(SoloResultsScreen)) == EzEditorSceneType.ResultsHud);
+            AddAssert("V2 results maps to results", () => EzSkinEditorSceneRegistry.ResolveCurrentScene(typeof(SoloResultsScreenV2)) == EzEditorSceneType.ResultsHud);
             AddAssert("visualizer maps to music player", () => EzSkinEditorSceneRegistry.ResolveCurrentScene(typeof(EzVisualizerScreen)) == EzEditorSceneType.MusicPlayerHud);
         }
 

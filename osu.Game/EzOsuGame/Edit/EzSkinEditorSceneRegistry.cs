@@ -10,6 +10,7 @@ using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 
 namespace osu.Game.EzOsuGame.Edit
@@ -66,7 +67,7 @@ namespace osu.Game.EzOsuGame.Edit
             if (screenType != null && typeof(SoloSongSelect).IsAssignableFrom(screenType))
                 return EzEditorSceneType.SongSelectHud;
 
-            if (screenType != null && typeof(ResultsScreen).IsAssignableFrom(screenType))
+            if (IsResultsScreen(screenType))
                 return EzEditorSceneType.ResultsHud;
 
             if (screenType != null && typeof(EzVisualizerScreen).IsAssignableFrom(screenType))
@@ -77,5 +78,9 @@ namespace osu.Game.EzOsuGame.Edit
 
             return EzEditorSceneType.GameplayHud;
         }
+
+        public static bool IsResultsScreen(Type? screenType) => screenType != null
+                                                                 && (typeof(ResultsScreen).IsAssignableFrom(screenType)
+                                                                     || typeof(IResultsScreenV2).IsAssignableFrom(screenType));
     }
 }
