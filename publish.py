@@ -17,6 +17,8 @@ VELOPACK_TOOL_VERSION = '1.2.161'
 VELOPACK_PACK_ID = 'ez2lazer'
 VELOPACK_GITHUB_REPO_URL = 'https://github.com/SK-la/Ez2Lazer'
 MACOS_BUNDLE_ID = 'com.sk-la.ez2lazer'
+# Shared app bundles need read/execute access for all users, but only owners may write.
+MACOS_EXECUTABLE_MODE = stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH
 
 
 def format_date_tag(dt: datetime | None = None) -> str:
@@ -232,7 +234,7 @@ def zip_folder(src_dir: str, zip_path: str, executable_paths: set[str] | None = 
             if mode == 0:
                 mode = 0o644
             if arcname in executable_paths:
-                mode = stat.S_IRUSR | stat.S_IXUSR
+                mode = MACOS_EXECUTABLE_MODE
             if executable_paths:
                 zi.create_system = 3
                 zi.external_attr = (stat.S_IFREG | mode) << 16
@@ -311,6 +313,14 @@ def _resolve_path_within(root_dir: str, relative_path: str) -> str:
         raise ValueError(f'Path is outside {root_dir}: {relative_path}')
 
     return resolved_path
+
+
+def _remove_readonly(func, path, exc_info):
+    if os.name != 'nt':
+        raise exc_info[1]
+
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    func(path)
 
 
 def _resolve_macos_launch_executable(app_resources: str, project_path: str) -> str | None:
@@ -1059,7 +1069,8 @@ def main():
                     app_root = os.path.join(artifacts_dir, f'{app_name}')
                     app_bundle = os.path.join(app_root, f'{app_name}.app')
                     # Clean existing
-                    shutil.rmtree(app_bundle, ignore_errors=True)
+                    if os.path.exists(app_bundle):
+                        shutil.rmtree(app_bundle, onerror=_remove_readonly)
                     contents = os.path.join(app_bundle, 'Contents')
                     macos_dir = os.path.join(contents, 'MacOS')
                     resources_dir = os.path.join(contents, 'Resources')
@@ -1081,7 +1092,7 @@ def main():
                     if launch_executable:
                         launch_target = _resolve_path_within(resources_dir, launch_executable)
                         try:
-                            os.chmod(launch_target, stat.S_IRUSR | stat.S_IXUSR)
+                            os.chmod(launch_target, MACOS_EXECUTABLE_MODE)
                         except OSError as e:
                             raise RuntimeError(f'Could not make macOS apphost executable: {launch_target}') from e
 
@@ -1089,7 +1100,7 @@ def main():
                     with open(launcher_exec, 'w', encoding='utf-8') as f:
                         f.write(_build_macos_launcher_script(launch_executable, runtime_major))
 
-                    os.chmod(launcher_exec, stat.S_IRUSR | stat.S_IXUSR)
+                    os.chmod(launcher_exec, MACOS_EXECUTABLE_MODE)
                     bundle_executable_name = app_name
 
                     # minimal Info.plist
