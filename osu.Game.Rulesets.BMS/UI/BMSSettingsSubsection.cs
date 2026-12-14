@@ -117,6 +117,16 @@ namespace osu.Game.Rulesets.BMS.UI
                         RelativeSizeAxes = Axes.X,
                     },
                 },
+                new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Padding = SettingsPanel.CONTENT_PADDING,
+                    Child = backbeatNote = new SettingsNote
+                    {
+                        RelativeSizeAxes = Axes.X,
+                    },
+                },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_BUILD_ANALYTICS_DATABASE,

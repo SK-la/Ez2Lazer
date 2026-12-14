@@ -46,6 +46,36 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         }
 
         [Test]
+        public void TestRepeatedPagesReuseSortedAndKeyCountResults()
+        {
+            var source = new FakeBackbeatSource();
+            for (int i = 0; i < 320; i++)
+                source.Bundles.Add(bundle(i, $"Chart {i:000}"));
+
+            int lookups = 0;
+            var context = contextFor(source, ids =>
+            {
+                lookups++;
+                return ids.ToDictionary(id => id, _ => 7);
+            });
+            var bar = new BmsBackbeatLibraryBar();
+            BmsBarPage first = bar.GetPage(context, null, 150);
+            BmsBarPage second = bar.GetPage(context, first.NextCursor, 150);
+            int lookupsAfterPages = lookups;
+
+            bar.GetPage(context, null, 150);
+            bar.GetPage(context, first.NextCursor, 150);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Bars, Has.Count.EqualTo(150));
+                Assert.That(second.Bars, Has.Count.EqualTo(150));
+                Assert.That(source.EnumerateCalls, Is.EqualTo(1));
+                Assert.That(lookups, Is.EqualTo(lookupsAfterPages), "cached page rows should not repeat key-count lookups");
+            });
+        }
+
+        [Test]
         public void TestChildrenMatchTheFirstPage()
         {
             var source = new FakeBackbeatSource();

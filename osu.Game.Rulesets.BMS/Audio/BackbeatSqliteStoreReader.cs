@@ -15,8 +15,8 @@ namespace osu.Game.Rulesets.BMS.Audio
     /// </summary>
     public sealed class BackbeatSqliteStoreReader : IBackbeatStoreReader, IBackbeatCollectionReader
     {
-        private const long max_chart_bytes = 1L << 30;
-        private const long max_asset_bytes = 1L << 30;
+        private const long max_chart_bytes = BackbeatLimits.MaxChartBytes;
+        private const long max_asset_bytes = BackbeatLimits.MaxAssetBytes;
 
         private static readonly string[] required_tables =
         {
@@ -119,7 +119,8 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 command.CommandText = """
                                       SELECT b.filename, b.extension, b.description,
-                                             c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id
+                                             c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id,
+                                             length(c.gzip_data)
                                       FROM bundle b
                                       JOIN chart_data c ON c.sha256 = b.chart_sha256
                                       WHERE b.id = $bundleId;
@@ -134,8 +135,13 @@ namespace osu.Game.Rulesets.BMS.Audio
                 filename = reader.GetString(0);
                 extension = reader.IsDBNull(1) ? Path.GetExtension(filename).TrimStart('.') : reader.GetString(1);
                 description = reader.GetString(2);
-                compressed = (byte[])reader[3];
                 expectedSize = reader.GetInt64(4);
+                if (expectedSize < 0 || expectedSize > max_chart_bytes)
+                    throw new InvalidDataException("Backbeat chart size is outside the supported limit.");
+                long compressedSize = reader.GetInt64(7);
+                if (compressedSize > BackbeatLimits.MaxCompressedChartBytes)
+                    throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
+                compressed = (byte[])reader[3];
                 hash = reader.GetString(5);
                 combinedAssetsId = reader.GetString(6);
             }
@@ -456,30 +462,27 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private static byte[] decompressChart(byte[] compressed, long expectedSize, string expectedHash)
         {
+            if (compressed.LongLength > BackbeatLimits.MaxCompressedChartBytes)
+                throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
+
             if (expectedSize < 0 || expectedSize > max_chart_bytes)
                 throw new InvalidDataException("Backbeat chart size is outside the supported limit.");
 
             using var input = new MemoryStream(compressed, writable: false);
             using var gzip = new GZipStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream(expectedSize > int.MaxValue ? 0 : (int)expectedSize);
-            byte[] buffer = new byte[64 * 1024];
-            long total = 0;
+            byte[] chart = new byte[(int)expectedSize];
+            int offset = 0;
 
-            while (true)
+            while (offset < chart.Length)
             {
-                int read = gzip.Read(buffer, 0, buffer.Length);
+                int read = gzip.Read(chart, offset, chart.Length - offset);
                 if (read == 0)
                     break;
 
-                total += read;
-                if (total > expectedSize || total > max_chart_bytes)
-                    throw new InvalidDataException("Backbeat chart expanded beyond its declared size.");
-
-                output.Write(buffer, 0, read);
+                offset += read;
             }
 
-            byte[] chart = output.ToArray();
-            if (chart.LongLength != expectedSize || !matchesSha256(chart, expectedHash))
+            if (offset != chart.Length || gzip.ReadByte() != -1 || !matchesSha256(chart, expectedHash))
                 throw new InvalidDataException("Backbeat chart does not match its size/hash metadata.");
 
             return chart;

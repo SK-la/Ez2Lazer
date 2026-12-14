@@ -130,6 +130,37 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestRejectsDeclaredChartSizeAboveLimitBeforeReadingChartBlob()
+        {
+            using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE chart_data SET uncompressed_size = $size;";
+                command.Parameters.AddWithValue("$size", 64L * 1024 * 1024 + 1);
+                command.ExecuteNonQuery();
+            }
+
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            Assert.That(() => reader.TryOpenChart(bundle_id), Throws.TypeOf<InvalidDataException>());
+        }
+
+        [Test]
+        public void TestRejectsChartWhenDeclaredSizeDoesNotMatchDecompressedBytes()
+        {
+            using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE chart_data SET uncompressed_size = uncompressed_size + 1;";
+                command.ExecuteNonQuery();
+            }
+
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            Assert.That(() => reader.TryOpenChart(bundle_id), Throws.TypeOf<InvalidDataException>());
+        }
+
+        [Test]
         public void TestMissingDatabaseIsNotCreated()
         {
             string missing = Path.Combine(root, "missing.db");

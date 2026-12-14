@@ -504,6 +504,71 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public async Task TestAutomaticSyncCallsShareInFlightOperation()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Concurrent", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+                OpenStarted = new ManualResetEventSlim(),
+                OpenRelease = new ManualResetEventSlim(),
+            };
+
+            Task<BackbeatSyncResult> first = synchronizeAsync(rulesetInfo, source, force: false);
+            Assert.That(source.OpenStarted!.Wait(TimeSpan.FromSeconds(5)), Is.True, "the first automatic sync did not start");
+
+            Task<BackbeatSyncResult> second = synchronizeAsync(rulesetInfo, source, force: false);
+            Assert.That(second.IsCompleted, Is.False, "a concurrent automatic sync must wait for the in-flight operation");
+
+            source.OpenRelease!.Set();
+            BackbeatSyncResult[] results = await Task.WhenAll(first, second).ConfigureAwait(false);
+
+            Assert.That(results.Select(result => result.Succeeded), Is.All.True);
+            Assert.That(source.OpenCount, Is.EqualTo(1), "concurrent automatic calls must share one source scan");
+            Assert.That((await synchronizeAsync(rulesetInfo, source, force: false).ConfigureAwait(false)).Succeeded, Is.True);
+            Assert.That(source.OpenCount, Is.EqualTo(1), "a completed automatic sync must not rescan");
+        }
+
+        [Test]
+        public void TestAutomaticSyncRetriesAfterException()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Retry exception", "bms"))
+            {
+                ThrowOnEnumerate = true,
+            };
+
+            Assert.ThrowsAsync<InvalidOperationException>(() => synchronizeAsync(rulesetInfo, source, force: false));
+            source.ThrowOnEnumerate = false;
+
+            BackbeatSyncResult result = synchronizeAsync(rulesetInfo, source, force: false).GetAwaiter().GetResult();
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(source.EnumerateCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestAutomaticSyncRetriesAfterPartialFailure()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Retry automatic", "bms"))
+            {
+                NullCharts = { bundle_a },
+            };
+
+            BackbeatSyncResult first = synchronizeAsync(rulesetInfo, source, force: false).GetAwaiter().GetResult();
+            Assert.That(first.Succeeded, Is.False);
+            Assert.That(source.OpenCount, Is.EqualTo(1));
+
+            source.NullCharts.Clear();
+            source.Charts[bundle_a] = sp_7k_chart;
+            BackbeatSyncResult second = synchronizeAsync(rulesetInfo, source, force: false).GetAwaiter().GetResult();
+
+            Assert.That(second.Succeeded, Is.True);
+            Assert.That(source.OpenCount, Is.EqualTo(2), "partial failures must remain eligible for automatic retry");
+        }
+
+        [Test]
         public void TestUnreadableChartIsRetriedOnNextSync()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -530,8 +595,10 @@ namespace osu.Game.Rulesets.BMS.Tests
             => read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Detach());
 
         private BackbeatSyncResult synchronize(RulesetInfo rulesetInfo, IBackbeatContentSource source)
-            => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force: true, CancellationToken.None)
-                                             .GetAwaiter().GetResult();
+            => synchronizeAsync(rulesetInfo, source, force: true).GetAwaiter().GetResult();
+
+        private Task<BackbeatSyncResult> synchronizeAsync(RulesetInfo rulesetInfo, IBackbeatContentSource source, bool force)
+            => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force, CancellationToken.None);
 
         private float getCircleSize(string bundleId)
             => read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Difficulty.CircleSize);
@@ -594,11 +661,28 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             public int OpenCount { get; private set; }
 
-            public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles() => entries;
+            public int EnumerateCount { get; private set; }
+
+            public bool ThrowOnEnumerate { get; set; }
+
+            public ManualResetEventSlim? OpenStarted { get; init; }
+
+            public ManualResetEventSlim? OpenRelease { get; init; }
+
+            public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles()
+            {
+                EnumerateCount++;
+                if (ThrowOnEnumerate)
+                    throw new InvalidOperationException("store unavailable");
+                return entries;
+            }
 
             public BackbeatBmsChart? TryOpenChart(string bundleId)
             {
                 OpenCount++;
+                OpenStarted?.Set();
+                OpenRelease?.Wait(TimeSpan.FromSeconds(30));
+
                 if (NullCharts.Contains(bundleId))
                     return null;
 

@@ -25,8 +25,8 @@ namespace osu.Game.Rulesets.BMS.Audio
     public sealed class BackbeatHttpClient : IDisposable
     {
         private const long max_bundle_json_bytes = 64L * 1024 * 1024;
-        private const long max_chart_bytes = 1L << 30;
-        private const long max_asset_bytes = 1L << 30;
+        private const long max_chart_bytes = BackbeatLimits.MaxChartBytes;
+        private const long max_asset_bytes = BackbeatLimits.MaxAssetBytes;
         private readonly HttpClient http;
         private readonly bool ownsClient;
 
@@ -73,6 +73,9 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 throw new InvalidDataException("Backbeat chart field is not valid base64.", ex);
             }
+
+            if (compressed.LongLength > BackbeatLimits.MaxCompressedChartBytes)
+                throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
 
             byte[] chart = decompressLimited(compressed, max_chart_bytes);
             string actualBundleId = computeBundleId(filename, chart, assets);
@@ -159,7 +162,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private static async Task<byte[]> readLimitedAsync(Stream stream, long maxBytes, CancellationToken cancellationToken)
         {
-            using var output = new MemoryStream();
+            using var output = new MemoryStream(64 * 1024);
             byte[] buffer = new byte[64 * 1024];
             long total = 0;
 
@@ -177,7 +180,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private static byte[] readLimited(Stream stream, long maxBytes)
         {
-            using var output = new MemoryStream();
+            using var output = new MemoryStream(64 * 1024);
             byte[] buffer = new byte[64 * 1024];
             long total = 0;
 

@@ -22,24 +22,67 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private const string key_count_marker = "kcv2";
         private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
-        private static bool autoSyncAttempted;
+        private static readonly object sync_state_lock = new object();
+        private static Task<BackbeatSyncResult>? sync_task;
+        private static bool autoSyncCompleted;
 
         public static async Task<BackbeatSyncResult> SynchronizeAsync(Storage storage, RealmAccess realm, RulesetInfo bmsRulesetInfo,
                                                                       IBackbeatContentSource source, bool force, CancellationToken cancellationToken, Action<double>? reportProgress = null)
         {
-            if (!force && autoSyncAttempted)
-                return BackbeatSyncResult.None;
+            Task<BackbeatSyncResult> task;
 
-            autoSyncAttempted = true;
-            await sync_gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lock (sync_state_lock)
+            {
+                if (!force && autoSyncCompleted && (sync_task == null || sync_task.IsCompleted))
+                    return BackbeatSyncResult.None;
 
+                if (sync_task == null || sync_task.IsCompleted)
+                {
+                    sync_task = runSynchronizeAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
+                }
+
+                task = sync_task;
+            }
+
+            return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task<BackbeatSyncResult> runSynchronizeAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
+                                                                            IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                            Action<double>? reportProgress)
+        {
             try
             {
-                return await Task.Run(() => synchronizeCore(realm, bmsRulesetInfo, source, cancellationToken, reportProgress), cancellationToken).ConfigureAwait(false);
+                await sync_gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+                try
+                {
+                    BackbeatSyncResult result = await Task.Run(() => synchronizeCore(realm, bmsRulesetInfo, source, cancellationToken, reportProgress), cancellationToken).ConfigureAwait(false);
+
+                    lock (sync_state_lock)
+                        autoSyncCompleted = result.Succeeded;
+
+                    return result;
+                }
+                finally
+                {
+                    sync_gate.Release();
+                }
+            }
+            catch
+            {
+                lock (sync_state_lock)
+                    autoSyncCompleted = false;
+
+                throw;
             }
             finally
             {
-                sync_gate.Release();
+                lock (sync_state_lock)
+                {
+                    if (sync_task?.IsCompleted == true)
+                        sync_task = null;
+                }
             }
         }
 
@@ -50,7 +93,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             try
             {
                 await Task.Run(() => realm.Write(removeAll), cancellationToken).ConfigureAwait(false);
-                autoSyncAttempted = false;
+
+                lock (sync_state_lock)
+                {
+                    autoSyncCompleted = false;
+                    sync_task = null;
+                }
             }
             finally
             {
@@ -124,7 +172,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return removedBeatmaps;
             });
             reportProgress?.Invoke(1);
-            return new BackbeatSyncResult(total, removed);
+            return new BackbeatSyncResult(total, removed, failures);
         }
 
         private static void removeAll(Realm realm)
@@ -460,9 +508,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
     }
 
-    public readonly record struct BackbeatSyncResult(int Total, int Removed)
+    public readonly record struct BackbeatSyncResult(int Total, int Removed, int Failures)
     {
-        public static BackbeatSyncResult None => new BackbeatSyncResult(0, 0);
+        public static BackbeatSyncResult None => new BackbeatSyncResult(0, 0, 0);
+        public bool Succeeded => Failures == 0;
         public bool Changed => Total > 0 || Removed > 0;
     }
 }

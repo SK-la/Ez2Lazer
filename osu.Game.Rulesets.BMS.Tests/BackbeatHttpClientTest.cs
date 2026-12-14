@@ -53,6 +53,22 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestBundleDownloadRejectsInvalidGzipChart()
+        {
+            string invalidCompressedChart = Convert.ToBase64String(new byte[] { 1, 2, 3, 4 });
+            string json = $$"""
+                          {"filename":"broken.bms","assets":{},"desc":"Broken chart","chart":"{{invalidCompressedChart}}"}
+                          """;
+            using var handler = new FakeHandler(_ => json);
+            using var http = new HttpClient(handler);
+            using var client = new BackbeatHttpClient(http);
+
+            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadBundleAsync(
+                new Uri("https://data.test/"),
+                "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        }
+
+        [Test]
         public async Task TestAssetDownloadValidatesSha256()
         {
             byte[] asset = { 9, 8, 7, 6 };
