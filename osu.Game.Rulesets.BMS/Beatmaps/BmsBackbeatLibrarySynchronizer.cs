@@ -24,28 +24,112 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
         private static readonly object sync_state_lock = new object();
         private static Task<BackbeatSyncResult>? sync_task;
+        private static bool sync_task_is_force;
         private static bool autoSyncCompleted;
 
-        public static async Task<BackbeatSyncResult> SynchronizeAsync(Storage storage, RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                                      IBackbeatContentSource source, bool force, CancellationToken cancellationToken, Action<double>? reportProgress = null)
+        public static Task<BackbeatSyncResult> SynchronizeAsync(Storage storage, RealmAccess realm, RulesetInfo bmsRulesetInfo,
+                                                               IBackbeatContentSource source, bool force, CancellationToken cancellationToken, Action<double>? reportProgress = null)
+            => force
+                ? synchronizeForcedAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress)
+                : synchronizeAutomaticallyAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
+
+        private static async Task<BackbeatSyncResult> synchronizeAutomaticallyAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
+                                                                                     IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                                     Action<double>? reportProgress)
         {
-            Task<BackbeatSyncResult> task;
-
-            lock (sync_state_lock)
+            while (true)
             {
-                if (!force && autoSyncCompleted && (sync_task == null || sync_task.IsCompleted))
-                    return BackbeatSyncResult.None;
+                Task<BackbeatSyncResult> task;
+                bool joinedForce;
 
-                if (sync_task == null || sync_task.IsCompleted)
+                lock (sync_state_lock)
                 {
-                    sync_task = runSynchronizeAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
+                    if (!autoSyncCompleted && sync_task is { IsCompleted: false })
+                    {
+                        task = sync_task;
+                        joinedForce = sync_task_is_force;
+                    }
+                    else if (autoSyncCompleted && (sync_task == null || sync_task.IsCompleted))
+                    {
+                        return BackbeatSyncResult.None;
+                    }
+                    else
+                    {
+                        task = startSynchronize(realm, bmsRulesetInfo, source, force: false, cancellationToken, reportProgress);
+                        joinedForce = false;
+                    }
                 }
 
-                task = sync_task;
-            }
+                try
+                {
+                    BackbeatSyncResult result = await task.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    if (joinedForce && !result.Succeeded)
+                        continue;
+
+                    return result;
+                }
+                catch when (joinedForce && !cancellationToken.IsCancellationRequested)
+                {
+                    // A forced refresh has its own cancellation token. If it fails or is cancelled,
+                    // automatic callers retain their own retry path instead of inheriting that failure.
+                }
+            }
         }
+
+        private static async Task<BackbeatSyncResult> synchronizeForcedAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
+                                                                               IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                               Action<double>? reportProgress)
+        {
+            while (true)
+            {
+                Task<BackbeatSyncResult>? inFlight;
+
+                lock (sync_state_lock)
+                    inFlight = sync_task is { IsCompleted: false } ? sync_task : null;
+
+                if (inFlight != null)
+                {
+                    try
+                    {
+                        await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                        // A manual force refresh is an explicit retry, so a failed automatic pass does not block it.
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                Task<BackbeatSyncResult> task;
+
+                lock (sync_state_lock)
+                {
+                    if (sync_task is { IsCompleted: false })
+                        continue;
+
+                    task = startSynchronize(realm, bmsRulesetInfo, source, force: true, cancellationToken, reportProgress);
+                }
+
+                return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static Task<BackbeatSyncResult> startSynchronize(RealmAccess realm, RulesetInfo bmsRulesetInfo,
+                                                                  IBackbeatContentSource source, bool force, CancellationToken cancellationToken,
+                                                                  Action<double>? reportProgress)
+        {
+            sync_task_is_force = force;
+            sync_task = runSynchronizeAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
+            return sync_task;
+        }
+
 
         private static async Task<BackbeatSyncResult> runSynchronizeAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
                                                                             IBackbeatContentSource source, CancellationToken cancellationToken,

@@ -530,6 +530,95 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public async Task TestForcedSyncCancellationWhileWaitingDoesNotCancelAutomaticSync()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Cancel forced wait", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+                OpenStarted = new ManualResetEventSlim(),
+                OpenRelease = new ManualResetEventSlim(),
+            };
+
+            Task<BackbeatSyncResult> automatic = synchronizeAsync(rulesetInfo, source, force: false);
+            Assert.That(source.OpenStarted!.Wait(TimeSpan.FromSeconds(5)), Is.True, "the automatic sync did not start");
+
+            using var cancellation = new CancellationTokenSource();
+            Task<BackbeatSyncResult> forced = BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                storage,
+                realm,
+                rulesetInfo,
+                source,
+                force: true,
+                cancellation.Token);
+
+            cancellation.Cancel();
+            await Assert.ThrowsAsync<TaskCanceledException>(() => forced).ConfigureAwait(false);
+            source.OpenRelease!.Set();
+            await automatic.ConfigureAwait(false);
+
+            Assert.That(source.EnumerateCount, Is.EqualTo(1), "a cancelled waiting force request must not start another scan");
+        }
+
+        [Test]
+        public async Task TestForcedSyncWaitsForAutomaticSyncThenStartsItsOwnScan()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Forced refresh", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+                OpenStarted = new ManualResetEventSlim(),
+                OpenRelease = new ManualResetEventSlim(),
+            };
+            int forcedProgressCalls = 0;
+
+            Task<BackbeatSyncResult> automatic = synchronizeAsync(rulesetInfo, source, force: false);
+            Assert.That(source.OpenStarted!.Wait(TimeSpan.FromSeconds(5)), Is.True, "the automatic sync did not start");
+
+            Task<BackbeatSyncResult> forced = synchronizeAsync(
+                rulesetInfo,
+                source,
+                force: true,
+                progress: _ => Interlocked.Increment(ref forcedProgressCalls));
+            Assert.That(forced.IsCompleted, Is.False, "a forced refresh must wait for the automatic sync");
+
+            source.OpenRelease!.Set();
+            await automatic.ConfigureAwait(false);
+            BackbeatSyncResult forcedResult = await forced.ConfigureAwait(false);
+
+            Assert.That(forcedResult.Succeeded, Is.True);
+            Assert.That(source.EnumerateCount, Is.EqualTo(2), "the forced refresh must start a fresh scan");
+            Assert.That(forcedProgressCalls, Is.GreaterThan(0), "the forced refresh must receive its own progress callback");
+        }
+
+        [Test]
+        public async Task TestAutomaticSyncRetriesAfterJoinedForcedSyncPartiallyFails()
+        {
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Forced retry", "bms"))
+            {
+                Charts = { [bundle_a] = sp_7k_chart },
+                OpenStarted = new ManualResetEventSlim(),
+                OpenRelease = new ManualResetEventSlim(),
+                FailNextOpenAfterRelease = true,
+            };
+
+            Task<BackbeatSyncResult> forced = synchronizeAsync(rulesetInfo, source, force: true);
+            Assert.That(source.OpenStarted!.Wait(TimeSpan.FromSeconds(5)), Is.True, "the forced sync did not start");
+
+            Task<BackbeatSyncResult> automatic = synchronizeAsync(rulesetInfo, source, force: false);
+            Assert.That(automatic.IsCompleted, Is.False, "an automatic sync must wait for the forced sync");
+
+            source.OpenRelease!.Set();
+            BackbeatSyncResult forcedResult = await forced.ConfigureAwait(false);
+            BackbeatSyncResult automaticResult = await automatic.ConfigureAwait(false);
+
+            Assert.That(forcedResult.Succeeded, Is.False);
+            Assert.That(automaticResult.Succeeded, Is.True, "automatic callers must retry after a joined force failure");
+            Assert.That(source.OpenCount, Is.EqualTo(2));
+        }
+
+        [Test]
         public void TestAutomaticSyncRetriesAfterException()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -597,8 +686,8 @@ namespace osu.Game.Rulesets.BMS.Tests
         private BackbeatSyncResult synchronize(RulesetInfo rulesetInfo, IBackbeatContentSource source)
             => synchronizeAsync(rulesetInfo, source, force: true).GetAwaiter().GetResult();
 
-        private Task<BackbeatSyncResult> synchronizeAsync(RulesetInfo rulesetInfo, IBackbeatContentSource source, bool force)
-            => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force, CancellationToken.None);
+        private Task<BackbeatSyncResult> synchronizeAsync(RulesetInfo rulesetInfo, IBackbeatContentSource source, bool force, Action<double>? progress = null)
+            => BmsBackbeatLibrarySynchronizer.SynchronizeAsync(storage, realm, rulesetInfo, source, force, CancellationToken.None, progress);
 
         private float getCircleSize(string bundleId)
             => read(r => r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundleId))!.Difficulty.CircleSize);
@@ -665,6 +754,8 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             public bool ThrowOnEnumerate { get; set; }
 
+            public bool FailNextOpenAfterRelease { get; set; }
+
             public ManualResetEventSlim? OpenStarted { get; init; }
 
             public ManualResetEventSlim? OpenRelease { get; init; }
@@ -682,6 +773,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                 OpenCount++;
                 OpenStarted?.Set();
                 OpenRelease?.Wait(TimeSpan.FromSeconds(30));
+
+                if (FailNextOpenAfterRelease)
+                {
+                    FailNextOpenAfterRelease = false;
+                    throw new InvalidOperationException("chart unavailable");
+                }
 
                 if (NullCharts.Contains(bundleId))
                     return null;
