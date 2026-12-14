@@ -87,7 +87,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
         /// 而正式构建里 <see cref="Logger.Level"/> 高于 <see cref="LogLevel.Debug"/>，消息一律被丢弃——
         /// 不挡掉就等于每次转换白烧一遍 CPU 与 GC。
         /// </remarks>
-        private static bool DiagnosticLoggingEnabled => Logger.Enabled && Logger.Level <= LogLevel.Debug;
+        // private static bool diagnosticLoggingEnabled => Logger.Enabled && Logger.Level <= LogLevel.Debug;
+        private static bool diagnosticLoggingEnabled => false;
 
         private HashSet<int>? columnsToDelete;
         private int keys1;
@@ -122,7 +123,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                 // 处理自定义列重排
                 if (EnableCustomReorder.Value && !string.IsNullOrWhiteSpace(CustomReorderColumn.Value) && !customReorderApplied)
                 {
-                    Logger.Log($"[ManiaModCleanColumn] Calling applyCustomReorder with reorderRule: {CustomReorderColumn.Value}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                    if (diagnosticLoggingEnabled)
+                        Logger.Log($"[ManiaModCleanColumn] Calling applyCustomReorder with reorderRule: {CustomReorderColumn.Value}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+
                     applyCustomReorder(maniaBeatmap, CustomReorderColumn.Value, keys1);
                     keys2 = maniaBeatmap.ResolveColumnCount();
                     customReorderApplied = true;
@@ -217,7 +220,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                 // 不在开头复制一份：beatmap.HitObjects 直到本方法末尾才被整体替换，中途只读。
                 var sourceHitObjects = beatmap.HitObjects;
 
-                if (DiagnosticLoggingEnabled)
+                if (diagnosticLoggingEnabled)
                     Logger.Log($"[ManiaModCleanColumn] Using {sourceHitObjects.Count} source hit objects for reordering", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
 
                 // 构建列映射、清空列表和长按列表
@@ -254,7 +257,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                         {
                             int randomSourceCol = sourceColumns > 0 ? random.Next(0, sourceColumns) : 0;
                             columnMapping[targetPos] = randomSourceCol;
-                            Logger.Log($"[ManiaModCleanColumn] Column {targetPos} randomly mapped to source column {randomSourceCol}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+
+                            if (diagnosticLoggingEnabled)
+                                Logger.Log($"[ManiaModCleanColumn] Column {targetPos} randomly mapped to source column {randomSourceCol}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
                         }
                     }
                     else if (tryParseColumnToken(c, sourceColumns, out int sourceCol))
@@ -276,7 +281,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                 var newObjects = new List<ManiaHitObject>(sourceHitObjects.Count);
 
                 // 显示实际源列的 note 分布（一次遍历统计以避免每列重复遍历）
-                if (DiagnosticLoggingEnabled)
+                if (diagnosticLoggingEnabled)
                 {
                     int[] sourceCounts = new int[sourceColumns];
 
@@ -286,10 +291,13 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                             sourceCounts[h.Column]++;
                     }
 
-                    for (int i = 0; i < sourceColumns; i++)
-                        Logger.Log($"[ManiaModCleanColumn] Original column {i} has {sourceCounts[i]} notes", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                    if (diagnosticLoggingEnabled)
+                    {
+                        for (int i = 0; i < sourceColumns; i++)
+                            Logger.Log($"[ManiaModCleanColumn] Original column {i} has {sourceCounts[i]} notes", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
 
-                    Logger.Log($"[ManiaModCleanColumn] Column mapping: {string.Join(", ", columnMapping.Select(kv => $"{kv.Key}->{kv.Value}"))}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                        Logger.Log($"[ManiaModCleanColumn] Column mapping: {string.Join(", ", columnMapping.Select(kv => $"{kv.Key}->{kv.Value}"))}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                    }
                 }
 
                 // 按时间重建：先把所有源 note 转为时间序列 locations，然后根据反向映射把 note 放到目标列
@@ -355,7 +363,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
 
                 if (rowRandomColumns.Count > 0)
                 {
-                    if (DiagnosticLoggingEnabled)
+                    if (diagnosticLoggingEnabled)
                     {
                         Logger.Log($"[ManiaModCleanColumn] Row-random enabled for target columns: {string.Join(", ", rowRandomColumns.OrderBy(c => c))}",
                             Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
@@ -415,7 +423,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                 // 添加贯穿长按列
                 foreach (int hc in holdColumns)
                 {
-                    Logger.Log($"[ManiaModCleanColumn] Column {hc} gets punishment hold note", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                    if (diagnosticLoggingEnabled)
+                        Logger.Log($"[ManiaModCleanColumn] Column {hc} gets punishment hold note", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+
                     newObjects.Add(new PunishmentHoldNote
                     {
                         Column = hc,
@@ -425,7 +435,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                     });
                 }
 
-                if (DiagnosticLoggingEnabled)
+                if (diagnosticLoggingEnabled)
                 {
                     Logger.Log($"[ManiaModCleanColumn] Final result: {newObjects.Count} notes in {reorderRule.Length} columns", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
 
@@ -466,7 +476,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
                 try
                 {
                     beatmap.SetColumnCount(reorderRule.Length);
-                    Logger.Log($"[ManiaModCleanColumn] Updated beatmap stages and Difficulty.CircleSize to {reorderRule.Length}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                    if (diagnosticLoggingEnabled)
+                        Logger.Log($"[ManiaModCleanColumn] Updated beatmap stages and Difficulty.CircleSize to {reorderRule.Length}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
                 }
                 catch (Exception ex)
                 {
