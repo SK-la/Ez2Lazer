@@ -43,6 +43,7 @@ using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Online;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Pets;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -1625,10 +1626,7 @@ namespace osu.Game.Screens.Select
                     Debug.Assert(Beatmap.Value.BeatmapInfo.Equals(score.BeatmapInfo));
                     Debug.Assert(Ruleset.Value.Equals(score.Ruleset));
 
-                    if (configUseResultsV2.Value)
-                        this.Push(new SoloResultsScreenV2(score));
-                    else
-                        this.Push(new SoloResultsScreen(score));
+                    this.Push(EzResultsScreenFactory.Create(score, configUseResultsV2.Value));
                     break;
 
                 case ScorePresentType.Gameplay:
