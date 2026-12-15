@@ -92,7 +92,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     Caption = EzSettingsAudioString.OUTPUT_SAMPLE_RATE_LABEL,
                     HintText = EzSettingsAudioString.OUTPUT_SAMPLE_RATE_HINT,
                     Current = audio.OutputSampleRate,
-                    Items = new[] { 0 },
+                    Items = new[] { 0, audio.OutputSampleRate.Value }.Distinct().ToList(),
                 })
                 {
                     Keywords = new[] { "output", "sample", "rate", "frequency", "format" },
@@ -102,7 +102,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     Caption = EzSettingsAudioString.OUTPUT_BUFFER_SIZE_LABEL,
                     HintText = EzSettingsAudioString.OUTPUT_BUFFER_SIZE_HINT,
                     Current = audio.OutputBufferFrames,
-                    Items = new[] { 0 },
+                    Items = new[] { 0, audio.OutputBufferFrames.Value }.Distinct().ToList(),
                 })
                 {
                     Keywords = new[] { "output", "buffer", "latency" },
@@ -403,21 +403,18 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                                       .OrderBy(option => option.Frames)
                                       .ToList();
 
-            if (buffers.Count == 0 && capabilities.DefaultBuffer.Frames > 0)
-                buffers.Add(capabilities.DefaultBuffer);
-
             updatingOutputCapabilities = true;
 
             try
             {
                 outputSampleRateDropdown.SetActiveSampleRate(capabilities.ActiveSampleRate);
-                outputSampleRateDropdown.Items = sampleRates.Prepend(0).ToList();
-                ensureDropdownContainsValue(outputSampleRateDropdown, audio.OutputSampleRate.Value);
+                outputSampleRateDropdown.Current.Disabled = false;
+                outputSampleRateDropdown.Items = sampleRates.Prepend(0).Append(audio.OutputSampleRate.Value).Distinct().OrderBy(v => v).ToList();
                 outputSampleRateDropdown.Current.Disabled = !capabilities.CanSetSampleRate;
 
                 outputBufferDropdown.SetBufferOptions(buffers, capabilities.DefaultBuffer);
-                outputBufferDropdown.Items = buffers.Select(option => option.Frames).Prepend(0).ToList();
-                ensureDropdownContainsValue(outputBufferDropdown, audio.OutputBufferFrames.Value);
+                outputBufferDropdown.Current.Disabled = false;
+                outputBufferDropdown.Items = buffers.Select(option => option.Frames).Prepend(0).Append(audio.OutputBufferFrames.Value).Distinct().OrderBy(v => v).ToList();
                 outputBufferDropdown.Current.Disabled = !capabilities.CanSetBuffer;
 
                 bool showGenericSettings = !isAsio;
