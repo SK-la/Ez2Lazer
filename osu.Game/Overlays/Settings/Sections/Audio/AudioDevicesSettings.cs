@@ -41,8 +41,14 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
         private FormDropdown<int>? bufferSizeDropdown;
         private SettingsItemV2? bufferSizeSettingsItem;
 
-        private FormDropdown<int>? exclusiveBufferDropdown;
-        private SettingsItemV2? exclusiveBufferSettingsItem;
+        private OutputSampleRateDropdown? outputSampleRateDropdown;
+        private SettingsItemV2? outputSampleRateSettingsItem;
+
+        private OutputBufferDropdown? outputBufferDropdown;
+        private SettingsItemV2? outputBufferSettingsItem;
+
+        private FormCheckBox? outputLowLatency;
+        private SettingsItemV2? outputLowLatencySettingsItem;
 
         private AudioDeviceDropdown dropdown = null!;
         private SettingsItemV2? outputDeviceSettingsItem;
@@ -60,6 +66,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
         private Bindable<int> configExclusiveBufferMs = null!;
 
         private bool suppressAsioFormatChanges;
+        private bool updatingOutputCapabilities;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -79,6 +86,35 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                 })
                 {
                     Keywords = new[] { "speaker", "headphone", "output" }
+                },
+                outputSampleRateSettingsItem = new SettingsItemV2(outputSampleRateDropdown = new OutputSampleRateDropdown
+                {
+                    Caption = EzSettingsAudioString.OUTPUT_SAMPLE_RATE_LABEL,
+                    HintText = EzSettingsAudioString.OUTPUT_SAMPLE_RATE_HINT,
+                    Current = audio.OutputSampleRate,
+                    Items = new[] { 0 },
+                })
+                {
+                    Keywords = new[] { "output", "sample", "rate", "frequency", "format" },
+                },
+                outputBufferSettingsItem = new SettingsItemV2(outputBufferDropdown = new OutputBufferDropdown
+                {
+                    Caption = EzSettingsAudioString.OUTPUT_BUFFER_SIZE_LABEL,
+                    HintText = EzSettingsAudioString.OUTPUT_BUFFER_SIZE_HINT,
+                    Current = audio.OutputBufferFrames,
+                    Items = new[] { 0 },
+                })
+                {
+                    Keywords = new[] { "output", "buffer", "latency" },
+                },
+                outputLowLatencySettingsItem = new SettingsItemV2(outputLowLatency = new FormCheckBox
+                {
+                    Caption = EzSettingsAudioString.OUTPUT_LOW_LATENCY_LABEL,
+                    HintText = EzSettingsAudioString.OUTPUT_LOW_LATENCY_HINT,
+                    Current = audio.OutputLowLatency,
+                })
+                {
+                    Keywords = new[] { "output", "low", "latency" },
                 },
             };
 
@@ -116,14 +152,6 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     Items = new[] { initialBuffer },
                 };
 
-                exclusiveBufferDropdown = new ExclusiveBufferDropdown
-                {
-                    Caption = EzSettingsAudioString.WASAPI_EXCLUSIVE_BUFFER_LABEL,
-                    HintText = EzSettingsAudioString.WASAPI_EXCLUSIVE_BUFFER_HINT,
-                    Current = configExclusiveBufferMs,
-                    Items = new[] { 0, 10, 20, 30 },
-                };
-
                 Add(asioPassThroughSettingsItem = new SettingsItemV2(asioPassThrough = new FormCheckBox
                 {
                     Caption = EzSettingsAudioString.ASIO_PASSTHROUGH_LABEL,
@@ -148,10 +176,6 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     Keywords = new[] { "asio", "reload", "driver", "refresh", "restart" },
                     Action = reloadAsioDriver,
                 });
-                Add(exclusiveBufferSettingsItem = new SettingsItemV2(exclusiveBufferDropdown)
-                {
-                    Keywords = new[] { "wasapi", "exclusive", "buffer", "latency" },
-                });
                 Add(new SettingsItemV2(legacyAudio = new LegacyAudioCheckbox())
                 {
                     Keywords = new[] { "wasapi", "latency", "exclusive", "legacy", "experimental" },
@@ -174,7 +198,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                             configSampleRate.Value = actualSampleRate;
                             configBitDepth.Value = actualBitDepth;
 
-                            requestAsioSettingsListRefresh(getCurrentDeviceSelection());
+                            requestAudioSettingsListRefresh(getCurrentDeviceSelection());
                             updateAudioDeviceStatusNote(getCurrentDeviceSelection());
                         }
                         finally
@@ -240,16 +264,12 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     updateAudioDeviceStatusNote(getCurrentDeviceSelection());
                 }, true);
 
-                exclusiveBufferDropdown.Current.BindValueChanged(e =>
-                {
-                    Logger.Log($"User set WASAPI Exclusive buffer to {(e.NewValue <= 0 ? "auto" : $"{e.NewValue}ms")}", LoggingTarget.Runtime, LogLevel.Debug);
-                    audio.SetWasapiExclusiveBufferMs(e.NewValue);
-                    updateAudioDeviceStatusNote(getCurrentDeviceSelection());
-                });
-
                 setAsioSettingsVisible(false);
-                setExclusiveSettingsVisible(false);
             }
+
+            outputSampleRateDropdown!.Current.BindValueChanged(_ => applyOutputSettings());
+            outputBufferDropdown!.Current.BindValueChanged(_ => applyOutputSettings());
+            outputLowLatency!.Current.BindValueChanged(_ => applyOutputSettings());
         }
 
         protected override void LoadComplete()
@@ -259,10 +279,13 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
             updateItems();
             updateAudioDeviceStatusNote(getCurrentDeviceSelection());
 
-            if (RuntimeInfo.OS != RuntimeInfo.Platform.Windows || sampleRateDropdown == null)
-                return;
+            Scheduler.AddOnce(() =>
+            {
+                if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows && sampleRateDropdown != null)
+                    initialiseAsioSettings();
 
-            Scheduler.AddOnce(initialiseAsioSettings);
+                requestAudioSettingsListRefresh(getCurrentDeviceSelection());
+            });
         }
 
         private void initialiseAsioSettings()
@@ -273,7 +296,6 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
             {
                 string deviceSelection = getCurrentDeviceSelection();
                 setAsioSettingsVisible(isAsioSelection(deviceSelection));
-                setExclusiveSettingsVisible(isExclusiveSelection(deviceSelection));
                 updateAudioDeviceStatusNote(deviceSelection);
 
                 audio.SetWasapiExclusiveBufferMs(configExclusiveBufferMs.Value);
@@ -283,7 +305,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
 
                 audio.SetAsioUseExternalPCM(configAsioUseExternalPCM.Value);
 
-                requestAsioSettingsListRefresh(deviceSelection);
+                requestAudioSettingsListRefresh(deviceSelection);
 
                 var format = AudioExtensions.ToFormatOption(configSampleRate.Value, configBitDepth.Value);
                 ensureDropdownContainsValue(sampleRateDropdown, format);
@@ -318,26 +340,174 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
 
                 string deviceSelection = getCurrentDeviceSelection();
                 setAsioSettingsVisible(isAsioSelection(deviceSelection));
-                setExclusiveSettingsVisible(isExclusiveSelection(deviceSelection));
 
-                // Do not query/touch the ASIO driver from the UI thread here — that raced audio-thread init and caused silent output.
-                // Lists refresh after audio-thread initialisation via SetupAsioConfigurationSync, or from cache if already running.
-                requestAsioSettingsListRefresh(deviceSelection);
+                requestAudioSettingsListRefresh(deviceSelection);
                 updateAudioDeviceStatusNote(deviceSelection);
             });
         }
 
-        private void requestAsioSettingsListRefresh(string deviceSelection)
+        private void requestAudioSettingsListRefresh(string deviceSelection)
         {
-            if (!isAsioSelection(deviceSelection))
+            audio.RefreshOutputCapabilities(deviceSelection, () =>
+            {
+                Schedule(() =>
+                {
+                    if (!string.Equals(deviceSelection, getCurrentDeviceSelection(), StringComparison.Ordinal))
+                        return;
+
+                    refreshOutputCapabilityItems(deviceSelection);
+
+                    if (isAsioSelection(deviceSelection))
+                    {
+                        refreshAsioFormatItems(deviceSelection);
+                        refreshAsioBufferItems(deviceSelection);
+                    }
+
+                    updateAudioDeviceStatusNote(deviceSelection);
+                });
+            });
+        }
+
+        private void refreshOutputCapabilityItems(string deviceSelection)
+        {
+            if (outputSampleRateDropdown == null || outputBufferDropdown == null || outputLowLatency == null)
                 return;
 
-            audio.RequestAsioSettingsListRefresh(deviceSelection, () =>
+            AudioOutputCapabilities capabilities;
+
+            try
             {
-                refreshAsioFormatItems(deviceSelection);
-                refreshAsioBufferItems(deviceSelection);
-                updateAudioDeviceStatusNote(deviceSelection);
-            });
+                capabilities = audio.GetOutputCapabilities(deviceSelection, audio.OutputSampleRate.Value);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Failed to query output capabilities for '{deviceSelection}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                return;
+            }
+
+            bool isAsio = isAsioSelection(deviceSelection);
+            bool isExclusive = isExclusiveSelection(deviceSelection);
+            var sampleRates = capabilities.SampleRates
+                                          .Where(rate => rate > 0)
+                                          .Distinct()
+                                          .OrderBy(rate => rate)
+                                          .ToList();
+
+            if (sampleRates.Count == 0 && capabilities.ActiveSampleRate > 0)
+                sampleRates.Add(capabilities.ActiveSampleRate);
+
+            var buffers = capabilities.Buffers
+                                      .Where(option => option.Frames > 0)
+                                      .GroupBy(option => option.Frames)
+                                      .Select(group => group.First())
+                                      .OrderBy(option => option.Frames)
+                                      .ToList();
+
+            if (buffers.Count == 0 && capabilities.DefaultBuffer.Frames > 0)
+                buffers.Add(capabilities.DefaultBuffer);
+
+            updatingOutputCapabilities = true;
+
+            try
+            {
+                outputSampleRateDropdown.SetActiveSampleRate(capabilities.ActiveSampleRate);
+                outputSampleRateDropdown.Items = sampleRates.Prepend(0).ToList();
+                ensureDropdownContainsValue(outputSampleRateDropdown, audio.OutputSampleRate.Value);
+                outputSampleRateDropdown.Current.Disabled = !capabilities.CanSetSampleRate;
+
+                outputBufferDropdown.SetBufferOptions(buffers, capabilities.DefaultBuffer);
+                outputBufferDropdown.Items = buffers.Select(option => option.Frames).Prepend(0).ToList();
+                ensureDropdownContainsValue(outputBufferDropdown, audio.OutputBufferFrames.Value);
+                outputBufferDropdown.Current.Disabled = !capabilities.CanSetBuffer;
+
+                bool showGenericSettings = !isAsio;
+                if (showGenericSettings && sampleRates.Count > 0)
+                    outputSampleRateSettingsItem?.Show();
+                else
+                    outputSampleRateSettingsItem?.Hide();
+
+                if (showGenericSettings && buffers.Count > 0)
+                    outputBufferSettingsItem?.Show();
+                else
+                    outputBufferSettingsItem?.Hide();
+
+                bool lowLatencyAvailable = showGenericSettings && !isExclusive && capabilities.LowLatencyAvailable;
+
+                if (lowLatencyAvailable)
+                {
+                    outputLowLatency.Current.Disabled = false;
+                    outputLowLatencySettingsItem?.Show();
+                }
+                else
+                {
+                    outputLowLatency.Current.Disabled = true;
+                    outputLowLatencySettingsItem?.Hide();
+                }
+            }
+            finally
+            {
+                updatingOutputCapabilities = false;
+            }
+        }
+
+        private void applyOutputSettings()
+        {
+            if (updatingOutputCapabilities || outputSampleRateDropdown == null || outputBufferDropdown == null || outputLowLatency == null)
+                return;
+
+            string deviceSelection = getCurrentDeviceSelection();
+
+            if (isAsioSelection(deviceSelection))
+                return;
+
+            int sampleRate = outputSampleRateDropdown.Current.Value;
+            int bufferFrames = outputBufferDropdown.Current.Value;
+            bool lowLatency = outputLowLatency.Current.Value;
+
+            AudioOutputCapabilities capabilities;
+
+            try
+            {
+                capabilities = audio.GetOutputCapabilities(deviceSelection, sampleRate);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Failed to apply output settings for '{deviceSelection}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                requestAudioSettingsListRefresh(deviceSelection);
+                return;
+            }
+
+            if (sampleRate > 0 && (!capabilities.CanSetSampleRate || !capabilities.TrySelectSampleRate(sampleRate)))
+                sampleRate = 0;
+
+            if (bufferFrames > 0 && (!capabilities.CanSetBuffer || !capabilities.TrySelectBuffer(bufferFrames, out _)))
+                bufferFrames = 0;
+
+            if (!capabilities.LowLatencyAvailable)
+                lowLatency = false;
+
+            Logger.Log(
+                $"User set output format to {(sampleRate > 0 ? $"{sampleRate}Hz" : "system default")}, buffer {(bufferFrames > 0 ? $"{bufferFrames} frames" : "system default")}, low latency {lowLatency}.",
+                LoggingTarget.Runtime,
+                LogLevel.Debug);
+
+            bool applied;
+
+            try
+            {
+                applied = audio.ApplyOutputSettings(bufferFrames, sampleRate, lowLatency);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Failed to apply output settings for '{deviceSelection}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                requestAudioSettingsListRefresh(deviceSelection);
+                return;
+            }
+
+            if (applied && isExclusiveSelection(deviceSelection))
+                configExclusiveBufferMs.Value = AudioOutputDefaults.WASAPI_EXCLUSIVE_AUTO;
+
+            requestAudioSettingsListRefresh(deviceSelection);
         }
 
         private void setAsioSettingsVisible(bool visible)
@@ -357,14 +527,6 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
             }
         }
 
-        private void setExclusiveSettingsVisible(bool visible)
-        {
-            if (visible)
-                exclusiveBufferSettingsItem?.Show();
-            else
-                exclusiveBufferSettingsItem?.Hide();
-        }
-
         private void reloadAsioDriver()
         {
             if (reloadAsioDriverButton == null)
@@ -379,7 +541,7 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
                     reloadAsioDriverButton.Enabled.Value = true;
 
                     string deviceSelection = getCurrentDeviceSelection();
-                    requestAsioSettingsListRefresh(deviceSelection);
+                    requestAudioSettingsListRefresh(deviceSelection);
                     updateAudioDeviceStatusNote(deviceSelection);
 
                     if (!success)
@@ -556,7 +718,12 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
         }
 
         private void onWindowsOutputRuntimeChanged() =>
-            Schedule(() => updateAudioDeviceStatusNote(getCurrentDeviceSelection()));
+            Schedule(() =>
+            {
+                string deviceSelection = getCurrentDeviceSelection();
+                requestAudioSettingsListRefresh(deviceSelection);
+                updateAudioDeviceStatusNote(deviceSelection);
+            });
 
         protected override void Dispose(bool isDisposing)
         {
@@ -580,9 +747,44 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
             protected override LocalisableString GenerateItemText(EzAsioFormatOption item) => item.DisplayName;
         }
 
-        private partial class ExclusiveBufferDropdown : FormDropdown<int>
+        private partial class OutputSampleRateDropdown : FormDropdown<int>
         {
-            protected override LocalisableString GenerateItemText(int item) => item <= 0 ? "Auto" : $"{item} ms";
+            private int activeSampleRate;
+
+            public void SetActiveSampleRate(int sampleRate) => activeSampleRate = sampleRate;
+
+            protected override LocalisableString GenerateItemText(int item)
+                => item <= 0
+                    ? activeSampleRate > 0 ? LocalisableString.Interpolate($"System default ({activeSampleRate} Hz)") : CommonStrings.Default
+                    : LocalisableString.Interpolate($"{item} Hz");
+        }
+
+        private partial class OutputBufferDropdown : FormDropdown<int>
+        {
+            private readonly Dictionary<int, double> millisecondsByFrames = new Dictionary<int, double>();
+            private AudioBufferOption defaultBuffer;
+
+            public void SetBufferOptions(IReadOnlyList<AudioBufferOption> options, AudioBufferOption defaultBuffer)
+            {
+                millisecondsByFrames.Clear();
+
+                foreach (var option in options)
+                    millisecondsByFrames[option.Frames] = option.Milliseconds;
+
+                this.defaultBuffer = defaultBuffer;
+            }
+
+            protected override LocalisableString GenerateItemText(int item)
+            {
+                if (item <= 0)
+                    return defaultBuffer.Frames > 0
+                        ? LocalisableString.Interpolate($"System default ({defaultBuffer.Milliseconds:0.##} ms)")
+                        : CommonStrings.Default;
+
+                return millisecondsByFrames.TryGetValue(item, out double milliseconds)
+                    ? LocalisableString.Interpolate($"{item} frames ({milliseconds:0.##} ms)")
+                    : LocalisableString.Interpolate($"{item} frames");
+            }
         }
     }
 

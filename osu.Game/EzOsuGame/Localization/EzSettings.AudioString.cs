@@ -93,6 +93,30 @@ namespace osu.Game.EzOsuGame.Localization
             "WASAPI Exclusive 输出未能启动，当前没有声音。请尝试提高 Exclusive 缓冲，或切换到其他音频设备。",
             "WASAPI Exclusive output failed to start; there is no audio. Try a larger Exclusive buffer, or switch to another audio device.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_SAMPLE_RATE_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "输出采样率",
+            "Output Sample Rate");
+
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_SAMPLE_RATE_HINT = new EzLocalizationManager.EzLocalisableString(
+            "列表来自当前输出设备。默认值跟随系统；只有设备报告支持时才能自定义。",
+            "The list comes from the current output device. The default follows the system; custom values are available only when the device reports support.");
+
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_BUFFER_SIZE_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "输出缓冲区",
+            "Output Buffer");
+
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_BUFFER_SIZE_HINT = new EzLocalizationManager.EzLocalisableString(
+            "列表来自当前输出设备的缓冲周期。默认值跟随系统；更小的缓冲区通常延迟更低，但可能增加爆音风险。",
+            "The list comes from the current output device's buffer periods. The default follows the system; smaller buffers usually reduce latency but may cause crackling.");
+
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_LOW_LATENCY_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "低延迟输出",
+            "Low-Latency Output");
+
+        public static readonly EzLocalizationManager.EzLocalisableString OUTPUT_LOW_LATENCY_HINT = new EzLocalizationManager.EzLocalisableString(
+            "使用设备支持的低延迟输出路径。默认关闭并跟随系统；建议先选择设备列表中的缓冲区，再开启此项。",
+            "Uses the low-latency output path reported by the device. Off by default to follow the system; choose a listed device buffer before enabling it.");
+
         #endregion
     }
 }
