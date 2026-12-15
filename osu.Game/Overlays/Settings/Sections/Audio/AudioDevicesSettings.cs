@@ -774,9 +774,11 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
             protected override LocalisableString GenerateItemText(int item)
             {
                 if (item <= 0)
+                {
                     return defaultBuffer.Frames > 0
                         ? LocalisableString.Interpolate($"System default ({defaultBuffer.Milliseconds:0.##} ms)")
                         : CommonStrings.Default;
+                }
 
                 return millisecondsByFrames.TryGetValue(item, out double milliseconds)
                     ? LocalisableString.Interpolate($"{item} frames ({milliseconds:0.##} ms)")
