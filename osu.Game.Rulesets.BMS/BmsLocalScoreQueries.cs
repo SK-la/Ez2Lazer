@@ -58,13 +58,13 @@ namespace osu.Game.Rulesets.BMS
                     return new List<ScoreInfo>();
 
                 return r.All<ScoreInfo>()
-                         .Where(s => s.BeatmapHash == bm.Hash)
-                         .ToArray()
-                         .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
-                         .OrderByDescending(s => s.TotalScore)
-                         .Take(take)
-                         .Select(s => s.Detach())
-                         .ToList();
+                        .Where(s => s.BeatmapHash == bm.Hash)
+                        .ToArray()
+                        .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                        .OrderByDescending(s => s.TotalScore)
+                        .Take(take)
+                        .Select(s => s.Detach())
+                        .ToList();
             });
         }
     }

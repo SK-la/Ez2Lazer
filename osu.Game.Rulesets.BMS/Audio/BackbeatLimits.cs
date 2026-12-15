@@ -5,8 +5,8 @@ namespace osu.Game.Rulesets.BMS.Audio
 {
     internal static class BackbeatLimits
     {
-        public const long MaxChartBytes = 64L * 1024 * 1024;
-        public const long MaxCompressedChartBytes = 64L * 1024 * 1024;
-        public const long MaxAssetBytes = 1L << 30;
+        public const long MAX_CHART_BYTES = 64L * 1024 * 1024;
+        public const long MAX_COMPRESSED_CHART_BYTES = 64L * 1024 * 1024;
+        public const long MAX_ASSET_BYTES = 1L << 30;
     }
 }

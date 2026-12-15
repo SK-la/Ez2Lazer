@@ -79,20 +79,23 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestResolvesSetlessBackbeatBeatmapFromInjectedSource()
         {
-            const string bundleId = "b-0000000000000000000000000000000000000000000000000000000000000001";
+            const string bundle_id = "b-0000000000000000000000000000000000000000000000000000000000000001";
             var info = new BeatmapInfo(new BMSRuleset().RulesetInfo)
             {
-                Hash = bundleId,
+                Hash = bundle_id,
                 BeatmapSet = null,
+                Metadata =
+                {
+                    Source = "Backbeat",
+                    Tags = BackbeatVirtualLibrary.CreateTag(bundle_id, 6, "kcv2"),
+                },
             };
-            info.Metadata.Source = "Backbeat";
-            info.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, 6, "kcv2");
             var source = new FakeBackbeatSource();
 
             Assert.That(BmsBeatmapAudioResolver.TryResolveContentSource(info, source, out string folder, out var provider), Is.True);
             Assert.That(folder, Is.Empty);
             Assert.That(provider, Is.SameAs(source.Chart));
-            Assert.That(source.OpenedBundleId, Is.EqualTo(bundleId));
+            Assert.That(source.OpenedBundleId, Is.EqualTo(bundle_id));
         }
 
         private sealed class FakeBackbeatSource : IBackbeatContentSource
@@ -103,7 +106,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles() => Array.Empty<BackbeatBundleEntry>();
 
-            public BackbeatBmsChart? TryOpenChart(string bundleId)
+            public BackbeatBmsChart TryOpenChart(string bundleId)
             {
                 OpenedBundleId = bundleId;
                 return Chart;

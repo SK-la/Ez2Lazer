@@ -129,7 +129,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 return false;
 
             string bundleTag = $"backbeat-bundle:{bundleId}";
-            if (beatmapInfo.Metadata.Tags?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(bundleTag, StringComparer.Ordinal) != true)
+            if (beatmapInfo.Metadata.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(bundleTag, StringComparer.Ordinal) != true)
                 beatmapInfo.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, (int)beatmapInfo.Difficulty.CircleSize, null);
 
             if (!chart.ChartData.IsEmpty)
@@ -154,7 +154,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         }
 
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
-            => TryResolveSource(beatmapManager, info, BackbeatContentService.Instance, out chartPath, out chartCache, out resourceProvider);
+            => TryResolveSource(beatmapManager, info, BackbeatContentService.INSTANCE, out chartPath, out chartCache, out resourceProvider);
 
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, IBackbeatContentSource backbeatSource, out string chartPath, out BMSChartCache? chartCache,
                                             out IBmsChartResourceProvider? resourceProvider)

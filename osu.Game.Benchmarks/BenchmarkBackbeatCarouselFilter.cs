@@ -57,14 +57,13 @@ namespace osu.Game.Benchmarks
         {
             const string filter = "Target";
             IEnumerable<BackbeatBundleEntry> ordered = bundles
-                .OrderBy(bundle => BmsBackbeatLibraryBar.ParseLevel(bundle.Description))
-                .ThenBy(bundle => bundle.Description, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(bundle => bundle.BundleId, StringComparer.Ordinal);
+                                                       .OrderBy(bundle => BmsBackbeatLibraryBar.ParseLevel(bundle.Description))
+                                                       .ThenBy(bundle => bundle.Description, StringComparer.OrdinalIgnoreCase)
+                                                       .ThenBy(bundle => bundle.BundleId, StringComparer.Ordinal);
             int[] keyMode = { 7, 9 };
             BackbeatBundleEntry[] matched = ordered.Where(bundle => (bundle.Description.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                                                                      || bundle.BundleId.Contains(filter, StringComparison.OrdinalIgnoreCase))
-                                                                     && keyMode.Contains(getKeyCount(bundle)))
-                                                    .ToArray();
+                                                                     || bundle.BundleId.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                                                                    && keyMode.Contains(getKeyCount(bundle))).ToArray();
             return matched.Take(150).ToArray();
         }
 

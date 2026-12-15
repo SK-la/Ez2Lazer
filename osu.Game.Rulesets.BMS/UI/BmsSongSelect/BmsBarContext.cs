@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     public sealed class BmsBarContext
     {
-        private readonly object backbeatHashLock = new object();
+        private readonly Lock backbeatHashLock = new Lock();
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionBySha256;
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionByMd5;
 
@@ -76,7 +76,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 foreach (BackbeatBundleEntry bundle in bundles)
                 {
                     BeatmapInfo? beatmap = realm.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId));
-                    if (beatmap?.Metadata.Tags?.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    if (beatmap?.Metadata.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                                .Contains(BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER, StringComparer.Ordinal) != true)
                         continue;
 
@@ -93,7 +93,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             });
 
             IReadOnlyDictionary<string, int> keyCounts = BackbeatKeyCountLookup?.Invoke(projections.Select(projection => projection.Bundle.BundleId).ToArray())
-                                                          ?? new Dictionary<string, int>(StringComparer.Ordinal);
+                                                         ?? new Dictionary<string, int>(StringComparer.Ordinal);
 
             setBackbeatProjections(projections.Select(projection => new BmsBackbeatChartProjection(
                 projection.Bundle,

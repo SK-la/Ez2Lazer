@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
     public sealed class BmsFilterDatabaseSync
     {
         private readonly string databasePath;
-        private readonly object writeLock = new object();
+        private readonly Lock writeLock = new Lock();
 
         public BmsFilterDatabaseSync(string databasePath)
         {

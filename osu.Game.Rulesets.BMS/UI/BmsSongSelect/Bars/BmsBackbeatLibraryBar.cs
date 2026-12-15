@@ -197,7 +197,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         }
 
         private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, IReadOnlyDictionary<string, int> keyCounts)
-            => createSongBar(bundle, keyCounts.TryGetValue(bundle.BundleId, out int count) ? count : BmsChartKeyCounter.FALLBACK_KEY_COUNT);
+            => createSongBar(bundle, keyCounts.GetValueOrDefault(bundle.BundleId, BmsChartKeyCounter.FALLBACK_KEY_COUNT));
 
         internal static BmsSongBar CreateSongBarForDifficultyTable(BmsBackbeatChartProjection projection)
             => createSongBar(projection.Bundle, projection.KeyCount);

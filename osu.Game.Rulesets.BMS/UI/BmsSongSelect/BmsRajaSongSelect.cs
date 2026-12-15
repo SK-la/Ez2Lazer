@@ -383,7 +383,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (song.BackbeatBundleId is string bundleId)
             {
-                if (BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.Instance,
+                if (BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.INSTANCE,
                         out BeatmapInfo? beatmapInfo, out string chartPath, out IBmsChartResourceProvider? resourceProvider))
                 {
                     BmsSongSelectPlayHelper.TryLaunchFromChart(this, chartPath, null, beatmapInfo, audioManager, renderer, musicController, notifications, resourceProvider);
@@ -406,7 +406,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (song.BackbeatBundleId is string bundleId)
             {
-                if (!BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.Instance,
+                if (!BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.INSTANCE,
                         out BeatmapInfo? beatmapInfo, out string chartPath, out IBmsChartResourceProvider? resourceProvider))
                     return null;
 
@@ -434,7 +434,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         storage,
                         realm,
                         bmsRulesetInfo,
-                        BackbeatContentService.Instance,
+                        BackbeatContentService.INSTANCE,
                         force: false,
                         CancellationToken.None).ConfigureAwait(false);
 
@@ -687,7 +687,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             var folderTree = BmsFolderTree.Build(beatmapManager.RootPaths);
             string filterPath = BmsStoragePaths.GetFilterDatabasePath(storage);
-            bool backbeatEnabled = bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true;
+            bool enabled = bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true;
 
             barContext = new BmsBarContext
             {
@@ -698,8 +698,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Analytics = analyticsRepository ?? new BmsAnalyticsSqliteRepository(BmsStoragePaths.GetAnalyticsDatabasePath(storage)),
                 LampStore = lampStore,
                 Realm = realm,
-                BackbeatContentSource = backbeatEnabled ? BackbeatContentService.Instance : null,
-                BackbeatKeyCountLookup = backbeatEnabled ? getBackbeatKeyCounts : null,
+                BackbeatContentSource = enabled ? BackbeatContentService.INSTANCE : null,
+                BackbeatKeyCountLookup = enabled ? getBackbeatKeyCounts : null,
             };
         }
 

@@ -22,20 +22,20 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private const string key_count_marker = "kcv2";
         private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
-        private static readonly object sync_state_lock = new object();
-        private static Task<BackbeatSyncResult>? sync_task;
-        private static bool sync_task_is_force;
+        private static readonly Lock sync_state_lock = new Lock();
+        private static Task<BackbeatSyncResult>? syncTask;
+        private static bool syncTaskIsForce;
         private static bool autoSyncCompleted;
 
         public static Task<BackbeatSyncResult> SynchronizeAsync(Storage storage, RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                               IBackbeatContentSource source, bool force, CancellationToken cancellationToken, Action<double>? reportProgress = null)
+                                                                IBackbeatContentSource source, bool force, CancellationToken cancellationToken, Action<double>? reportProgress = null)
             => force
                 ? synchronizeForcedAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress)
                 : synchronizeAutomaticallyAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
 
         private static async Task<BackbeatSyncResult> synchronizeAutomaticallyAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                                                     IBackbeatContentSource source, CancellationToken cancellationToken,
-                                                                                     Action<double>? reportProgress)
+                                                                                    IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                                    Action<double>? reportProgress)
         {
             while (true)
             {
@@ -44,12 +44,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 lock (sync_state_lock)
                 {
-                    if (!autoSyncCompleted && sync_task is { IsCompleted: false })
+                    if (!autoSyncCompleted && syncTask is { IsCompleted: false })
                     {
-                        task = sync_task;
-                        joinedForce = sync_task_is_force;
+                        task = syncTask;
+                        joinedForce = syncTaskIsForce;
                     }
-                    else if (autoSyncCompleted && (sync_task == null || sync_task.IsCompleted))
+                    else if (autoSyncCompleted && (syncTask == null || syncTask.IsCompleted))
                     {
                         return BackbeatSyncResult.None;
                     }
@@ -78,15 +78,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
 
         private static async Task<BackbeatSyncResult> synchronizeForcedAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                                               IBackbeatContentSource source, CancellationToken cancellationToken,
-                                                                               Action<double>? reportProgress)
+                                                                             IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                             Action<double>? reportProgress)
         {
             while (true)
             {
                 Task<BackbeatSyncResult>? inFlight;
 
                 lock (sync_state_lock)
-                    inFlight = sync_task is { IsCompleted: false } ? sync_task : null;
+                    inFlight = syncTask is { IsCompleted: false } ? syncTask : null;
 
                 if (inFlight != null)
                 {
@@ -111,7 +111,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 lock (sync_state_lock)
                 {
-                    if (sync_task is { IsCompleted: false })
+                    if (syncTask is { IsCompleted: false })
                         continue;
 
                     task = startSynchronize(realm, bmsRulesetInfo, source, force: true, cancellationToken, reportProgress);
@@ -122,18 +122,17 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
 
         private static Task<BackbeatSyncResult> startSynchronize(RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                                  IBackbeatContentSource source, bool force, CancellationToken cancellationToken,
-                                                                  Action<double>? reportProgress)
+                                                                 IBackbeatContentSource source, bool force, CancellationToken cancellationToken,
+                                                                 Action<double>? reportProgress)
         {
-            sync_task_is_force = force;
-            sync_task = runSynchronizeAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
-            return sync_task;
+            syncTaskIsForce = force;
+            syncTask = runSynchronizeAsync(realm, bmsRulesetInfo, source, cancellationToken, reportProgress);
+            return syncTask;
         }
 
-
         private static async Task<BackbeatSyncResult> runSynchronizeAsync(RealmAccess realm, RulesetInfo bmsRulesetInfo,
-                                                                            IBackbeatContentSource source, CancellationToken cancellationToken,
-                                                                            Action<double>? reportProgress)
+                                                                          IBackbeatContentSource source, CancellationToken cancellationToken,
+                                                                          Action<double>? reportProgress)
         {
             try
             {
@@ -164,8 +163,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 lock (sync_state_lock)
                 {
-                    if (sync_task?.IsCompleted == true)
-                        sync_task = null;
+                    if (syncTask?.IsCompleted == true)
+                        syncTask = null;
                 }
             }
         }
@@ -181,7 +180,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 lock (sync_state_lock)
                 {
                     autoSyncCompleted = false;
-                    sync_task = null;
+                    syncTask = null;
                 }
             }
             finally
@@ -297,7 +296,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 if (beatmap.ID == expectedBeatmapId)
                 {
-                    bool keyCountWasCounted = beatmap.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true;
+                    bool keyCountWasCounted = beatmap.Metadata.Tags.Contains(key_count_marker, StringComparison.Ordinal);
                     beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, (int)beatmap.Difficulty.CircleSize,
                         keyCountWasCounted ? key_count_marker : null);
                     beatmap.BeatmapSet = null;
@@ -378,7 +377,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static void addScoreCandidates(Realm realm, IDictionary<Guid, ScoreInfo> candidates, string rulesetShortName, string hash)
         {
             foreach (ScoreInfo score in realm.All<ScoreInfo>()
-                                             .Filter($"Ruleset.ShortName == $0 AND BeatmapHash == $1", rulesetShortName, hash))
+                                             .Filter("Ruleset.ShortName == $0 AND BeatmapHash == $1", rulesetShortName, hash))
                 candidates.TryAdd(score.ID, score);
         }
 
@@ -450,7 +449,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                               .ToHashSet(StringComparer.Ordinal));
 
         private static bool hasKeyCountMarker(BeatmapInfo? beatmap)
-            => beatmap?.Metadata.Tags?.Contains(key_count_marker, StringComparison.Ordinal) == true;
+            => beatmap?.Metadata.Tags.Contains(key_count_marker, StringComparison.Ordinal) == true;
 
         private static Dictionary<string, BundleProjection> resolveBundleProjections(IBackbeatContentSource source, IReadOnlyList<BackbeatBundleEntry> batch,
                                                                                      IReadOnlyCollection<string> alreadyCounted, IReadOnlyDictionary<string, BmsContentHashes> projectedHashes,
@@ -527,7 +526,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             string previousHash = beatmap.Hash;
             string scoreHash = projection.ScoreHash ?? (isNew ? bundle.BundleId : previousHash);
             bool keyCountWasCounted = hasKeyCountMarker(beatmap);
-            bool scoreHashWasProjected = beatmap.Metadata.Tags?.Contains(score_hash_marker, StringComparison.Ordinal) == true;
+            bool scoreHashWasProjected = beatmap.Metadata.Tags.Contains(score_hash_marker, StringComparison.Ordinal);
 
             beatmap.Ruleset = ruleset;
             beatmap.BeatmapSet = null;

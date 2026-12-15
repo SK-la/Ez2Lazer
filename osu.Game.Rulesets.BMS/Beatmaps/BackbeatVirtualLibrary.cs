@@ -28,15 +28,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap == null)
                 return false;
 
-            string? tag = beatmap.Metadata.Tags?.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            string? tag = beatmap.Metadata.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                                  .FirstOrDefault(t => t.StartsWith(bundle_tag_prefix, StringComparison.Ordinal));
-            if (tag != null && TryValidateBundleId(tag[bundle_tag_prefix.Length..], out bundleId))
+            if (tag != null && tryValidateBundleId(tag[bundle_tag_prefix.Length..], out bundleId))
                 return true;
 
             if (beatmap.BeatmapSet != null && TryGetBundleId(beatmap.BeatmapSet, out bundleId))
                 return true;
 
-            return TryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source == "Backbeat";
+            return tryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source == "Backbeat";
         }
 
         public static string CreateTag(string bundleId, int keyCount, string? marker)
@@ -60,8 +60,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRoot));
                 string directory = Path.GetFileName(Path.GetDirectoryName(full) ?? string.Empty);
                 string name = Path.GetFileName(full);
-                if (!string.Equals(directory, VIRTUAL_DIRECTORY_NAME, StringComparison.Ordinal) || !TryValidateBundleId(name, out bundleId))
+                if (!string.Equals(directory, VIRTUAL_DIRECTORY_NAME, StringComparison.Ordinal) || !tryValidateBundleId(name, out bundleId))
                     return false;
+
                 return true;
             }
             catch { return false; }
@@ -78,11 +79,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static Guid CreateBeatmapId(string bundleId) => createId("chart:", bundleId);
         public static string CreateSetHash(Storage storage, string bundleId) => GetContentRoot(storage, bundleId);
 
-        private static bool TryValidateBundleId(string? value, out string bundleId)
+        private static bool tryValidateBundleId(string? value, out string bundleId)
         {
             bundleId = string.Empty;
             if (value == null || value.Length != 66 || !value.StartsWith(BUNDLE_ID_PREFIX, StringComparison.Ordinal) || value.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
                 return false;
+
             bundleId = value;
             return true;
         }

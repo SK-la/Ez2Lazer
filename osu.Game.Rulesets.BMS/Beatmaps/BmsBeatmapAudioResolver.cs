@@ -11,7 +11,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public static class BmsBeatmapAudioResolver
     {
         public static bool TryResolveContentSource(BeatmapInfo? beatmapInfo, out string folder, out IBmsChartResourceProvider? provider)
-            => TryResolveContentSource(beatmapInfo, BackbeatContentService.Instance, out folder, out provider);
+            => TryResolveContentSource(beatmapInfo, BackbeatContentService.INSTANCE, out folder, out provider);
 
         public static bool TryResolveContentSource(BeatmapInfo? beatmapInfo, IBackbeatContentSource backbeatSource, out string folder, out IBmsChartResourceProvider? provider)
         {
@@ -29,6 +29,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             BeatmapSetInfo? set = beatmapInfo.BeatmapSet;
             if (set == null || !set.IsExternallyHosted)
                 return false;
+
             return BMSExternalPath.TryGetContentRoot(set, out folder);
         }
 
@@ -41,7 +42,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (BackbeatVirtualLibrary.TryGetBundleId(beatmapSet, out string bundleId))
             {
-                provider = BackbeatContentService.Instance.TryOpenChart(bundleId);
+                provider = BackbeatContentService.INSTANCE.TryOpenChart(bundleId);
                 return provider != null;
             }
 
@@ -67,6 +68,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (!preloadKeysounds)
                 return manager;
+
             if (workingBeatmap.Beatmap == null)
                 manager.Prepare(Array.Empty<HitObject>());
             else

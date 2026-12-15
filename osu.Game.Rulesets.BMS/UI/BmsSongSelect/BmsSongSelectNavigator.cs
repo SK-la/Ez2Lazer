@@ -332,7 +332,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (ActiveTable != null || currentDirectory != null)
             {
                 Reset();
-                return;
             }
         }
 

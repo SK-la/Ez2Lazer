@@ -102,8 +102,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         /// Downloads every URL in the embedded builtin catalog into <see cref="TablesDirectory"/>.
         /// Already-cached tables (matching hashed filename) are skipped unless <paramref name="force"/> is true.
         /// </summary>
-        public async Task<BmsBuiltinTableSyncResult> SyncBuiltinCatalogAsync(bool force = false, CancellationToken cancellationToken = default,
-                                                                             IProgress<(int Done, int Total, string Name)>? progress = null)
+        public async Task<BmsBuiltinTableSyncResult> SyncBuiltinCatalogAsync(bool force = false, CancellationToken cancellationToken = default, IProgress<(int Done, int Total, string Name)>? progress = null)
         {
             var catalog = BmsBuiltinTableCatalog.Load();
             int succeeded = 0;

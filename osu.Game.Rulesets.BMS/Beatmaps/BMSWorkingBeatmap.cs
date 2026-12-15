@@ -271,7 +271,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             try
             {
-                using Stream? stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
+                using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
                 var decoder = new BMSBeatmapDecoder();
                 var result = decoder.Decode(reader);

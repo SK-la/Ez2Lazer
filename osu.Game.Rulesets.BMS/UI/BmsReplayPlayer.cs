@@ -76,6 +76,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             var stats = score.ScoreInfo.Statistics;
+
             int get(HitResult r) => stats.GetValueOrDefault(r, 0);
 
             int perfect = get(HitResult.Perfect);

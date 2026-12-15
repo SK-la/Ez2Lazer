@@ -370,7 +370,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                         storage,
                         realm,
                         bmsRulesetInfo,
-                        BackbeatContentService.Instance,
+                        BackbeatContentService.INSTANCE,
                         force: false,
                         CancellationToken.None).ConfigureAwait(false);
 

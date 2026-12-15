@@ -17,7 +17,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
     {
         private const string bundle_id = "b-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-        private string root = string.Empty!;
+        private string root = string.Empty;
 
         [SetUp]
         public void SetUp()

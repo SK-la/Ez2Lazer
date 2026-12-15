@@ -13,10 +13,10 @@ namespace osu.Game.Rulesets.BMS.Audio
     /// C# read-only implementation over the Backbeat store specification. This reader never creates,
     /// migrates, or writes the user's Backbeat database or asset store.
     /// </summary>
-    public sealed class BackbeatSqliteStoreReader : IBackbeatStoreReader, IBackbeatCollectionReader
+    public sealed class BackbeatSqliteStoreReader : IBackbeatStoreReader
     {
-        private const long max_chart_bytes = BackbeatLimits.MaxChartBytes;
-        private const long max_asset_bytes = BackbeatLimits.MaxAssetBytes;
+        private const long max_chart_bytes = BackbeatLimits.MAX_CHART_BYTES;
+        private const long max_asset_bytes = BackbeatLimits.MAX_ASSET_BYTES;
 
         private static readonly string[] required_tables =
         {
@@ -24,7 +24,6 @@ namespace osu.Game.Rulesets.BMS.Audio
             "difftable_chart"
         };
 
-        private readonly string databasePath;
         private readonly string assetDirectory;
         private readonly string connectionString;
         private volatile bool disposed;
@@ -32,15 +31,15 @@ namespace osu.Game.Rulesets.BMS.Audio
         public BackbeatSqliteStoreReader(string databasePath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-            this.databasePath = Path.GetFullPath(databasePath);
+            DatabasePath = Path.GetFullPath(databasePath);
 
-            if (!File.Exists(this.databasePath))
-                throw new FileNotFoundException("The configured Backbeat database does not exist; refusing to create a store.", this.databasePath);
+            if (!File.Exists(DatabasePath))
+                throw new FileNotFoundException("The configured Backbeat database does not exist; refusing to create a store.", DatabasePath);
 
-            assetDirectory = Path.Combine(Path.GetDirectoryName(this.databasePath)!, ".assets");
+            assetDirectory = Path.Combine(Path.GetDirectoryName(DatabasePath)!, ".assets");
             connectionString = new SqliteConnectionStringBuilder
             {
-                DataSource = this.databasePath,
+                DataSource = DatabasePath,
                 Mode = SqliteOpenMode.ReadOnly,
                 Cache = SqliteCacheMode.Shared,
                 Pooling = false,
@@ -49,7 +48,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             validateSchema();
         }
 
-        public string DatabasePath => databasePath;
+        public string DatabasePath { get; }
 
         public static BackbeatSqliteStoreReader OpenFromEnvironment()
         {
@@ -107,7 +106,6 @@ namespace osu.Game.Rulesets.BMS.Audio
             validateBundleId(bundleId);
 
             using SqliteConnection connection = openConnection();
-            string filename;
             string extension;
             string description;
             byte[] compressed;
@@ -132,15 +130,17 @@ namespace osu.Game.Rulesets.BMS.Audio
                 if (!reader.Read())
                     return null;
 
-                filename = reader.GetString(0);
+                string filename = reader.GetString(0);
                 extension = reader.IsDBNull(1) ? Path.GetExtension(filename).TrimStart('.') : reader.GetString(1);
                 description = reader.GetString(2);
                 expectedSize = reader.GetInt64(4);
                 if (expectedSize < 0 || expectedSize > max_chart_bytes)
                     throw new InvalidDataException("Backbeat chart size is outside the supported limit.");
+
                 long compressedSize = reader.GetInt64(7);
-                if (compressedSize > BackbeatLimits.MaxCompressedChartBytes)
+                if (compressedSize > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
                     throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
+
                 compressed = (byte[])reader[3];
                 hash = reader.GetString(5);
                 combinedAssetsId = reader.GetString(6);
@@ -462,7 +462,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private static byte[] decompressChart(byte[] compressed, long expectedSize, string expectedHash)
         {
-            if (compressed.LongLength > BackbeatLimits.MaxCompressedChartBytes)
+            if (compressed.LongLength > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
                 throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
 
             if (expectedSize < 0 || expectedSize > max_chart_bytes)
@@ -629,7 +629,6 @@ namespace osu.Game.Rulesets.BMS.Audio
             private readonly Stream inner;
             private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             private readonly string expectedHash;
-            private readonly long expectedSize;
             private long bytesRead;
             private bool verified;
 
@@ -637,13 +636,14 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 this.inner = inner;
                 this.expectedHash = expectedHash;
-                this.expectedSize = expectedSize;
+                Length = expectedSize;
             }
 
             public override bool CanRead => inner.CanRead;
             public override bool CanSeek => false;
             public override bool CanWrite => false;
-            public override long Length => expectedSize;
+            public override long Length { get; }
+
             public override long Position { get => bytesRead; set => throw new NotSupportedException(); }
             public override void Flush() => throw new NotSupportedException();
             public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -695,9 +695,10 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 if (verified)
                     return;
+
                 verified = true;
                 byte[] actual = hash.GetHashAndReset();
-                if (bytesRead != expectedSize || !CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(expectedHash)))
+                if (bytesRead != Length || !CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(expectedHash)))
                     throw new InvalidDataException("Backbeat asset does not match its size/hash metadata.");
             }
         }

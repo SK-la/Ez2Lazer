@@ -79,7 +79,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [OneTimeTearDown]
         public void OneTimeTearDown()
         {
-            realm?.Dispose();
+            realm.Dispose();
 
             try
             {
@@ -188,8 +188,11 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Hash = "unrelated-chart-hash",
                 MD5Hash = "unrelated-chart-md5",
                 BeatmapSet = null,
+                Metadata =
+                {
+                    Source = "Local",
+                },
             };
-            unrelated.Metadata.Source = "Local";
             write(r => r.Add(unrelated, update: true));
 
             var first = synchronize(rulesetInfo, source);
@@ -285,9 +288,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                     ID = beatmapId,
                     Hash = legacyHash,
                     MD5Hash = string.Empty,
+                    Metadata =
+                    {
+                        Source = "Backbeat",
+                        Tags = "backbeat key6",
+                    },
                 };
-                legacyBeatmap.Metadata.Source = "Backbeat";
-                legacyBeatmap.Metadata.Tags = "backbeat key6";
 
                 var file = new RealmFile { Hash = new string('b', 64) };
                 r.Add(file);
@@ -340,29 +346,29 @@ namespace osu.Game.Rulesets.BMS.Tests
             Guid otherBeatmapId = Guid.NewGuid();
             Guid targetScoreId = Guid.NewGuid();
             Guid otherScoreId = Guid.NewGuid();
-            const string sharedOldHash = "shared-old-hash";
-            const string newHash = "new-content-hash";
+            const string shared_old_hash = "shared-old-hash";
+            const string new_hash = "new-content-hash";
 
             write(r =>
             {
                 RulesetInfo ruleset = r.All<RulesetInfo>().First(info => info.ShortName == "bms");
-                var target = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = targetBeatmapId, Hash = sharedOldHash };
-                var other = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = otherBeatmapId, Hash = sharedOldHash };
+                var target = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = targetBeatmapId, Hash = shared_old_hash };
+                var other = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { ID = otherBeatmapId, Hash = shared_old_hash };
                 r.Add(target, update: true);
                 r.Add(other, update: true);
-                r.Add(new ScoreInfo(target, ruleset) { ID = targetScoreId, BeatmapHash = sharedOldHash });
-                r.Add(new ScoreInfo(other, ruleset) { ID = otherScoreId, BeatmapHash = sharedOldHash });
+                r.Add(new ScoreInfo(target, ruleset) { ID = targetScoreId, BeatmapHash = shared_old_hash });
+                r.Add(new ScoreInfo(other, ruleset) { ID = otherScoreId, BeatmapHash = shared_old_hash });
 
-                BMSOsuLibrarySynchronizer.UpdateBeatmapScoreHash(r, target, newHash);
+                BMSOsuLibrarySynchronizer.UpdateBeatmapScoreHash(r, target, new_hash);
             });
 
             read(r =>
             {
                 ScoreInfo targetScore = r.Find<ScoreInfo>(targetScoreId)!;
                 ScoreInfo otherScore = r.Find<ScoreInfo>(otherScoreId)!;
-                Assert.That(targetScore.BeatmapHash, Is.EqualTo(newHash));
+                Assert.That(targetScore.BeatmapHash, Is.EqualTo(new_hash));
                 Assert.That(targetScore.BeatmapInfo?.ID, Is.EqualTo(targetBeatmapId));
-                Assert.That(otherScore.BeatmapHash, Is.EqualTo(sharedOldHash));
+                Assert.That(otherScore.BeatmapHash, Is.EqualTo(shared_old_hash));
                 Assert.That(otherScore.BeatmapInfo?.ID, Is.EqualTo(otherBeatmapId));
             });
         }
@@ -552,7 +558,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 force: true,
                 cancellation.Token);
 
-            cancellation.Cancel();
+            await cancellation.CancelAsync().ConfigureAwait(false);
             await Assert.ThrowsAsync<TaskCanceledException>(() => forced).ConfigureAwait(false);
             source.OpenRelease!.Set();
             await automatic.ConfigureAwait(false);
@@ -765,6 +771,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 EnumerateCount++;
                 if (ThrowOnEnumerate)
                     throw new InvalidOperationException("store unavailable");
+
                 return entries;
             }
 

@@ -27,10 +27,10 @@ namespace osu.Game.Rulesets.BMS.Tests
             }), Is.True);
 
             BackbeatContentService.SetManualStoreDirectory(Path.Combine(Path.GetTempPath(), "manual-store-a"));
-            Assert.That(BackbeatContentService.Instance.TryGetReader(out _, out _), Is.True);
+            Assert.That(BackbeatContentService.INSTANCE.TryGetReader(out _, out _), Is.True);
             BackbeatContentService.SetManualStoreDirectory(Path.Combine(Path.GetTempPath(), "manual-store-b"));
             Assert.That(disposableReaders[0].Disposed, Is.True);
-            Assert.That(BackbeatContentService.Instance.TryGetReader(out _, out _), Is.True);
+            Assert.That(BackbeatContentService.INSTANCE.TryGetReader(out _, out _), Is.True);
 
             Assert.That(openedDirectories, Has.Count.EqualTo(2));
             Assert.That(openedDirectories[0], Does.EndWith("manual-store-a"));

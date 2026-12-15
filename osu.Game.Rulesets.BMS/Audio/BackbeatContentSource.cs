@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.Audio
     /// </summary>
     public sealed class BackbeatContentService : IBackbeatContentSource
     {
-        public static readonly BackbeatContentService Instance = new BackbeatContentService();
+        public static readonly BackbeatContentService INSTANCE = new BackbeatContentService();
 
         private static string? manualStoreDirectory;
 
@@ -39,7 +39,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         public static bool TrySetReaderFactory(Func<IBackbeatStoreReader> factory)
         {
             ArgumentNullException.ThrowIfNull(factory);
-            return Instance.setReaderFactory(factory);
+            return INSTANCE.setReaderFactory(factory);
         }
 
         /// <summary>
@@ -48,21 +48,21 @@ namespace osu.Game.Rulesets.BMS.Audio
         public static bool TrySetReaderFactory(Func<string?, IBackbeatStoreReader> factory)
         {
             ArgumentNullException.ThrowIfNull(factory);
-            return Instance.setReaderFactory(factory);
+            return INSTANCE.setReaderFactory(factory);
         }
 
         public static void SetManualStoreDirectory(string? directory)
         {
             string? normalized = string.IsNullOrWhiteSpace(directory) ? null : Path.GetFullPath(directory.Trim());
 
-            lock (Instance.gate)
+            lock (INSTANCE.gate)
             {
                 if (string.Equals(manualStoreDirectory, normalized, StringComparison.OrdinalIgnoreCase))
                     return;
 
                 manualStoreDirectory = normalized;
-                Instance.reader?.Dispose();
-                Instance.reader = null;
+                INSTANCE.reader?.Dispose();
+                INSTANCE.reader = null;
             }
         }
 
@@ -155,9 +155,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (!TryGetReader(out IBackbeatStoreReader? store, out error) || store == null)
                 return false;
 
-            value = store as IBackbeatCollectionReader;
-            if (value != null)
-                return true;
+            value = store;
 
             error = "The active Backbeat reader does not expose collection metadata.";
             return false;
@@ -186,7 +184,5 @@ namespace osu.Game.Rulesets.BMS.Audio
                 return null;
             }
         }
-
     }
-
 }

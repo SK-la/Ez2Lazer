@@ -132,9 +132,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                 StarRating = 4.56,
                 PerformancePoints = 123.45,
                 BPM = 120,
+                EzRatingData =
+                {
+                    SunnySR = 6.21,
+                },
             };
 
-            existing.EzRatingData.SunnySR = 6.21;
             BeatmapMetadata metadata = existing.Metadata;
             BeatmapDifficulty difficulty = existing.Difficulty;
             var target = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata())

@@ -429,7 +429,7 @@ namespace osu.Game.Rulesets.BMS.UI
                         storage,
                         realm,
                         new BMSRuleset().RulesetInfo,
-                        BackbeatContentService.Instance,
+                        BackbeatContentService.INSTANCE,
                         force,
                         notification.CancellationToken,
                         progress => Schedule(() => notification.Progress = (float)progress)).ConfigureAwait(false);

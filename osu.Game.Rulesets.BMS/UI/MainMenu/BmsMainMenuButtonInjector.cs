@@ -279,7 +279,7 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
                         storage,
                         realm,
                         new BMSRuleset().RulesetInfo,
-                        BackbeatContentService.Instance,
+                        BackbeatContentService.INSTANCE,
                         force: false,
                         CancellationToken.None).ConfigureAwait(false);
                 }

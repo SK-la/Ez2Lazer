@@ -18,8 +18,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public string PreferredScoreHash
             => BmsContentHash.LooksLikeSha256(Sha256) ? Sha256.ToLowerInvariant()
-             : BmsContentHash.LooksLikeMd5(Md5) ? Md5.ToLowerInvariant()
-             : string.Empty;
+                : BmsContentHash.LooksLikeMd5(Md5) ? Md5.ToLowerInvariant()
+                : string.Empty;
     }
 
     public static class BmsContentHash

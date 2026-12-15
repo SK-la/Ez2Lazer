@@ -49,6 +49,5 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BackbeatVirtualLibrary.GetVirtualChartPath(bundle_id, "bms"),
                 Is.EqualTo(Path.Combine(BackbeatVirtualLibrary.VIRTUAL_DIRECTORY_NAME, $"{bundle_id}.bms")));
         }
-
     }
 }

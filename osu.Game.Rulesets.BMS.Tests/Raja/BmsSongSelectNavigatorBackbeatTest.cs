@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
     [TestFixture]
     public class BmsSongSelectNavigatorBackbeatTest
     {
-        private string root = string.Empty!;
+        private string root = string.Empty;
 
         [SetUp]
         public void SetUp()

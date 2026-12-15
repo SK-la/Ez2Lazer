@@ -25,8 +25,8 @@ namespace osu.Game.Rulesets.BMS.Audio
     public sealed class BackbeatHttpClient : IDisposable
     {
         private const long max_bundle_json_bytes = 64L * 1024 * 1024;
-        private const long max_chart_bytes = BackbeatLimits.MaxChartBytes;
-        private const long max_asset_bytes = BackbeatLimits.MaxAssetBytes;
+        private const long max_chart_bytes = BackbeatLimits.MAX_CHART_BYTES;
+        private const long max_asset_bytes = BackbeatLimits.MAX_ASSET_BYTES;
         private readonly HttpClient http;
         private readonly bool ownsClient;
 
@@ -74,7 +74,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 throw new InvalidDataException("Backbeat chart field is not valid base64.", ex);
             }
 
-            if (compressed.LongLength > BackbeatLimits.MaxCompressedChartBytes)
+            if (compressed.LongLength > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
                 throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
 
             byte[] chart = decompressLimited(compressed, max_chart_bytes);
@@ -171,9 +171,11 @@ namespace osu.Game.Rulesets.BMS.Audio
                 int read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                     return output.ToArray();
+
                 total += read;
                 if (total > maxBytes)
                     throw new InvalidDataException("Backbeat response exceeds the supported limit.");
+
                 output.Write(buffer, 0, read);
             }
         }
@@ -189,9 +191,11 @@ namespace osu.Game.Rulesets.BMS.Audio
                 int read = stream.Read(buffer, 0, buffer.Length);
                 if (read == 0)
                     return output.ToArray();
+
                 total += read;
                 if (total > maxBytes)
                     throw new InvalidDataException("Backbeat chart expanded beyond the supported limit.");
+
                 output.Write(buffer, 0, read);
             }
         }
@@ -225,7 +229,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             frame.Write(SHA256.HashData(chart));
             writeUInt32(frame, checked((uint)assets.Count));
 
-            foreach ((string path, string hash) in assets.OrderBy(pair => Encoding.UTF8.GetBytes(pair.Key), ByteArrayComparer.Instance))
+            foreach ((string path, string hash) in assets.OrderBy(pair => Encoding.UTF8.GetBytes(pair.Key), ByteArrayComparer.INSTANCE))
             {
                 writeLengthPrefixed(frame, Encoding.UTF8.GetBytes(path));
                 frame.Write(Convert.FromHexString(hash));
@@ -268,6 +272,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String)
                 throw new InvalidDataException($"Backbeat field '{name}' must be a string.");
+
             return value.GetString()!;
         }
 
@@ -275,6 +280,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             if (!uri.IsAbsoluteUri || uri.Scheme is not ("http" or "https"))
                 throw new ArgumentException("Backbeat URLs must be absolute HTTP(S) URIs.", nameof(uri));
+
             string text = uri.AbsoluteUri;
             return text.EndsWith('/') ? text : text + '/';
         }
@@ -303,7 +309,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private sealed class ByteArrayComparer : IComparer<byte[]>
         {
-            public static readonly ByteArrayComparer Instance = new ByteArrayComparer();
+            public static readonly ByteArrayComparer INSTANCE = new ByteArrayComparer();
             public int Compare(byte[]? x, byte[]? y) => x == null ? y == null ? 0 : -1 : y == null ? 1 : x.AsSpan().SequenceCompareTo(y);
         }
     }
