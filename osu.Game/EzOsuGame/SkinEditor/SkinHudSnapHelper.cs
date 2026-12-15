@@ -70,20 +70,20 @@ namespace osu.Game.EzOsuGame.SkinEditor
         }
 
         public static Vector2 ApplySnap(
-            SkinnableContainer container,
+            ISerialisableDrawableContainer container,
             IReadOnlyList<Drawable> selection,
             Vector2 rawParentDelta,
             float snapDistance,
             bool usePixelBounds,
             ref SkinHudSnapDragState state)
         {
-            if (selection.Count == 0)
+            if (selection.Count == 0 || container is not Drawable drawableContainer)
                 return rawParentDelta;
 
             var currentBounds = getCombinedBounds(selection, usePixelBounds);
             var proposedBounds = currentBounds.Offset(rawParentDelta.X, rawParentDelta.Y);
             var others = getSnapTargets(container, selection, usePixelBounds);
-            var containerSize = container.DrawSize;
+            var containerSize = drawableContainer.DrawSize;
 
             maintainAxis(true, ref state.X, in state.Y, proposedBounds, snapDistance, containerSize, others);
             maintainAxis(false, ref state.Y, in state.X, proposedBounds, snapDistance, containerSize, others);
@@ -378,7 +378,7 @@ namespace osu.Game.EzOsuGame.SkinEditor
         private static Bounds toBounds(SkinHudSnapBounds bounds) =>
             new Bounds(bounds.Left, bounds.Right, bounds.Top, bounds.Bottom);
 
-        private static List<Bounds> getSnapTargets(SkinnableContainer container, IReadOnlyList<Drawable> selection, bool usePixelBounds)
+        private static List<Bounds> getSnapTargets(ISerialisableDrawableContainer container, IReadOnlyList<Drawable> selection, bool usePixelBounds)
         {
             var selectionSet = new HashSet<Drawable>(selection);
             var result = new List<Bounds>();
