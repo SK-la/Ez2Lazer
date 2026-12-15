@@ -13,6 +13,7 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Screens.Play;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
@@ -147,7 +148,7 @@ namespace osu.Game.Screens.Play
                             return;
 
                         ValidForResume = false;
-                        this.Push(new SoloResultsScreen(Score.ScoreInfo));
+                        this.Push(CreateResults(Score.ScoreInfo));
                     }
                 }
             });
@@ -169,24 +170,16 @@ namespace osu.Game.Screens.Play
 
         protected override IOsuScreen CreateResults(ScoreInfo score)
         {
-            if (UseResultsV2.Value)
-            {
-                var results = new SoloResultsScreenV2(score)
-                {
-                    AllowWatchingReplay = !isAutoplayPlayback,
-                    CanRetry = isAutoplayPlayback,
-                };
-                if (!score.User.IsBot)
-                    results.StartAnimating();
-                return results;
-            }
+            var results = EzResultsScreenFactory.Create(
+                score,
+                UseResultsV2.Value,
+                canRetry: isAutoplayPlayback,
+                allowWatchingReplay: !isAutoplayPlayback);
 
-            return new SoloResultsScreen(score)
-            {
-                // Only show the relevant button otherwise things look silly.
-                AllowWatchingReplay = !isAutoplayPlayback,
-                AllowRetry = isAutoplayPlayback,
-            };
+            if (!score.User.IsBot && results is not EzSoloResultsScreenV2)
+                results.StartAnimating();
+
+            return results;
         }
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
