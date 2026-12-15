@@ -482,6 +482,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Checkout main repo into osu/
         uses: actions/checkout@v5
@@ -537,3 +538,13 @@ jobs:
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Dispatch ez2lazer.Game NuGet publishing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run deploy-game-nuget.yml \
+            --repo "$GH_REPO" \
+            --ref "${GITHUB_REF_NAME}" \
+            -f tag="${{ needs.prepare.outputs.release_tag }}"

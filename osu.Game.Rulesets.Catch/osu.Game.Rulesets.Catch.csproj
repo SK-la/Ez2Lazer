@@ -3,12 +3,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>catch the fruit. to the beat.</Description>
+    <Description>Ez2Lazer catch ruleset. catch the fruit. to the beat.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="Nuget">
-    <Title>osu!catch (ruleset)</Title>
-    <PackageId>ppy.osu.Game.Rulesets.Catch</PackageId>
+    <Title>Ez2Lazer catch (ruleset)</Title>
+    <PackageId>ez2lazer.Game.Rulesets.Catch</PackageId>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 

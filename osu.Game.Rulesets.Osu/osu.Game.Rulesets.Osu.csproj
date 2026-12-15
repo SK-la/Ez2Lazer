@@ -3,12 +3,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>click the circles. to the beat.</Description>
+    <Description>Ez2Lazer osu ruleset. click the circles. to the beat.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="Nuget">
-    <Title>osu! (ruleset)</Title>
-    <PackageId>ppy.osu.Game.Rulesets.Osu</PackageId>
+    <Title>Ez2Lazer osu (ruleset)</Title>
+    <PackageId>ez2lazer.Game.Rulesets.Osu</PackageId>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 

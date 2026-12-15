@@ -3,12 +3,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>bash the drum. to the beat.</Description>
+    <Description>Ez2Lazer taiko ruleset. bash the drum. to the beat.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="Nuget">
-    <Title>osu!taiko (ruleset)</Title>
-    <PackageId>ppy.osu.Game.Rulesets.Taiko</PackageId>
+    <Title>Ez2Lazer taiko (ruleset)</Title>
+    <PackageId>ez2lazer.Game.Rulesets.Taiko</PackageId>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 

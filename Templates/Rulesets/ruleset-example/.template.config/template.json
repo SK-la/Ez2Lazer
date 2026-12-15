@@ -5,7 +5,7 @@
         "Console"
     ],
     "name": "osu! ruleset (pippidon example)",
-    "identity": "ppy.osu.Game.Templates.Rulesets.Pippidon",
+    "identity": "ez2lazer.Game.Templates.Rulesets.Pippidon",
     "shortName": "ruleset-example",
     "tags": {
         "language": "C#",
@@ -14,4 +14,3 @@
     "sourceName": "Pippidon",
     "preferNameDirectory": true
 }
-

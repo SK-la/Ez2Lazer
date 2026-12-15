@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-    <PropertyGroup Label="Project">
-        <TargetFramework>net11.0</TargetFramework>
-        <OutputType>Library</OutputType>
-        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Description>BMS/BME/BML/PMS format support for osu!lazer with full keysound support.</Description>
-    </PropertyGroup>
+  <PropertyGroup Label="Project">
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>BMS/BME/BML/PMS format support for Ez2Lazer with full keysound support.</Description>
+  </PropertyGroup>
 
-    <PropertyGroup Label="Nuget">
-        <Title>Ez2Lazer BMS(ruleset)</Title>
-        <PackageId>ppy.osu.Game.Rulesets.BMS</PackageId>
-        <IsPackable>true</IsPackable>
-    </PropertyGroup>
+  <PropertyGroup Label="Nuget">
+    <Title>Ez2Lazer BMS(ruleset)</Title>
+    <PackageId>ez2lazer.Game.Rulesets.BMS</PackageId>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
 
     <ItemGroup Label="Project References">
         <ProjectReference Include="..\osu.Game\osu.Game.csproj"/>
