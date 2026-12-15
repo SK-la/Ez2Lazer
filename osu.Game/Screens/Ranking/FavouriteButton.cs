@@ -60,13 +60,13 @@ namespace osu.Game.Screens.Ranking
         {
             base.LoadComplete();
 
-            current.BindValueChanged(_ => updateState(), true);
+            current.BindValueChanged(_ => Schedule(updateState), true);
 
             localUser.BindTo(api.LocalUser);
-            localUser.BindValueChanged(_ => updateUser(), true);
+            localUser.BindValueChanged(_ => Schedule(updateUser), true);
 
             // 离线、连接中或本地账号下 LocalUser 可能不变，状态变化也要重新判定。
-            api.State.BindValueChanged(_ => updateUser(), true);
+            api.State.BindValueChanged(_ => Schedule(updateUser), true);
         }
 
         private void getBeatmapSet()
