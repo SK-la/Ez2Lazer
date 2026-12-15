@@ -26,6 +26,7 @@ namespace osu.Game.Skinning
             json.Remove(nameof(SerialisedDrawableInfo.Type));
             var component = new SerialisedDrawableInfo { Type = type };
             serializer.Populate(json.CreateReader(), component);
+            component.Children.RemoveAll(child => child == null);
             return component;
         }
 
@@ -39,7 +40,7 @@ namespace osu.Game.Skinning
 
             JObject json = new JObject
             {
-                [nameof(SerialisedDrawableInfo.Type)] = JToken.FromObject(value.Type, serializer),
+                [nameof(SerialisedDrawableInfo.Type)] = TypeNameJsonConverter.GetSerialisedName(value.Type),
                 [nameof(SerialisedDrawableInfo.Position)] = JToken.FromObject(value.Position, serializer),
                 [nameof(SerialisedDrawableInfo.Rotation)] = value.Rotation,
                 [nameof(SerialisedDrawableInfo.Scale)] = JToken.FromObject(value.Scale, serializer),

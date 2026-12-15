@@ -47,8 +47,10 @@ namespace osu.Game.Skinning
                 return;
             }
 
-            writer.WriteValue(withoutAssemblyMetadata(type.AssemblyQualifiedName ?? type.FullName ?? type.Name));
+            writer.WriteValue(GetSerialisedName(type));
         }
+
+        internal static string GetSerialisedName(Type type) => withoutAssemblyMetadata(type.AssemblyQualifiedName ?? type.FullName ?? type.Name);
 
         internal static Type? Resolve(string typeName) => tryResolve(typeName) ?? tryResolve(withoutAssemblyMetadata(typeName));
 
