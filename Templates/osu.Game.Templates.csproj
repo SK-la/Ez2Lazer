@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageType>Template</PackageType>
-    <PackageId>ppy.osu.Game.Templates</PackageId>
+    <PackageId>ez2lazer.Game.Templates</PackageId>
     <Title>Ez2Lazer templates</Title>
     <Authors>SK-la</Authors>
     <PackageLicenseUrl>https://github.com/SK-la/osu/blob/master/LICENCE</PackageLicenseUrl>

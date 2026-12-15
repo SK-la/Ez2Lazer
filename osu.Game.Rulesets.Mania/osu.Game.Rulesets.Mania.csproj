@@ -3,12 +3,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>smash the keys. to the beat.</Description>
+    <Description>Ez2Lazer mania ruleset. smash the keys. to the beat.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="Nuget">
-    <Title>osu!mania (ruleset)</Title>
-    <PackageId>ppy.osu.Game.Rulesets.Mania</PackageId>
+    <Title>Ez2Lazer mania (ruleset)</Title>
+    <PackageId>ez2lazer.Game.Rulesets.Mania</PackageId>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 
