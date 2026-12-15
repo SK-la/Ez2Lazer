@@ -37,7 +37,14 @@ namespace osu.Game.EzOsuGame.Layout
             Store = store;
             LayoutFile = layoutFile;
             Ruleset = ruleset;
-            RelativeSizeAxes = Axes.Both;
+
+            if (layoutFile == EzLayoutFiles.RESULTS_V2)
+            {
+                RelativeSizeAxes = Axes.X;
+                AutoSizeAxes = Axes.Y;
+            }
+            else
+                RelativeSizeAxes = Axes.Both;
         }
 
         /// <summary>
@@ -134,7 +141,8 @@ namespace osu.Game.EzOsuGame.Layout
             RemoveInternal(content, false);
             AddInternal(compensation = new Container
             {
-                RelativeSizeAxes = Axes.Both,
+                RelativeSizeAxes = content.RelativeSizeAxes,
+                AutoSizeAxes = content.AutoSizeAxes,
                 Anchor = Anchor,
                 Origin = Origin,
                 Child = content,

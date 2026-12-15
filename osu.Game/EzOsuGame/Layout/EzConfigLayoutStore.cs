@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.IO.Serialization;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets;
 using osu.Game.Skinning;
 
@@ -111,6 +112,21 @@ namespace osu.Game.EzOsuGame.Layout
 
             try
             {
+                if (layoutFile == EzLayoutFiles.RESULTS_V2)
+                {
+                    var document = JsonConvert.DeserializeObject<EzResultsV2LayoutDocument>(json, json_settings);
+
+                    if (document?.PageVersion != EzResultsV2LayoutDocument.PAGE_VERSION)
+                    {
+                        Logger.Log($"Unsupported results page version in {layoutFile}");
+                        return new SkinLayoutInfo();
+                    }
+
+                    var layout = document.Layout ?? new SkinLayoutInfo();
+                    layout.RemoveNullEntries();
+                    return layout;
+                }
+
                 return SkinLayoutInfo.Deserialize(json, json_settings);
             }
             catch (Exception ex)
@@ -140,7 +156,7 @@ namespace osu.Game.EzOsuGame.Layout
         {
             foreach ((string file, SkinLayoutInfo layout) in pendingLayouts)
             {
-                string json = JsonConvert.SerializeObject(layout, json_settings);
+                string json = serializeLayout(file, layout);
 
                 if (readText(file) != json)
                     return true;
@@ -166,7 +182,7 @@ namespace osu.Game.EzOsuGame.Layout
                 if (!pendingLayouts.TryGetValue(file, out var layout))
                     continue;
 
-                string json = JsonConvert.SerializeObject(layout, json_settings);
+                string json = serializeLayout(file, layout);
 
                 if (readText(file) != json)
                 {
@@ -191,7 +207,7 @@ namespace osu.Game.EzOsuGame.Layout
         public void Save(string layoutFile, SkinLayoutInfo layout)
         {
             pendingLayouts.Remove(layoutFile);
-            writeText(layoutFile, JsonConvert.SerializeObject(layout, json_settings));
+            writeText(layoutFile, serializeLayout(layoutFile, layout));
         }
 
         public void Reset(string layoutFile)
@@ -272,13 +288,35 @@ namespace osu.Game.EzOsuGame.Layout
 
         public Container CreateComponentsContainer(string layoutFile, RulesetInfo? ruleset)
         {
+            if (layoutFile == EzLayoutFiles.RESULTS_V2 && !storage.Exists(layoutFile))
+                return EzResultsV2LayoutDefaults.CreateComponentsContainer();
+
             var layout = Load(layoutFile);
 
             if (!layout.TryGetDrawableInfo(ruleset, out var drawableInfos) || drawableInfos.Length == 0)
             {
+                if (layoutFile == EzLayoutFiles.RESULTS_V2)
+                {
+                    return new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                    };
+                }
+
                 return new Container
                 {
                     RelativeSizeAxes = Axes.Both,
+                };
+            }
+
+            if (layoutFile == EzLayoutFiles.RESULTS_V2)
+            {
+                return new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    ChildrenEnumerable = drawableInfos.Select(i => i.CreateInstance()),
                 };
             }
 
@@ -296,6 +334,15 @@ namespace osu.Game.EzOsuGame.Layout
         {
             string json = JsonConvert.SerializeObject(layout, json_settings);
             return SkinLayoutInfo.Deserialize(json, json_settings);
+        }
+
+        private static string serializeLayout(string layoutFile, SkinLayoutInfo layout)
+        {
+            object serialisedLayout = layoutFile == EzLayoutFiles.RESULTS_V2
+                ? EzResultsV2LayoutDocument.Create(layout)
+                : layout;
+
+            return JsonConvert.SerializeObject(serialisedLayout, json_settings);
         }
 
         private string? readText(string filename)

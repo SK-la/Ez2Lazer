@@ -3,11 +3,15 @@
 
 using System;
 using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using osu.Framework.Platform;
 using osu.Game.EzOsuGame;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Rulesets;
+using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
 
@@ -53,6 +57,91 @@ namespace osu.Game.Tests.NonVisual
                 store.Reset(EzLayoutFiles.SONG_SELECT);
                 var empty = store.Load(EzLayoutFiles.SONG_SELECT);
                 Assert.That(empty.TryGetDrawableInfo(null, out _), Is.False);
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestResultsV2LayoutHasExplicitPageVersion()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var layout = new SkinLayoutInfo();
+                var page = new EzResultsV2Page();
+                page.Add(new ArgonScoreStatisticsGrid());
+                layout.Update(null, new[] { new SerialisedDrawableInfo(page) });
+                store.Save(EzLayoutFiles.RESULTS_V2, layout);
+
+                var layoutStorage = storage.GetStorageForDirectory(EzModifyPath.LayoutSetPath(EzModifyPath.LAYOUT_SET_DEFAULT));
+                string json;
+
+                using (var reader = new StreamReader(layoutStorage.GetStream(EzLayoutFiles.RESULTS_V2)!))
+                    json = reader.ReadToEnd();
+
+                var document = JObject.Parse(json);
+                Assert.That(document.Properties().First().Name, Is.EqualTo("PageVersion"));
+                Assert.That(document["PageVersion"]!.Value<string>(), Is.EqualTo(EzResultsV2LayoutDocument.PAGE_VERSION));
+                Assert.That(store.Load(EzLayoutFiles.RESULTS_V2).TryGetDrawableInfo(null, out var infos), Is.True);
+                Assert.That(infos![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+                Assert.That(infos[0].Children.Single().Type, Is.EqualTo(typeof(ArgonScoreStatisticsGrid)));
+
+                var restoredPage = new EzResultsV2Page();
+                restoredPage.Add(new ArgonScoreStatisticsGrid());
+                var replacementPage = new EzResultsV2Page();
+                replacementPage.Add(new ArgonTotalScorePanel());
+                restoredPage.ApplySerialisedInfo(new SerialisedDrawableInfo(replacementPage));
+
+                Assert.That(restoredPage.Components.Single(), Is.TypeOf<ArgonTotalScorePanel>());
+
+                using (var writer = new StreamWriter(layoutStorage.CreateFileSafely(EzLayoutFiles.RESULTS_V2)))
+                    writer.Write("{\"Layout\":{\"Version\":1,\"DrawableInfo\":{\"global\":[]}}}");
+
+                Assert.That(store.Load(EzLayoutFiles.RESULTS_V2).TryGetDrawableInfo(null, out _), Is.False);
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestResultsV2DefaultLayoutContainsTwoPageRoots()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var components = store.CreateComponentsContainer(EzLayoutFiles.RESULTS_V2, null);
+
+                var pages = components.Children.OfType<EzResultsV2Page>().ToArray();
+                Assert.That(pages, Has.Length.EqualTo(2));
+                Assert.That(pages[0].Children.OfType<ArgonScoreStatisticsGrid>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().Single().Width, Is.EqualTo(0.35f));
+                Assert.That(pages[0].Children.OfType<ArgonTotalScorePanel>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[1].Children.OfType<EzResultsV2MoreStatisticsView>().ToArray(), Has.Length.EqualTo(1));
             }
             finally
             {
