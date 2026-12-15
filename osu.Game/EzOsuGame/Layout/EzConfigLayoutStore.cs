@@ -111,7 +111,7 @@ namespace osu.Game.EzOsuGame.Layout
 
             try
             {
-                return JsonConvert.DeserializeObject<SkinLayoutInfo>(json, json_settings) ?? new SkinLayoutInfo();
+                return SkinLayoutInfo.Deserialize(json, json_settings);
             }
             catch (Exception ex)
             {
@@ -295,7 +295,7 @@ namespace osu.Game.EzOsuGame.Layout
         private static SkinLayoutInfo cloneLayout(SkinLayoutInfo layout)
         {
             string json = JsonConvert.SerializeObject(layout, json_settings);
-            return JsonConvert.DeserializeObject<SkinLayoutInfo>(json, json_settings) ?? new SkinLayoutInfo();
+            return SkinLayoutInfo.Deserialize(json, json_settings);
         }
 
         private string? readText(string filename)

@@ -25,6 +25,7 @@ namespace osu.Game.Skinning
     /// Can also be applied to an existing drawable using <see cref="SerialisableDrawableExtensions.ApplySerialisedInfo"/>.
     /// </remarks>
     [Serializable]
+    [JsonConverter(typeof(SerialisedDrawableInfoJsonConverter))]
     public sealed class SerialisedDrawableInfo
     {
         [JsonConverter(typeof(TypeNameJsonConverter))]

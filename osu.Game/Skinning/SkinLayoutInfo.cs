@@ -39,6 +39,19 @@ namespace osu.Game.Skinning
         [JsonIgnore]
         public IEnumerable<SerialisedDrawableInfo> AllDrawables => DrawableInfo.Values.SelectMany(v => v);
 
+        public static SkinLayoutInfo Deserialize(string json, JsonSerializerSettings? settings = null)
+        {
+            var layout = JsonConvert.DeserializeObject<SkinLayoutInfo>(json, settings) ?? new SkinLayoutInfo();
+            layout.RemoveNullEntries();
+            return layout;
+        }
+
+        public void RemoveNullEntries()
+        {
+            foreach (string key in DrawableInfo.Keys.ToArray())
+                DrawableInfo[key] = DrawableInfo[key]?.Where(d => d != null).ToArray() ?? Array.Empty<SerialisedDrawableInfo>();
+        }
+
         public bool TryGetDrawableInfo(RulesetInfo? ruleset, [NotNullWhen(true)] out SerialisedDrawableInfo[]? components) =>
             DrawableInfo.TryGetValue(ruleset?.ShortName ?? global_identifier, out components);
 
