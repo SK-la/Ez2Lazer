@@ -167,8 +167,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (hudLayer == null)
                 return false;
 
-            SkinnableContainer? target = hudLayer.ActiveTarget;
-            CompositeDrawable dependencySource = (CompositeDrawable?)target ?? hudLayer;
+            ISerialisableDrawableContainer? target = hudLayer.ActiveComponentTarget;
+            CompositeDrawable dependencySource = (CompositeDrawable?)hudLayer.ActiveTarget ?? hudLayer;
 
             try
             {

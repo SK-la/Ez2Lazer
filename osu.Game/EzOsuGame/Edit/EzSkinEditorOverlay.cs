@@ -19,6 +19,7 @@ using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Edit.Screens;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Screens.Visualizer;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.API;
@@ -355,12 +356,12 @@ namespace osu.Game.EzOsuGame.Edit
         {
             performer?.PerformFromScreen(screen =>
             {
-                if (screen is ResultsScreen || State.Value != Visibility.Visible)
+                if (screen is ResultsScreen or EzSoloResultsScreenV2 || State.Value != Visibility.Visible)
                     return;
 
-                screen.Push(new SoloResultsScreen(createEditorPreviewScore())
+                screen.Push(new EzSoloResultsScreenV2(createEditorPreviewScore(), isLayoutEditorPreview: true)
                 {
-                    AllowRetry = false,
+                    CanRetry = false,
                     IsLocalPlay = true,
                 });
             }, new[] { typeof(MainMenu) });

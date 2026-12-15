@@ -10,19 +10,19 @@ namespace osu.Game.EzOsuGame.Edit
 {
     internal static class EzSkinEditorContainerPlacement
     {
-        public static bool TryPlace(SkinnableContainer target, ISerialisableDrawable component, bool applyDefaults = true)
+        public static bool TryPlace(ISerialisableDrawableContainer target, ISerialisableDrawable component, bool applyDefaults = true)
         {
             if (target is EzLayoutContainer ezLayout)
                 return ezLayout.TryPlace(component, applyDefaults);
 
-            if (component is not Drawable drawable)
+            if (target is not Drawable targetDrawable || component is not Drawable drawable)
                 return false;
 
             if (applyDefaults)
             {
                 drawable.Origin = Anchor.TopCentre;
                 drawable.Anchor = Anchor.TopCentre;
-                drawable.Y = target.DrawSize.Y / 2;
+                drawable.Y = targetDrawable.DrawSize.Y / 2;
             }
 
             try

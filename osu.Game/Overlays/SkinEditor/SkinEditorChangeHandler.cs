@@ -23,17 +23,20 @@ namespace osu.Game.Overlays.SkinEditor
         private readonly BindableList<ISerialisableDrawable>? components;
 
         public SkinEditorChangeHandler(Drawable targetScreen)
+            : this(targetScreen.ChildrenOfType<ISerialisableDrawableContainer>().FirstOrDefault(), true)
         {
-            // To keep things simple, we are currently only handling the current target screen for undo / redo.
-            // In the future we'll want this to cover all changes, even to skin's `InstantiationInfo`.
-            // We'll also need to consider cases where multiple targets are on screen at the same time.
+        }
 
-            firstTarget = targetScreen.ChildrenOfType<ISerialisableDrawableContainer>().FirstOrDefault();
+        public static SkinEditorChangeHandler ForContainer(ISerialisableDrawableContainer target) => new SkinEditorChangeHandler(target, true);
 
-            if (firstTarget == null)
+        private SkinEditorChangeHandler(ISerialisableDrawableContainer? firstTarget, bool _)
+        {
+            this.firstTarget = firstTarget;
+
+            if (this.firstTarget == null)
                 return;
 
-            components = new BindableList<ISerialisableDrawable> { BindTarget = firstTarget.Components };
+            components = new BindableList<ISerialisableDrawable> { BindTarget = this.firstTarget.Components };
             components.BindCollectionChanged((_, _) => SaveState(), true);
         }
 

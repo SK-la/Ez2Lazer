@@ -19,17 +19,20 @@ namespace osu.Game.EzOsuGame.Edit.Components
     /// </summary>
     public partial class EzSkinEditorHudBlueprintContainer : BlueprintContainer<ISerialisableDrawable>
     {
-        private readonly SkinnableContainer targetContainer;
+        private readonly ISerialisableDrawableContainer targetContainer;
+        private readonly GlobalSkinnableContainerLookup targetLookup;
         private readonly SelectionSource selection;
         private readonly Action? onLayoutMutated;
         private readonly List<BindableList<ISerialisableDrawable>> targetComponents = new List<BindableList<ISerialisableDrawable>>();
 
         public EzSkinEditorHudBlueprintContainer(
-            SkinnableContainer targetContainer,
+            ISerialisableDrawableContainer targetContainer,
+            GlobalSkinnableContainerLookup targetLookup,
             BindableList<ISerialisableDrawable> selection,
             Action? onLayoutMutated = null)
         {
             this.targetContainer = targetContainer;
+            this.targetLookup = targetLookup;
             this.selection = new SelectionSource(selection);
             this.onLayoutMutated = onLayoutMutated;
         }
