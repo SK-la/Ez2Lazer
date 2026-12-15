@@ -67,7 +67,7 @@ jobs:
         run: dotnet build -c Debug -warnaserror osu.Desktop.slnf
 
       - name: Test
-        run: dotnet test osu.Desktop.slnf --logger "trx;LogFileName=TestResults-${{ matrix.os.prettyname }}-${{ matrix.threadingMode }}.trx" -- NUnit.ConsoleOut=0 RunConfiguration.MaxCpuCount=1
+        run: dotnet test osu.Desktop.slnf --logger "trx;LogFileName=TestResults-${{ matrix.os.prettyname }}-${{ matrix.threadingMode }}.trx" -- NUnit.ConsoleOut=0
 
       - name: Upload Test Results
         uses: actions/upload-artifact@v7
