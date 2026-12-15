@@ -694,6 +694,9 @@ namespace osu.Game.Skinning
 
         public void ReloadCurrentLegacyFolderSkinIfActive()
         {
+            if (CurrentSkinInfo.Disabled)
+                return;
+
             CurrentSkinInfo.Value.PerformRead(skinInfo =>
             {
                 if (!EzLegacySkinFolders.TryGetDirectory(skinInfo, out _))
