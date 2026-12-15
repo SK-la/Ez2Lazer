@@ -49,13 +49,13 @@
     <PackageReference Include="DiffPlex" Version="1.9.0"/>
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1"/>
     <PackageReference Include="Humanizer" Version="3.0.10"/>
-    <PackageReference Include="MessagePack" Version="3.1.12"/>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.NewtonsoftJson" Version="11.0.0"/>
+    <PackageReference Include="MessagePack" Version="3.1.12" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.NewtonsoftJson" Version="11.0.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.9.0"/>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0">
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1">
       <NoWarn>NU1510</NoWarn>
     </PackageReference>
     <PackageReference Include="Microsoft.Toolkit.HighPerformance" Version="7.1.2"/>
@@ -71,8 +71,8 @@
     <PackageReference Include="Realm" Version="20.1.0"/>
     <PackageReference Include="ez2lazer.Framework" Version="[$(Ez2LazerFrameworkVersion)]" Condition="'$(UseEz2LazerLocalFrameworkProject)' != 'true'"/>
     <PackageReference Include="ez2lazer.Game.Resources" Version="[$(Ez2LazerGameResourcesVersion)]" Condition="'$(UseEz2LazerLocalResourcesProject)' != 'true'"/>
-    <PackageReference Include="Sentry" Version="7.0.1"/>
-    <PackageReference Include="SharpCompress" Version="0.50.8"/>
+    <PackageReference Include="Sentry" Version="7.1.0" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="NUnit" Version="5.0.0"/>
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
     <PackageReference Include="System.ComponentModel.Annotations" Version="5.0.0">
