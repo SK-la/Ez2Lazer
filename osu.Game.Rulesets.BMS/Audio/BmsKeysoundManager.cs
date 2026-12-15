@@ -28,12 +28,13 @@ namespace osu.Game.Rulesets.BMS.Audio
         private readonly AudioManager audioManager;
         private readonly ISampleStore? sampleStore;
         private readonly string bmsFolder;
+        private readonly IBmsChartResourceProvider? resourceProvider;
 
         /// <summary>
         /// Guards <see cref="keysoundCache"/>, <see cref="folderIndex"/> and the preload bookkeeping: the preload
         /// task and the update thread both resolve samples.
         /// </summary>
-        private readonly object syncRoot = new object();
+        private readonly Lock syncRoot = new Lock();
 
         private readonly Dictionary<string, ISample> keysoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
         private BmsFolderSampleIndex? folderIndex;
@@ -48,13 +49,22 @@ namespace osu.Game.Rulesets.BMS.Audio
         private int missingSampleLogCount;
         public bool IsDisposed { get; private set; }
 
-        public BmsKeysoundManager(AudioManager audioManager, string bmsFolder)
+        public BmsKeysoundManager(AudioManager audioManager, string bmsFolder, IBmsChartResourceProvider? resourceProvider = null)
         {
             this.audioManager = audioManager;
             this.bmsFolder = bmsFolder;
+            this.resourceProvider = resourceProvider;
 
-            var storage = new NativeStorage(bmsFolder);
-            var resourceStore = new StorageBackedResourceStore(storage);
+            IResourceStore<byte[]> resourceStore;
+
+            if (resourceProvider != null)
+                resourceStore = new BmsProviderAudioResourceStore(resourceProvider);
+            else
+            {
+                var storage = new NativeStorage(bmsFolder);
+                resourceStore = new StorageBackedResourceStore(storage);
+            }
+
             sampleStore = audioManager.GetSampleStore(resourceStore);
         }
 
@@ -156,7 +166,10 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             // The folder scan is disk work as well, and doing it here keeps it off the update thread.
             lock (syncRoot)
-                folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder);
+            {
+                if (resourceProvider == null)
+                    folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder);
+            }
 
             int loaded = 0;
             int missing = 0;
@@ -190,6 +203,25 @@ namespace osu.Game.Rulesets.BMS.Audio
                                .ToList();
             nextBackgroundIndex = 0;
             lastBackgroundUpdateTime = double.MinValue;
+        }
+
+        /// <summary>
+        /// Installs the background timeline only when this manager does not have one yet.
+        /// </summary>
+        /// <remarks>
+        /// Used by paths that skip <see cref="Prepare"/> (preloading disabled): the BGM timeline is
+        /// metadata, not sample IO, so it must still be installed or gameplay runs silent. Unlike
+        /// <see cref="SetBackgroundSoundEvents"/>, a repeated call never rewinds an already running timeline.
+        /// </remarks>
+        public void EnsureBackgroundSoundEvents(IReadOnlyList<BmsBackgroundSoundEvent> events)
+        {
+            if (IsDisposed || events == null || events.Count == 0)
+                return;
+
+            if (backgroundEvents.Count > 0)
+                return;
+
+            SetBackgroundSoundEvents(events);
         }
 
         /// <summary>
@@ -268,7 +300,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 if (currentGameplayTime < scheduledTime)
                     break;
 
-                if (currentGameplayTime - scheduledTime > stale_background_event_threshold)
+                if (currentGameplayTime - scheduledTime > stale_background_event_threshold && !evt.IsPrimaryBgm)
                 {
                     nextBackgroundIndex++;
                     continue;
@@ -334,7 +366,9 @@ namespace osu.Game.Rulesets.BMS.Audio
                 if (keysoundCache.TryGetValue(cacheKey, out var cached))
                     return cached;
 
-                relative = (folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder))?.TryResolveRelativePath(filename);
+                relative = resourceProvider == null
+                    ? (folderIndex ??= BmsFolderSampleIndex.TryBuild(bmsFolder))?.TryResolveRelativePath(filename)
+                    : filename.Replace('\\', '/');
             }
 
             if (relative == null)

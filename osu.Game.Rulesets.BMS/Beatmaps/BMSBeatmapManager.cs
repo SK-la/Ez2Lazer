@@ -247,7 +247,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     DifficultyName = formatDifficultyName(chart),
                     BPM = chart.Bpm,
                     Length = chart.Duration,
-                    Hash = BmsPathKeys.ComputeRealmFileHash(chart.FullPath),
+                    Hash = BmsContentHash.ComputeFile(chart.FullPath).PreferredScoreHash,
                     MD5Hash = indexed.Identity.PathKey,
                     TotalObjectCount = chart.TotalNotes,
                     EndTimeObjectCount = chart.LongNoteCount,

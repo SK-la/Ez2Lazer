@@ -12,7 +12,8 @@ using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 
-namespace osu.Game.Rulesets.BMS.Tests{
+namespace osu.Game.Rulesets.BMS.Tests
+{
     /// <summary>
     /// Guards the contract that makes BMS playable without stalling: <see cref="BmsKeysoundManager.Prepare"/>
     /// hands sample decoding to a background task instead of blocking the calling (update) thread.

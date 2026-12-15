@@ -8,8 +8,13 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
-using osu.Game.Rulesets.BMS.UI.SongSelect;
+using osu.Game.Database;
+using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Screens.Menu;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -33,14 +38,15 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
     /// </summary>
     public partial class BmsMainMenuButtonInjector : Drawable
     {
+        private const string bms_log_prefix = "[BMS]";
+
         /// <summary>
         /// Factory for the screen that the injected "BMS Game" button pushes onto the screen stack.
-        /// Returns a <see cref="BmsSoloSongSelect"/> — a <c>SoloSongSelect</c> derivative that reuses every
-        /// official song-select sub-component (title wedge, details area, filter control, beatmap carousel)
-        /// while routing gameplay launches to the BMS-owned <see cref="BMSPlayerLoader"/>.
+        /// Returns <see cref="BmsBmsSongSelect"/> — the BMS-owned song select for the local library and the Backbeat
+        /// library. Gameplay launches go through the BMS-owned <see cref="SongSelect.BMSPlayerLoader"/>.
         /// Exposed as a static factory so tests can lock the click target type without exercising the full UI.
         /// </summary>
-        public static IScreen CreateBmsSongSelectScreen() => new BmsSoloSongSelect();
+        public static IScreen CreateBmsSongSelectScreen() => new BmsBmsSongSelect();
 
         // One MainMenu instance gets injected at most once. ConditionalWeakTable
         // means we don't keep MainMenus alive past their natural lifetime.
@@ -49,9 +55,26 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
         [Resolved(canBeNull: true)]
         private OsuGame? osuGame { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private Storage? storage { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private RealmAccess? realm { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private IRulesetConfigCache? rulesetConfigCache { get; set; }
+
+        /// <summary>
+        /// The icon hosting this injector is created in several places (toolbar, settings, cards); the
+        /// Backbeat refresh must only be scheduled once per process.
+        /// </summary>
+        private static bool backbeatSyncStarted;
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            ensureBackbeatLibrarySynced();
 
             if (osuGame == null)
                 return;
@@ -207,15 +230,67 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
 
             try
             {
-                // Push BMS's solo song-select derivative. It reuses osu.Game's full SongSelect UI tree but
-                // forces Ruleset.Value to BMS, syncs BMS catalog into Realm, and intercepts OnStart to push
-                // BMSPlayerLoader instead of the standard SoloPlayer launcher.
+                // Push the BMS-owned song select. It browses the local BMS library and the read-only Backbeat library
+                // without going through osu.Game's beatmap set carousel, and routes starts to BMSPlayerLoader.
                 osuGame.PerformFromScreen(s => s.Push(CreateBmsSongSelectScreen()), new[] { typeof(MainMenu) });
             }
             catch (Exception ex)
             {
                 Logger.Log($"BMS main-menu injector: failed to push BMS song select screen: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
             }
+        }
+
+        /// <summary>
+        /// Repairs the Backbeat library projection in the background at game startup.
+        /// </summary>
+        /// <remarks>
+        /// Backbeat charts are browsed through <see cref="BmsBmsSongSelect"/>, which reads the store directly and only
+        /// uses the Realm projection for key counts. Without this, rows projected by an older build keep their stale
+        /// metadata (notably the key count / variant label) until the song select is opened.
+        /// The synchronizer scans each chart at most once: rows it has already projected carry a
+        /// <c>kcv2</c> tag and are skipped.
+        /// </remarks>
+        private void ensureBackbeatLibrarySynced()
+        {
+            if (backbeatSyncStarted)
+                return;
+
+            backbeatSyncStarted = true;
+
+            if (storage == null || realm == null || rulesetConfigCache == null)
+                return;
+
+            try
+            {
+                if (rulesetConfigCache.GetConfigFor(new BMSRuleset()) is not BMSRulesetConfigManager config
+                    || !config.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+                    return;
+            }
+            catch
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                        storage,
+                        realm,
+                        new BMSRuleset().RulesetInfo,
+                        BackbeatContentService.INSTANCE,
+                        force: false,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"{bms_log_prefix} Backbeat startup sync failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                }
+            });
         }
     }
 }

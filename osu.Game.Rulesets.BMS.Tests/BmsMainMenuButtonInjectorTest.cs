@@ -9,10 +9,9 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.MenuEntry;
-using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Menu;
-using osu.Game.Screens.Select;
 using osuTK;
 
 namespace osu.Game.Rulesets.BMS.Tests
@@ -113,22 +112,17 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestClickTargetIsBmsSoloSongSelect()
+        public void TestClickTargetIsBmsOwnedSongSelect()
         {
-            // BMS song select intentionally derives from osu.Game's SoloSongSelect now: the goal is to reuse
-            // every official song-select sub-component (title wedge / details area / filter control / carousel)
-            // verbatim, with BMS-specific behaviour layered in via OnStart override + Ruleset.Value pinning.
-            // Earlier history briefly bypassed this by pushing a fully BMS-owned OsuScreen, but the resulting
-            // UI drifted out of parity with osu's own. Lock the inheritance chain explicitly here.
+            // The BMS entry is the ruleset-owned screen: it lists the local library and Backbeat itself, so it must not
+            // derive from osu.Game's shared SongSelect / carousel, which assumes every beatmap belongs to a beatmap set.
             IScreen target = BmsMainMenuButtonInjector.CreateBmsSongSelectScreen();
 
             Assert.That(target, Is.Not.Null, "Injector factory must produce a screen.");
-            Assert.That(target, Is.InstanceOf<BmsSoloSongSelect>(),
-                "Main-menu BMS button must push BmsSoloSongSelect so it inherits the official SongSelect UI tree.");
-            Assert.That(target, Is.InstanceOf<SoloSongSelect>(),
-                "BmsSoloSongSelect must extend SoloSongSelect — that's how it reuses standard mod overlay / footer / wedges.");
-            Assert.That(target, Is.InstanceOf<Screens.Select.SongSelect>(),
-                "BmsSoloSongSelect must extend SongSelect — that's how the official carousel + filter pipeline is reused.");
+            Assert.That(target, Is.InstanceOf<BmsBmsSongSelect>(),
+                "Main-menu BMS button must push the BMS-owned song select.");
+            Assert.That(target, Is.Not.InstanceOf<osu.Game.Screens.Select.SongSelect>(),
+                "The BMS song select must stay independent of osu.Game's shared SongSelect.");
         }
 
         private static FieldInfo? walkHierarchy(Type? type, string name)

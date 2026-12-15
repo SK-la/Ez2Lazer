@@ -10,6 +10,7 @@ using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Replays;
 using osu.Game.Rulesets.Mania.Mods;
 using osu.Game.Rulesets.Mania.Replays;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Utils;
 
 namespace osu.Game.Rulesets.BMS.Tests
@@ -42,7 +43,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             var beatmap = new BMSBeatmap();
             beatmap.HitObjects.Add(new BMSNote { Column = 0, StartTime = 1000 });
 
-            var replay = new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<osu.Game.Rulesets.Mods.Mod>()).Replay;
+            var replay = new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<Mod>()).Replay;
 
             Assert.That(replay.Frames, Is.Not.Empty);
             Assert.That(replay.Frames.All(f => f is ManiaReplayFrame), Is.True);
@@ -54,7 +55,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             var beatmap = new BMSBeatmap();
             beatmap.HitObjects.Add(new BMSNote { Column = 1, StartTime = 500 });
 
-            Assert.DoesNotThrow(() => new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<osu.Game.Rulesets.Mods.Mod>()));
+            Assert.DoesNotThrow(() => new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<Mod>()));
         }
 
         [Test]
@@ -65,7 +66,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             BmsRuntimeAudioContext.PreferNativeAutoplayReplay = true;
 
-            var replay = new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<osu.Game.Rulesets.Mods.Mod>()).Replay;
+            var replay = new BMSModAutoplay().CreateReplayData(beatmap, Array.Empty<Mod>()).Replay;
 
             Assert.That(replay.Frames, Is.Not.Empty);
             Assert.That(replay.Frames.All(f => f is BMSReplayFrame), Is.True);

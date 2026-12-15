@@ -119,7 +119,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 var manager = new BMSBeatmapManager(storagePath);
                 manager.LoadCache();
 
-                string realmHash = BmsPathKeys.ComputeRealmFileHash(chartPath);
+                string realmHash = BmsContentHash.ComputeFile(chartPath).PreferredScoreHash;
                 var set = new BeatmapSetInfo
                 {
                     ID = identity.SetId,
@@ -132,7 +132,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 var beatmap = new BeatmapInfo
                 {
                     ID = identity.BeatmapId,
-                    Hash = realmHash,
+                    Hash = BmsContentHash.ComputeFile(chartPath).PreferredScoreHash,
                     MD5Hash = identity.PathKey,
                     BeatmapSet = set,
                 };

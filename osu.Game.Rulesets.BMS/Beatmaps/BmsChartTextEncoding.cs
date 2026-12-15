@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps.ExternalLibraries;
+using osu.Game.IO;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -50,7 +51,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Tries to decode an in-flight chart stream, falling back to the reader's own lines when the
         /// underlying stream is unreachable (e.g. non-seekable).
         /// </summary>
-        public static IEnumerable<string> ReadLines(IO.LineBufferedReader reader)
+        public static IEnumerable<string> ReadLines(LineBufferedReader reader)
         {
             if (LegacyChartStreamDecode.TryDecode(reader, out LegacyChartStreamDecode.Result result))
                 return SplitLines(result.Text);

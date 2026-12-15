@@ -104,5 +104,83 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(columns, Is.EqualTo(12));
         }
+
+        [Test]
+        public void TestChannel01BgmBeforeWaveDefinitionIsResolvedAndMarkedPrimary()
+        {
+            const string chart = """
+                                 #TITLE Channel 01 BGM
+                                 #00101:01
+                                 #WAV01 long-floor.ogg
+                                 #00101:0001
+                                 #00111:01
+                                 """;
+
+            BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
+
+            Assert.That(beatmap.BackgroundSoundEvents, Has.Count.EqualTo(2));
+            Assert.That(beatmap.BackgroundSoundEvents.Select(evt => evt.Filename), Is.All.EqualTo("long-floor.ogg"));
+            Assert.That(beatmap.BackgroundSoundEvents.All(evt => evt.IsPrimaryBgm), Is.True);
+        }
+
+        [Test]
+        public void TestChannel01IsBackgroundButNoteChannelsAreNot()
+        {
+            const string chart = """
+                                 #TITLE Channel filter
+                                 #WAV01 long-floor.ogg
+                                 #00101:01
+                                 #00111:01
+                                 """;
+
+            BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
+
+            Assert.That(beatmap.BackgroundSoundEvents, Has.Count.EqualTo(1));
+            Assert.That(beatmap.BackgroundSoundEvents[0].Filename, Is.EqualTo("long-floor.ogg"));
+            Assert.That(beatmap.BackgroundSoundEvents[0].IsPrimaryBgm, Is.True);
+            Assert.That(beatmap.HitObjects, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void TestDecodeDp14K2SChartProducesSixteenLanes()
+        {
+            const string bms = """
+                               #TITLE DP 14K2S
+                               #PLAYER 2
+                               #WAV01 hit.wav
+                               #00111:01
+                               #00112:01
+                               #00113:01
+                               #00114:01
+                               #00115:01
+                               #00118:01
+                               #00119:01
+                               #00116:01
+                               #00121:01
+                               #00122:01
+                               #00123:01
+                               #00124:01
+                               #00125:01
+                               #00128:01
+                               #00129:01
+                               #00126:01
+                               """;
+
+            var decoder = new BMSBeatmapDecoder();
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(bms));
+            using var reader = new LineBufferedReader(stream);
+
+            var beatmap = decoder.Decode(reader);
+            BMSHitObject[] notes = beatmap.HitObjects.OfType<BMSHitObject>().ToArray();
+
+            Assert.That(beatmap.Difficulty.CircleSize, Is.EqualTo(16), "decoder totalKeys must include both decks' lanes");
+            Assert.That(notes.Select(h => h.Column).Distinct().OrderBy(c => c), Is.EqualTo(Enumerable.Range(0, 16)));
+            Assert.That(notes.Where(h => h.IsScratch).Select(h => h.Column).Distinct().OrderBy(c => c), Is.EqualTo(new[] { 0, 15 }),
+                "1P scratch is leftmost and 2P scratch is the far-right DP lane");
+
+            var layout = BMSStageLayout.FromBeatmap(beatmap);
+            Assert.That(layout.TotalColumns, Is.EqualTo(16));
+            Assert.That(layout.ScratchColumnIndices, Is.EqualTo(new[] { 0, 15 }));
+        }
     }
 }

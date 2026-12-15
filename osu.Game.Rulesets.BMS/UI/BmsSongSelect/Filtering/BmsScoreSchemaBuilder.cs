@@ -76,7 +76,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
                     : pathKey;
                 string md5 = !string.IsNullOrEmpty(chart.ContentMd5)
                     ? chart.ContentMd5
-                    : (pathKey.Length >= 32 ? pathKey[..32] : pathKey);
+                    : pathKey.Length >= 32
+                        ? pathKey[..32]
+                        : pathKey;
 
                 replaceOrAdd(songs, songIndices, sha256, new BmsSongRow(
                     md5,

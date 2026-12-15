@@ -10,6 +10,7 @@ using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
@@ -37,7 +38,7 @@ namespace osu.Game.Rulesets.BMS.UI
         [Resolved(canBeNull: true)]
         private BmsLampStore? lampStore { get; set; }
 
-        public BmsReplayPlayer(Func<IBeatmap, IReadOnlyList<osu.Game.Rulesets.Mods.Mod>, Score> createScore)
+        public BmsReplayPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore)
             : base(createScore, new PlayerConfiguration
             {
                 AllowPause = false,
@@ -75,6 +76,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             var stats = score.ScoreInfo.Statistics;
+
             int get(HitResult r) => stats.GetValueOrDefault(r, 0);
 
             int perfect = get(HitResult.Perfect);

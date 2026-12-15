@@ -27,6 +27,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private readonly string bmsFilePath;
         private readonly AudioManager audioManager;
         private readonly BMSChartCache? chartCache;
+        private readonly IBmsChartResourceProvider? resourceProvider;
 
         /// <summary>
         /// Per-instance texture store rooted at <see cref="FolderPath"/>. Each chart owns its own cache so
@@ -47,15 +48,22 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>
         /// Prepares external folder samples before preview or gameplay (no IO after this).
         /// </summary>
+        /// <remarks>
+        /// The background BGM timeline is installed even when keysound preloading is disabled: it is
+        /// plain chart metadata, and without it <see cref="UI.BmsPlayer"/>-driven BGM stays silent while
+        /// note keysounds still resolve lazily through the skin.
+        /// </remarks>
         public void PrepareAudio(bool preloadKeysounds = true)
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath);
-
-            if (!preloadKeysounds || KeysoundManager.IsPrepared)
-                return;
+            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
 
             if (Beatmap is BMSBeatmap bmsBeatmap)
-                KeysoundManager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
+            {
+                if (preloadKeysounds)
+                    KeysoundManager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
+                else
+                    KeysoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
+            }
 
             BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
         }
@@ -78,14 +86,39 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             IRenderer? renderer = null,
             BMSChartCache? chartCache = null,
             BeatmapInfo? beatmapInfoOverride = null)
+            : this(bmsFilePath, audioManager, renderer, chartCache, beatmapInfoOverride, null, null)
+        {
+        }
+
+        public BMSWorkingBeatmap(
+            string bmsFilePath,
+            AudioManager audioManager,
+            IRenderer? renderer,
+            BMSChartCache? chartCache,
+            BeatmapInfo? beatmapInfoOverride,
+            IBmsChartResourceProvider? resourceProvider,
+            string? chartDescription)
             : base(beatmapInfoOverride ?? createBeatmapInfo(bmsFilePath, chartCache), audioManager)
         {
             this.bmsFilePath = bmsFilePath;
             FolderPath = Path.GetDirectoryName(bmsFilePath) ?? string.Empty;
             this.audioManager = audioManager;
             this.chartCache = chartCache;
+            this.resourceProvider = resourceProvider;
 
-            if (renderer != null && Directory.Exists(FolderPath))
+            if (chartDescription != null)
+            {
+                BeatmapInfo.Metadata.Title = chartDescription;
+                BeatmapInfo.Metadata.Artist = "Backbeat";
+                BeatmapInfo.DifficultyName = Path.GetFileNameWithoutExtension(bmsFilePath);
+            }
+
+            if (renderer != null && resourceProvider != null)
+            {
+                var loader = new TextureLoaderStore(new BmsProviderResourceStore(resourceProvider));
+                localBackgroundStore = new LargeTextureStore(renderer, loader);
+            }
+            else if (renderer != null && Directory.Exists(FolderPath))
             {
                 // Build a per-chart store rather than calling textures.AddTextureSource on the shared
                 // global TextureStore. The global cache keys by filename only, so multiple BMS folders
@@ -135,7 +168,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 BPM = chartCache?.Bpm ?? 0,
                 Length = chartCache?.Duration ?? 0,
                 MD5Hash = chartCache?.Md5Hash ?? string.Empty,
-                Hash = chartCache?.Md5Hash ?? string.Empty,
+                Hash = File.Exists(bmsFilePath) ? BmsContentHash.ComputeFile(bmsFilePath).PreferredScoreHash : chartCache?.Md5Hash ?? string.Empty,
                 TotalObjectCount = chartCache?.TotalNotes ?? -1,
                 EndTimeObjectCount = chartCache?.TotalNotes ?? -1,
                 BeatmapSet = new BeatmapSetInfo
@@ -220,6 +253,17 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return null;
         }
 
+        private string? resolveBackgroundFile(string? declaredFile)
+        {
+            if (resourceProvider == null)
+                return ResolveBackgroundFile(FolderPath, declaredFile);
+
+            if (!string.IsNullOrWhiteSpace(declaredFile))
+                return declaredFile.Trim().Replace('\\', '/');
+
+            return null;
+        }
+
         protected override IBeatmap GetBeatmap()
         {
             if (cachedBeatmap != null)
@@ -227,7 +271,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             try
             {
-                using var stream = File.OpenRead(bmsFilePath);
+                using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
                 var decoder = new BMSBeatmapDecoder();
                 var result = decoder.Decode(reader);
@@ -263,20 +307,32 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public override Texture? GetBackground()
         {
+            string? backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
+
+            if (resourceProvider != null)
+            {
+                if (string.IsNullOrEmpty(backgroundFile))
+                {
+                    _ = GetBeatmap();
+                    backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
+                }
+
+                if (string.IsNullOrWhiteSpace(backgroundFile))
+                    return null;
+
+                return localBackgroundStore?.Get(backgroundFile.Trim().Replace('\\', '/'));
+            }
+
             if (localBackgroundStore == null)
                 return null;
 
-            // GetBackground() may run before GetBeatmap() has populated Metadata.BackgroundFile from the parsed
-            // chart, so eagerly trigger one chart parse to learn the actual filename.
-            string? backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
-
-            if (string.IsNullOrEmpty(backgroundFile))
+            // GetBackground may run before chart metadata has been parsed.
             {
                 _ = GetBeatmap();
                 backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
             }
 
-            backgroundFile = ResolveBackgroundFile(FolderPath, backgroundFile);
+            backgroundFile = resolveBackgroundFile(backgroundFile);
 
             if (string.IsNullOrEmpty(backgroundFile))
                 return null;
@@ -322,13 +378,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override ISkin GetSkin()
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath);
+            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
             return new BMSSkin(KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath)
         {
-            // Try to load from the BMS folder
+            if (resourceProvider != null)
+                return resourceProvider.OpenStream(storagePath);
+
             string fullPath = Path.Combine(FolderPath, storagePath);
             if (File.Exists(fullPath))
                 return File.OpenRead(fullPath);

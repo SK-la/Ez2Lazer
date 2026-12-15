@@ -64,14 +64,18 @@ namespace osu.Game.Rulesets.BMS
             ManiaBeatmap maniaBeatmap = beatmap as ManiaBeatmap ?? ManiaConvertedWorkingBeatmap.ConvertToManiaBeatmap(beatmap);
             var maniaDrawableRuleset = new ManiaRuleset().CreateDrawableRulesetWith(maniaBeatmap, mods);
 
-            attachBmsRuntimeComponents(maniaDrawableRuleset, beatmap);
+            attachBmsRuntimeComponents(maniaDrawableRuleset);
 
             return maniaDrawableRuleset;
         }
 
-        private static void attachBmsRuntimeComponents(DrawableRuleset drawableRuleset, IBeatmap beatmap)
+        private static void attachBmsRuntimeComponents(DrawableRuleset drawableRuleset)
         {
             drawableRuleset.Overlays.Add(new BmsRuntimeAudioRegistrar());
+
+            // The standard osu! Player route does not construct BmsPlayer, so nothing would dispatch the
+            // chart's non-note BGM. The driver no-ops on the BMS song-select route (BmsPlayer owns it).
+            drawableRuleset.Overlays.Add(new BmsBackgroundSoundDriver());
         }
 
         public override ScoreProcessor CreateScoreProcessor() => new BMSScoreProcessor();

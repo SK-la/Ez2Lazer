@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.IO;
 using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
@@ -47,7 +48,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
                 Guid.NewGuid(),
                 Guid.NewGuid(),
                 fileName,
-                System.IO.Path.Combine(folder, fileName),
+                Path.Combine(folder, fileName),
                 folder,
                 fileName,
                 title,

@@ -72,6 +72,30 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestSetMatches_false_when_content_hash_changes()
+        {
+            var ruleset = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            Guid beatmapId = Guid.NewGuid();
+            string chartPath = Path.Combine(content_root, "charts", "chart.bme");
+            var sourceMap = new Dictionary<Guid, BMSSourceReference>
+            {
+                [beatmapId] = new BMSSourceReference
+                {
+                    BeatmapId = beatmapId,
+                    FolderPath = content_root,
+                    ChartPath = chartPath,
+                    Md5Hash = BmsPathKeys.ComputeChartPathKey(chartPath),
+                },
+            };
+
+            var targetSet = buildVirtualSet(ruleset, beatmapId, chartPath);
+            var existingSet = buildSyncedSet(ruleset, beatmapId, chartPath, "charts/chart.bme");
+            existingSet.Beatmaps[0].Hash = "different-content-hash";
+
+            Assert.That(BMSOsuLibrarySynchronizer.SetMatchesForTesting(existingSet, targetSet, sourceMap), Is.False);
+        }
+
+        [Test]
         public void TestPersistedSongSelectBaseline_roundtrip_preserves_analytics_fields()
         {
             var ruleset = new RulesetInfo { ShortName = "bms", Name = "BMS" };
@@ -108,9 +132,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                 StarRating = 4.56,
                 PerformancePoints = 123.45,
                 BPM = 120,
+                EzRatingData =
+                {
+                    SunnySR = 6.21,
+                },
             };
 
-            existing.EzRatingData.SunnySR = 6.21;
             BeatmapMetadata metadata = existing.Metadata;
             BeatmapDifficulty difficulty = existing.Difficulty;
             var target = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata())
@@ -173,7 +200,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private static BeatmapSetInfo buildVirtualSet(RulesetInfo ruleset, Guid beatmapId, string chartPath)
         {
-            string realmHash = BmsPathKeys.ComputeRealmFileHash(chartPath);
+            string chartHash = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chartPath)).PreferredScoreHash;
             string pathKey = BmsPathKeys.ComputeChartPathKey(chartPath);
 
             var set = new BeatmapSetInfo
@@ -185,7 +212,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata())
             {
                 ID = beatmapId,
-                Hash = realmHash,
+                Hash = chartHash,
                 MD5Hash = pathKey,
                 DifficultyName = "Normal",
                 BeatmapSet = set,
@@ -196,7 +223,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private static BeatmapSetInfo buildSyncedSet(RulesetInfo ruleset, Guid beatmapId, string chartPath, string relativeFilename)
         {
-            string realmHash = BmsPathKeys.ComputeRealmFileHash(chartPath);
+            string chartHash = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chartPath)).PreferredScoreHash;
             string pathKey = BmsPathKeys.ComputeChartPathKey(chartPath);
 
             var set = new BeatmapSetInfo
@@ -207,12 +234,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                 HostingKind = BeatmapSetHostingKind.External,
             };
 
-            set.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = realmHash }, relativeFilename));
+            set.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = chartHash }, relativeFilename));
 
             set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata())
             {
                 ID = beatmapId,
-                Hash = realmHash,
+                Hash = chartHash,
                 MD5Hash = pathKey,
                 DifficultyName = "Normal",
                 BeatmapSet = set,

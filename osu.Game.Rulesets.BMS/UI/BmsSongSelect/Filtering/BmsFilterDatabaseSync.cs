@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
     public sealed class BmsFilterDatabaseSync
     {
         private readonly string databasePath;
-        private readonly object writeLock = new object();
+        private readonly Lock writeLock = new Lock();
 
         public BmsFilterDatabaseSync(string databasePath)
         {
@@ -54,7 +54,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 
                 const int page_size = 256;
 
-                for (int offset = 0; ; offset += page_size)
+                for (int offset = 0;; offset += page_size)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     IReadOnlyList<BMSChartCache> charts = beatmapManager.GetChartPage(offset, page_size);

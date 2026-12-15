@@ -1084,7 +1084,8 @@ ON CONFLICT(chart_path) DO UPDATE SET
 
             if (!string.IsNullOrWhiteSpace(query.SearchText))
             {
-                where.Add("(title LIKE $search ESCAPE '\\' OR sub_title LIKE $search ESCAPE '\\' OR artist LIKE $search ESCAPE '\\' OR sub_artist LIKE $search ESCAPE '\\' OR genre LIKE $search ESCAPE '\\' OR file_name LIKE $search ESCAPE '\\')");
+                where.Add(
+                    "(title LIKE $search ESCAPE '\\' OR sub_title LIKE $search ESCAPE '\\' OR artist LIKE $search ESCAPE '\\' OR sub_artist LIKE $search ESCAPE '\\' OR genre LIKE $search ESCAPE '\\' OR file_name LIKE $search ESCAPE '\\')");
                 command.Parameters.AddWithValue("$search", $"%{escapeLike(query.SearchText)}%");
             }
 

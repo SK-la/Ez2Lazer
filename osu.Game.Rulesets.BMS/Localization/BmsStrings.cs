@@ -9,11 +9,19 @@ namespace osu.Game.Rulesets.BMS.Localization
     {
         #region Settings
 
-        public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT = new BmsLocalizationManager.BmsLocalisableString("标准 BMS 选歌（Carousel）", "Standard BMS song select (Carousel)");
+        public static readonly LocalisableString SETTINGS_OPEN_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("打开 Backbeat 曲库（测试）", "Open Backbeat library (test)");
+        public static readonly LocalisableString BACKBEAT_TITLE = new BmsLocalizationManager.BmsLocalisableString("Backbeat BMS 曲库", "Backbeat BMS library");
+        public static readonly LocalisableString BACKBEAT_PREVIOUS = new BmsLocalizationManager.BmsLocalisableString("上一页", "Previous page");
+        public static readonly LocalisableString BACKBEAT_NEXT = new BmsLocalizationManager.BmsLocalisableString("下一页", "Next page");
+        public static readonly LocalisableString BACKBEAT_SDK_COMMIT = new BmsLocalizationManager.BmsLocalisableString("SDK", "SDK");
+        public static readonly LocalisableString BACKBEAT_RESULT_COUNT = new BmsLocalizationManager.BmsLocalisableString("本页谱面", "Charts on page");
+        public static readonly LocalisableString BACKBEAT_OFFSET = new BmsLocalizationManager.BmsLocalisableString("偏移", "Offset");
 
-        public static readonly LocalisableString SETTINGS_OPEN_RAJA_SONG_SELECT = new BmsLocalizationManager.BmsLocalisableString("BMS 专用选歌（表 / Qwilight 布局）", "BMS song select (tables / Qwilight layout)");
+        public static readonly LocalisableString SETTINGS_OPEN_RAJA_SONG_SELECT =
+            new BmsLocalizationManager.BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
 
-        public static readonly LocalisableString SETTINGS_OPEN_TABLES_FOLDER = new BmsLocalizationManager.BmsLocalisableString("打开难度表目录 (EzBMS/tables)", "Open difficulty tables folder (EzBMS/tables)");
+        public static readonly LocalisableString SETTINGS_OPEN_TABLES_FOLDER =
+            new BmsLocalizationManager.BmsLocalisableString("打开难度表目录 (EzBMS/tables)", "Open difficulty tables folder (EzBMS/tables)");
 
         public static readonly LocalisableString SETTINGS_SYNC_BUILTIN_TABLES =
             new BmsLocalizationManager.BmsLocalisableString("同步内置难度表", "Sync built-in difficulty tables");
@@ -24,9 +32,42 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_BUILD_ANALYTICS_DATABASE = new BmsLocalizationManager.BmsLocalisableString("构建 BMS 分析库", "Build BMS analytics database");
 
-        public static readonly LocalisableString SETTINGS_OPEN_PATH_WIZARD = new BmsLocalizationManager.BmsLocalisableString("打开 BMS 曲库设置向导", "Open BMS library path wizard");
+        public static readonly LocalisableString SETTINGS_OPEN_PATH_WIZARD = new BmsLocalizationManager.BmsLocalisableString("打开 BMS 曲库设置向导", "Open BMS library setup wizard");
 
         public static readonly LocalisableString SETTINGS_AUTO_PRELOAD_KEYSOUNDS = new BmsLocalizationManager.BmsLocalisableString("自动预加载 Key-sound", "Auto-preload key sounds");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("启动 Backbeat 曲库", "Start Backbeat library");
+
+        public static readonly LocalisableString SETTINGS_BACKBEAT_LIBRARY_HINT = new BmsLocalizationManager.BmsLocalisableString(
+            "启用后，BMS 选歌里的「Backbeat」来源可浏览已安装的 Backbeat BMS 谱面。只读取 Backbeat 曲库，不复制谱面和素材；关闭时隐藏该来源并移除已同步的曲目。",
+            "When enabled, the Backbeat source in BMS song select lists installed Backbeat BMS charts. Backbeat is read-only; charts and assets are not copied. Disabling hides the source and removes the synced charts.");
+
+        public static readonly LocalisableString SETTINGS_REFRESH_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("刷新 Backbeat 曲库", "Refresh Backbeat library");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_SYNCING = new BmsLocalizationManager.BmsLocalisableString("正在同步 Backbeat 曲库...", "Syncing Backbeat library...");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_SYNC_COMPLETE = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库同步完成", "Backbeat library sync complete");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_ENABLE_FIRST = new BmsLocalizationManager.BmsLocalisableString("请先启动 Backbeat 曲库", "Start the Backbeat library before refreshing");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库：", "Backbeat library:");
+        public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND = new BmsLocalizationManager.BmsLocalisableString("未发现可用数据库", "No database found");
+
+        public static readonly LocalisableString SETTINGS_BACKBEAT_DATABASE_INVALID =
+            new BmsLocalizationManager.BmsLocalisableString("所选文件不是有效的 backbeat.db", "The selected file is not a valid backbeat.db");
+
+        public static readonly LocalisableString SETTINGS_BACKBEAT_FILE_SELECTOR_UNAVAILABLE =
+            new BmsLocalizationManager.BmsLocalisableString("当前环境无法打开文件选择器", "The file selector is unavailable on this system");
+
+        public static string Settings_BackbeatSynced(int count) => backbeat_synced_template.Format(count);
+
+        public static string Settings_BackbeatSyncFailed(string message) => backbeat_sync_failed_template.Format(message);
+
+        public static string Settings_BackbeatDisabled() => backbeat_disabled_template.Format();
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString backbeat_synced_template =
+            new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库：{0} 张谱面已同步", "Backbeat library: {0} charts synced");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString backbeat_sync_failed_template =
+            new BmsLocalizationManager.BmsLocalisableString("Backbeat 同步失败：{0}", "Backbeat sync failed: {0}");
+
+        private static readonly BmsLocalizationManager.BmsLocalisableString backbeat_disabled_template =
+            new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库已关闭", "Backbeat library disabled");
 
         public static readonly LocalisableString SETTINGS_KEY_SOUND_VOLUME = new BmsLocalizationManager.BmsLocalisableString("Key-sound 音量", "Key sound volume");
 
@@ -374,7 +415,8 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static string Loader_LaunchFailed(string message) => loader_launch_failed_template.Format(message);
 
-        private static readonly BmsLocalizationManager.BmsLocalisableString loader_load_complete_template = new BmsLocalizationManager.BmsLocalisableString("加载完成! {0} 个音符", "Load complete! {0} notes");
+        private static readonly BmsLocalizationManager.BmsLocalisableString
+            loader_load_complete_template = new BmsLocalizationManager.BmsLocalisableString("加载完成! {0} 个音符", "Load complete! {0} notes");
 
         private static readonly BmsLocalizationManager.BmsLocalisableString loader_load_error_template = new BmsLocalizationManager.BmsLocalisableString("加载失败: {0}", "Load failed: {0}");
 
