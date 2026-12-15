@@ -90,10 +90,10 @@ namespace osu.Game.Tests.NonVisual
             using var storage = new TemporaryNativeStorage("ez-atmosphere-config-missing");
             AtmosphereConfig atmosphere = new EzConfigStore(storage).Atmosphere;
 
-            Assert.That(atmosphere.BackgroundEffect.Value, Is.EqualTo(AtmosphereEffect.None));
+            Assert.That(atmosphere.BackgroundEffect.Value, Is.EqualTo(AtmosphereEffect.RisingParticles));
             Assert.That(atmosphere.BackgroundIntensity.Value, Is.EqualTo(1));
             Assert.That(atmosphere.MainMenuAtmosphereEnabled.Value, Is.True);
-            Assert.That(atmosphere.PlayfieldEffect.Value, Is.EqualTo(AtmosphereEffect.None));
+            Assert.That(atmosphere.PlayfieldEffect.Value, Is.EqualTo(AtmosphereEffect.RisingParticles));
             Assert.That(atmosphere.RisingParticlesDensity.Value, Is.EqualTo(0.35));
             Assert.That(atmosphere.FirefliesDensity.Value, Is.EqualTo(0.15));
             Assert.That(atmosphere.RainOnWaterDensity.Value, Is.EqualTo(0.35));
