@@ -18,7 +18,8 @@ namespace osu.Game.Rulesets.Mania.Mods
 
         public void ApplyToBeatmapConverter(IBeatmapConverter beatmapConverter)
         {
-            var mbc = (ManiaBeatmapConverter)beatmapConverter;
+            if (beatmapConverter is not ManiaBeatmapConverter mbc)
+                return;
 
             // Although this can work, for now let's not allow keymods for mania-specific beatmaps
             if (mbc.IsForCurrentRuleset)

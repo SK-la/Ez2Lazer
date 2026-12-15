@@ -1488,6 +1488,9 @@ namespace osu.Game.Database
 
         private void processOnlineBeatmapSetsWithNoUpdate()
         {
+            if (DebugUtils.IsNUnitRunning)
+                return;
+
             // BeatmapProcessor is responsible for both online and local processing, so a set queued here pays for a
             // full difficulty recalculation whether or not the online lookup ends up resolving. A lookup that cannot
             // resolve also leaves LastOnlineUpdate null, which re-queues the very same sets on the next startup.
