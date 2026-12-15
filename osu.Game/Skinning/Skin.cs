@@ -311,7 +311,7 @@ namespace osu.Game.Skinning
             try
             {
                 // First attempt to deserialise using the new SkinLayoutInfo format
-                layout = JsonConvert.DeserializeObject<SkinLayoutInfo>(jsonContent);
+                layout = SkinLayoutInfo.Deserialize(jsonContent);
             }
             catch (Exception ex)
             {
@@ -323,7 +323,7 @@ namespace osu.Game.Skinning
             {
                 try
                 {
-                    var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent)?.ToArray();
+                    var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent)?.Where(d => d != null).ToArray();
 
                     if (deserializedContent != null)
                     {

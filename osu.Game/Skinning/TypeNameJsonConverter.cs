@@ -30,7 +30,7 @@ namespace osu.Game.Skinning
             if (reader.Value is not string typeName || string.IsNullOrEmpty(typeName))
                 throw new JsonSerializationException($"Expected a type name, got {reader.TokenType}.");
 
-            Type? resolved = tryResolve(typeName) ?? tryResolve(withoutAssemblyMetadata(typeName));
+            Type? resolved = Resolve(typeName);
 
             // 解析不到就返回 null：让调用方丢掉这一个组件，而不是让整个布局解析失败被清空。
             if (resolved == null)
@@ -49,6 +49,8 @@ namespace osu.Game.Skinning
 
             writer.WriteValue(withoutAssemblyMetadata(type.AssemblyQualifiedName ?? type.FullName ?? type.Name));
         }
+
+        internal static Type? Resolve(string typeName) => tryResolve(typeName) ?? tryResolve(withoutAssemblyMetadata(typeName));
 
         private static Type? tryResolve(string typeName)
         {

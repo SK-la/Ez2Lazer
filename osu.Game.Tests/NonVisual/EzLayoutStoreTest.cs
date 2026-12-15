@@ -17,6 +17,17 @@ namespace osu.Game.Tests.NonVisual
     public class EzLayoutStoreTest
     {
         [Test]
+        public void TestUnknownTypesAreSkippedWithoutViolatingComponentTypeContract()
+        {
+            const string json = """{"Version":1,"DrawableInfo":{"global":[{"Type":"Missing.Component, Missing.Assembly"},{"Type":"osu.Game.Skinning.Components.BoxElement, osu.Game"}]}}""";
+            var layout = SkinLayoutInfo.Deserialize(json);
+
+            Assert.That(layout.TryGetDrawableInfo(null, out var components), Is.True);
+            Assert.That(components, Has.Length.EqualTo(1));
+            Assert.That(components![0].Type, Is.EqualTo(typeof(BoxElement)));
+        }
+
+        [Test]
         public void TestSaveAndLoadRoundTrip()
         {
             string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));

@@ -50,8 +50,7 @@ namespace osu.Game.EzOsuGame.Edit
         {
             string json = File.ReadAllText(sourceFile);
 
-            var layout = JsonConvert.DeserializeObject<SkinLayoutInfo>(json, json_settings)
-                         ?? throw new InvalidDataException("Layout JSON was empty or invalid.");
+            var layout = SkinLayoutInfo.Deserialize(json, json_settings);
 
             skins.EnsureMutableSkin();
             var skin = skins.CurrentSkin.Value;
