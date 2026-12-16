@@ -45,11 +45,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestBundleDownloadRejectsIdMismatch()
         {
             const string json = "{\"filename\":\"x.bms\",\"assets\":{},\"desc\":\"x\",\"chart\":\"H4sIAAAAAAAC/8tIzcnJBwCGphA2BQAAAA==\"}";
-            using var handler = new FakeHandler(_ => json);
-            using var http = new HttpClient(handler);
-            using var client = new BackbeatHttpClient(http);
+            Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                using var handler = new FakeHandler(_ => json);
+                using var http = new HttpClient(handler);
+                using var client = new BackbeatHttpClient(http);
 
-            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadBundleAsync(new Uri("https://data.test/"), "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+                await client.DownloadBundleAsync(new Uri("https://data.test/"), "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").ConfigureAwait(false);
+            });
         }
 
         [Test]
@@ -59,13 +62,16 @@ namespace osu.Game.Rulesets.BMS.Tests
             string json = $$"""
                           {"filename":"broken.bms","assets":{},"desc":"Broken chart","chart":"{{invalidCompressedChart}}"}
                           """;
-            using var handler = new FakeHandler(_ => json);
-            using var http = new HttpClient(handler);
-            using var client = new BackbeatHttpClient(http);
+            Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                using var handler = new FakeHandler(_ => json);
+                using var http = new HttpClient(handler);
+                using var client = new BackbeatHttpClient(http);
 
-            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadBundleAsync(
-                new Uri("https://data.test/"),
-                "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+                await client.DownloadBundleAsync(
+                    new Uri("https://data.test/"),
+                    "b-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").ConfigureAwait(false);
+            });
         }
 
         [Test]
@@ -81,9 +87,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestAssetDownloadRejectsBadSha256()
         {
-            using var client = new BackbeatHttpClient(new HttpClient(new FakeHandler(_ => string.Empty, _ => new byte[] { 1, 2, 3 })));
-
-            Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAssetAsync(new Uri("https://data.test"), new string('a', 64)));
+            Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                using var client = new BackbeatHttpClient(new HttpClient(new FakeHandler(_ => string.Empty, _ => new byte[] { 1, 2, 3 })));
+                await client.DownloadAssetAsync(new Uri("https://data.test"), new string('a', 64)).ConfigureAwait(false);
+            });
         }
 
         [Test]

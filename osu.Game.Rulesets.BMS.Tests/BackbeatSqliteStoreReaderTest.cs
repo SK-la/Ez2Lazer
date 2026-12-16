@@ -141,8 +141,11 @@ namespace osu.Game.Rulesets.BMS.Tests
                 command.ExecuteNonQuery();
             }
 
-            using var reader = new BackbeatSqliteStoreReader(databasePath);
-            Assert.That(() => reader.TryOpenChart(bundle_id), Throws.TypeOf<InvalidDataException>());
+            Assert.That(() =>
+            {
+                using var reader = new BackbeatSqliteStoreReader(databasePath);
+                reader.TryOpenChart(bundle_id);
+            }, Throws.TypeOf<InvalidDataException>());
         }
 
         [Test]
@@ -156,8 +159,11 @@ namespace osu.Game.Rulesets.BMS.Tests
                 command.ExecuteNonQuery();
             }
 
-            using var reader = new BackbeatSqliteStoreReader(databasePath);
-            Assert.That(() => reader.TryOpenChart(bundle_id), Throws.TypeOf<InvalidDataException>());
+            Assert.That(() =>
+            {
+                using var reader = new BackbeatSqliteStoreReader(databasePath);
+                reader.TryOpenChart(bundle_id);
+            }, Throws.TypeOf<InvalidDataException>());
         }
 
         [Test]
@@ -172,9 +178,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestInvalidBundleIdIsRejected()
         {
-            using var reader = new BackbeatSqliteStoreReader(databasePath);
-
-            Assert.That(() => reader.TryOpenChart("../not-a-bundle"), Throws.TypeOf<ArgumentException>());
+            Assert.That(() =>
+            {
+                using var reader = new BackbeatSqliteStoreReader(databasePath);
+                reader.TryOpenChart("../not-a-bundle");
+            }, Throws.TypeOf<ArgumentException>());
         }
 
         private void createFixtureDatabase()
