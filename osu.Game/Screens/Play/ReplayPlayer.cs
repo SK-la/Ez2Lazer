@@ -22,7 +22,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Play.PlayerSettings;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Expanded;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Skinning;
@@ -173,11 +172,12 @@ namespace osu.Game.Screens.Play
             var results = EzResultsScreenFactory.Create(
                 score,
                 UseResultsV2.Value,
+                ResultsPageType,
                 canRetry: isAutoplayPlayback,
                 allowWatchingReplay: !isAutoplayPlayback);
 
-            if (!score.User.IsBot && results is not EzSoloResultsScreenV2)
-                results.StartAnimating();
+            if (!score.User.IsBot && results is SoloResultsScreenV2 v2 && results is not EzSoloResultsScreenV2)
+                v2.StartAnimating();
 
             return results;
         }

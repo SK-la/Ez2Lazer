@@ -15,7 +15,6 @@ using osu.Game.Online.Solo;
 using osu.Game.Scoring;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Screens.Play.Leaderboards;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 
 namespace osu.Game.Screens.Play
@@ -67,10 +66,10 @@ namespace osu.Game.Screens.Play
 
         protected override IOsuScreen CreateResults(ScoreInfo score)
         {
-            var results = EzResultsScreenFactory.Create(score, UseResultsV2.Value, canRetry: true, isLocalPlay: true);
+            var results = EzResultsScreenFactory.Create(score, UseResultsV2.Value, ResultsPageType, canRetry: true, isLocalPlay: true);
 
-            if (!score.User.IsBot && results is not EzSoloResultsScreenV2)
-                results.StartAnimating();
+            if (!score.User.IsBot && results is SoloResultsScreenV2 v2 && results is not EzSoloResultsScreenV2)
+                v2.StartAnimating();
 
             return results;
         }

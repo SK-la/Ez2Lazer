@@ -11,7 +11,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
-using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.MusicPlayer;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Screens.Ranking;
@@ -75,7 +74,7 @@ namespace osu.Game.EzOsuGame.Layout
         {
             get
             {
-                if (ResultsContainer?.LayoutFile != EzLayoutFiles.RESULTS_V2)
+                if (ResultsContainer?.ResultsPageType != EzResultsPageType.EzV2)
                     return null;
 
                 EzResultsV2Page[] pages = ResultsContainer.Components.OfType<EzResultsV2Page>().ToArray();
@@ -318,16 +317,15 @@ namespace osu.Game.EzOsuGame.Layout
         private void recreateResultsContainer(CompositeDrawable screen)
         {
             expireResultsContainer();
-            bool usesV2Layout = screen is EzSoloResultsScreenV2;
-            ResultsContainer = new EzLayoutContainer(Store, usesV2Layout ? EzLayoutFiles.RESULTS_V2 : EzLayoutFiles.RESULTS, null);
+            ResultsContainer = new EzLayoutContainer(Store, EzLayoutFiles.RESULTS, null);
             ResultsContainer.SetDependencyDonor(screen);
             ResultsContainer.OnComponentsLoaded += onResultsComponentsLoaded;
 
-            if (screen is EzSoloResultsScreenV2 ezResults)
+            if (screen is EzSoloResultsScreenV2 ezResults && ResultsContainer.ResultsPageType == EzResultsPageType.EzV2)
             {
                 resultsScreen = ezResults;
                 resultsScreen.SelectedEzPage.BindValueChanged(onResultsPageChanged);
-                resultsScrollContainer = new EzResultsV2ScrollContainer(ResultsContainer, ezResults.SelectedEzPage, ezResults.EzPagesVisible);
+                resultsScrollContainer = new EzResultsV2ScrollContainer(ResultsContainer, ezResults.SelectedEzPage, ezResults.EzPagesVisible, ResultsContainer.ResultsPageDirection);
                 AddInternal(resultsScrollContainer);
             }
             else
