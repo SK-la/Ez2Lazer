@@ -196,9 +196,6 @@ namespace osu.Game
         [Resolved]
         private FrameworkConfigManager frameworkConfig { get; set; }
 
-        [Resolved]
-        private EzConfigLayoutStore ezLayoutStore { get; set; } = null!;
-
         private DifficultyRecommender difficultyRecommender;
 
         [Cached]
@@ -957,7 +954,10 @@ namespace osu.Game
                         break;
 
                     case ScorePresentType.Results:
-                        screen.Push(EzResultsScreenFactory.Create(databasedScore.ScoreInfo, LocalConfig.Get<bool>(OsuSetting.UseResultsV2), ezLayoutStore.GetResultsPageType()));
+                        screen.Push(EzResultsScreenFactory.Create(
+                            databasedScore.ScoreInfo,
+                            LocalConfig.Get<bool>(OsuSetting.UseResultsV2),
+                            Dependencies.Get<EzConfigLayoutStore>().GetResultsPageType()));
                         break;
                 }
             }, validScreens: validScreens);
