@@ -78,6 +78,9 @@ namespace osu.Game.EzOsuGame.Startup
             if (!DebugUtils.IsDebugBuild)
                 return;
 
+            if (!force_trace && !EzStartupTuning.EnableStartupTrace)
+                return;
+
             write(message);
         }
 
