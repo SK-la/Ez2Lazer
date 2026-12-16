@@ -90,8 +90,6 @@ using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
-using osu.Game.Screens.Ranking;
-using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
@@ -197,6 +195,9 @@ namespace osu.Game
 
         [Resolved]
         private FrameworkConfigManager frameworkConfig { get; set; }
+
+        [Resolved]
+        private EzConfigLayoutStore ezLayoutStore { get; set; } = null!;
 
         private DifficultyRecommender difficultyRecommender;
 
@@ -956,7 +957,7 @@ namespace osu.Game
                         break;
 
                     case ScorePresentType.Results:
-                        screen.Push(EzResultsScreenFactory.Create(databasedScore.ScoreInfo, LocalConfig.Get<bool>(OsuSetting.UseResultsV2)));
+                        screen.Push(EzResultsScreenFactory.Create(databasedScore.ScoreInfo, LocalConfig.Get<bool>(OsuSetting.UseResultsV2), ezLayoutStore.GetResultsPageType()));
                         break;
                 }
             }, validScreens: validScreens);

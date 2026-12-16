@@ -82,11 +82,15 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly IBindable<bool> pageVisible;
         private int? pendingPage;
 
-        public EzResultsV2ScrollContainer(EzLayoutContainer layoutContainer, Bindable<int> selectedPage, IBindable<bool> pageVisible)
+        public EzResultsPageDirection PageDirection { get; }
+
+        public EzResultsV2ScrollContainer(EzLayoutContainer layoutContainer, Bindable<int> selectedPage, IBindable<bool> pageVisible, EzResultsPageDirection pageDirection)
+            : base(pageDirection == EzResultsPageDirection.Horizontal ? Direction.Horizontal : Direction.Vertical)
         {
             this.layoutContainer = layoutContainer;
             this.selectedPage = selectedPage;
             this.pageVisible = pageVisible;
+            PageDirection = pageDirection;
 
             RelativeSizeAxes = Axes.Both;
             Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT };
@@ -121,7 +125,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (pageIndex < 0 || pageIndex >= pages.Length)
                 return false;
 
-            if (pages[pageIndex].DrawHeight <= 0 || DrawHeight <= 0)
+            if (pageSize <= 0 || (PageDirection == EzResultsPageDirection.Horizontal ? pages[pageIndex].DrawWidth : pages[pageIndex].DrawHeight) <= 0)
                 return false;
 
             pendingPage = null;
@@ -134,6 +138,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             base.Update();
 
             float pageHeight = Math.Max(0, DrawHeight - ScreenFooter.HEIGHT);
+            float pageWidth = DrawWidth;
 
             var pages = layoutContainer.Components.OfType<EzResultsV2Page>().ToArray();
 
@@ -141,25 +146,60 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 var page = pages[i];
 
+                page.RelativeSizeAxes = PageDirection == EzResultsPageDirection.Horizontal ? Axes.None : Axes.X;
+
                 if (page.Height != pageHeight)
                     page.Height = pageHeight;
 
-                float pageY = i * pageHeight;
+                if (PageDirection == EzResultsPageDirection.Horizontal)
+                {
+                    if (page.Width != pageWidth)
+                        page.Width = pageWidth;
 
-                if (page.Y != pageY)
-                    page.Y = pageY;
+                    float pageX = i * pageWidth;
+
+                    if (page.X != pageX)
+                        page.X = pageX;
+
+                    if (page.Y != 0)
+                        page.Y = 0;
+                }
+                else
+                {
+                    float pageY = i * pageHeight;
+
+                    if (page.X != 0)
+                        page.X = 0;
+
+                    if (page.Y != pageY)
+                        page.Y = pageY;
+                }
             }
+
+            if (pages.Length == 0)
+            {
+                pendingPage = null;
+
+                if (selectedPage.Value != 0)
+                    selectedPage.Value = 0;
+            }
+            else if (selectedPage.Value >= pages.Length)
+                selectedPage.Value = pages.Length - 1;
+            else if (selectedPage.Value < 0)
+                selectedPage.Value = 0;
 
             tryScrollToPendingPage();
 
-            if (pageHeight > 0)
+            if (pageSize > 0)
             {
-                int currentPage = (int)Math.Round(Current / pageHeight);
+                int currentPage = (int)Math.Round(Current / pageSize);
 
                 if (selectedPage.Value != currentPage)
                     selectedPage.Value = currentPage;
             }
         }
+
+        private float pageSize => PageDirection == EzResultsPageDirection.Horizontal ? DrawWidth : Math.Max(0, DrawHeight - ScreenFooter.HEIGHT);
 
         protected override void Dispose(bool isDisposing)
         {

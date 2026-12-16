@@ -21,8 +21,6 @@ namespace osu.Game.EzOsuGame.Layout
 
         public const string RESULTS = "Results.json";
 
-        public const string RESULTS_V2 = "ResultsV2.json";
-
         public const string MUSIC_PLAYER = "MusicPlayer.json";
 
         public static GlobalSkinnableContainerLookup? SkinLookup(string layoutFile, RulesetInfo? ruleset)
@@ -33,7 +31,6 @@ namespace osu.Game.EzOsuGame.Layout
                 MAIN_HUD => GlobalSkinnableContainers.MainHUDComponents,
                 PLAYFIELD => GlobalSkinnableContainers.Playfield,
                 RESULTS => GlobalSkinnableContainers.Results,
-                RESULTS_V2 => GlobalSkinnableContainers.Results,
                 MUSIC_PLAYER => GlobalSkinnableContainers.MusicPlayer,
                 _ => null,
             };

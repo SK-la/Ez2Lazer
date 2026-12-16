@@ -10,7 +10,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
-using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
@@ -524,7 +523,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         {
             get
             {
-                if (ActiveTarget is EzLayoutContainer { LayoutFile: EzLayoutFiles.RESULTS_V2 } && layoutLayer?.ActiveResultsPage is { } page)
+                if (ActiveTarget is EzLayoutContainer { ResultsPageType: EzResultsPageType.EzV2 } && layoutLayer?.ActiveResultsPage is { } page)
                     return page;
 
                 return ActiveTarget;
@@ -535,7 +534,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         {
             foreach (var target in EnumerateTargets())
             {
-                if (target is EzLayoutContainer { LayoutFile: EzLayoutFiles.RESULTS_V2 } && layoutLayer?.ActiveResultsPage is { } page)
+                if (target is EzLayoutContainer { ResultsPageType: EzResultsPageType.EzV2 } && layoutLayer?.ActiveResultsPage is { } page)
                     yield return page;
                 else
                     yield return target;

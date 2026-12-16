@@ -64,8 +64,6 @@ using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
-using osu.Game.Screens.RankingV2;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
 using osu.Game.Utils;
@@ -684,8 +682,8 @@ namespace osu.Game.Screens.Select
             bool storyboardCarriesMusic = ControlGlobalMusic && StoryboardSampleInfoExtensions.CarriesBackgroundMusicIn(beatmap);
 
             if (!ezPreviewManager.StartPreview(beatmap,
-                                               ignoreEnabled: storyboardCarriesMusic,
-                                               preserveCurrentTrackPosition: preserveCurrentTrackPosition)
+                    ignoreEnabled: storyboardCarriesMusic,
+                    preserveCurrentTrackPosition: preserveCurrentTrackPosition)
                 && keySoundPreview.Value == 0)
             {
                 ezPreviewManager.StopPreview();
@@ -883,6 +881,7 @@ namespace osu.Game.Screens.Select
                 // restart playback on returning to song select, regardless.
                 // not sure this should be a permanent thing (we may want to leave a user pause paused even on returning)
                 music.ResetTrackAdjustments();
+
                 if (music.Play(requestedByUser: true))
                 {
                     // Seeking a completed track can leave its reported running state ahead of the audio backend.
@@ -1616,7 +1615,7 @@ namespace osu.Game.Screens.Select
                     Debug.Assert(Beatmap.Value.BeatmapInfo.Equals(score.BeatmapInfo));
                     Debug.Assert(Ruleset.Value.Equals(score.Ruleset));
 
-                    this.Push(EzResultsScreenFactory.Create(score, configUseResultsV2.Value));
+                    this.Push(EzResultsScreenFactory.Create(score, configUseResultsV2.Value, ezLayoutLayer?.Store.GetResultsPageType() ?? EzResultsPageType.EzV2));
                     break;
 
                 case ScorePresentType.Gameplay:

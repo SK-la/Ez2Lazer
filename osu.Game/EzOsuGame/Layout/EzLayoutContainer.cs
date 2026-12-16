@@ -30,6 +30,10 @@ namespace osu.Game.EzOsuGame.Layout
 
         public RulesetInfo? Ruleset { get; }
 
+        public EzResultsPageType? ResultsPageType { get; }
+
+        public EzResultsPageDirection ResultsPageDirection { get; }
+
         public EzLayoutContainer(EzConfigLayoutStore store, string layoutFile, RulesetInfo? ruleset)
             : base(EzLayoutFiles.SkinLookup(layoutFile, ruleset)
                    ?? throw new ArgumentException($"Ez layout file {layoutFile} is not a skin area.", nameof(layoutFile)))
@@ -38,10 +42,18 @@ namespace osu.Game.EzOsuGame.Layout
             LayoutFile = layoutFile;
             Ruleset = ruleset;
 
-            if (layoutFile == EzLayoutFiles.RESULTS_V2)
+            if (layoutFile == EzLayoutFiles.RESULTS)
             {
-                RelativeSizeAxes = Axes.X;
-                AutoSizeAxes = Axes.Y;
+                ResultsPageType = store.GetResultsPageType();
+                ResultsPageDirection = store.GetResultsPageDirection();
+
+                if (ResultsPageType == EzResultsPageType.EzV2)
+                {
+                    RelativeSizeAxes = ResultsPageDirection == EzResultsPageDirection.Horizontal ? Axes.Y : Axes.X;
+                    AutoSizeAxes = ResultsPageDirection == EzResultsPageDirection.Horizontal ? Axes.X : Axes.Y;
+                }
+                else
+                    RelativeSizeAxes = Axes.Both;
             }
             else
                 RelativeSizeAxes = Axes.Both;
