@@ -9,11 +9,13 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.IO.Serialization;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets;
 using osu.Game.Skinning;
 
@@ -36,6 +38,8 @@ namespace osu.Game.EzOsuGame.Layout
         private readonly Storage gameStorage;
         private readonly Lock playfieldSaveLock = new Lock();
         private readonly Dictionary<string, SkinLayoutInfo> pendingLayouts = new Dictionary<string, SkinLayoutInfo>();
+        private readonly Dictionary<string, EzResultsPageType> pendingResultsPageTypes = new Dictionary<string, EzResultsPageType>();
+        private readonly Dictionary<string, EzResultsPageDirection> pendingResultsPageDirections = new Dictionary<string, EzResultsPageDirection>();
         private Storage storage = null!;
         private int lastPlayfieldSave;
         private bool suppressPlayfieldSave;
@@ -111,6 +115,17 @@ namespace osu.Game.EzOsuGame.Layout
 
             try
             {
+                if (layoutFile == EzLayoutFiles.RESULTS)
+                {
+                    var document = readResultsDocument();
+                    var pageType = EzResultsLayoutDocument.TryParsePageType(document.PageType, out var parsedPageType)
+                        ? parsedPageType
+                        : EzResultsPageType.EzV1;
+                    var layout = document.GetLayout(pageType) ?? new SkinLayoutInfo();
+                    layout.RemoveNullEntries();
+                    return layout;
+                }
+
                 return SkinLayoutInfo.Deserialize(json, json_settings);
             }
             catch (Exception ex)
@@ -124,14 +139,36 @@ namespace osu.Game.EzOsuGame.Layout
         /// Keeps the live container in the session cache. Does not write JSON until <see cref="FlushPending"/>.
         /// </summary>
         public void Capture(EzLayoutContainer container) =>
-            Capture(container.LayoutFile, container.Ruleset, ((ISerialisableDrawableContainer)container).CreateSerialisedInfo().ToArray());
+            Capture(container.LayoutFile, container.Ruleset, ((ISerialisableDrawableContainer)container).CreateSerialisedInfo().ToArray(), container.ResultsPageType, container.ResultsPageDirection);
 
-        public void Capture(string layoutFile, RulesetInfo? ruleset, SerialisedDrawableInfo[] components)
+        public void Capture(string layoutFile,
+                            RulesetInfo? ruleset,
+                            SerialisedDrawableInfo[] components,
+                            EzResultsPageType? resultsPageType = null,
+                            EzResultsPageDirection? resultsPageDirection = null)
         {
+            EzResultsPageType? capturedPageType = layoutFile == EzLayoutFiles.RESULTS ? resultsPageType ?? GetResultsPageType() : null;
+            EzResultsPageDirection? capturedPageDirection = layoutFile == EzLayoutFiles.RESULTS ? resultsPageDirection ?? GetResultsPageDirection() : null;
             var layout = Load(layoutFile);
             layout.Update(ruleset, components);
             pendingLayouts[layoutFile] = layout;
+
+            if (capturedPageType is EzResultsPageType pageType)
+                pendingResultsPageTypes[layoutFile] = pageType;
+
+            if (capturedPageDirection is EzResultsPageDirection pageDirection)
+                pendingResultsPageDirections[layoutFile] = pageDirection;
         }
+
+        public EzResultsPageType GetResultsPageType() =>
+            pendingResultsPageTypes.TryGetValue(EzLayoutFiles.RESULTS, out var pending)
+                ? pending
+                : getResultsPageType(readResultsDocument());
+
+        public EzResultsPageDirection GetResultsPageDirection() =>
+            pendingResultsPageDirections.TryGetValue(EzLayoutFiles.RESULTS, out var pending)
+                ? pending
+                : getResultsPageDirection(readResultsDocument());
 
         /// <summary>
         /// Whether any captured layout serialises differently from the on-disk JSON.
@@ -140,7 +177,7 @@ namespace osu.Game.EzOsuGame.Layout
         {
             foreach ((string file, SkinLayoutInfo layout) in pendingLayouts)
             {
-                string json = JsonConvert.SerializeObject(layout, json_settings);
+                string json = serializeLayout(file, layout, pendingResultsPageTypes.GetValueOrDefault(file), pendingResultsPageDirections.GetValueOrDefault(file));
 
                 if (readText(file) != json)
                     return true;
@@ -166,7 +203,7 @@ namespace osu.Game.EzOsuGame.Layout
                 if (!pendingLayouts.TryGetValue(file, out var layout))
                     continue;
 
-                string json = JsonConvert.SerializeObject(layout, json_settings);
+                string json = serializeLayout(file, layout, pendingResultsPageTypes.GetValueOrDefault(file), pendingResultsPageDirections.GetValueOrDefault(file));
 
                 if (readText(file) != json)
                 {
@@ -175,6 +212,8 @@ namespace osu.Game.EzOsuGame.Layout
                 }
 
                 pendingLayouts.Remove(file);
+                pendingResultsPageTypes.Remove(file);
+                pendingResultsPageDirections.Remove(file);
             }
 
             return written;
@@ -183,20 +222,34 @@ namespace osu.Game.EzOsuGame.Layout
         public void DiscardPending(string? layoutFile = null)
         {
             if (layoutFile == null)
+            {
                 pendingLayouts.Clear();
+                pendingResultsPageTypes.Clear();
+                pendingResultsPageDirections.Clear();
+            }
             else
+            {
                 pendingLayouts.Remove(layoutFile);
+                pendingResultsPageTypes.Remove(layoutFile);
+                pendingResultsPageDirections.Remove(layoutFile);
+            }
         }
 
-        public void Save(string layoutFile, SkinLayoutInfo layout)
+        public void Save(string layoutFile, SkinLayoutInfo layout, EzResultsPageType? resultsPageType = null, EzResultsPageDirection? resultsPageDirection = null)
         {
+            EzResultsPageType? savedPageType = layoutFile == EzLayoutFiles.RESULTS ? resultsPageType ?? GetResultsPageType() : null;
+            EzResultsPageDirection? savedPageDirection = layoutFile == EzLayoutFiles.RESULTS ? resultsPageDirection ?? GetResultsPageDirection() : null;
             pendingLayouts.Remove(layoutFile);
-            writeText(layoutFile, JsonConvert.SerializeObject(layout, json_settings));
+            pendingResultsPageTypes.Remove(layoutFile);
+            pendingResultsPageDirections.Remove(layoutFile);
+            writeText(layoutFile, serializeLayout(layoutFile, layout, savedPageType, savedPageDirection));
         }
 
         public void Reset(string layoutFile)
         {
             pendingLayouts.Remove(layoutFile);
+            pendingResultsPageTypes.Remove(layoutFile);
+            pendingResultsPageDirections.Remove(layoutFile);
 
             if (storage.Exists(layoutFile))
                 storage.Delete(layoutFile);
@@ -264,7 +317,9 @@ namespace osu.Game.EzOsuGame.Layout
             var layout = Load(layoutFile);
             layout.Reset(ruleset);
 
-            if (layout.DrawableInfo.Count == 0)
+            if (layoutFile == EzLayoutFiles.RESULTS && layout.DrawableInfo.Count == 0)
+                resetResultsLayout();
+            else if (layout.DrawableInfo.Count == 0)
                 Reset(layoutFile);
             else
                 Save(layoutFile, layout);
@@ -272,15 +327,29 @@ namespace osu.Game.EzOsuGame.Layout
 
         public Container CreateComponentsContainer(string layoutFile, RulesetInfo? ruleset)
         {
+            bool isResults = layoutFile == EzLayoutFiles.RESULTS;
+            EzResultsPageType pageType = isResults ? GetResultsPageType() : EzResultsPageType.EzV1;
+            EzResultsPageDirection pageDirection = isResults ? GetResultsPageDirection() : EzResultsPageDirection.Vertical;
+            bool isEzV2 = isResults && pageType == EzResultsPageType.EzV2;
+
+            if (isEzV2 && !hasResultsLayout(EzResultsPageType.EzV2))
+                return configureResultsContainer(EzResultsV2LayoutDefaults.CreateComponentsContainer(), pageDirection);
+
             var layout = Load(layoutFile);
 
             if (!layout.TryGetDrawableInfo(ruleset, out var drawableInfos) || drawableInfos.Length == 0)
             {
+                if (isEzV2)
+                    return createResultsContainer(pageDirection);
+
                 return new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                 };
             }
+
+            if (isEzV2)
+                return createResultsContainer(pageDirection, drawableInfos.Select(i => i.CreateInstance()));
 
             return new Container
             {
@@ -296,6 +365,127 @@ namespace osu.Game.EzOsuGame.Layout
         {
             string json = JsonConvert.SerializeObject(layout, json_settings);
             return SkinLayoutInfo.Deserialize(json, json_settings);
+        }
+
+        private static Container configureResultsContainer(Container container, EzResultsPageDirection pageDirection)
+        {
+            container.AutoSizeAxes = Axes.None;
+            container.RelativeSizeAxes = pageDirection == EzResultsPageDirection.Horizontal ? Axes.Y : Axes.X;
+            container.AutoSizeAxes = pageDirection == EzResultsPageDirection.Horizontal ? Axes.X : Axes.Y;
+            return container;
+        }
+
+        private static Container createResultsContainer(EzResultsPageDirection pageDirection, IEnumerable<Drawable>? children = null) =>
+            configureResultsContainer(new Container
+            {
+                ChildrenEnumerable = children ?? Enumerable.Empty<Drawable>(),
+            }, pageDirection);
+
+        private void resetResultsLayout()
+        {
+            EzResultsPageType pageType = GetResultsPageType();
+            EzResultsPageDirection pageDirection = GetResultsPageDirection();
+            DiscardPending(EzLayoutFiles.RESULTS);
+
+            var document = readResultsDocument();
+            document.PageType = EzResultsLayoutDocument.GetPageTypeName(pageType);
+            document.PageDirection = pageDirection == EzResultsPageDirection.Horizontal ? "Horizontal" : "Vertical";
+            document.Layouts ??= new Dictionary<string, SkinLayoutInfo>();
+            document.Layouts.Remove(EzResultsLayoutDocument.GetPageTypeName(pageType));
+            writeText(EzLayoutFiles.RESULTS, JsonConvert.SerializeObject(document, json_settings));
+        }
+
+        private string serializeLayout(string layoutFile, SkinLayoutInfo layout, EzResultsPageType? resultsPageType = null, EzResultsPageDirection? resultsPageDirection = null)
+        {
+            object serialisedLayout = layout;
+
+            if (layoutFile == EzLayoutFiles.RESULTS)
+            {
+                var document = readResultsDocument();
+                EzResultsPageType pageType = resultsPageType ?? GetResultsPageType();
+                EzResultsPageDirection pageDirection = resultsPageDirection ?? GetResultsPageDirection();
+                document.PageType = EzResultsLayoutDocument.GetPageTypeName(pageType);
+                document.PageDirection = pageDirection == EzResultsPageDirection.Horizontal ? "Horizontal" : "Vertical";
+                document.SetLayout(pageType, layout);
+                serialisedLayout = document;
+            }
+
+            return JsonConvert.SerializeObject(serialisedLayout, json_settings);
+        }
+
+        private bool hasResultsLayout(EzResultsPageType pageType)
+        {
+            if (pendingResultsPageTypes.TryGetValue(EzLayoutFiles.RESULTS, out var pendingPageType) && pendingPageType == pageType && pendingLayouts.ContainsKey(EzLayoutFiles.RESULTS))
+                return true;
+
+            return readResultsDocument().Layouts?.ContainsKey(EzResultsLayoutDocument.GetPageTypeName(pageType)) == true;
+        }
+
+        private EzResultsLayoutDocument readResultsDocument()
+        {
+            string? json = readText(EzLayoutFiles.RESULTS);
+
+            if (string.IsNullOrEmpty(json))
+                return new EzResultsLayoutDocument();
+
+            json = EzLegacySkinFolders.StripUtf8Bom(json);
+
+            try
+            {
+                var root = JObject.Parse(json);
+
+                if (root.Property(nameof(EzResultsLayoutDocument.PageType)) == null)
+                {
+                    return new EzResultsLayoutDocument
+                    {
+                        PageType = "EzV1",
+                        Layouts = new Dictionary<string, SkinLayoutInfo>
+                        {
+                            [EzResultsLayoutDocument.GetPageTypeName(EzResultsPageType.EzV1)] = SkinLayoutInfo.Deserialize(json, json_settings),
+                        },
+                    };
+                }
+
+                var document = JsonConvert.DeserializeObject<EzResultsLayoutDocument>(json, json_settings) ?? new EzResultsLayoutDocument();
+                document.Layouts ??= new Dictionary<string, SkinLayoutInfo>();
+
+                if (document.LegacyLayout != null)
+                {
+                    EzResultsPageType legacyPageType = EzResultsLayoutDocument.TryParsePageType(document.PageType, out var parsedPageType)
+                        ? parsedPageType
+                        : EzResultsPageType.EzV1;
+
+                    if (!document.Layouts.ContainsKey(EzResultsLayoutDocument.GetPageTypeName(legacyPageType)))
+                        document.SetLayout(legacyPageType, document.LegacyLayout);
+
+                    document.LegacyLayout = null;
+                }
+
+                return document;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, $"Failed to load results layout document {EzLayoutFiles.RESULTS}");
+                return new EzResultsLayoutDocument { PageType = "EzV1" };
+            }
+        }
+
+        private static EzResultsPageType getResultsPageType(EzResultsLayoutDocument document)
+        {
+            if (EzResultsLayoutDocument.TryParsePageType(document.PageType, out var pageType))
+                return pageType;
+
+            Logger.Log($"Unsupported results page type in {EzLayoutFiles.RESULTS}");
+            return EzResultsPageType.EzV1;
+        }
+
+        private static EzResultsPageDirection getResultsPageDirection(EzResultsLayoutDocument document)
+        {
+            if (EzResultsLayoutDocument.TryParsePageDirection(document.PageDirection, out var pageDirection))
+                return pageDirection;
+
+            Logger.Log($"Unsupported results page direction in {EzLayoutFiles.RESULTS}");
+            return EzResultsPageDirection.Vertical;
         }
 
         private string? readText(string filename)

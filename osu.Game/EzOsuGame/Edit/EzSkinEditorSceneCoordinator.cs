@@ -7,6 +7,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Game.EzOsuGame.Edit.Screens;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Graphics.Containers;
 using osu.Game.Screens;
@@ -41,7 +42,7 @@ namespace osu.Game.EzOsuGame.Edit
         private SongSelect? boundSongSelect;
         private EzSkinEditorPreviewManiaScreen? boundFullMapPreview;
         private EzSkinEditorBeatmapComposePreviewScreen? boundBeatmapCompose;
-        private ResultsScreen? boundResults;
+        private OsuScreen? boundResults;
         private EzVisualizerScreen? boundMusicPlayer;
 
         private Drawable? hiddenStoryboard;
@@ -134,7 +135,7 @@ namespace osu.Game.EzOsuGame.Edit
                         return;
 
                     case EzEditorSceneType.ResultsHud:
-                        if (current is ResultsScreen { IsLoaded: true } results && !ReferenceEquals(boundResults, results))
+                        if (isResultsScreen(current) && current is { IsLoaded: true } results && !ReferenceEquals(boundResults, results))
                             bindResults(results);
                         return;
 
@@ -280,7 +281,7 @@ namespace osu.Game.EzOsuGame.Edit
             workspace.BindHudToTarget(null, layoutLayer);
             updateScreenSizing();
 
-            if (getCurrentScreen() is ResultsScreen { IsLoaded: true } existing)
+            if (getCurrentScreen() is OsuScreen { IsLoaded: true } existing && isResultsScreen(existing))
             {
                 bindResults(existing);
                 return;
@@ -364,7 +365,7 @@ namespace osu.Game.EzOsuGame.Edit
             tryCompleteSceneLoading(songSelect);
         }
 
-        private void bindResults(ResultsScreen results)
+        private void bindResults(OsuScreen results)
         {
             boundResults = results;
             boundSongSelect = null;
@@ -375,6 +376,8 @@ namespace osu.Game.EzOsuGame.Edit
             updateScreenSizing();
             tryCompleteSceneLoading(results);
         }
+
+        private static bool isResultsScreen(OsuScreen? screen) => screen is ResultsScreen or EzSoloResultsScreenV2;
 
         private void bindMusicPlayer(EzVisualizerScreen musicPlayer)
         {

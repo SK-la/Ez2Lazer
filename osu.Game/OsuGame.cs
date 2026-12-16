@@ -51,6 +51,7 @@ using osu.Game.EzOsuGame.Performance;
 using osu.Game.EzOsuGame.Pets;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Screens.Play;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.Wiki;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -89,8 +90,6 @@ using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
-using osu.Game.Screens.Ranking;
-using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
@@ -955,10 +954,10 @@ namespace osu.Game
                         break;
 
                     case ScorePresentType.Results:
-                        if (LocalConfig.Get<bool>(OsuSetting.UseResultsV2))
-                            screen.Push(new SoloResultsScreenV2(databasedScore.ScoreInfo));
-                        else
-                            screen.Push(new SoloResultsScreen(databasedScore.ScoreInfo));
+                        screen.Push(EzResultsScreenFactory.Create(
+                            databasedScore.ScoreInfo,
+                            LocalConfig.Get<bool>(OsuSetting.UseResultsV2),
+                            Dependencies.Get<EzConfigLayoutStore>().GetResultsPageType()));
                         break;
                 }
             }, validScreens: validScreens);

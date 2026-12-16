@@ -236,8 +236,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return;
             }
 
-            foreach (var target in EnumerateTargets())
-                blueprintHost.Add(new EzSkinEditorHudBlueprintContainer(target, selectedComponents, PersistLayoutToCurrentSkin));
+            foreach (var target in EnumerateBlueprintTargets())
+            {
+                GlobalSkinnableContainerLookup? lookup = (target as SkinnableContainer)?.Lookup ?? ActiveTarget?.Lookup;
+
+                if (lookup != null)
+                    blueprintHost.Add(new EzSkinEditorHudBlueprintContainer(target, lookup, selectedComponents, PersistLayoutToCurrentSkin));
+            }
 
             rebuildChangeHandler();
             ActiveTargetChanged?.Invoke();
@@ -261,7 +266,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (target == null)
                 return;
 
-            var handler = new SkinEditorChangeHandler(target);
+            var handler = SkinEditorChangeHandler.ForContainer(target);
             // Official editor only marks layoutDirty when CanUndo becomes true. Capture the live
             // container into the session cache (no disk) so scene switches can reload the same edits.
             handler.OnStateChange += persistActiveTarget;
@@ -398,7 +403,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         public void CutSelection()
         {
-            if (selectedComponents.Count == 0)
+            if (selectedComponents.Count == 0 || ActiveComponentTarget is not { } target)
                 return;
 
             CopySelection();
@@ -406,7 +411,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             ChangeHandler?.BeginChange();
 
             foreach (var item in selectedComponents.ToArray())
-                ActiveTarget?.Remove(item, true);
+                target.Remove(item, true);
 
             ChangeHandler?.EndChange();
 
@@ -427,6 +432,9 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (drawableInfo == null)
                 return;
 
+            if (ActiveComponentTarget is not { } target)
+                return;
+
             ChangeHandler?.BeginChange();
 
             var instances = drawableInfo.Select(d => d.CreateInstance()).OfType<ISerialisableDrawable>().ToArray();
@@ -435,7 +443,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             foreach (var instance in instances)
             {
                 // Pasted components carry their serialised transform, so placement must not reset it.
-                if (ActiveTarget != null && EzSkinEditorContainerPlacement.TryPlace(ActiveTarget, instance, false))
+                if (EzSkinEditorContainerPlacement.TryPlace(target, instance, false))
                     selectedComponents.Add(instance);
             }
 
@@ -511,6 +519,28 @@ namespace osu.Game.EzOsuGame.Edit.Components
         /// </summary>
         public SkinnableContainer? ActiveTarget => EnumerateTargets().FirstOrDefault();
 
+        public ISerialisableDrawableContainer? ActiveComponentTarget
+        {
+            get
+            {
+                if (ActiveTarget is EzLayoutContainer { ResultsPageType: EzResultsPageType.EzV2 } && layoutLayer?.ActiveResultsPage is { } page)
+                    return page;
+
+                return ActiveTarget;
+            }
+        }
+
+        private IEnumerable<ISerialisableDrawableContainer> EnumerateBlueprintTargets()
+        {
+            foreach (var target in EnumerateTargets())
+            {
+                if (target is EzLayoutContainer { ResultsPageType: EzResultsPageType.EzV2 } && layoutLayer?.ActiveResultsPage is { } page)
+                    yield return page;
+                else
+                    yield return target;
+            }
+        }
+
         /// <summary>
         /// The ruleset active in the editor; drives which library (global / mode) can be edited.
         /// </summary>
@@ -540,18 +570,24 @@ namespace osu.Game.EzOsuGame.Edit.Components
         /// </param>
         public bool TryPlaceComponent(ISerialisableDrawable component, bool applyDefaults = true)
         {
-            SkinnableContainer? target = ActiveTarget;
+            ISerialisableDrawableContainer? target = ActiveComponentTarget;
 
             if (target == null)
                 return false;
 
+            ChangeHandler?.BeginChange();
+
             if (!EzSkinEditorContainerPlacement.TryPlace(target, component, applyDefaults))
+            {
+                ChangeHandler?.EndChange();
                 return false;
+            }
 
             selectedComponents.Clear();
             selectedComponents.Add(component);
 
-            persistTarget(target);
+            persistActiveTarget();
+            ChangeHandler?.EndChange();
             return true;
         }
 

@@ -5,12 +5,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
-using osu.Game.EzOsuGame.Edit;
+using osu.Framework.Testing;
 using osu.Game.EzOsuGame.HUD.MusicPlayer;
+using osu.Game.EzOsuGame.HUD.Results;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Play;
@@ -63,6 +66,22 @@ namespace osu.Game.EzOsuGame.Layout
         public EzLayoutContainer? SongSelectContainer { get; private set; }
 
         public EzLayoutContainer? ResultsContainer { get; private set; }
+
+        private EzResultsV2ScrollContainer? resultsScrollContainer;
+        private EzSoloResultsScreenV2? resultsScreen;
+
+        public EzResultsV2Page? ActiveResultsPage
+        {
+            get
+            {
+                if (ResultsContainer?.ResultsPageType != EzResultsPageType.EzV2)
+                    return null;
+
+                EzResultsV2Page[] pages = ResultsContainer.Components.OfType<EzResultsV2Page>().ToArray();
+                int selectedPage = resultsScreen?.SelectedEzPage.Value ?? 0;
+                return pages.ElementAtOrDefault(selectedPage);
+            }
+        }
 
         public EzLayoutContainer? MusicPlayerContainer { get; private set; }
 
@@ -157,7 +176,7 @@ namespace osu.Game.EzOsuGame.Layout
                 updateSongSelectContainerVisibility();
             }
 
-            if (game.ScreenStack.CurrentScreen is ResultsScreen results && results.IsLoaded)
+            if (isEzResultsScreen(game.ScreenStack.CurrentScreen) && game.ScreenStack.CurrentScreen is CompositeDrawable results && results.IsLoaded)
                 recreateResultsContainer(results);
             else
                 expireResultsContainer();
@@ -185,7 +204,7 @@ namespace osu.Game.EzOsuGame.Layout
             game.ScreenStack.ScreenExited -= onScreenChanged;
         }
 
-        public IEnumerable<EzLayoutContainer> LayoutContainers => InternalChildren.OfType<EzLayoutContainer>();
+        public IEnumerable<EzLayoutContainer> LayoutContainers => this.ChildrenOfType<EzLayoutContainer>();
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) =>
             InternalChildren.Any(c => c.IsPresent && c.ReceivePositionalInputAt(screenSpacePos));
@@ -197,7 +216,7 @@ namespace osu.Game.EzOsuGame.Layout
             unbindPendingPlayer();
 
             onSongSelect = screen is SongSelect;
-            onResults = EzSkinEditorSceneRegistry.IsResultsScreen(screen?.GetType());
+            onResults = isEzResultsScreen(screen);
             onMusicPlayer = screen is EzVisualizerScreen;
             bool onPlayer = screen is Player;
 
@@ -300,7 +319,18 @@ namespace osu.Game.EzOsuGame.Layout
             expireResultsContainer();
             ResultsContainer = new EzLayoutContainer(Store, EzLayoutFiles.RESULTS, null);
             ResultsContainer.SetDependencyDonor(screen);
-            AddInternal(ResultsContainer);
+            ResultsContainer.OnComponentsLoaded += onResultsComponentsLoaded;
+
+            if (screen is EzSoloResultsScreenV2 ezResults && ResultsContainer.ResultsPageType == EzResultsPageType.EzV2)
+            {
+                resultsScreen = ezResults;
+                resultsScreen.SelectedEzPage.BindValueChanged(onResultsPageChanged);
+                resultsScrollContainer = new EzResultsV2ScrollContainer(ResultsContainer, ezResults.SelectedEzPage, ezResults.EzPagesVisible, ResultsContainer.ResultsPageDirection);
+                AddInternal(resultsScrollContainer);
+            }
+            else
+                AddInternal(ResultsContainer);
+
             updateResultsContainerVisibility();
         }
 
@@ -320,9 +350,29 @@ namespace osu.Game.EzOsuGame.Layout
 
         private void expireResultsContainer()
         {
-            ResultsContainer?.Expire();
+            if (resultsScreen != null)
+            {
+                resultsScreen.SelectedEzPage.ValueChanged -= onResultsPageChanged;
+                resultsScreen = null;
+            }
+
+            if (ResultsContainer != null)
+                ResultsContainer.OnComponentsLoaded -= onResultsComponentsLoaded;
+
+            if (resultsScrollContainer != null)
+            {
+                resultsScrollContainer.Expire();
+                resultsScrollContainer = null;
+            }
+            else
+                ResultsContainer?.Expire();
+
             ResultsContainer = null;
         }
+
+        private void onResultsComponentsLoaded(Drawable _) => notifyTargetsChanged();
+
+        private void onResultsPageChanged(ValueChangedEvent<int> _) => notifyTargetsChanged();
 
         private void expireMusicPlayerContainer()
         {
@@ -382,7 +432,12 @@ namespace osu.Game.EzOsuGame.Layout
 
         private void updateResultsContainerVisibility()
         {
-            ResultsContainer?.Alpha = onResults && !editorHidden ? 1 : 0;
+            float alpha = onResults && !editorHidden ? 1 : 0;
+
+            if (resultsScrollContainer != null)
+                resultsScrollContainer.Alpha = alpha;
+            else
+                ResultsContainer?.Alpha = alpha;
         }
 
         private void updateMusicPlayerContainerVisibility()
@@ -400,5 +455,7 @@ namespace osu.Game.EzOsuGame.Layout
         }
 
         private void notifyTargetsChanged() => LayoutTargetsChanged?.Invoke();
+
+        private static bool isEzResultsScreen(IScreen? screen) => screen is ResultsScreen or EzSoloResultsScreenV2;
     }
 }

@@ -3,11 +3,16 @@
 
 using System;
 using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics;
 using osu.Framework.Platform;
 using osu.Game.EzOsuGame;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Rulesets;
+using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
 
@@ -66,6 +71,203 @@ namespace osu.Game.Tests.NonVisual
                 }
             }
         }
+
+        [Test]
+        public void TestResultsDocumentDeclaresPageTypeAndDirectionAndPreservesBothLayouts()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var layout = new SkinLayoutInfo();
+                var page = new EzResultsV2Page();
+                page.Add(new ArgonScoreStatisticsGrid());
+                layout.Update(null, new[] { new SerialisedDrawableInfo(page) });
+                store.Save(EzLayoutFiles.RESULTS, layout, EzResultsPageType.EzV2, EzResultsPageDirection.Horizontal);
+
+                var layoutStorage = storage.GetStorageForDirectory(EzModifyPath.LayoutSetPath(EzModifyPath.LAYOUT_SET_DEFAULT));
+                string json;
+
+                using (var reader = new StreamReader(layoutStorage.GetStream(EzLayoutFiles.RESULTS)!))
+                    json = reader.ReadToEnd();
+
+                var document = JObject.Parse(json);
+                Assert.That(document.Properties().Select(p => p.Name).Take(2), Is.EqualTo(new[] { "PageType", "PageDirection" }));
+                Assert.That(document["PageType"]!.Value<string>(), Is.EqualTo("EzV2"));
+                Assert.That(document["PageDirection"]!.Value<string>(), Is.EqualTo("Horizontal"));
+                Assert.That(store.GetResultsPageType(), Is.EqualTo(EzResultsPageType.EzV2));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Horizontal));
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var infos), Is.True);
+                Assert.That(infos![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+                Assert.That(infos[0].Children.Single().Type, Is.EqualTo(typeof(ArgonScoreStatisticsGrid)));
+
+                var restoredPage = new EzResultsV2Page();
+                restoredPage.Add(new ArgonScoreStatisticsGrid());
+                var replacementPage = new EzResultsV2Page();
+                replacementPage.Add(new ArgonTotalScorePanel());
+                restoredPage.ApplySerialisedInfo(new SerialisedDrawableInfo(replacementPage));
+
+                Assert.That(restoredPage.Components.Single(), Is.TypeOf<ArgonTotalScorePanel>());
+
+                var v1Layout = new SkinLayoutInfo();
+                v1Layout.Update(null, new[] { new SerialisedDrawableInfo(new BoxElement()) });
+                store.Save(EzLayoutFiles.RESULTS, v1Layout, EzResultsPageType.EzV1, EzResultsPageDirection.Vertical);
+
+                using (var reader = new StreamReader(layoutStorage.GetStream(EzLayoutFiles.RESULTS)!))
+                    json = reader.ReadToEnd();
+
+                document = JObject.Parse(json);
+                Assert.That(document["PageType"]!.Value<string>(), Is.EqualTo("EzV1"));
+                Assert.That(document["Layouts"]!["EzV1"]!["DrawableInfo"]!["global"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(BoxElement)));
+                Assert.That(document["Layouts"]!["EzV2"]!["DrawableInfo"]!["global"]![0]!["Children"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(ArgonScoreStatisticsGrid)));
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var v1Infos), Is.True);
+                Assert.That(v1Infos![0].Type, Is.EqualTo(typeof(BoxElement)));
+
+                store.Save(EzLayoutFiles.RESULTS, layout, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var v2Infos), Is.True);
+                Assert.That(v2Infos![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Vertical));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestEzV2DefaultLayoutContainsTwoPageRootsAndUsesJsonDirection()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var components = store.CreateComponentsContainer(EzLayoutFiles.RESULTS, null);
+
+                var pages = components.Children.OfType<EzResultsV2Page>().ToArray();
+                Assert.That(pages, Has.Length.EqualTo(2));
+                Assert.That(store.GetResultsPageType(), Is.EqualTo(EzResultsPageType.EzV2));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Vertical));
+                Assert.That(components.RelativeSizeAxes, Is.EqualTo(Axes.X));
+                Assert.That(components.AutoSizeAxes, Is.EqualTo(Axes.Y));
+                Assert.That(pages[0].Children.OfType<ArgonScoreStatisticsGrid>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().Single().Width, Is.EqualTo(0.35f));
+                Assert.That(pages[0].Children.OfType<ArgonTotalScorePanel>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[1].Children.OfType<EzResultsV2MoreStatisticsView>().ToArray(), Has.Length.EqualTo(1));
+
+                using (var writer = new StreamWriter(layoutStorage(storage).CreateFileSafely(EzLayoutFiles.RESULTS)))
+                    writer.Write("{\"PageType\":\"EzV2\",\"PageDirection\":\"Horizontal\",\"Layouts\":{}}");
+
+                var horizontal = store.CreateComponentsContainer(EzLayoutFiles.RESULTS, null);
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Horizontal));
+                Assert.That(horizontal.RelativeSizeAxes, Is.EqualTo(Axes.Y));
+                Assert.That(horizontal.AutoSizeAxes, Is.EqualTo(Axes.X));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestLegacyResultsLayoutLoadsAsEzV1()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var layoutStorage = storage.GetStorageForDirectory(EzModifyPath.LayoutSetPath(EzModifyPath.LAYOUT_SET_DEFAULT));
+
+                using (var writer = new StreamWriter(layoutStorage.CreateFileSafely(EzLayoutFiles.RESULTS)))
+                    writer.Write("""{"Version":1,"DrawableInfo":{"global":[{"Type":"osu.Game.Skinning.Components.BoxElement, osu.Game"}]}}""");
+
+                Assert.That(store.GetResultsPageType(), Is.EqualTo(EzResultsPageType.EzV1));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Vertical));
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var infos), Is.True);
+                Assert.That(infos![0].Type, Is.EqualTo(typeof(BoxElement)));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestResultsCaptureKeepsDirectionAndResetPreservesOtherPageLayout()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var v2Layout = new SkinLayoutInfo();
+                var v2Page = new EzResultsV2Page();
+                v2Page.Add(new ArgonScoreStatisticsGrid());
+                v2Layout.Update(null, new[] { new SerialisedDrawableInfo(v2Page) });
+
+                store.Save(EzLayoutFiles.RESULTS, v2Layout, EzResultsPageType.EzV2, EzResultsPageDirection.Horizontal);
+
+                var v1Layout = new SkinLayoutInfo();
+                v1Layout.Update(null, new[] { new SerialisedDrawableInfo(new BoxElement()) });
+                store.Save(EzLayoutFiles.RESULTS, v1Layout, EzResultsPageType.EzV1, EzResultsPageDirection.Vertical);
+
+                store.Capture(EzLayoutFiles.RESULTS, null, new[] { new SerialisedDrawableInfo(new BigBlackBox()) }, EzResultsPageType.EzV1, EzResultsPageDirection.Horizontal);
+                Assert.That(store.GetResultsPageType(), Is.EqualTo(EzResultsPageType.EzV1));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Horizontal));
+                Assert.That(store.HasUnflushedChanges(), Is.True);
+                Assert.That(store.FlushPending(), Is.True);
+
+                store.Reset(EzLayoutFiles.RESULTS, null);
+                Assert.That(store.GetResultsPageType(), Is.EqualTo(EzResultsPageType.EzV1));
+                Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Horizontal));
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out _), Is.False);
+
+                store.Save(EzLayoutFiles.RESULTS, v2Layout, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var restoredV2), Is.True);
+                Assert.That(restoredV2![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static Storage layoutStorage(Storage storage) =>
+            storage.GetStorageForDirectory(EzModifyPath.LayoutSetPath(EzModifyPath.LAYOUT_SET_DEFAULT));
 
         [Test]
         public void TestSavePreservesOtherRulesetLayer()

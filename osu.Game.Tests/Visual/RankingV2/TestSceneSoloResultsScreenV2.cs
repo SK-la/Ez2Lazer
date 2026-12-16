@@ -5,14 +5,17 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.RankingV2;
+using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
@@ -106,6 +109,25 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("start animating", () => soloResults.StartAnimating());
             AddStep("finish animating", () => soloResults.FinishAnimating());
             AddToggleStep("toggle skin editor", b => skinEditor.State.Value = b ? Visibility.Visible : Visibility.Hidden);
+        }
+
+        [Test]
+        public void TestEzV2FooterAndMoreStatisticsPage()
+        {
+            EzSoloResultsScreenV2 ezResults = null!;
+
+            AddStep("load Ez V2 results", () => LoadScreen(ezResults = new EzSoloResultsScreenV2(createTestScore())));
+            AddUntilStep("pinned Argon footer loaded", () => ezResults.ChildrenOfType<ArgonResultsFooter>().Any(footer => footer.IsLoaded));
+            AddAssert("footer content leased", () => ezResults.FooterContent.Value != null);
+            AddAssert("footer is parented to the screen", () => ezResults.ChildrenOfType<ArgonResultsFooter>().Any(footer => footer.Parent == ezResults));
+            AddStep("open more statistics page", () => ((IResultsScreenV2)ezResults).SetExtendedView(ExtendedResultsView.MoreStatistics));
+            AddAssert("more statistics selects page two", () =>
+                ezResults.SelectedEzPage.Value == 1
+                && ((IResultsScreenV2)ezResults).ActiveExtendedView.Value == ExtendedResultsView.MoreStatistics);
+            AddStep("return to results overview", () => ((IResultsScreenV2)ezResults).SetExtendedView(null));
+            AddAssert("overview is restored", () =>
+                ezResults.SelectedEzPage.Value == 0
+                && ((IResultsScreenV2)ezResults).ActiveExtendedView.Value == null);
         }
 
         private IScoreInfo createTestScore()

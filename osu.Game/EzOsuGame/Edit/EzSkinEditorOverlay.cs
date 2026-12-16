@@ -19,6 +19,7 @@ using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Edit.Screens;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Screens.Visualizer;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.API;
@@ -26,6 +27,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
@@ -282,7 +284,8 @@ namespace osu.Game.EzOsuGame.Edit
 
         private void initializeSceneCoordinator(EzSkinEditorScreen workspace)
         {
-            sceneCoordinator = new EzSkinEditorSceneCoordinator(scalingContainer, workspace, layoutLayer, updateScreenSizing, canPresentScene, () => game.ScreenStack.CurrentScreen, enterSongSelect, enterGameplay, enterFullMapPreview, enterBeatmapCompose, enterResults, enterMusicPlayer);
+            sceneCoordinator = new EzSkinEditorSceneCoordinator(scalingContainer, workspace, layoutLayer, updateScreenSizing, canPresentScene, () => game.ScreenStack.CurrentScreen, enterSongSelect,
+                enterGameplay, enterFullMapPreview, enterBeatmapCompose, enterResults, enterMusicPlayer);
             workspace.SceneApplied = scene => sceneCoordinator?.Present(scene, game.ScreenStack.CurrentScreen as OsuScreen);
             workspace.CanPresentScene = canPresentScene;
 
@@ -345,13 +348,15 @@ namespace osu.Game.EzOsuGame.Edit
         {
             performer?.PerformFromScreen(screen =>
             {
-                if (screen is ResultsScreen || State.Value != Visibility.Visible)
+                if (screen is ResultsScreen or EzSoloResultsScreenV2 || State.Value != Visibility.Visible)
                     return;
 
-                screen.Push(new SoloResultsScreen(createEditorPreviewScore())
-                {
-                    AllowRetry = false,
-                });
+                screen.Push(EzResultsScreenFactory.Create(
+                    createEditorPreviewScore(),
+                    useUpstreamResultsV2: false,
+                    pageType: layoutLayer?.Store.GetResultsPageType() ?? EzResultsPageType.EzV2,
+                    isLocalPlay: true,
+                    isLayoutEditorPreview: true));
             }, new[] { typeof(MainMenu) });
         }
 
@@ -369,12 +374,26 @@ namespace osu.Game.EzOsuGame.Edit
         private ScoreInfo createEditorPreviewScore() => new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
         {
             User = api.LocalUser.Value,
-            TotalScore = 1_000_000,
-            Accuracy = 1,
-            MaxCombo = 1000,
-            Rank = ScoreRank.X,
+            TotalScore = 987_654,
+            Accuracy = 0.9876,
+            MaxCombo = 987,
+            Rank = ScoreRank.A,
             Date = DateTimeOffset.Now,
             Position = 1,
+            Mods = mods.Value.ToArray(),
+            Statistics = new Dictionary<HitResult, int>
+            {
+                [HitResult.Great] = 987,
+                [HitResult.Ok] = 11,
+                [HitResult.Meh] = 1,
+                [HitResult.Miss] = 1,
+            },
+            MaximumStatistics = new Dictionary<HitResult, int>
+            {
+                [HitResult.Great] = 1_000,
+                [HitResult.Ok] = 12,
+                [HitResult.Meh] = 2,
+            },
         };
 
         private void enterBeatmapCompose()
