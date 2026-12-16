@@ -93,6 +93,17 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
         }
 
         [Test]
+        public void Missing_rating_data_is_treated_as_uncomputed()
+        {
+            var beatmap = maniaBeatmap();
+            beatmap.EzRatingData = null!;
+
+            Assert.That(EzRulesetReadout.StoredStar(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
+            Assert.That(EzRulesetReadout.StoredPerformance(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
+            Assert.That(EzRulesetReadout.Read(beatmap, EzRulesetReadout.All(beatmap.Ruleset.OnlineID)[0]).IsEmpty, Is.True);
+        }
+
+        [Test]
         public void Mina_star_is_stored_on_the_star_scale()
         {
             // What the write path persists for the Mina system: the engine's headline converted once, so the stored
