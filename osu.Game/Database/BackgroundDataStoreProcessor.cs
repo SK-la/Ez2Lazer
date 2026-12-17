@@ -141,6 +141,7 @@ namespace osu.Game.Database
         [Resolved]
         private EzSkillProvider skillProvider { get; set; } = null!;
 
+        [Resolved]
         private LocalCachedBeatmapMetadataSource localMetadataSource { get; set; } = null!;
 
         private readonly Lock ezRealmMetadataBackfillLock = new Lock();
