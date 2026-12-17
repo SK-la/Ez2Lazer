@@ -231,19 +231,20 @@ namespace osu.Game.Screens.Select
 
                     if (lastRulesetId != beatmap.RulesetId)
                     {
-                        var iconTarget = i <= selectedIndex ? preceding : succeeding;
-                        var rulesetIcon = rulesets.GetRuleset(beatmap.RulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-
-                        iconTarget.Add(rulesetIcon.With(icon =>
+                        if (i > selectedIndex)
                         {
-                            icon.Size = new Vector2(14);
-                            icon.Anchor = icon.Origin = Anchor.CentreLeft;
-                            icon.Margin = new MarginPadding { Left = i > startIndex ? 9 : 0 };
-                        }));
+                            var rulesetIcon = rulesets.GetRuleset(beatmap.RulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
+
+                            succeeding.Add(rulesetIcon.With(icon =>
+                            {
+                                icon.Size = new Vector2(14);
+                                icon.Anchor = icon.Origin = Anchor.CentreLeft;
+                                icon.Margin = new MarginPadding { Left = i > startIndex ? 9 : 0 };
+                            }));
+                        }
 
                         lastRulesetId = beatmap.RulesetId;
                     }
-
                     if (i == selectedIndex)
                         continue;
 
