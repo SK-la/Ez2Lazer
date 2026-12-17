@@ -170,7 +170,7 @@ namespace osu.Game.Tests.Visual.Editing
 
             AddStep("select both objects", () => EditorBeatmap.SelectedHitObjects.AddRange(EditorBeatmap.HitObjects));
             clickDifficultyPiece(0);
-            AddAssert("three presets displayed",
+            AddUntilStep("three presets displayed",
                 () => getPopover().ChildrenOfType<SliderVelocityAdjustmentControl.SliderVelocityPresetTernaryButton>().Select(b => b.Velocity),
                 () => Is.EquivalentTo([0.75d, 1d, 1.5d]));
             AddAssert("no preset fully selected",

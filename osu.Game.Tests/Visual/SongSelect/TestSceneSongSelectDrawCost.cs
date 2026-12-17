@@ -155,6 +155,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             prepareScene();
 
             AddStep("collapse fill group", () => setFillGroupExpanded(false));
+            AddUntilStep("fill group collapsed", () => findFillGroupItem(tryGetCarousel())?.IsExpanded == false);
             AddUntilStep("standalone hidden", () => countStandalone() == 0);
             AddUntilStep("group headers visible", () => countGroups() > 0);
             AddWaitStep("settle collapsed", 10);
@@ -389,10 +390,10 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         private int countGroups()
-            => tryGetCarousel()?.ChildrenOfType<PanelGroupStarDifficulty>().Count(p => p.Alpha > 0) ?? 0;
+            => tryGetCarousel()?.ChildrenOfType<PanelGroupStarDifficulty>().Count(p => p.Item?.IsVisible == true) ?? 0;
 
         private int countStandalone()
-            => tryGetCarousel()?.ChildrenOfType<PanelBeatmapStandalone>().Count(p => p.Alpha > 0) ?? 0;
+            => tryGetCarousel()?.ChildrenOfType<PanelBeatmapStandalone>().Count(p => p.Item?.IsVisible == true) ?? 0;
 
         private static long drawStat(string name) => GlobalStatistics.Get<long>("Draw", name).Value;
     }

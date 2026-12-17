@@ -21,6 +21,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Multiplayer;
@@ -68,6 +69,8 @@ namespace osu.Game.Tests.Visual.Multiplayer
 
             Dependencies.Cache(rulesets = new RealmRulesetStore(Realm));
             Dependencies.Cache(beatmaps = new BeatmapManager(LocalStorage, Realm, API, audio, Resources, host, Beatmap.Default));
+            // Avoid hitting the shared runner's live BeatmapModelDownloader during offline multiplayer tests.
+            Dependencies.CacheAs<BeatmapModelDownloader>(new NoOpBeatmapModelDownloader(beatmaps, API));
             Dependencies.CacheAs(beatmapStore = new RealmDetachedBeatmapStore());
             Dependencies.Cache(Realm);
 
@@ -612,6 +615,7 @@ namespace osu.Game.Tests.Visual.Multiplayer
             });
 
             AddStep("delete beatmap", () => beatmaps.Delete(importedSet));
+            AddUntilStep("wait for beatmap unavailable", () => MultiplayerClient.LocalUser?.BeatmapAvailability.State == DownloadState.NotDownloaded);
 
             AddStep("join other user (ready, host)", () =>
             {
@@ -1297,6 +1301,18 @@ namespace osu.Game.Tests.Visual.Multiplayer
 
             if (rulesets.IsNotNull())
                 rulesets.Dispose();
+        }
+
+        private sealed class NoOpBeatmapModelDownloader : BeatmapModelDownloader
+        {
+            public NoOpBeatmapModelDownloader(BeatmapManager beatmapImporter, IAPIProvider api)
+                : base(beatmapImporter, api)
+            {
+            }
+
+            public override void Download(IBeatmapSetInfo model, bool isAutomaticDownload = false, bool? noVideoOverride = null)
+            {
+            }
         }
     }
 }

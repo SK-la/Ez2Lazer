@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -102,6 +103,8 @@ namespace osu.Game.Tests.Visual.Playlists
                 ];
             });
 
+            AddUntilStep("wait for play button ready", () => ScreenFooter.ChildrenOfType<PlaylistsPlayButton>().LastOrDefault() is { IsLoaded: true, Enabled.Value: true }
+                                                             && this.ChildrenOfType<PlaylistsRoomSettingsOverlay>().All(o => o.State.Value == Visibility.Hidden));
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("player loader loaded", () => Stack.CurrentScreen is PlayerLoader);
         }
