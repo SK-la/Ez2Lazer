@@ -15,6 +15,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -771,10 +772,10 @@ namespace osu.Game.Screens.Select
                 {
                     var id = Beatmap.Value.BeatmapInfo.ID;
 
-                    bool stillPresent = realm.Run(r =>
+                    (bool stillPresent, bool hidden) = realm.Run(r =>
                     {
                         var found = r.Find<BeatmapInfo>(id);
-                        return found?.BeatmapSet is { DeletePending: false };
+                        return (found?.BeatmapSet is { DeletePending: false, Protected: false }, found?.Hidden == true);
                     });
 
                     if (!stillPresent)
@@ -784,6 +785,9 @@ namespace osu.Game.Screens.Select
                         performDebounceSelection();
                         return picked;
                     }
+
+                    if (hidden)
+                        refetch = true;
                 }
 
                 var currentBeatmap = beatmaps.GetWorkingBeatmap(Beatmap.Value.BeatmapInfo, refetch);
@@ -1169,13 +1173,17 @@ namespace osu.Game.Screens.Select
         {
             DetachOwnedBackground();
             EzSkinEditorActiveState.SuppressBackgroundDraw(CurrentBackgroundScreen);
-            ezBeatmapPreviewOverlay.SetPlaybackSuspended(true);
+
+            if (ezBeatmapPreviewOverlay.IsNotNull())
+                ezBeatmapPreviewOverlay.SetPlaybackSuspended(true);
         }
 
         internal void ResumeFromSkinEditor()
         {
             EzSkinEditorActiveState.RestoreBackgroundDraw();
-            ezBeatmapPreviewOverlay.SetPlaybackSuspended(false);
+
+            if (ezBeatmapPreviewOverlay.IsNotNull())
+                ezBeatmapPreviewOverlay.SetPlaybackSuspended(false);
         }
 
         private void updateBackgroundDim()
@@ -1262,6 +1270,8 @@ namespace osu.Game.Screens.Select
             }
 
             // Criteria change may have included a ruleset change which made the current selection invalid.
+            // Cancel any in-flight filter for the superseded criteria so it cannot apply stale results during debounce.
+            carousel.CancelPendingFilter();
             bool isSelectionValid = checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo);
 
             filterDebounce = Scheduler.AddDelayed(() => carousel.Filter(criteria, !isSelectionValid), GetFilterScheduleDelay(false, isSelectionValid));

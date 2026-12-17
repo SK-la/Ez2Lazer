@@ -3,6 +3,8 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -23,7 +25,13 @@ namespace osu.Game.Screens.RankingV2.Argon
         public bool CanBeRotated => false;
         public bool CanBeScaled(Axes _) => false;
 
+        private static readonly Lock lease_lock = new Lock();
+        private static readonly ConditionalWeakTable<Bindable<ScreenFooterContent?>, ArgonResultsFooter> active_leases = new ConditionalWeakTable<Bindable<ScreenFooterContent?>, ArgonResultsFooter>();
+
+        private IResultsScreenV2? results;
+        private Bindable<ScreenFooterContent?>? leasedTarget;
         private LeasedBindable<ScreenFooterContent?>? leasedFooterContent;
+        private bool disposed;
 
         public ArgonResultsFooter()
         {
@@ -43,9 +51,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             if (skinEditor == null)
             {
-                leasedFooterContent = results.FooterContent.BeginLease(true);
-
-                leasedFooterContent?.Value = results.CreateFooterContent();
+                this.results = results;
             }
             else
             {
@@ -62,9 +68,63 @@ namespace osu.Game.Screens.RankingV2.Argon
             }
         }
 
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (results != null)
+                acquireLease(results);
+        }
+
+        private void acquireLease(IResultsScreenV2 target)
+        {
+            var footerContent = target.FooterContent;
+            var content = target.CreateFooterContent();
+
+            lock (lease_lock)
+            {
+                if (disposed)
+                    return;
+
+                // A replaced instance may still be queued for async disposal during rapid skin reloads.
+                if (active_leases.TryGetValue(footerContent, out var previous) && !ReferenceEquals(previous, this))
+                    previous.returnLeaseLocked();
+
+                returnLeaseLocked();
+
+                var lease = footerContent.BeginLease(true);
+                leasedFooterContent = lease;
+                leasedTarget = footerContent;
+                active_leases.AddOrUpdate(footerContent, this);
+                lease.Value = content;
+            }
+        }
+
+        private void returnLeaseLocked()
+        {
+            if (leasedTarget != null && active_leases.TryGetValue(leasedTarget, out var owner) && ReferenceEquals(owner, this))
+                active_leases.Remove(leasedTarget);
+
+            leasedTarget = null;
+
+            if (leasedFooterContent != null)
+            {
+                var lease = leasedFooterContent;
+                leasedFooterContent = null;
+                lease.Return();
+            }
+        }
+
         protected override void Dispose(bool isDisposing)
         {
-            leasedFooterContent?.Return();
+            if (isDisposing)
+            {
+                lock (lease_lock)
+                {
+                    disposed = true;
+                    returnLeaseLocked();
+                }
+            }
 
             base.Dispose(isDisposing);
         }

@@ -160,11 +160,11 @@ namespace osu.Game.Screens.Menu
 
                     import?.PerformWrite(b => b.Protected = true);
 
-                    loadThemedIntro();
+                    loadThemedIntro(refetch: true);
                 }
             }
 
-            bool loadThemedIntro()
+            bool loadThemedIntro(bool refetch = false)
             {
                 var setInfo = beatmaps.QueryBeatmapSet(b => b.Protected && b.Hash == BeatmapHash);
 
@@ -176,7 +176,7 @@ namespace osu.Game.Screens.Menu
                     if (s.Beatmaps.Count == 0)
                         return;
 
-                    var working = beatmaps.GetWorkingBeatmap(s.Beatmaps.First());
+                    var working = beatmaps.GetWorkingBeatmap(s.Beatmaps.First(), refetch);
 
                     // Ensure files area actually present on disk.
                     // This is to handle edge cases like users deleting files outside the game and breaking the world.

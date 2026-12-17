@@ -280,6 +280,18 @@ namespace osu.Game.Screens.Edit.Setup
                     // this is not a cheap operation and should be reconsidered in the future.
                     var beatmapWorking = beatmaps.GetWorkingBeatmap(b);
                     writeNewFilenameTo(beatmapWorking, newFilename);
+
+                    // Background analysis can cache a separate detached snapshot for `b`, so mirror metadata back onto the saved entry.
+                    if (!ReferenceEquals(beatmapWorking.BeatmapInfo, b))
+                    {
+                        b.Metadata.AudioFile = beatmapWorking.BeatmapInfo.Metadata.AudioFile;
+                        b.Metadata.BackgroundFile = beatmapWorking.BeatmapInfo.Metadata.BackgroundFile;
+                        b.Metadata.Artist = beatmapWorking.BeatmapInfo.Metadata.Artist;
+                        b.Metadata.ArtistUnicode = beatmapWorking.BeatmapInfo.Metadata.ArtistUnicode;
+                        b.Metadata.Title = beatmapWorking.BeatmapInfo.Metadata.Title;
+                        b.Metadata.TitleUnicode = beatmapWorking.BeatmapInfo.Metadata.TitleUnicode;
+                    }
+
                     beatmaps.Save(b, beatmapWorking.GetPlayableBeatmap(b.Ruleset), beatmapWorking.GetSkin(), beatmapWorking.Storyboard);
                 }
             }
