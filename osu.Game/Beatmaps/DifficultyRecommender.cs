@@ -56,21 +56,17 @@ namespace osu.Game.Beatmaps
             this.statisticsProvider = statisticsProvider;
         }
 
-        [BackgroundDependencyLoader]
-        private void load()
-        {
-            foreach (var ruleset in rulesets.AvailableRulesets)
-            {
-                if (statisticsProvider.GetStatisticsFor(ruleset) is UserStatistics statistics)
-                    updateMapping(ruleset, statistics);
-            }
-        }
-
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
             statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
+
+            foreach (var ruleset in rulesets.AvailableRulesets)
+            {
+                if (statisticsProvider.GetStatisticsFor(ruleset) is UserStatistics statistics)
+                    updateMapping(ruleset, statistics);
+            }
         }
 
         private void onStatisticsUpdated(UserStatisticsUpdate update) => updateMapping(update.Ruleset, update.NewStatistics);

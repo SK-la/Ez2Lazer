@@ -67,6 +67,7 @@ namespace osu.Game.Online.Leaderboards
             CurrentCriteria = newCriteria;
             localScoreSubscription?.Dispose();
             inFlightOnlineRequest?.Cancel();
+            inFlightOnlineRequest = null;
             scores.Value = null;
 
             if (newCriteria.Beatmap == null || newCriteria.Ruleset == null)
@@ -143,7 +144,7 @@ namespace osu.Game.Online.Leaderboards
                     var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods);
                     newRequest.Success += response =>
                     {
-                        if (inFlightOnlineRequest != null && !newRequest.Equals(inFlightOnlineRequest))
+                        if (!ReferenceEquals(newRequest, inFlightOnlineRequest))
                             return;
 
                         IEnumerable<ScoreInfo> matchingScores = response.Scores.Select(s => s.ToScoreInfo(rulesets, newCriteria.Beatmap));
@@ -176,6 +177,10 @@ namespace osu.Game.Online.Leaderboards
                     };
                     newRequest.Failure += ex =>
                     {
+                        if (!ReferenceEquals(newRequest, inFlightOnlineRequest))
+                            return;
+
+                        inFlightOnlineRequest = null;
                         Logger.Log($@"Failed to fetch leaderboards when displaying results: {ex}", LoggingTarget.Network);
                         if (ex is not OperationCanceledException)
                             scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NetworkFailure);
