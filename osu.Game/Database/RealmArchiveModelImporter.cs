@@ -178,7 +178,7 @@ namespace osu.Game.Database
                     else if (imported.Count > 1)
                         notification.CompletionText = $"Imported {imported.Count} {HumanisedModelName}s!";
                     else
-                        notification.CompletionText = $"Imported {imported.First().GetDisplayString()}!";
+                        notification.CompletionText = $"Imported {imported.First().PerformRead(model => model.GetDisplayString())}!";
 
                     if (imported.Count > 0 && PresentImport != null)
                     {
