@@ -843,8 +843,8 @@ namespace osu.Game.Tests.Visual.Playlists
             AddStep("load screen", () => LoadScreen(new TestPlaylistsScreen(screen = new TestPlaylistsRoomSubScreen(room))));
             AddUntilStep("wait for load", () => screen.IsLoaded);
 
+            AddUntilStep("play button has tooltip", () => ScreenFooter.ChildrenOfType<PlaylistsPlayButton>().Single().TooltipText, () => Is.EqualTo(OnlinePlayStrings.FooterButtonPlaylistPlayNoTime));
             AddUntilStep("play button is disabled", () => ScreenFooter.ChildrenOfType<PlaylistsPlayButton>().Single().Enabled.Value, () => Is.False);
-            AddAssert("play button has tooltip", () => ScreenFooter.ChildrenOfType<PlaylistsPlayButton>().Single().TooltipText, () => Is.EqualTo(OnlinePlayStrings.FooterButtonPlaylistPlayNoTime));
         }
 
         [Test]

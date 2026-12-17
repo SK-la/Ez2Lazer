@@ -18,20 +18,50 @@ namespace osu.Game.Tests
 {
     public abstract partial class ImportTest
     {
+        private AggregateException? unhandledHostException;
+
+        [TearDown]
+        public void CheckUnhandledHostException()
+        {
+            if (Interlocked.Exchange(ref unhandledHostException, null) is { } exception)
+                Assert.Fail($"Host threw exception {exception}");
+        }
+
         protected virtual TestOsuGameBase LoadOsuIntoHost(GameHost host, bool withBeatmap = false)
         {
             var osu = new TestOsuGameBase(withBeatmap);
-            Task.Factory.StartNew(() => host.Run(osu), TaskCreationOptions.LongRunning)
-                .ContinueWith(t => Assert.Fail($"Host threw exception {t.Exception}"), TaskContinuationOptions.OnlyOnFaulted);
+            AggregateException? hostException = null;
 
-            waitForOrAssert(() => osu.IsLoaded, @"osu! failed to start in a reasonable amount of time");
+            // Observe host faults without throwing inside a fire-and-forget continuation;
+            // otherwise an unobserved AssertionException cascades into subsequent GameHost tests via UnobservedTaskException.
+            Task.Factory.StartNew(() => host.Run(osu), TaskCreationOptions.LongRunning)
+                .ContinueWith(t =>
+                {
+                    var exception = t.Exception;
+                    Volatile.Write(ref hostException, exception);
+                    Interlocked.CompareExchange(ref unhandledHostException, exception, null);
+                }, TaskContinuationOptions.OnlyOnFaulted);
+
+            waitForOrAssert(() => osu.IsLoaded || Volatile.Read(ref hostException) != null, @"osu! failed to start in a reasonable amount of time");
+
+            if (Volatile.Read(ref hostException) is { } loadException)
+            {
+                Interlocked.CompareExchange(ref unhandledHostException, null, loadException);
+                Assert.Fail($"Host threw exception {loadException}");
+            }
 
             bool ready = false;
             // wait for two update frames to be executed. this ensures that all components have had a change to run LoadComplete and hopefully avoid
             // database access (GlobalActionContainer is one to do this).
             host.UpdateThread.Scheduler.Add(() => host.UpdateThread.Scheduler.Add(() => ready = true));
 
-            waitForOrAssert(() => ready, @"osu! failed to start in a reasonable amount of time");
+            waitForOrAssert(() => ready || Volatile.Read(ref hostException) != null, @"osu! failed to start in a reasonable amount of time");
+
+            if (Volatile.Read(ref hostException) is { } readyException)
+            {
+                Interlocked.CompareExchange(ref unhandledHostException, null, readyException);
+                Assert.Fail($"Host threw exception {readyException}");
+            }
 
             return osu;
         }

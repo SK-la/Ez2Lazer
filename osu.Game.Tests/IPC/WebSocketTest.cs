@@ -1,7 +1,10 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -272,6 +275,32 @@ namespace osu.Game.Tests.IPC
                 await Task.Delay(10);
                 await server.StopAsync();
                 server.Dispose();
+            }
+        }
+
+        [OneTimeTearDown]
+        public void OneTimeTearDown()
+        {
+            // Stopping HttpListener / WebSocket sockets while I/O is pending on Linux can leave an unobserved
+            // SocketException (ECANCELED / OperationAborted) inside the runtime's ValueTaskSourceAsTask until the next GC,
+            // which would otherwise abort a subsequent GameHost test via TaskScheduler.UnobservedTaskException.
+            EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, args) =>
+            {
+                if (args.Exception.Flatten().InnerExceptions.All(e => e is SocketException { SocketErrorCode: SocketError.OperationAborted }))
+                    args.SetObserved();
+            };
+
+            TaskScheduler.UnobservedTaskException += handler;
+
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= handler;
             }
         }
     }
