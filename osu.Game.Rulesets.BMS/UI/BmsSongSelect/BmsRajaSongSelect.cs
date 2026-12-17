@@ -32,6 +32,7 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens;
+using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Footer;
 using osuTK;
 using osuTK.Input;
@@ -104,6 +105,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons);
         }
+
+        internal static BackgroundScreen CreateDefaultBackgroundForTesting() => new BackgroundScreenBeatmap();
+
+        protected override BackgroundScreen? CreateBackground() => new BackgroundScreenBeatmap(Beatmap.Value);
 
         [BackgroundDependencyLoader]
         private void load()
@@ -291,48 +296,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         if (!navigator.TryGoBack())
                             this.Exit();
                     },
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_REFRESH_LIBRARY,
-                    Icon = FontAwesome.Solid.SyncAlt,
-                    TooltipText = BmsStrings.SONG_SELECT_REFRESH_LIBRARY_TOOLTIP,
-                    Action = refreshLibrary,
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_SHORT,
-                    Icon = FontAwesome.Solid.ChartLine,
-                    TooltipText = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_TOOLTIP,
-                    Action = buildAnalytics,
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES,
-                    Icon = FontAwesome.Solid.CloudDownloadAlt,
-                    TooltipText = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES_TOOLTIP,
-                    Action = syncBuiltinTables,
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_ADD_TABLE_URL,
-                    Icon = FontAwesome.Solid.Link,
-                    TooltipText = BmsStrings.SONG_SELECT_ADD_TABLE_URL_TOOLTIP,
-                    Action = promptAddTableUrl,
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_OPEN_CHART_DOWNLOAD,
-                    Icon = FontAwesome.Solid.Download,
-                    TooltipText = BmsStrings.SONG_SELECT_OPEN_CHART_DOWNLOAD_TOOLTIP,
-                    Action = openSelectedChartDownload,
-                },
-                new ScreenFooterButton
-                {
-                    Text = BmsStrings.SONG_SELECT_OPEN_TABLES_FOLDER,
-                    Icon = FontAwesome.Solid.FolderOpen,
-                    TooltipText = BmsStrings.SONG_SELECT_OPEN_TABLES_FOLDER_TOOLTIP,
-                    Action = openTablesFolder,
                 },
             };
         }

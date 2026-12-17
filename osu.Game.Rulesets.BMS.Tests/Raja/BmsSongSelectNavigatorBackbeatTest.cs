@@ -49,11 +49,54 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             var source = new FakeBackbeatSource();
             source.Bundles.Add(bundle(1, "Alpha"));
 
+            BmsSongSelectNavigator disabled = navigate(createContext(null));
+            BmsSongSelectNavigator enabled = navigate(createContext(source));
+            BmsRajaRootCategoryBar[] disabledRoots = disabled.SourceBars.OfType<BmsRajaRootCategoryBar>().ToArray();
+            BmsRajaRootCategoryBar[] enabledRoots = enabled.SourceBars.OfType<BmsRajaRootCategoryBar>().ToArray();
+
             Assert.Multiple(() =>
             {
-                Assert.That(navigate(createContext(null)).SourceBars.OfType<BmsBackbeatLibraryBar>(), Is.Empty);
-                Assert.That(navigate(createContext(source)).SourceBars.OfType<BmsBackbeatLibraryBar>().ToList(), Has.Count.EqualTo(1));
+                Assert.That(disabledRoots.Select(bar => bar.Title), Is.EqualTo(new[] { "曲库", "Backbeat 曲库", "难度表集合", "收藏夹集合" }));
+                Assert.That(enabledRoots.Select(bar => bar.Title), Is.EqualTo(new[] { "曲库", "Backbeat 曲库", "难度表集合", "收藏夹集合" }));
+                Assert.That(enabledRoots[1].Subtitle, Does.Contain("1"));
+                Assert.That(disabledRoots[1].GetChildren(null!).Single(), Is.TypeOf<BmsPlaceholderHintBar>());
+                Assert.That(enabledRoots[1].GetChildren(null!).Single(), Is.TypeOf<BmsBackbeatLibraryBar>());
             });
+        }
+
+        [Test]
+        public void TestEscapeBacksOutOneBrowseLayerAtATime()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            BmsSongSelectNavigator navigator = openBackbeat(createContext(source));
+
+            Assert.That(navigator.BrowseBars.Single(), Is.TypeOf<BmsSongBar>());
+            navigator.FocusDifficulty();
+            Assert.That(navigator.TryGoBack(), Is.True, "Escape from the detail difficulty picker first returns focus to the song row");
+            Assert.That(navigator.FocusPane, Is.EqualTo(BmsSongSelectFocusPane.List));
+            Assert.That(navigator.BrowseBars.Single(), Is.TypeOf<BmsSongBar>());
+            Assert.That(navigator.TryGoBack(), Is.True);
+            Assert.That(navigator.BrowseBars.Select(bar => bar.Title), Is.EqualTo(new[] { "曲库", "Backbeat 曲库", "难度表集合", "收藏夹集合" }));
+            Assert.That(navigator.TryGoBack(), Is.False);
+        }
+
+        [Test]
+        public void TestRootSearchFiltersCategoriesWithoutMergingThem()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            BmsSongSelectNavigator navigator = navigate(createContext(source));
+
+            Assert.That(navigator.BrowseBars.Select(bar => bar.Title), Is.EqualTo(new[] { "曲库", "Backbeat 曲库", "难度表集合", "收藏夹集合" }));
+
+            navigator.SetListFilter("backbeat");
+
+            Assert.That(navigator.BrowseBars.Select(bar => bar.Title), Is.EqualTo(new[] { "Backbeat 曲库" }));
+
+            navigator.SetListFilter(string.Empty);
+
+            Assert.That(navigator.BrowseBars.Select(bar => bar.Title), Is.EqualTo(new[] { "曲库", "Backbeat 曲库", "难度表集合", "收藏夹集合" }));
         }
 
         [Test]
@@ -157,7 +200,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
                 Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Backbeat));
                 Assert.That(navigator.Breadcrumb, Is.EqualTo("Backbeat search: gamma"));
                 Assert.That(navigator.ListBars.Cast<BmsSongBar>().Select(song => song.BackbeatBundleId), Is.EqualTo(new[] { bundleId(3) }));
-                Assert.That(navigator.SourceBars.OfType<BmsBackbeatLibraryBar>().ToList(), Has.Count.EqualTo(1), "the source pane keeps the Backbeat entry");
+                Assert.That(navigator.SourceBars.OfType<BmsRajaRootCategoryBar>().Select(bar => bar.Category), Does.Contain(BmsRajaRootCategory.Backbeat), "the root keeps the Backbeat category available");
             });
         }
 
@@ -231,6 +274,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             manager.SetRootPaths(new[] { library });
 
             BmsSongSelectNavigator navigator = navigate(createContext(null, manager));
+            openCategory(navigator, BmsRajaRootCategory.Library);
             navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsFolderBar));
             navigator.ActivateSource();
 
@@ -276,9 +320,14 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
 
         private static BmsSongSelectNavigator openBackbeat(BmsSongSelectNavigator navigator)
         {
-            navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsBackbeatLibraryBar));
-            navigator.ActivateSource();
+            openCategory(navigator, BmsRajaRootCategory.Backbeat);
             return navigator;
+        }
+
+        private static void openCategory(BmsSongSelectNavigator navigator, BmsRajaRootCategory category)
+        {
+            navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsRajaRootCategoryBar root && root.Category == category));
+            navigator.ActivateSource();
         }
 
         private static string bundleId(int index) => "b-" + index.ToString("x64", CultureInfo.InvariantCulture);

@@ -107,6 +107,44 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestReadsCompatibleVersion4SchemaWithoutDowngrade()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-index-v4-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string dbPath = Path.Combine(tempDir, BmsStoragePaths.INDEX_DATABASE_FILE);
+                var initial = new BmsLibraryIndexRepository(dbPath);
+                Assert.That(initial.ChartCount, Is.Zero);
+
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "UPDATE meta SET value = '4' WHERE key = 'schema_version';";
+                    Assert.That(command.ExecuteNonQuery(), Is.EqualTo(1));
+                }
+
+                var compatible = new BmsLibraryIndexRepository(dbPath);
+                Assert.That(compatible.GetRootPaths(), Is.Empty);
+                Assert.That(compatible.ChartCount, Is.Zero);
+
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
+                    Assert.That(command.ExecuteScalar(), Is.EqualTo("4"), "compatible additive schemas must not be downgraded");
+                }
+            }
+            finally
+            {
+                cleanupTempDirectory(tempDir);
+            }
+        }
+
+        [Test]
         public void TestImportLegacyLibraryCache()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"bms-index-migrate-{Guid.NewGuid():N}");

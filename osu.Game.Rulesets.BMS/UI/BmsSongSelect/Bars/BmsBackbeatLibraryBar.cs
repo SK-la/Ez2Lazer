@@ -30,6 +30,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
         public string? SearchText { get; }
 
+        public int TotalMatchedBundleCount { get; private set; }
+
         public override string Title { get; }
 
         public override bool IsSortable => false;
@@ -87,6 +89,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 matchedBundles.Add(query, matched);
             }
 
+            TotalMatchedBundleCount = matched.Count;
             int pageOffset = Math.Clamp(offset, 0, matched.Count);
             IReadOnlyList<BackbeatBundleEntry> page = matched.Skip(pageOffset).Take(Math.Max(1, limit)).ToArray();
             int? nextOffset = pageOffset + limit < matched.Count ? pageOffset + limit : null;

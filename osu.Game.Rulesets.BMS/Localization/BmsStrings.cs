@@ -262,6 +262,37 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString RAJA_SEARCH_PLACEHOLDER = new BmsLocalizationManager.BmsLocalisableString("搜索曲目 (Enter)", "Search charts (Enter)");
 
+        public static readonly LocalisableString RAJA_ROOT_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("曲库", "Library");
+        public static readonly LocalisableString RAJA_ROOT_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库", "Backbeat library");
+        public static readonly LocalisableString RAJA_ROOT_TABLES = new BmsLocalizationManager.BmsLocalisableString("难度表集合", "Difficulty tables");
+        public static readonly LocalisableString RAJA_ROOT_COLLECTIONS = new BmsLocalizationManager.BmsLocalisableString("收藏夹集合", "Collections");
+        public static readonly LocalisableString RAJA_LIBRARY_PATHS_EMPTY = new BmsLocalizationManager.BmsLocalisableString("请先在设置中添加 BMS 曲库路径", "Add a BMS library path in Settings first.");
+        public static readonly LocalisableString RAJA_BACKBEAT_DISABLED = new BmsLocalizationManager.BmsLocalisableString("请在设置中启用 Backbeat 曲库", "Enable the Backbeat library in Settings.");
+        public static readonly LocalisableString RAJA_TABLES_EMPTY = new BmsLocalizationManager.BmsLocalisableString("将 .bmt/.json 放入 EzBMS/tables，或使用设置中的表管理", "Add .bmt/.json files to EzBMS/tables, or manage tables in Settings.");
+        public static readonly LocalisableString RAJA_COLLECTIONS_EMPTY = new BmsLocalizationManager.BmsLocalisableString("暂无收藏夹；可在 BMS 设置中同步路径收藏夹", "No collections yet. Sync library-path collections in BMS Settings.");
+        public static readonly LocalisableString RAJA_DETAIL_CHART = new BmsLocalizationManager.BmsLocalisableString("谱面", "Chart");
+        public static readonly LocalisableString RAJA_DETAIL_ARTIST = new BmsLocalizationManager.BmsLocalisableString("艺术家", "Artist");
+        public static readonly LocalisableString RAJA_DETAIL_LEVEL = new BmsLocalizationManager.BmsLocalisableString("难度", "Difficulty");
+        public static readonly LocalisableString RAJA_DETAIL_BPM_LABEL = new BmsLocalizationManager.BmsLocalisableString("BPM", "BPM");
+        public static readonly LocalisableString RAJA_DETAIL_OBJECTS = new BmsLocalizationManager.BmsLocalisableString("对象数", "Objects");
+        public static readonly LocalisableString RAJA_DETAIL_LAMP = new BmsLocalizationManager.BmsLocalisableString("Lamp", "Lamp");
+        public static readonly LocalisableString RAJA_DETAIL_STATUS = new BmsLocalizationManager.BmsLocalisableString("状态", "Status");
+        public static readonly LocalisableString RAJA_DETAIL_TABLE_LEVEL = new BmsLocalizationManager.BmsLocalisableString("表级", "Table level");
+        public static readonly LocalisableString RAJA_DETAIL_CATEGORY = new BmsLocalizationManager.BmsLocalisableString("分类", "Category");
+        public static readonly LocalisableString RAJA_DETAIL_DESCRIPTION = new BmsLocalizationManager.BmsLocalisableString("说明", "Description");
+        public static readonly LocalisableString RAJA_DETAIL_ANALYTICS = new BmsLocalizationManager.BmsLocalisableString("分析", "Analytics");
+        public static readonly LocalisableString RAJA_MISSING = new BmsLocalizationManager.BmsLocalisableString("未导入", "Not imported");
+        public static readonly LocalisableString RAJA_MISSING_DOWNLOAD = new BmsLocalizationManager.BmsLocalisableString("未导入 · 可下载", "Not imported · downloadable");
+        public static LocalisableString RAJA_LOCAL_SONGS(int count) => new BmsLocalizationManager.BmsLocalisableString($"{count:N0} 首本地歌曲", $"{count:N0} local songs");
+        public static LocalisableString RAJA_TABLE_COUNT(int count) => new BmsLocalizationManager.BmsLocalisableString($"{count} 张难度表", $"{count} difficulty tables");
+        public static LocalisableString RAJA_COLLECTION_COUNT(int count) => new BmsLocalizationManager.BmsLocalisableString($"{count} 个收藏夹", $"{count} collections");
+        public static LocalisableString RAJA_CHART_COUNT(int count) => new BmsLocalizationManager.BmsLocalisableString($"{count:N0} 张谱面", $"{count:N0} charts");
+        public static readonly LocalisableString RAJA_BACKBEAT_READ_ONLY = new BmsLocalizationManager.BmsLocalisableString("只读同步曲库", "Read-only synced library");
+        public static readonly LocalisableString RAJA_NOT_ENABLED = new BmsLocalizationManager.BmsLocalisableString("未启用", "Not enabled");
+        public static readonly LocalisableString RAJA_HEADER_INPUT_HINT = new BmsLocalizationManager.BmsLocalisableString("Enter 游玩 / 打开   ·   Esc 返回   ·   ↑↓ 浏览", "Enter play/open   ·   Esc back   ·   ↑↓ browse");
+        public static readonly LocalisableString RAJA_SOURCE_LOCAL = new BmsLocalizationManager.BmsLocalisableString("本地", "Local");
+        public static readonly LocalisableString RAJA_SOURCE_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("Backbeat", "Backbeat");
+
         public static readonly LocalisableString RAJA_ROOT_LABEL = new BmsLocalizationManager.BmsLocalisableString("ROOT", "ROOT");
 
         public static readonly LocalisableString RAJA_KEY_HINTS = new BmsLocalizationManager.BmsLocalisableString(
