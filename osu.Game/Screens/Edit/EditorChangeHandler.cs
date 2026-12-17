@@ -126,6 +126,12 @@ namespace osu.Game.Screens.Edit
         /// </summary>
         private byte[] writeState()
         {
+            foreach (var contributor in contributors)
+            {
+                if (contributor is IEditorStatePreparer preparer)
+                    preparer.PrepareForWrite();
+            }
+
             using (var beatmap = new MemoryStream())
             {
                 WriteCurrentStateToStream(beatmap);
