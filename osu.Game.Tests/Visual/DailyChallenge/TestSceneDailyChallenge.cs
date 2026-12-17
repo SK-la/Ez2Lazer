@@ -153,6 +153,7 @@ namespace osu.Game.Tests.Visual.DailyChallenge
 
             AddStep("add room", () => API.Perform(new CreateRoomRequest(room)));
 
+            AddUntilStep("wait for previous mod overlay removed", () => !this.ChildrenOfType<RoomModSelectOverlay>().Any());
             AddStep("push screen", () => LoadScreen(screen = new Screens.OnlinePlay.DailyChallenge.DailyChallenge(room)));
             AddUntilStep("wait for pushed", () => screen.IsCurrentScreen());
 

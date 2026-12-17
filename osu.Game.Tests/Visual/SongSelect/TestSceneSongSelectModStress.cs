@@ -110,6 +110,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             selectNextManiaBeatmap();
             ManiaModStressSteps.PerformFullModCycle(SelectedMods);
 
+            // Both caches track bindables in a WeakList, so collect before sampling to avoid counting uncollected dead entries.
+            ManiaModStressSteps.ForceCollectionAndGetManagedMemory();
             peakEzAnalysisTrackedBindables = Math.Max(peakEzAnalysisTrackedBindables, ezAnalysisCache.GetTrackedBindableCount());
             peakStarDifficultyTrackedBindables = Math.Max(peakStarDifficultyTrackedBindables, difficultyCache.GetTrackedBindableCount());
         }

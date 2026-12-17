@@ -46,6 +46,8 @@ namespace osu.Game.Tests.Skins
                 });
             });
 
+            AddUntilStep("wait for loaded", () => container.ComponentsLoaded);
+
             AddAssert("singleton constraint respected", () => container.Components.OfType<SingletonSkinnable>().Count(), () => Is.EqualTo(1));
             AddAssert("immovable constraint respected", () => container.Components.OfType<ImmovableSkinnable>().Single().Position, () => Is.EqualTo(Vector2.Zero));
             AddAssert("unscaleable constraint respected", () => container.Components.OfType<UnscaleableSkinnable>().Single().Scale, () => Is.EqualTo(Vector2.One));

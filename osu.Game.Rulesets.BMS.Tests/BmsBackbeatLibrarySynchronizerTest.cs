@@ -625,7 +625,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestAutomaticSyncRetriesAfterException()
+        public async Task TestAutomaticSyncRetriesAfterException()
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
             var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Retry exception", "bms"))
@@ -633,10 +633,10 @@ namespace osu.Game.Rulesets.BMS.Tests
                 ThrowOnEnumerate = true,
             };
 
-            Assert.ThrowsAsync<InvalidOperationException>(() => synchronizeAsync(rulesetInfo, source, force: false));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => synchronizeAsync(rulesetInfo, source, force: false)).ConfigureAwait(false);
             source.ThrowOnEnumerate = false;
 
-            BackbeatSyncResult result = synchronizeAsync(rulesetInfo, source, force: false).GetAwaiter().GetResult();
+            BackbeatSyncResult result = await synchronizeAsync(rulesetInfo, source, force: false).ConfigureAwait(false);
 
             Assert.That(result.Succeeded, Is.True);
             Assert.That(source.EnumerateCount, Is.EqualTo(2));

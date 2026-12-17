@@ -31,6 +31,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("select middle beatmap", () => Carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, BeatmapSets.ElementAt(BeatmapSets.Count - 2).Beatmaps.First()));
 
             WaitForScrolling();
+            AddUntilStep("selected panel settled", () =>
+                Carousel.ChildrenOfType<PanelBeatmap>().SingleOrDefault(p => p.Selected.Value) is { Item: { } item } panel
+                && Precision.AlmostEquals(panel.DrawYPosition, item.CarouselYPosition, 1e-4));
 
             AddStep("save selected screen position", () => positionBefore = Carousel.ChildrenOfType<PanelBeatmap>().FirstOrDefault(p => p.Selected.Value)!.ScreenSpaceDrawQuad);
 

@@ -156,9 +156,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestCollectionNameFromPath()
         {
             // 测试从路径提取收藏夹名称
-            string path1 = @"E:\BMS\MySongs";
-            string path2 = @"E:\BMS\MySongs\";
-            string path3 = @"C:\Music\BMS Collection";
+            string path1 = Path.Combine(Path.GetTempPath(), "BMS", "MySongs");
+            string path2 = path1 + Path.DirectorySeparatorChar;
+            string path3 = Path.Combine(Path.GetTempPath(), "Music", "BMS Collection");
 
             string name1 = Path.GetFileName(path1.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             string name2 = Path.GetFileName(path2.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));

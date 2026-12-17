@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Threading;
 using osu.Framework.Audio.Sample;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -20,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 #pragma warning restore SYSLIB0050
 
             SetField(manager, "keysoundCache", new Dictionary<string, ISample>());
-            SetField(manager, "syncRoot", new object());
+            SetField(manager, "syncRoot", new Lock());
             SetField(manager, "backgroundEvents", new List<BmsBackgroundSoundEvent>());
             SetField(manager, "sampleVolume", 1d);
             SetField(manager, "currentOffset", 0d);
