@@ -13,6 +13,7 @@ using osu.Framework.Timing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
@@ -57,6 +58,9 @@ namespace osu.Game.Tests.Visual.Gameplay
         {
             var targetContainer = Player.ChildrenOfType<SkinnableContainer>().First(s => s.Lookup.Lookup == target);
             var actualComponentsContainer = targetContainer.ChildrenOfType<Container>().SingleOrDefault(c => c.Parent == targetContainer);
+
+            if (targetContainer is EzHudSkinnableContainer && actualComponentsContainer != null)
+                actualComponentsContainer = actualComponentsContainer.ChildrenOfType<Container>().SingleOrDefault(c => c.Parent == actualComponentsContainer);
 
             if (actualComponentsContainer == null)
                 return false;
