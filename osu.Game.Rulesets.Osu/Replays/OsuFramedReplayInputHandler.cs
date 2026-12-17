@@ -15,9 +15,17 @@ namespace osu.Game.Rulesets.Osu.Replays
 {
     public class OsuFramedReplayInputHandler : FramedReplayInputHandler<OsuReplayFrame>
     {
+        private readonly bool coalesceHeldFrames;
+
         public OsuFramedReplayInputHandler(Replay replay)
+            : this(replay, false)
+        {
+        }
+
+        internal OsuFramedReplayInputHandler(Replay replay, bool coalesceHeldFrames)
             : base(replay)
         {
+            this.coalesceHeldFrames = coalesceHeldFrames;
         }
 
         protected override bool IsImportant(OsuReplayFrame frame) => frame.Actions.Any();
@@ -28,13 +36,22 @@ namespace osu.Game.Rulesets.Osu.Replays
         /// <remarks>
         /// Aspire 滑条在每个 tick 放一帧。每更新步进一帧会卡住双向 seek。
         /// 不改变按住键的帧可在本调用中跨过；判定内核在 tick 时刻读 <see cref="PositionAt"/>，
-        /// 不需要时钟落在那里。
+        /// 不需要时钟落在那里。仅在显式启用合并（如 Aspire 模式）时生效，避免常规回放中的转盘跳过中间旋转帧。
         /// </remarks>
         public override double? SetFrameFromTime(double time)
         {
+            if (!coalesceHeldFrames)
+                return base.SetFrameFromTime(time);
+
+            OsuReplayFrame? previous = CurrentFrame;
             double? stepped = base.SetFrameFromTime(time);
 
-            if (stepped == null || !HasFrames)
+            if (stepped == null || !HasFrames || CurrentFrame == null)
+                return stepped;
+
+            // Stop on every press/release edge so judgement sees the exact frame timestamp,
+            // and never skip idle (no-action) frames that pointer-only mods such as Relax rely on.
+            if (previous == null || previous.Actions.Count == 0 || !sameHold(previous, CurrentFrame))
                 return stepped;
 
             while (stepped.Value != time)

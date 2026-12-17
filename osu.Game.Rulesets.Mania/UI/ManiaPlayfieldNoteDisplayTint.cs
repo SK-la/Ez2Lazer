@@ -192,9 +192,9 @@ namespace osu.Game.Rulesets.Mania.UI
 
             onColouringModeChanged = syncColouringMode;
             colouringMode.BindValueChanged(onColouringModeChanged);
-            onColouringRangeChanged = _ => Changed?.Invoke();
+            onColouringRangeChanged = _ => Schedule(invokeChanged);
             colouringRange.BindValueChanged(onColouringRangeChanged);
-            onColouringStrengthChanged = _ => Changed?.Invoke();
+            onColouringStrengthChanged = _ => Schedule(invokeChanged);
             colouringStrength.BindValueChanged(onColouringStrengthChanged);
 
             paletteBinding = new ManiaEditorDivisorPaletteBinding(configStore);
@@ -204,10 +204,14 @@ namespace osu.Game.Rulesets.Mania.UI
             onFactoryNoteColourChanged = invalidateTintColours;
             ezTextureFactory.OnNoteColourChanged += onFactoryNoteColourChanged;
 
-            beatDivisor?.BindValueChanged(_ => invalidateLineDivisors(), true);
+            beatDivisor?.BindValueChanged(_ => invalidateLineDivisors());
 
-            editorBeatmap?.FixedGridEnabled.BindValueChanged(_ => invalidateLineDivisors(), true);
+            editorBeatmap?.FixedGridEnabled.BindValueChanged(_ => invalidateLineDivisors());
+        }
 
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
             invalidateLineDivisors();
         }
 
@@ -249,14 +253,14 @@ namespace osu.Game.Rulesets.Mania.UI
         private void syncDivisorNoteColouring(ValueChangedEvent<bool> _)
         {
             applyDivisorNoteColouring();
-            Changed?.Invoke();
+            Schedule(invokeChanged);
         }
 
         private void syncDisplaySettings(ValueChangedEvent<bool> _)
         {
             applyColumnNoteColouring();
             applyBuiltInLayoutTemplate();
-            Changed?.Invoke();
+            Schedule(invokeChanged);
         }
 
         private void applyColumnNoteColouring() => ColumnNoteColouringEnabled = colorSettingsEnabled.Value;
@@ -330,16 +334,27 @@ namespace osu.Game.Rulesets.Mania.UI
             return beatmap?.BeatmapInfo.BeatDivisor ?? 4;
         }
 
-        private void invalidateLineDivisors()
+        private void invalidateLineDivisors() => Schedule(doInvalidateLineDivisors);
+
+        private void invalidateTintColours() => Schedule(doInvalidateTintColours);
+
+        private void doInvalidateLineDivisors()
         {
             lineDivisorBySnapMs.Clear();
-            invalidateTintColours();
+            tintByLineDivisor.Clear();
+            invokeChanged();
         }
 
-        private void invalidateTintColours()
+        private void doInvalidateTintColours()
         {
             tintByLineDivisor.Clear();
-            Changed?.Invoke();
+            invokeChanged();
+        }
+
+        private void invokeChanged()
+        {
+            if (!IsDisposed)
+                Changed?.Invoke();
         }
     }
 }
