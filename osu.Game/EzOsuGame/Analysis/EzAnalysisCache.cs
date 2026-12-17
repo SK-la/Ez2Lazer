@@ -491,10 +491,18 @@ namespace osu.Game.EzOsuGame.Analysis
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!TryGetChartDanForUi(detached, out var persisted, allowMemoryCompute: false) || persisted == null)
-                    return null;
+                try
+                {
+                    if (!TryGetChartDanForUi(detached, out var persisted, allowMemoryCompute: false) || persisted == null)
+                        return null;
 
-                return persisted.ToPresentationVerdict(detached);
+                    return persisted.ToPresentationVerdict(detached);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // RealmAccess or skill stores may be disposed while a delayed lookup is in flight during shutdown.
+                    return null;
+                }
             }, cancellationToken);
         }
 
@@ -1131,12 +1139,18 @@ namespace osu.Game.EzOsuGame.Analysis
 
             chartDanAfterDelay(bindable.Beatmap, cancellationToken, computationDelay).ContinueWith(task =>
             {
+                if (task.IsFaulted)
+                {
+                    _ = task.Exception;
+                    return;
+                }
+
+                if (task.IsCanceled)
+                    return;
+
                 Schedule(() =>
                 {
                     if (generation != bindable.Generation || cancellationToken.IsCancellationRequested)
-                        return;
-
-                    if (task.IsCanceled || task.IsFaulted)
                         return;
 
                     bindable.Value = task.GetResultSafely();
@@ -1159,12 +1173,18 @@ namespace osu.Game.EzOsuGame.Analysis
 
             skillTagsAfterDelay(bindable.Beatmap, mods, cancellationToken, computationDelay).ContinueWith(task =>
             {
+                if (task.IsFaulted)
+                {
+                    _ = task.Exception;
+                    return;
+                }
+
+                if (task.IsCanceled)
+                    return;
+
                 Schedule(() =>
                 {
                     if (generation != bindable.Generation || cancellationToken.IsCancellationRequested)
-                        return;
-
-                    if (task.IsCanceled || task.IsFaulted)
                         return;
 
                     bindable.Value = task.GetResultSafely();

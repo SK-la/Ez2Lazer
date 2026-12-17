@@ -74,7 +74,16 @@ namespace osu.Game.Rulesets.Objects
 
             // Subscribe to this event before the DrawableHitObject so that the local callback is invoked before the entry is re-applied as a result of DefaultsApplied.
             // This way, the DrawableHitObject can use OnApply() to overwrite the LifetimeStart that was set inside setInitialLifetime().
-            HitObject.DefaultsApplied += _ => SetInitialLifetime();
+            HitObject.DefaultsApplied += onDefaultsApplied;
+        }
+
+        private void onDefaultsApplied(HitObject _) => SetInitialLifetime();
+
+        internal void Unbind()
+        {
+            startTimeBindable.UnbindAll();
+            HitObject.DefaultsApplied -= onDefaultsApplied;
+            RevertResult = null;
         }
 
         // The lifetime, as set by the hitobject.

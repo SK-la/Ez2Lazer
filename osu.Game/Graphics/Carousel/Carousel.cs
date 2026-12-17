@@ -356,6 +356,8 @@ namespace osu.Game.Graphics.Carousel
         private Task<IEnumerable<CarouselItem>> filterTask = Task.FromResult(Enumerable.Empty<CarouselItem>());
         private CancellationTokenSource cancellationSource = new CancellationTokenSource();
 
+        internal void CancelPendingFilter() => cancellationSource.Cancel();
+
         /// <summary>
         /// For background re-filters, ensure we wait for the previous filter operation to complete before starting another.
         /// This avoids the carousel never updating its display in high churn scenarios.
@@ -405,6 +407,9 @@ namespace osu.Game.Graphics.Carousel
 
             Schedule(() =>
             {
+                if (cts.Token.IsCancellationRequested)
+                    return;
+
                 log("Items ready for display");
                 ApplyFilterResult(items);
             });

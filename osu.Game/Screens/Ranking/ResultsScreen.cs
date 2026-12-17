@@ -94,6 +94,9 @@ namespace osu.Game.Screens.Ranking
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
 
+        [Cached(typeof(IBindableList<IScoreInfo>))]
+        private readonly BindableList<IScoreInfo> displayedScores = new BindableList<IScoreInfo>();
+
         protected ResultsScreen(ScoreInfo? score)
         {
             Score = score;
@@ -162,6 +165,7 @@ namespace osu.Game.Screens.Ranking
                 bool shouldFlair = player != null && !Score.User.IsBot;
 
                 ScorePanelList.AddScore(Score, shouldFlair);
+                recordDisplayedScore(Score);
                 // this is mostly for medal display.
                 // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
                 // to give the results screen enough time to play the animation out before the medals can be shown.
@@ -404,6 +408,12 @@ namespace osu.Game.Screens.Ranking
         /// <param name="direction">The fetch direction. -1 to fetch scores greater than the current start of the list, and 1 to fetch scores lower than the current end of the list.</param>
         protected virtual Task<ScoreInfo[]> FetchNextPage(int direction) => Task.FromResult<ScoreInfo[]>([]);
 
+        private void recordDisplayedScore(ScoreInfo score)
+        {
+            if (!displayedScores.Contains(score))
+                displayedScores.Add(score);
+        }
+
         private Task addScores(ScoreInfo[] scores)
         {
             var tcs = new TaskCompletionSource();
@@ -413,6 +423,7 @@ namespace osu.Game.Screens.Ranking
                 foreach (var s in scores)
                 {
                     var panel = ScorePanelList.AddScore(s);
+                    recordDisplayedScore(s);
                     if (detachedPanel != null)
                         panel.Alpha = 0;
                 }

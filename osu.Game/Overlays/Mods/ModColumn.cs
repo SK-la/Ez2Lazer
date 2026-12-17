@@ -195,6 +195,12 @@ namespace osu.Game.Overlays.Mods
         {
             Alpha = HidesWhenEmpty && availableMods.All(mod => !mod.Visible) ? 0 : 1;
 
+            foreach (var child in ItemsFlow)
+            {
+                if (child is ModPanel { IsLoaded: false } panel)
+                    panel.Alpha = panel.Visible ? 1 : 0;
+            }
+
             if (toggleAllCheckbox != null && !SelectionAnimationRunning)
             {
                 bool anyPanelsVisible = availableMods.Any(panel => panel.Visible);

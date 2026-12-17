@@ -36,6 +36,7 @@ namespace osu.Game.Overlays.Mods
             validForSelection = modState.ValidForSelection.GetBoundCopy();
             matchingTextFilter = modState.MatchingTextFilter.GetBoundCopy();
             preselected = modState.Preselected.GetBoundCopy();
+            Alpha = Visible ? 1 : 0;
 
             Title = Mod.Name;
             Description = Mod.Description;
@@ -125,7 +126,7 @@ namespace osu.Game.Overlays.Mods
 
         private void updateFilterState()
         {
-            this.FadeTo(Visible ? 1 : 0);
+            Alpha = Visible ? 1 : 0;
         }
 
         #endregion

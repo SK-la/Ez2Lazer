@@ -19,6 +19,8 @@ namespace osu.Game.Online
 
         private IDisposable? realmSubscription;
 
+        private bool locallyAvailable;
+
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
@@ -49,6 +51,7 @@ namespace osu.Game.Online
                 {
                     Schedule(() =>
                     {
+                        locallyAvailable = true;
                         UpdateState(DownloadState.LocallyAvailable);
                         attachDownload(null);
                     });
@@ -57,6 +60,7 @@ namespace osu.Game.Online
                 {
                     Schedule(() =>
                     {
+                        locallyAvailable = false;
                         UpdateState(DownloadState.NotDownloaded);
                         attachDownload(Downloader.GetExistingDownload(beatmapSetInfo));
                     });
@@ -107,7 +111,7 @@ namespace osu.Game.Online
             else
             {
                 if (State.Value == DownloadState.Downloading)
-                    UpdateState(DownloadState.NotDownloaded);
+                    UpdateState(locallyAvailable ? DownloadState.LocallyAvailable : DownloadState.NotDownloaded);
             }
         }
 

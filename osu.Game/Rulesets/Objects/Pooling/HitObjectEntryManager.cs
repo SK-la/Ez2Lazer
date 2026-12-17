@@ -90,6 +90,20 @@ namespace osu.Game.Rulesets.Objects.Pooling
             return entryMap.TryGetValue(hitObject, out entry);
         }
 
+        public void Clear()
+        {
+            foreach (var (hitObject, entry) in entryMap)
+            {
+                hitObject.DefaultsApplied -= onDefaultsApplied;
+                entry.Unbind();
+            }
+
+            entryMap.Clear();
+            parentMap.Clear();
+            OnEntryAdded = null;
+            OnEntryRemoved = null;
+        }
+
         /// <summary>
         /// As nested hit objects are recreated, remove entries of the old nested hit objects.
         /// </summary>

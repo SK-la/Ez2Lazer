@@ -559,7 +559,8 @@ namespace osu.Game.Screens.Edit
             base.Dispose(isDisposing);
 
             // redundant (should have happened via a `resetTrack()` call in `OnExiting()`), but done for safety
-            musicController.TrackChanged -= onTrackChanged;
+            if (musicController != null)
+                musicController.TrackChanged -= onTrackChanged;
         }
 
         private void onTrackChanged(WorkingBeatmap working, TrackChangeDirection direction) => clock.ChangeSource(working.Track);

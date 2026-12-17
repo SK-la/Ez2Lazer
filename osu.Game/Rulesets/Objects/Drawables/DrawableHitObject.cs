@@ -986,6 +986,9 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         protected override void Dispose(bool isDisposing)
         {
+            if (Entry != null)
+                Entry.RevertResult -= onRevertResult;
+
             base.Dispose(isDisposing);
 
             if (HitObject != null)
@@ -1000,6 +1003,8 @@ namespace osu.Game.Rulesets.Objects.Drawables
             OnRevertResult = null;
             DefaultsApplied = null;
             HitObjectApplied = null;
+            gameplayState = null;
+            drawableRuleset = null;
         }
 
         public Bindable<double> AnimationStartTime { get; } = new BindableDouble();

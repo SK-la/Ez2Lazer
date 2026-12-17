@@ -154,5 +154,13 @@ namespace osu.Game.Rulesets.Objects.Pooling
             base.LifetimeStart = entry.LifetimeStart;
             base.LifetimeEnd = entry.LifetimeEnd;
         }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (entry != null)
+                entry.LifetimeChanged -= setLifetimeFromEntry;
+
+            base.Dispose(isDisposing);
+        }
     }
 }

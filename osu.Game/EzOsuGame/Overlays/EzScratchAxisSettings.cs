@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
@@ -263,7 +264,7 @@ namespace osu.Game.EzOsuGame.Overlays
         {
             base.Dispose(isDisposing);
 
-            if (isDisposing)
+            if (isDisposing && tracker.IsNotNull())
                 tracker.AxisMoved -= onAxisMoved;
         }
 

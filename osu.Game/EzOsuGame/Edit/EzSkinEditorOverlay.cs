@@ -47,6 +47,7 @@ namespace osu.Game.EzOsuGame.Edit
         private readonly ScalingContainer scalingContainer;
 
         private OsuScreen? sessionTarget;
+        private bool sessionActive;
         private EzSkinEditorSceneCoordinator? sceneCoordinator;
 
         // 当前已订阅 ReservedWidth 的工作区；关层时要解绑。
@@ -148,6 +149,7 @@ namespace osu.Game.EzOsuGame.Edit
 
         protected override void PopIn()
         {
+            sessionActive = true;
             EzSkinEditorHostScope.Enter(EzSkinEditorHostScope.Host.Ez);
             sessionTarget = game.ScreenStack.CurrentScreen as OsuScreen;
             overrideSkinEditorRelevantSettings();
@@ -205,6 +207,13 @@ namespace osu.Game.EzOsuGame.Edit
 
         protected override void PopOut()
         {
+            if (!sessionActive)
+            {
+                this.FadeOut(200, Easing.OutQuint);
+                return;
+            }
+
+            sessionActive = false;
             restoreSkinEditorRelevantSettings();
             sceneCoordinator?.Close();
             sceneCoordinator = null;
