@@ -484,7 +484,7 @@ namespace osu.Game.Screens.Select
 
             return groups.Values
                          .OrderBy(g => g.Group!.Order)
-                         .ThenBy(g => g.Group!.Title.ToString())
+                         .ThenBy(g => g.Group!.Title.ToString(), EzSortComparer.CreateCurrentUiCultureComparer())
                          .ToList();
         }
 
