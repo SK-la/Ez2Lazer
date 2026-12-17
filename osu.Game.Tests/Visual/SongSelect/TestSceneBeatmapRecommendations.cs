@@ -215,7 +215,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             checkRecommendedDifficulty(5);
 
             void checkRecommendedDifficulty(double starRating)
-                => AddAssert($"recommended difficulty is {starRating}",
+                => AddUntilStep($"recommended difficulty is {starRating}",
                     () => Game.ChildrenOfType<BeatmapSearchGeneralFilterRow>().Single()
                               .ChildrenOfType<FilterTabItem<SearchGeneral>>()
                               .Single(t => t.Value == SearchGeneral.Recommended)

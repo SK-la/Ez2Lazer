@@ -7,6 +7,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using osu.Framework.Testing;
@@ -53,6 +54,8 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("wait for database updated", () => firstOsuRulesetKeyBindings.KeyCombination.Keys.SequenceEqual(new[] { InputKey.S }));
 
             AddStep("close settings", () => Game.Settings.Hide());
+            AddUntilStep("wait for settings to hide", () => Game.Settings.State.Value == Visibility.Hidden);
+            AddUntilStep("wait for binding row to release focus", () => InputManager.FocusedDrawable is not KeyBindingRow);
 
             AddStep("import beatmap", () => BeatmapImportHelper.LoadQuickOszIntoOsu(Game).WaitSafely());
 
