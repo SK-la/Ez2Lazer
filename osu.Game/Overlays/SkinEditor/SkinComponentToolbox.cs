@@ -277,7 +277,7 @@ namespace osu.Game.Overlays.SkinEditor
             protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
             {
                 var baseDependencies = base.CreateChildDependencies(parent);
-                if (donor == null)
+                if (donor?.Dependencies == null)
                     return baseDependencies;
 
                 var dependencies = new DependencyContainer(donor.Dependencies);

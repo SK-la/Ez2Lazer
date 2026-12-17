@@ -20,8 +20,8 @@ namespace osu.Game.Overlays.SkinEditor
     {
         public static void ApplyFallbacks(DependencyContainer dependencies, IReadOnlyDependencyContainer source)
         {
-            if (!source.TryGet<IBindable<IScoreInfo>>(out _))
-                dependencies.CacheAs<IBindable<IScoreInfo>>(createPreviewScore(source));
+            if (!dependencies.TryGet<IBindable<IScoreInfo>>(out _))
+                dependencies.CacheAs<IBindable<IScoreInfo>>(createPreviewScore(dependencies));
 
             if (!source.TryGet<OverlayColourProvider>(out _))
                 dependencies.CacheAs(new OverlayColourProvider(OverlayColourScheme.Blue));

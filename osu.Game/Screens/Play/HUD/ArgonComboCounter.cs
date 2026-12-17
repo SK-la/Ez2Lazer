@@ -37,8 +37,11 @@ namespace osu.Game.Screens.Play.HUD
         public Bindable<bool> ShowLabel { get; } = new BindableBool(true);
 
         [BackgroundDependencyLoader]
-        private void load(ScoreProcessor scoreProcessor)
+        private void load(ScoreProcessor? scoreProcessor)
         {
+            if (scoreProcessor == null)
+                return;
+
             Current.BindTo(scoreProcessor.Combo);
             Current.BindValueChanged(combo =>
             {
