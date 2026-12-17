@@ -164,5 +164,16 @@ namespace osu.Game.Rulesets.Objects.Pooling
             aliveChanged |= base.CheckChildrenLife();
             return aliveChanged;
         }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            lifetimeManager.EntryBecameAlive -= entryBecameAlive;
+            lifetimeManager.EntryBecameDead -= entryBecameDead;
+            lifetimeManager.EntryCrossedBoundary -= entryCrossedBoundary;
+            aliveDrawableMap.Clear();
+            allEntries.Clear();
+
+            base.Dispose(isDisposing);
+        }
     }
 }

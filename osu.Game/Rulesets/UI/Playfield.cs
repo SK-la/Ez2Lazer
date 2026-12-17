@@ -503,10 +503,18 @@ namespace osu.Game.Rulesets.UI
 
             if (isDisposing)
             {
+                entryManager.OnEntryAdded -= onEntryAdded;
+                entryManager.OnEntryRemoved -= onEntryRemoved;
+                entryManager.Clear();
+                judgedEntries.Clear();
+
                 // 只清空字典引用
                 // pool 会随着 Playfield 的 disposal 被自动处理。
                 samplePools.Clear();
             }
+
+            NewResult = null;
+            RevertResult = null;
         }
 
         #endregion
