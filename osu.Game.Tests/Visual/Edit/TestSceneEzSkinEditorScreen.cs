@@ -444,7 +444,7 @@ namespace osu.Game.Tests.Visual.Edit
                 !editorScreen.ChildrenOfType<EzBuiltInSkinScopedSettingsControls>().Any());
 
             selectSidebarGroup<EzSkinEditorSizeSettingsSection>();
-            AddUntilStep("size group remains visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count(g => g.SectionVisible.Value) == 4);
+            AddUntilStep("size group remains visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count(g => g.SectionVisible.Value) == 6);
 
             selectSidebarGroup<EzSkinEditorColumnColourSettingsSection>();
             AddUntilStep("all appearance groups visible", () => editorScreen.ChildrenOfType<EzSkinEditorSettingsGroup>().Count() >= 5);

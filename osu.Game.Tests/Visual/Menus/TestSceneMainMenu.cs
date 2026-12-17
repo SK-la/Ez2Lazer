@@ -4,8 +4,10 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
@@ -82,6 +84,7 @@ namespace osu.Game.Tests.Visual.Menus
         [Test]
         public void TestOnlineMenuBannerTrusted()
         {
+            AddStep("enable online menu banner", () => Game.Dependencies.Get<Ez2ConfigManager>().SetValue(Ez2Setting.HideMainMenuOnlineBanner, false));
             AddStep("don't fetch online content", () => onlineMenuBanner.FetchOnlineContent = false);
             AddStep("disable return to top on idle", () => Game.ChildrenOfType<ButtonSystem>().Single().ReturnToTopOnIdle = false);
             AddStep("set online content", () => onlineMenuBanner.Current.Value = new APIMenuContent
@@ -113,6 +116,7 @@ namespace osu.Game.Tests.Visual.Menus
         [Test]
         public void TestOnlineMenuBannerUntrustedDomain()
         {
+            AddStep("enable online menu banner", () => Game.Dependencies.Get<Ez2ConfigManager>().SetValue(Ez2Setting.HideMainMenuOnlineBanner, false));
             AddStep("don't fetch online content", () => onlineMenuBanner.FetchOnlineContent = false);
             AddStep("disable return to top on idle", () => Game.ChildrenOfType<ButtonSystem>().Single().ReturnToTopOnIdle = false);
             AddStep("set online content", () => onlineMenuBanner.Current.Value = new APIMenuContent

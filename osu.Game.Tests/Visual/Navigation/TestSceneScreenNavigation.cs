@@ -335,6 +335,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("import beatmap", () => BeatmapImportHelper.LoadQuickOszIntoOsu(Game).GetResultSafely());
             PushAndConfirm(() => songSelect = new SoloSongSelect());
             AddUntilStep("wait for song select", () => songSelect.CarouselItemsPresented);
+            AddUntilStep("wait for selected", () => !Game.Beatmap.IsDefault);
             AddStep("show options", () => InputManager.Key(Key.F3));
             AddAssert("options is shown", () => Game!.ChildrenOfType<FooterButtonOptions.Popover>().Single().State.Value, () => Is.EqualTo(Visibility.Visible));
         }
@@ -881,16 +882,22 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("Show options overlay", () => InputManager.Key(Key.F3));
             AddUntilStep("Options overlay visible", () => this.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault()?.State.Value == Visibility.Visible);
 
+            bool optionsVisibleAfterSwitch = false;
+
             AddStep("Change ruleset to osu!taiko", () =>
             {
                 InputManager.PressKey(Key.ControlLeft);
                 InputManager.Key(Key.Number2);
                 InputManager.ReleaseKey(Key.ControlLeft);
+
+                // Sample immediately after the hotkey so a >100 ms stall between test steps cannot let the
+                // debounced carousel filter switch beatmaps and trigger FooterButtonOptions' HidePopover().
+                optionsVisibleAfterSwitch = this.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault()?.State.Value == Visibility.Visible;
             });
 
             AddAssert("Ruleset changed to osu!taiko", () => Game.Toolbar.ChildrenOfType<ToolbarRulesetSelector>().Single().Current.Value.OnlineID == 1);
 
-            AddAssert("Options overlay still visible", () => this.ChildrenOfType<FooterButtonOptions.Popover>().Single().State.Value == Visibility.Visible);
+            AddAssert("Options overlay still visible", () => optionsVisibleAfterSwitch);
         }
 
         [Test]
@@ -1196,6 +1203,7 @@ namespace osu.Game.Tests.Visual.Navigation
         public void TestQuickSkinEditorDoesntNukeSkin()
         {
             AddStep("import beatmap", () => BeatmapImportHelper.LoadQuickOszIntoOsu(Game).WaitSafely());
+            AddUntilStep("wait for menu logo", () => Game.ChildrenOfType<ButtonSystem>().SingleOrDefault() is { IsPresent: true } && Game.ChildrenOfType<OsuLogo>().SingleOrDefault()?.Action != null);
 
             AddStep("open", () => InputManager.Key(Key.Space));
             AddStep("skin", () => InputManager.Key(Key.E));

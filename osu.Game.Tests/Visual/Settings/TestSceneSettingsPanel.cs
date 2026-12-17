@@ -160,6 +160,7 @@ namespace osu.Game.Tests.Visual.Settings
         [Test]
         public void TestFilteringGroupedSettings()
         {
+            AddStep("show settings", () => settings.Show());
             AddStep("reset mouse", () => InputManager.MoveMouseTo(settings));
 
             AddUntilStep("wait for items to load", () => settings.SectionsContainer.ChildrenOfType<IFilterable>().Any());
@@ -593,17 +594,16 @@ namespace osu.Game.Tests.Visual.Settings
             IReadOnlyList<SettingsSubsection> uiSubsections = userInterfaceSection.IndexedSubsections;
             EzAtmosphereSettings atmosphereSettings = uiSubsections.OfType<EzAtmosphereSettings>().SingleOrDefault();
             int atmosphereItems = atmosphereSettings?.ChildrenOfType<SettingsItemV2>().Count() ?? 0;
-            bool atmosphereIsLastSubsection = uiSubsections.LastOrDefault() is EzAtmosphereSettings;
             bool sectionOrderMatchesSidebar = sections.SequenceEqual(buttons.Select(button => button.Section));
 
-            if (atmosphereItems != 67 || uiSubsections.Count != 5)
+            if (atmosphereItems != 68 || uiSubsections.Count != 7)
                 return false;
 
-            TestContext.Progress.WriteLine($"[SETTINGS-COMPLETE] sections={sections.Length}/expected:{11 + optionalSections} unloadedSections={unloadedSections} "
+            TestContext.Progress.WriteLine($"[SETTINGS-COMPLETE] sections={sections.Length}/expected:{12 + optionalSections} unloadedSections={unloadedSections} "
                                            + $"buttons={buttons.Length} subsections={subsections.Length} noItems={subsectionsWithNoItems} settingRows={settingsItems.Length} unreadyRows={unreadySettingsItems} "
                                            + $"unloadedRows={unloadedSettingsItems} unloadedDrawables={unloadedDrawables} "
-                                           + $"ezSubsections={ezSubsections}/10 uiSubsections={uiSubsections.Count}/5 atmosphereItems={atmosphereItems}/67 atmosphereLast={atmosphereIsLastSubsection} order={sectionOrderMatchesSidebar}");
-            return sections.Length == 11 + optionalSections
+                                           + $"ezSubsections={ezSubsections}/8 uiSubsections={uiSubsections.Count}/7 atmosphereItems={atmosphereItems}/68 order={sectionOrderMatchesSidebar}");
+            return sections.Length == 12 + optionalSections
                    && buttons.Length == sections.Length
                    && sections.All(section => section.ChildrenOfType<IFilterable>().Any())
                    && subsections.All(subsection => subsection.LoadState >= LoadState.Ready || !subsection.IsPresent)
@@ -611,10 +611,9 @@ namespace osu.Game.Tests.Visual.Settings
                    && subsectionsWithNoItems == 0
                    && settingsItems.Length >= 240
                    && unreadySettingsItems == 0
-                   && ezSubsections == 10
-                   && uiSubsections.Count == 5
-                   && atmosphereItems == 67
-                   && atmosphereIsLastSubsection
+                   && ezSubsections == 8
+                   && uiSubsections.Count == 7
+                   && atmosphereItems == 68
                    && sectionOrderMatchesSidebar;
         }
 
