@@ -148,13 +148,23 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             persistedSelections = ezConfig.GetBindable<string>(Ez2Setting.EzSelectCsMode);
             selectionsByRuleset = EzSelectCsModePersistence.Parse(persistedSelections.Value);
-            persistedSelections.BindValueChanged(onPersistedSelectionsChanged);
-
-            ruleset.BindValueChanged(onRulesetChanged, true);
-            isMultiSelectMode.BindValueChanged(_ => commitSelection(copySelection()));
 
             tabControl.SelectionChanged = commitSelection;
             tabControl.IsMultiSelectMode = true;
+
+            // Populate initial state on the load thread without subscribing yet;
+            // concurrent update-thread bindable changes would otherwise mutate children while an ancestor is still loading.
+            applyRuleset(ruleset.Value.OnlineID);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            selectionsByRuleset = EzSelectCsModePersistence.Parse(persistedSelections.Value);
+            persistedSelections.BindValueChanged(onPersistedSelectionsChanged);
+            ruleset.BindValueChanged(onRulesetChanged, true);
+            isMultiSelectMode.BindValueChanged(_ => commitSelection(copySelection()));
         }
 
         private void onRulesetChanged(ValueChangedEvent<RulesetInfo> e) => applyRuleset(e.NewValue.OnlineID);
