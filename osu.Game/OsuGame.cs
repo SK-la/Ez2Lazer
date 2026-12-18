@@ -1084,8 +1084,32 @@ namespace osu.Game
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
             detachedBeatmapStore?.Dispose();
 
-            // 必须在配置管理器落盘前还原，否则压制值会被当成用户设置持久化。
-            turboMode?.Dispose();
+            // Bindable listeners may update loaded drawables, so restore on the update thread before config managers persist.
+            if (turboMode != null)
+            {
+                if (!IsLoaded)
+                    turboMode.Dispose();
+                else
+                {
+                    using var restored = new ManualResetEventSlim();
+                    bool restoreCompleted = false;
+                    Schedule(_ =>
+                    {
+                        turboMode.Dispose();
+                        restoreCompleted = true;
+                        restored.Set();
+                    }, false);
+
+                    if (restored.Wait(TimeSpan.FromSeconds(5)) && restoreCompleted)
+                        turboMode = null;
+                    else
+                    {
+                        // Prevent a queued restore from running after drawable disposal.
+                        restored.Dispose();
+                        Logger.Log("Timed out while restoring turbo mode settings during shutdown.", LoggingTarget.Runtime, LogLevel.Error);
+                    }
+                }
+            }
 
             base.Dispose(isDisposing);
 
