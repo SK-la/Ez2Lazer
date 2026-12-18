@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 
@@ -42,8 +43,9 @@ namespace osu.Game.EzOsuGame.Beatmaps
         /// <param name="beatmap">The beatmap whose timing applies.</param>
         /// <param name="durationMs">Total duration in playback time. Non-positive values fall back to the last object or timing point.</param>
         /// <param name="rate">Playback rate used to scale control point times into playback time.</param>
-        public static IReadOnlyList<EzScrollVelocitySegment> Build(IBeatmap beatmap, double durationMs, double rate = 1)
+        public static IReadOnlyList<EzScrollVelocitySegment> Build(IBeatmap beatmap, double durationMs, double rate = 1, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var timingPoints = beatmap.ControlPointInfo.TimingPoints;
 
             if (timingPoints.Count == 0)
@@ -119,6 +121,7 @@ namespace osu.Game.EzOsuGame.Beatmaps
 
             foreach (double time in eventTimes)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 appendSegment(segments, currentTime / rate, time / rate, currentRatio);
 
                 while (timingIndex < timingPoints.Count && timingPoints[timingIndex].Time <= time)

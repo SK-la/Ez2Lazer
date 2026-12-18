@@ -101,6 +101,22 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         }
 
         [Test]
+        public void TestBucketClampCoversTail()
+        {
+            const double end_time = 250_000_000;
+            var beatmap = new Beatmap();
+            beatmap.BeatmapInfo.BPM = 120;
+            beatmap.HitObjects.Add(new Note { StartTime = end_time, Column = 0 });
+
+            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, end_time);
+
+            Assert.That(series.Press.Count, Is.EqualTo(256));
+            Assert.That(series.Press[^1], Is.GreaterThan(0));
+            Assert.That(series.DurationMs, Is.EqualTo(end_time).Within(1e-9));
+            Assert.That(series.BucketWidthMs, Is.EqualTo(end_time / 256).Within(1e-6));
+        }
+
+        [Test]
         public void TestEmptyBeatmapHasNoSeries()
         {
             var beatmap = new Beatmap();
