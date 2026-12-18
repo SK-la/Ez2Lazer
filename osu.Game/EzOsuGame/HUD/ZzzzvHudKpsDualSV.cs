@@ -224,46 +224,58 @@ namespace osu.Game.EzOsuGame.HUD
 
             Task.Run(() =>
             {
-                IBeatmap map;
-
                 try
                 {
-                    map = EzPlayableBeatmapCache.GetShared(working, selectedRuleset, selectedMods, token);
+                    token.ThrowIfCancellationRequested();
+                    IBeatmap map = EzPlayableBeatmapCache.GetShared(working, selectedRuleset, selectedMods, token);
+                    token.ThrowIfCancellationRequested();
+
+                    double rate = ModUtils.CalculateRateWithMods(selectedMods);
+                    double maxEnd = 0;
+                    int scanned = 0;
+
+                    foreach (var hitObject in map.HitObjects)
+                    {
+                        if ((scanned++ & 0xFF) == 0)
+                            token.ThrowIfCancellationRequested();
+
+                        double endTime = hitObject.GetEndTime();
+
+                        if (endTime > maxEnd)
+                            maxEnd = endTime;
+                    }
+
+                    token.ThrowIfCancellationRequested();
+                    double domainLength = Math.Max(0, maxEnd) / rate;
+                    var scrollVelocity = EzScrollVelocitySeries.Build(map, domainLength, rate, token);
+                    token.ThrowIfCancellationRequested();
+                    KpsSeriesData kps = BuildKpsSeries(map, maxEnd, rate, token);
+                    token.ThrowIfCancellationRequested();
+
+                    Schedule(() =>
+                    {
+                        if (generation != computationGeneration || token.IsCancellationRequested)
+                            return;
+
+                        lastKpsLengthMs = domainLength;
+                        SetScrollVelocity(scrollVelocity, domainLength);
+                        SetKps(kps.Press, kps.Release, kps.BucketWidthMs, kps.DurationMs > 0 ? kps.DurationMs : domainLength, domainLength);
+                    });
                 }
                 catch (OperationCanceledException)
                 {
-                    return;
                 }
                 catch
                 {
-                    // This can take time as it is a synchronous task.
-                    map = working.Beatmap;
+                    Schedule(() =>
+                    {
+                        if (generation != computationGeneration || token.IsCancellationRequested)
+                            return;
+
+                        lastKpsLengthMs = 0;
+                        Clear();
+                    });
                 }
-
-                double rate = ModUtils.CalculateRateWithMods(selectedMods);
-                double maxEnd = 0;
-
-                foreach (var hitObject in map.HitObjects)
-                {
-                    double endTime = hitObject.GetEndTime();
-
-                    if (endTime > maxEnd)
-                        maxEnd = endTime;
-                }
-
-                double domainLength = Math.Max(0, maxEnd) / rate;
-                var scrollVelocity = EzScrollVelocitySeries.Build(map, domainLength, rate);
-                KpsSeriesData kps = BuildKpsSeries(map, maxEnd, rate);
-
-                Schedule(() =>
-                {
-                    if (generation != computationGeneration || token.IsCancellationRequested)
-                        return;
-
-                    lastKpsLengthMs = domainLength;
-                    SetScrollVelocity(scrollVelocity, domainLength);
-                    SetKps(kps.Press, kps.Release, kps.BucketWidthMs, kps.DurationMs > 0 ? kps.DurationMs : domainLength, domainLength);
-                });
             }, token);
         }
 
@@ -821,8 +833,9 @@ namespace osu.Game.EzOsuGame.HUD
 
         internal readonly record struct KpsSeriesData(List<double> Press, List<double> Release, double BucketWidthMs, double DurationMs);
 
-        internal static KpsSeriesData BuildKpsSeries(IBeatmap beatmap, double endTimeMs, double rate = 1)
+        internal static KpsSeriesData BuildKpsSeries(IBeatmap beatmap, double endTimeMs, double rate = 1, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var hitObjects = beatmap.HitObjects;
 
             if (hitObjects.Count == 0 || !double.IsFinite(endTimeMs) || endTimeMs <= 0)
@@ -833,14 +846,26 @@ namespace osu.Game.EzOsuGame.HUD
 
             double bpm = NormalizeBpm(beatmap.BeatmapInfo.BPM);
             double interval = double.IsFinite(bpm) && bpm > 0 ? 240000.0 / bpm : 2000.0;
-            int bucketCount = Math.Max(1, (int)Math.Ceiling(endTimeMs / interval));
-            bucketCount = Math.Min(bucketCount, max_kps_buckets);
+            int bucketCount;
+
+            if (endTimeMs / interval > max_kps_buckets)
+            {
+                bucketCount = max_kps_buckets;
+                interval = endTimeMs / bucketCount;
+            }
+            else
+            {
+                bucketCount = Math.Max(1, (int)Math.Ceiling(endTimeMs / interval));
+            }
 
             var pressTimes = new List<double>(hitObjects.Count);
             var releaseTimes = new List<double>();
 
             for (int i = 0; i < hitObjects.Count; i++)
             {
+                if ((i & 0xFF) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+
                 pressTimes.Add(hitObjects[i].StartTime);
 
                 if (hitObjects[i] is IHasColumn && hitObjects[i] is IHasDuration duration && duration.EndTime > hitObjects[i].StartTime)
@@ -859,6 +884,9 @@ namespace osu.Game.EzOsuGame.HUD
             // 所有桶统一为右闭区间：恰在桶边界的物件归入前一个桶。
             for (int i = 0; i < bucketCount; i++)
             {
+                if ((i & 0xFF) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+
                 double bucketStart = i * interval;
                 double bucketEnd = Math.Min((i + 1) * interval, endTimeMs);
 
