@@ -42,6 +42,7 @@ using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Background.Pixiv;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Courses.Screens;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.LocalProfile;
@@ -872,9 +873,20 @@ namespace osu.Game
         /// Present a score's replay immediately.
         /// The user should have already requested this interactively.
         /// </summary>
-        public void PresentScore(IScoreInfo score, ScorePresentType presentType = ScorePresentType.Results)
+        public void PresentScore(
+            IScoreInfo score,
+            ScorePresentType presentType = ScorePresentType.Results,
+            GameplayEnvironment courseEnvironment = null,
+            double? courseStartHealth = null)
         {
             Logger.Log($"Beginning {nameof(PresentScore)} with score {score}");
+
+            bool hasCourseReplayContext = courseEnvironment != null || courseStartHealth.HasValue;
+            if (hasCourseReplayContext && !HasValidCourseReplayContext(courseEnvironment, courseStartHealth))
+            {
+                Logger.Log("The Course replay cannot be played because its stored environment or starting health is unavailable.", LoggingTarget.Information);
+                return;
+            }
 
             Score databasedScore;
 
@@ -901,6 +913,12 @@ namespace osu.Game
                 return;
             }
 
+            if (hasCourseReplayContext && !CanPlayCourseReplay(databasedScore, courseEnvironment, courseStartHealth))
+            {
+                Logger.Log("The Course replay cannot be played because the stored replay has no frames.", LoggingTarget.Information, LogLevel.Important);
+                return;
+            }
+
             var databasedBeatmap = databasedScore.ScoreInfo.BeatmapInfo;
             Debug.Assert(databasedBeatmap != null);
 
@@ -916,8 +934,8 @@ namespace osu.Game
             // which may not match the score, and thus crash.
             IEnumerable<Type> validScreens =
                 Beatmap.Value.BeatmapInfo.Equals(databasedBeatmap) && Ruleset.Value.Equals(databasedScore.ScoreInfo.Ruleset)
-                    ? new[] { typeof(SongSelect), typeof(DailyChallenge) }
-                    : Array.Empty<Type>();
+                    ? new[] { typeof(SongSelect), typeof(DailyChallenge), typeof(CourseTrackResultsScreen), typeof(CourseResultsScreen), typeof(CourseHistoryScreen) }
+                    : new[] { typeof(CourseTrackResultsScreen), typeof(CourseResultsScreen), typeof(CourseHistoryScreen) };
 
             PerformFromScreen(screen =>
             {
@@ -951,7 +969,9 @@ namespace osu.Game
                 switch (presentType)
                 {
                     case ScorePresentType.Gameplay:
-                        screen.Push(new ReplayPlayerLoader(databasedScore));
+                        screen.Push(hasCourseReplayContext
+                            ? CreateCourseReplayLoader(databasedScore, courseEnvironment!, courseStartHealth!.Value)
+                            : new ReplayPlayerLoader(databasedScore));
                         break;
 
                     case ScorePresentType.Results:
@@ -962,6 +982,25 @@ namespace osu.Game
                         break;
                 }
             }, validScreens: validScreens);
+        }
+
+        internal static bool HasValidCourseReplayContext(GameplayEnvironment environment, double? startHealth)
+            => environment != null && startHealth.HasValue
+                                   && double.IsFinite(startHealth.Value)
+                                   && startHealth.Value is >= 0 and <= 1;
+
+        internal static bool CanPlayCourseReplay(Score score, GameplayEnvironment environment, double? startHealth)
+            => HasValidCourseReplayContext(environment, startHealth)
+               && score?.Replay is { Frames.Count: > 0 };
+
+        internal static ReplayPlayerLoader CreateCourseReplayLoader(Score score, GameplayEnvironment environment, double startHealth)
+        {
+            ArgumentNullException.ThrowIfNull(score);
+
+            if (!CanPlayCourseReplay(score, environment, startHealth))
+                throw new ArgumentException("A Course replay requires stored replay frames, environment, and starting health.");
+
+            return new ReplayPlayerLoader(score, environment, startHealth);
         }
 
         public override Task Import(ImportTask[] imports, ImportParameters parameters = default)

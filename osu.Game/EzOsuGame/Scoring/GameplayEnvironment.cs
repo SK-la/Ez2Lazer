@@ -34,6 +34,10 @@ namespace osu.Game.EzOsuGame.Scoring
         [JsonProperty("apply_input_offset_via_replay_frame_shift")]
         public bool ApplyInputOffsetViaReplayFrameShift { get; init; }
 
+        /// <inheritdoc cref="IGameplayEnvironment.DanHealthMode"/>
+        [JsonProperty("dan_health_mode")]
+        public bool DanHealthMode { get; init; }
+
         /// <summary>
         /// 数据迁移用的规范化环境：只钉判定档，其余字段全部取固定值，不继承任何用户设置。
         /// </summary>
@@ -50,6 +54,7 @@ namespace osu.Game.EzOsuGame.Scoring
             OffsetPlusNonMania = 0,
             BmsPoorHitResultEnable = false,
             ApplyInputOffsetViaReplayFrameShift = false,
+            DanHealthMode = false,
         };
     }
 }

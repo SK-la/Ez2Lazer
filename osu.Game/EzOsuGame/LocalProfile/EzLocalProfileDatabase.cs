@@ -80,6 +80,21 @@ namespace osu.Game.EzOsuGame.LocalProfile
             }
         }
 
+        public T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+
+            lock (Sync)
+            {
+                EnsureInitialised();
+                using var connection = Open();
+                using var transaction = connection.BeginTransaction();
+                T result = action(connection, transaction);
+                transaction.Commit();
+                return result;
+            }
+        }
+
         public void Dispose()
         {
             if (isDisposed)

@@ -50,6 +50,7 @@ using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Background.Pixiv;
 using osu.Game.EzOsuGame.Camera;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.ExternalRulesets;
 using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.Input;
@@ -304,6 +305,7 @@ namespace osu.Game
 
         private BeatmapDifficultyCache difficultyCache;
         private EzAnalysisPersistentStore ezAnalysisPersistentStore;
+        private CourseDatabase courseDatabase;
         private EzAnalysisCache ezAnalysisCache;
         private EzChartSkillStore chartSkillStore;
 
@@ -494,6 +496,28 @@ namespace osu.Game
 
             var localProfileDatabase = new EzLocalProfileDatabase(Storage);
             var localProfileStore = new EzLocalProfileStore(localProfileDatabase);
+            var danCourseRelationStore = new DanCourseRelationStore(localProfileDatabase);
+            dependencies.Cache(localProfileDatabase);
+            dependencies.Cache(localProfileStore);
+            dependencies.Cache(danCourseRelationStore);
+
+            courseDatabase = new CourseDatabase(Storage);
+            var courseSqliteStore = new CourseSqliteStore(courseDatabase);
+            var courseScoreIndex = new CourseScoreIndex(danCourseRelationStore);
+            foreach (var definition in new CourseStore(Storage, courseDatabase, null, danCourseRelationStore, realm).LoadAllDefinitions())
+                courseScoreIndex.SetCourseName(definition.CourseId, definition.Name);
+            courseScoreIndex.Reload(track => track.ScoreId.HasValue
+                                                && realm.Run(r =>
+                                                {
+                                                    var score = r.Find<ScoreInfo>(track.ScoreId.Value);
+                                                    return score != null
+                                                           && string.Equals(score.Hash, track.ScoreHash, StringComparison.Ordinal)
+                                                           && score.DanMode
+                                                           && string.Equals(score.BeatmapInfo?.MD5Hash, track.BeatmapMd5, StringComparison.OrdinalIgnoreCase);
+                                                }));
+            dependencies.Cache(courseDatabase);
+            dependencies.Cache(courseSqliteStore);
+            dependencies.Cache(courseScoreIndex);
             chartSkillStore = new EzChartSkillStore(realm);
             var playerSkillStore = new EzPlayerSkillStore(localProfileDatabase);
             EzPlayerSkillStore.Configure(playerSkillStore);
@@ -1085,6 +1109,7 @@ namespace osu.Game
 
             EzResourceStore?.Dispose();
             ezAnalysisPersistentStore?.Dispose();
+            courseDatabase?.Dispose();
             ezCameraHost?.Dispose();
 
             RulesetStore?.Dispose();

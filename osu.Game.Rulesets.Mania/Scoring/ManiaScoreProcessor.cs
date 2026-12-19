@@ -8,6 +8,7 @@ using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod;
@@ -18,10 +19,11 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Play;
 
 namespace osu.Game.Rulesets.Mania.Scoring
 {
-    public partial class ManiaScoreProcessor : ScoreProcessor, IStableScoreSource
+    public partial class ManiaScoreProcessor : ScoreProcessor, IStableScoreSource, Player.IEzGameplaySnapshotConsumer
     {
         private const double combo_base = 4;
         private double calOD = 8;
@@ -117,6 +119,11 @@ namespace osu.Game.Rulesets.Mania.Scoring
 
             refreshStableAvailability();
         }
+
+        // [Ez] Player 注入的快照优先于全局配置：先转发后调用 ApplyEzGameplayEnvironment 时
+        // JudgeModeOverride 已非空，`??=` 会保留快照值。
+        void Player.IEzGameplaySnapshotConsumer.ApplyEzGameplayEnvironmentSnapshot(GameplayEnvironment snapshot)
+            => JudgeModeOverride = snapshot.JudgeMode;
 
         public override void ApplyBeatmap(IBeatmap beatmap)
         {

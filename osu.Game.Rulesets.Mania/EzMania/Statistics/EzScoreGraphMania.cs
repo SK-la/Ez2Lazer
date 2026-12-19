@@ -534,11 +534,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
 
         /// <summary>
         /// 无头推演血量：从满血开始按事件顺序喂真实处理器，返回每个事件后的血量。
+        /// <paramref name="danHealthMode"/> 为 true 时按段位扣血表推演（当前仅 IIDX_HD 有专属行）。
         /// </summary>
-        internal static IReadOnlyList<float> SimulateHealth(IBeatmap beatmap, EzEnumHealthMode healthMode, IReadOnlyList<HitEvent> sortedEvents, Func<HitEvent, HitResult> resolveResult)
+        internal static IReadOnlyList<float> SimulateHealth(IBeatmap beatmap, EzEnumHealthMode healthMode, IReadOnlyList<HitEvent> sortedEvents, Func<HitEvent, HitResult> resolveResult, bool danHealthMode = false)
         {
             var processor = new ManiaHealthProcessor(beatmap.HitObjects.Count > 0 ? beatmap.HitObjects[0].StartTime : 0);
-            processor.SetActiveHealthMode(healthMode);
+            processor.SetActiveHealthMode(healthMode, danHealthMode);
             processor.ApplyBeatmap(beatmap);
 
             return simulateHealth(processor, new List<JudgementResult>(), sortedEvents, resolveResult);

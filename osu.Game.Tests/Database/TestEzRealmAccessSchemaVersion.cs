@@ -1,9 +1,18 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
+using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Models;
+using osu.Game.Rulesets;
+using osu.Game.Scoring;
+using Realms;
+using Realms.Schema;
 
 namespace osu.Game.Tests.Database
 {
@@ -18,8 +27,102 @@ namespace osu.Game.Tests.Database
                 realm.Run(r =>
                 {
                     Assert.That(r.Config.SchemaVersion, Is.EqualTo(RealmAccess.EzFileSchemaVersion));
+                    var ruleset = CreateRuleset();
+                    var beatmap = new BeatmapInfo(ruleset) { Hash = "dan-mode-default-fixture" };
+                    var defaultScore = new ScoreInfo(beatmap, ruleset);
+                    var danScore = new ScoreInfo(beatmap, ruleset) { DanMode = true };
+                    r.Write(() =>
+                    {
+                        r.Add(ruleset);
+                        r.Add(beatmap);
+                        r.Add(defaultScore);
+                        r.Add(danScore);
+                    });
+                    Assert.That(r.Find<ScoreInfo>(defaultScore.ID)?.DanMode, Is.False);
+                    Assert.That(r.Find<ScoreInfo>(danScore.ID)?.DanMode, Is.True);
                 });
             });
+        }
+
+        [Test]
+        public void Upgrading_v12_score_keeps_dan_mode_default_false()
+        {
+            RunTestWithRealm((_, storage) =>
+            {
+                const string filename = "synthetic-v12-score-fixture";
+                ulong v12SchemaVersion = (ulong)(RealmAccess.UpstreamSchemaVersion * 1000 + 12);
+                Guid scoreId = Guid.Empty;
+                string path = storage.GetFullPath($"{filename}.realm", true);
+
+                var schema = new RealmSchema.Builder();
+                foreach (Type type in scoreSchemaTypes())
+                    schema.Add(type);
+                var previousSchema = removeDanMode(schema);
+
+                var previousConfiguration = new RealmConfiguration(path)
+                {
+                    SchemaVersion = v12SchemaVersion,
+                    Schema = previousSchema,
+                };
+
+                using (var previous = Realm.GetInstance(previousConfiguration))
+                {
+                    previous.Write(() =>
+                    {
+                        var ruleset = new RulesetInfo("osu", "osu!", string.Empty, 0);
+                        var beatmap = new BeatmapInfo(ruleset)
+                        {
+                            Hash = "v12-beatmap-hash",
+                            MD5Hash = "v12-beatmap-md5",
+                        };
+                        var score = new ScoreInfo(beatmap, ruleset)
+                        {
+                            Hash = "v12-score-hash",
+                            TotalScore = 123456,
+                        };
+                        scoreId = score.ID;
+                        previous.Add(ruleset);
+                        previous.Add(beatmap);
+                        previous.Add(score);
+                    });
+                }
+
+                using var migrated = new RealmAccess(storage, filename, useDevelopmentVersionedFilenames: false);
+                migrated.Run(r =>
+                {
+                    Assert.That(r.Config.SchemaVersion, Is.EqualTo(RealmAccess.EzFileSchemaVersion));
+                    var score = r.Find<ScoreInfo>(scoreId);
+                    Assert.That(score, Is.Not.Null);
+                    Assert.That(score!.DanMode, Is.False);
+                    Assert.That(score.Hash, Is.EqualTo("v12-score-hash"));
+                    Assert.That(score.TotalScore, Is.EqualTo(123456));
+                });
+            });
+        }
+
+        private static IEnumerable<Type> scoreSchemaTypes()
+        {
+            yield return typeof(ScoreInfo);
+            yield return typeof(BeatmapInfo);
+            yield return typeof(BeatmapSetInfo);
+            yield return typeof(BeatmapDifficulty);
+            yield return typeof(BeatmapMetadata);
+            yield return typeof(BeatmapUserSettings);
+            yield return typeof(EzRatingData);
+            yield return typeof(RulesetInfo);
+            yield return typeof(RealmNamedFileUsage);
+            yield return typeof(RealmFile);
+            yield return typeof(RealmUser);
+        }
+
+        private static RealmSchema removeDanMode(RealmSchema.Builder schema)
+        {
+            var score = schema["Score"].GetBuilder();
+
+            Assert.That(score.Remove(nameof(ScoreInfo.DanMode)), Is.True);
+            Assert.That(schema.Remove("Score"), Is.True);
+            schema.Add(score.Build());
+            return schema.Build();
         }
 
         /// <summary>

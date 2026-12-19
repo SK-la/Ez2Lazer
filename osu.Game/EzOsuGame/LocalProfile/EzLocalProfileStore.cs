@@ -32,7 +32,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
         /// <c>username_partitions.excluded</c> marks a player left out of the archive, and
         /// <c>online_score_contributions.username</c> attributes pulled scores to the account that pulled them.
         /// </summary>
-        public const int SCHEMA_VERSION = 4;
+        public const int SCHEMA_VERSION = 5;
 
         /// <summary>
         /// Logic version for aggregated stats (independent of table schema).
@@ -2234,6 +2234,59 @@ namespace osu.Game.EzOsuGame.LocalProfile
                                       accuracy REAL NOT NULL,
                                       scored_at_ms INTEGER NOT NULL,
                                       algorithm_version INTEGER NOT NULL
+                                  );
+                                  CREATE TABLE IF NOT EXISTS dan_definitions (
+                                      definition_id TEXT NOT NULL,
+                                      definition_version INTEGER NOT NULL,
+                                      course_id TEXT NOT NULL,
+                                      course_content_hash TEXT NOT NULL,
+                                      rules_json TEXT NOT NULL,
+                                      PRIMARY KEY (definition_id, definition_version)
+                                  );
+                                  CREATE TABLE IF NOT EXISTS dan_runs (
+                                      run_id TEXT PRIMARY KEY NOT NULL,
+                                      course_id TEXT NOT NULL,
+                                      course_content_hash TEXT NOT NULL,
+                                      definition_id TEXT,
+                                      definition_version INTEGER NOT NULL,
+                                      run_status INTEGER NOT NULL,
+                                      started_at_ms INTEGER NOT NULL,
+                                      completed_at_ms INTEGER,
+                                      invalid_reason TEXT NOT NULL DEFAULT '',
+                                      relation_fingerprint TEXT NOT NULL
+                                  );
+                                  CREATE TABLE IF NOT EXISTS dan_run_tracks (
+                                      run_id TEXT NOT NULL,
+                                      track_order INTEGER NOT NULL,
+                                      beatmap_md5 TEXT NOT NULL,
+                                      score_id TEXT,
+                                      score_hash TEXT NOT NULL,
+                                      dan_mode INTEGER,
+                                      start_health REAL NOT NULL,
+                                      end_health REAL NOT NULL,
+                                      evaluation_status INTEGER NOT NULL,
+                                      evidence_json TEXT NOT NULL,
+                                      invalid_reason TEXT NOT NULL DEFAULT '',
+                                      PRIMARY KEY (run_id, track_order),
+                                      FOREIGN KEY (run_id) REFERENCES dan_runs(run_id) ON DELETE CASCADE
+                                  );
+                                  CREATE INDEX IF NOT EXISTS idx_dan_run_tracks_score
+                                      ON dan_run_tracks(score_id, score_hash);
+                                  CREATE TABLE IF NOT EXISTS player_dan_progress (
+                                      definition_id TEXT NOT NULL,
+                                      definition_version INTEGER NOT NULL,
+                                      highest_grade INTEGER NOT NULL,
+                                      best_run_id TEXT NOT NULL,
+                                      unlocked_at_ms INTEGER NOT NULL,
+                                      PRIMARY KEY (definition_id, definition_version)
+                                  );
+                                  CREATE TABLE IF NOT EXISTS dan_badges (
+                                      definition_id TEXT NOT NULL,
+                                      definition_version INTEGER NOT NULL,
+                                      grade INTEGER NOT NULL,
+                                      badge_id TEXT NOT NULL,
+                                      unlocked_at_ms INTEGER NOT NULL,
+                                      PRIMARY KEY (definition_id, definition_version, grade)
                                   );
                                   CREATE INDEX IF NOT EXISTS idx_dan_score_cache_user
                                       ON dan_score_cache(username, algorithm_version);
