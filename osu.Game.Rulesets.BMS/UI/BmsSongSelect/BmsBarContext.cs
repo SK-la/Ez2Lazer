@@ -49,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 throw new InvalidOperationException("Backbeat content source is not enabled.");
 
             lock (backbeatCatalogLock)
-                return backbeatCatalog ??= new BmsBackbeatCatalog(BackbeatContentSource, BackbeatKeyCountLookup);
+                return backbeatCatalog ??= new BmsBackbeatCatalog(BackbeatContentSource, BackbeatKeyCountLookup, BackbeatContentSource as IBackbeatChartMetadataSource);
         }
 
         /// <summary>

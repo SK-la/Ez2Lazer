@@ -58,10 +58,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsDifficultyTableStore tableStore = null!;
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
         private readonly object rowBackgroundLock = new object();
-        private readonly Dictionary<string, Texture?> rowBackgroundCache = new Dictionary<string, Texture?>();
-        private readonly Dictionary<string, Task<Texture?>> rowBackgroundTasks = new Dictionary<string, Task<Texture?>>();
+        private readonly Dictionary<string, BmsBackgroundTextureSource?> rowBackgroundCache = new Dictionary<string, BmsBackgroundTextureSource?>();
+        private readonly Dictionary<string, Task<BmsBackgroundTextureSource?>> rowBackgroundTasks = new Dictionary<string, Task<BmsBackgroundTextureSource?>>();
         private readonly SemaphoreSlim rowBackgroundGate = new SemaphoreSlim(2, 2);
-        private Task<Texture?>? pendingArtworkTask;
+        private Task<BmsBackgroundTextureSource?>? pendingArtworkTask;
         private int pendingArtworkVersion;
         private int artworkVersion;
         private bool previewEnabled = true;
@@ -246,7 +246,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (pendingArtworkTask == null || !pendingArtworkTask.IsCompleted)
                 return;
 
-            Task<Texture?> task = pendingArtworkTask;
+            Task<BmsBackgroundTextureSource?> task = pendingArtworkTask;
             int version = pendingArtworkVersion;
             pendingArtworkTask = null;
 
@@ -255,9 +255,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (task.IsCompletedSuccessfully)
             {
-                Texture? artwork = task.GetResultSafely();
-                chartBackground.SetTexture(artwork);
-                shell.SetSelectedArtwork(artwork);
+                BmsBackgroundTextureSource? source = task.GetResultSafely();
+                chartBackground.SetTexture(source?.Acquire());
+                shell.SetSelectedArtwork(source?.Acquire());
                 return;
             }
 
@@ -379,19 +379,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
-        private Task<Texture?> getOrLoadSongBackgroundAsync(BmsSongBar song)
+        private Task<BmsBackgroundTextureSource?> getOrLoadSongBackgroundAsync(BmsSongBar song)
         {
             string key = song.PathKey;
 
             lock (rowBackgroundLock)
             {
-                if (rowBackgroundCache.TryGetValue(key, out Texture? cached))
+                if (rowBackgroundCache.TryGetValue(key, out BmsBackgroundTextureSource? cached))
                     return Task.FromResult(cached);
 
-                if (rowBackgroundTasks.TryGetValue(key, out Task<Texture?>? existing))
+                if (rowBackgroundTasks.TryGetValue(key, out Task<BmsBackgroundTextureSource?>? existing))
                     return existing;
 
-                Task<Texture?> task = Task.Run(async () =>
+                Task<BmsBackgroundTextureSource?> task = Task.Run(async () =>
                 {
                     await rowBackgroundGate.WaitAsync().ConfigureAwait(false);
 
@@ -407,7 +407,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 rowBackgroundTasks[key] = task;
                 _ = task.ContinueWith(completed =>
                 {
-                    Texture? result = completed.Status == TaskStatus.RanToCompletion ? completed.GetResultSafely() : null;
+                    BmsBackgroundTextureSource? result = completed.Status == TaskStatus.RanToCompletion ? completed.GetResultSafely() : null;
 
                     lock (rowBackgroundLock)
                     {
@@ -423,13 +423,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
-        private Texture? loadSongBackgroundCore(BmsSongBar song)
+        private BmsBackgroundTextureSource? loadSongBackgroundCore(BmsSongBar song)
         {
             try
             {
                 lock (rowBackgroundLock)
                 {
-                    if (rowBackgroundCache.TryGetValue(song.PathKey, out Texture? cached))
+                    if (rowBackgroundCache.TryGetValue(song.PathKey, out BmsBackgroundTextureSource? cached))
                         return cached;
                 }
 
@@ -448,14 +448,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         null,
                         chart,
                         null);
-                    return working.GetBackground();
+                    BmsBackgroundTextureSource? source = working.GetBackgroundSource();
+                    source?.Prepare();
+                    return source;
                 }
 
                 if (!beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chartCache))
                     return null;
 
                 var localWorking = new BMSWorkingBeatmap(chartCache.FullPath, audioManager, renderer, chartCache);
-                return localWorking.GetBackground();
+                BmsBackgroundTextureSource? localSource = localWorking.GetBackgroundSource();
+                localSource?.Prepare();
+                return localSource;
             }
             catch (Exception ex)
             {
@@ -524,6 +528,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         out BeatmapInfo? beatmapInfo, out string chartPath, out IBmsChartResourceProvider? resourceProvider))
                     return null;
 
+                previewTime = song.Summary.PreviewTime;
                 return new BMSWorkingBeatmap(chartPath, audioManager, renderer, null, beatmapInfo, resourceProvider, null);
             }
 

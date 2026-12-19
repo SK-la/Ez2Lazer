@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
@@ -51,7 +52,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly FillFlowContainer statsFlow;
         private bool selected;
 
-        public BmsRajaCarouselRow(BmsRajaRowInfo info, int index, bool selected, Action click, BmsSongBar? song = null, Func<BmsSongBar, Task<Texture?>>? backgroundResolver = null)
+        public BmsRajaCarouselRow(BmsRajaRowInfo info, int index, bool selected, Action click, BmsSongBar? song = null, Func<BmsSongBar, Task<BmsBackgroundTextureSource?>>? backgroundResolver = null)
         {
             this.click = click;
             this.selected = selected;
@@ -353,10 +354,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private sealed partial class BmsRajaRowBackgroundSprite : Sprite
         {
-            private readonly Func<Task<Texture?>> load;
-            private Task<Texture?>? pending;
+            private readonly Func<Task<BmsBackgroundTextureSource?>> load;
+            private Task<BmsBackgroundTextureSource?>? pending;
 
-            public BmsRajaRowBackgroundSprite(Func<Task<Texture?>> load)
+            public BmsRajaRowBackgroundSprite(Func<Task<BmsBackgroundTextureSource?>> load)
             {
                 this.load = load;
                 RelativeSizeAxes = Axes.Both;
@@ -364,6 +365,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Origin = Anchor.Centre;
                 FillMode = FillMode.Fill;
                 Alpha = 0;
+                // Update() polls the async load; IsPresent would be false while invisible and skip it.
+                AlwaysPresent = true;
             }
 
             protected override void LoadComplete()
@@ -379,13 +382,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (pending == null || !pending.IsCompleted)
                     return;
 
-                Task<Texture?> task = pending;
+                Task<BmsBackgroundTextureSource?> task = pending;
                 pending = null;
 
                 if (!task.IsCompletedSuccessfully)
                     return;
 
-                Texture? texture = task.GetResultSafely();
+                Texture? texture = task.GetResultSafely()?.Acquire();
 
                 if (texture == null)
                     return;

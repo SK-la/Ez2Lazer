@@ -55,7 +55,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
             int? nextOffset = pageOffset + take < matched.Count ? pageOffset + take : null;
             catalog.EnsureKeyCounts(page);
-            BmsBar[] bars = page.Select(bundle => (BmsBar)createSongBar(bundle, catalog.GetKeyCount(bundle.BundleId))).ToArray();
+            catalog.EnsureMetadata(page);
+            BmsBar[] bars = page.Select(bundle => (BmsBar)createSongBar(bundle, catalog.GetKeyCount(bundle.BundleId), catalog.GetMetadata(bundle.BundleId))).ToArray();
             BmsBarPageCursor? next = nextOffset == null
                 ? null
                 : new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture));
@@ -118,9 +119,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         internal static BmsSongBar CreateSongBarForDifficultyTable(BmsBackbeatChartProjection projection)
             => createSongBar(projection.Bundle, projection.KeyCount);
 
-        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, int keyCount)
+        internal static BmsSongBar CreateSongBarForDifficultyTable(BmsBarContext context, BmsBackbeatChartProjection projection)
         {
-            string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            BmsChartMetadata? metadata = null;
+
+            if (context.BackbeatContentSource != null)
+            {
+                BmsBackbeatCatalog catalog = context.GetBackbeatCatalog();
+                catalog.EnsureMetadata(new[] { projection.Bundle });
+                metadata = catalog.GetMetadata(projection.Bundle.BundleId);
+            }
+
+            return createSongBar(projection.Bundle, projection.KeyCount, metadata);
+        }
+
+        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, int keyCount, BmsChartMetadata? metadata = null)
+        {
+            string fallbackTitle = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            string title = metadata != null ? metadata.Title : fallbackTitle;
+            string artist = metadata != null ? metadata.Artist : "Backbeat";
+            int playLevel = metadata != null ? metadata.PlayLevel : ParseLevel(fallbackTitle);
+            int summaryKeyCount = metadata != null ? metadata.KeyCount : keyCount;
+            double bpm = metadata?.Bpm ?? 0;
+            int totalNotes = metadata?.TotalNotes ?? -1;
+            int previewTime = metadata?.PreviewTime ?? -1;
 
             var summary = new BmsChartSummary(
                 BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId),
@@ -130,12 +152,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 string.Empty,
                 BackbeatVirtualLibrary.GetChartFilename(bundle.BundleId, bundle.Extension),
                 title,
-                "Backbeat",
-                ParseLevel(title),
-                keyCount,
-                0,
-                -1,
-                -1);
+                artist,
+                playLevel,
+                summaryKeyCount,
+                bpm,
+                totalNotes,
+                previewTime);
 
             return new BmsSongBar(summary, bundle.BundleId);
         }

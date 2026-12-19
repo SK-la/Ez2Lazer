@@ -83,6 +83,20 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestReadsChartMetadataWithoutOpeningHitObjects()
+        {
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            IReadOnlyDictionary<string, BmsChartMetadata> metadata = reader.ReadChartMetadata(new[] { bundle_id });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(metadata.ContainsKey(bundle_id), Is.True);
+                Assert.That(metadata[bundle_id].Title, Is.EqualTo("Read-only chart"));
+                Assert.That(metadata[bundle_id].TotalNotes, Is.EqualTo(1));
+            });
+        }
+
+        [Test]
         public void TestEnumeratesMoreThanOneSqlPageInOneSnapshot()
         {
             using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))

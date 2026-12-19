@@ -134,7 +134,88 @@ namespace osu.Game.Rulesets.BMS.Audio
             AssetHashMap assetHashes = loadAssetHashes(connection, combinedAssetsId);
 
             return new BackbeatBmsChart(bundleId, description, extension, chartData,
-                path => openAsset(assetHashes, path));
+                path => openAsset(assetHashes, path), assetHashes.Paths);
+        }
+
+        /// <summary>
+        /// Reads only chart bytes plus asset path names for metadata/encoding purposes.
+        /// Does not decompress asset payloads or build the hit object graph.
+        /// </summary>
+        public IReadOnlyDictionary<string, BmsChartMetadata> ReadChartMetadata(IReadOnlyCollection<string> bundleIds)
+        {
+            var result = new Dictionary<string, BmsChartMetadata>(StringComparer.Ordinal);
+
+            if (bundleIds.Count == 0)
+                return result;
+
+            const int chunk_size = 400;
+            using SqliteConnection connection = openConnection();
+            string[] ids = bundleIds.Distinct(StringComparer.Ordinal).ToArray();
+
+            for (int offset = 0; offset < ids.Length; offset += chunk_size)
+            {
+                int count = Math.Min(chunk_size, ids.Length - offset);
+                var rows = new List<(string BundleId, byte[] Compressed, long ExpectedSize, string Sha256, string CombinedAssetsId)>(count);
+
+                using (SqliteCommand command = connection.CreateCommand())
+                {
+                    command.CommandText = "SELECT b.id, c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id FROM bundle b JOIN chart_data c ON c.sha256 = b.chart_sha256 WHERE b.id IN (";
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (i > 0)
+                            command.CommandText += ",";
+
+                        string parameter = $"$id{i}";
+                        command.CommandText += parameter;
+                        command.Parameters.AddWithValue(parameter, ids[offset + i]);
+                    }
+
+                    command.CommandText += ");";
+
+                    using SqliteDataReader reader = command.ExecuteReader();
+
+                    while (reader.Read())
+                    {
+                        if (reader.IsDBNull(1))
+                            continue;
+
+                        rows.Add((
+                            reader.GetString(0),
+                            (byte[])reader[1],
+                            reader.GetInt64(2),
+                            reader.GetString(3),
+                            reader.GetString(4)));
+                    }
+                }
+
+                foreach (var row in rows)
+                {
+                    try
+                    {
+                        if (row.ExpectedSize < 0 || row.ExpectedSize > max_chart_bytes)
+                            continue;
+
+                        if (row.Compressed.LongLength > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
+                            continue;
+
+                        byte[] chartData = decompressChart(row.Compressed, row.ExpectedSize, row.Sha256);
+                        string[]? assetPaths = BmsChartTextEncoding.RequiresAssetReferenceScoring(chartData)
+                            ? loadAssetPaths(connection, row.CombinedAssetsId)
+                            : null;
+                        BmsChartMetadata? metadata = BmsChartMetadataParser.TryParse(chartData, assetPaths);
+
+                        if (metadata != null)
+                            result[row.BundleId] = metadata;
+                    }
+                    catch
+                    {
+                        // A broken bundle only loses its metadata; other rows remain usable.
+                    }
+                }
+            }
+
+            return result;
         }
 
         public IReadOnlyList<BackbeatCollectionSummary> ListPacks(IReadOnlyDictionary<string, string>? filters = null)
@@ -357,6 +438,20 @@ namespace osu.Game.Rulesets.BMS.Audio
             return new AssetHashMap(exactPaths);
         }
 
+        private static string[] loadAssetPaths(SqliteConnection connection, string combinedAssetsId)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "SELECT path FROM asset_map WHERE combined_assets_id = $id ORDER BY path;";
+            command.Parameters.AddWithValue("$id", combinedAssetsId);
+            using SqliteDataReader reader = command.ExecuteReader();
+            var paths = new List<string>();
+
+            while (reader.Read())
+                paths.Add(reader.GetString(0));
+
+            return paths.ToArray();
+        }
+
         private static string? findAssetHash(AssetHashMap assetHashes, string path)
             => assetHashes.TryGetValue(path, out string? hash) ? hash : null;
 
@@ -364,29 +459,50 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             private readonly IReadOnlyDictionary<string, string> exactPaths;
             private readonly IReadOnlyDictionary<string, string?> caseInsensitivePaths;
+            private readonly IReadOnlyDictionary<string, string?> byFileName;
 
             public AssetHashMap(IReadOnlyDictionary<string, string> exactPaths)
             {
                 this.exactPaths = exactPaths;
+                Paths = exactPaths.Keys.ToArray();
                 var caseInsensitive = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                var fileNames = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
                 foreach ((string path, string hash) in exactPaths)
                 {
                     if (!caseInsensitive.TryAdd(path, hash))
                         caseInsensitive[path] = null;
+
+                    string normalized = path.Replace('\\', '/');
+                    int separator = normalized.LastIndexOf('/');
+                    string fileName = separator < 0 ? normalized : normalized.Substring(separator + 1);
+
+                    if (!fileNames.TryAdd(fileName, hash))
+                        fileNames[fileName] = null;
                 }
 
                 caseInsensitivePaths = caseInsensitive;
+                byFileName = fileNames;
             }
+
+            public IReadOnlyCollection<string> Paths { get; }
 
             public bool TryGetValue(string path, out string? hash)
             {
                 if (exactPaths.TryGetValue(path, out hash))
                     return true;
 
-                if (caseInsensitivePaths.TryGetValue(path, out string? fallback) && fallback != null)
+                if (caseInsensitivePaths.TryGetValue(path, out string? fallback))
                 {
                     hash = fallback;
+                    return fallback != null;
+                }
+
+                // Let a bare filename resolve a uniquely-named nested asset, matching the local
+                // folder index's basename aliases while still rejecting ambiguous case collisions.
+                if (byFileName.TryGetValue(path, out string? byName) && byName != null)
+                {
+                    hash = byName;
                     return true;
                 }
 

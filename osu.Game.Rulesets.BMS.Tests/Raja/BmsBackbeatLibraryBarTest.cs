@@ -211,6 +211,52 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         }
 
         [Test]
+        public void TestRowsUseParsedChartMetadataWhenAvailable()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Bundle description Lv.99"));
+            source.Metadata[bundleId(1)] = new BmsChartMetadata
+            {
+                Title = "Real Title",
+                Artist = "Real Artist",
+                PlayLevel = 12,
+                KeyCount = 7,
+                Bpm = 180,
+                TotalNotes = 1234,
+                PreviewTime = 4500,
+            };
+
+            BmsSongBar row = new BmsBackbeatLibraryBar().GetChildren(contextFor(source)).Cast<BmsSongBar>().Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(row.Summary.Title, Is.EqualTo("Real Title"));
+                Assert.That(row.Summary.Artist, Is.EqualTo("Real Artist"));
+                Assert.That(row.Summary.PlayLevel, Is.EqualTo(12));
+                Assert.That(row.Summary.KeyCount, Is.EqualTo(7));
+                Assert.That(row.Summary.Bpm, Is.EqualTo(180));
+                Assert.That(row.Summary.TotalNotes, Is.EqualTo(1234));
+                Assert.That(row.Summary.PreviewTime, Is.EqualTo(4500));
+            });
+        }
+
+        [Test]
+        public void TestProjectedLaneCountsAreNormalisedForKeyModeFiltering()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Seven key chart"));
+
+            var context = contextFor(source, ids => ids.ToDictionary(id => id, _ => 8));
+            context.KeyModeFilter.CycleNext(); // Keys5
+            context.KeyModeFilter.CycleNext(); // Keys7
+
+            List<BmsSongBar> rows = new BmsBackbeatLibraryBar().GetChildren(context).Cast<BmsSongBar>().ToList();
+
+            Assert.That(rows, Has.Count.EqualTo(1));
+            Assert.That(rows[0].Summary.KeyCount, Is.EqualTo(7), "8 jbms lanes are presented as a 7-key chart like the local library");
+        }
+
+        [Test]
         public void TestSearchVariantFiltersByItsOwnQuery()
         {
             var source = new FakeBackbeatSource();
@@ -289,9 +335,11 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
                 BackbeatKeyCountLookup = keyCounts,
             };
 
-        private sealed class FakeBackbeatSource : IBackbeatContentSource
+        private sealed class FakeBackbeatSource : IBackbeatContentSource, IBackbeatChartMetadataSource
         {
             public List<BackbeatBundleEntry> Bundles { get; } = new List<BackbeatBundleEntry>();
+
+            public Dictionary<string, BmsChartMetadata> Metadata { get; } = new Dictionary<string, BmsChartMetadata>();
 
             public int EnumerateCalls { get; private set; }
 
@@ -305,6 +353,9 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             }
 
             public BackbeatBmsChart? TryOpenChart(string bundleId) => null;
+
+            public IReadOnlyDictionary<string, BmsChartMetadata> ReadChartMetadata(IReadOnlyCollection<string> bundleIds)
+                => bundleIds.Where(Metadata.ContainsKey).ToDictionary(id => id, id => Metadata[id]);
         }
     }
 }

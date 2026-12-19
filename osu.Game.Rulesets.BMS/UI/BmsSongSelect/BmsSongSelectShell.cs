@@ -115,7 +115,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public event Action? RequestTogglePreview;
         public event Action? RequestClearSearch;
 
-        internal Func<BmsSongBar, Task<Texture?>>? SongBackgroundResolver { get; set; }
+        internal Func<BmsSongBar, Task<BmsBackgroundTextureSource?>>? SongBackgroundResolver { get; set; }
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {

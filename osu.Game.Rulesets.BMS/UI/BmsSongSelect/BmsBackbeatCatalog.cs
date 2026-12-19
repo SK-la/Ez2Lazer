@@ -16,6 +16,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
         private readonly IBackbeatContentSource source;
         private readonly Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? keyCountLookup;
+        private readonly IBackbeatChartMetadataSource? metadataSource;
         private readonly object gate = new object();
 
         private IReadOnlyList<BackbeatBundleEntry>? bundles;
@@ -25,13 +26,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Dictionary<BackbeatCatalogQuery, IReadOnlyList<BackbeatBundleEntry>> matchedBundles = new Dictionary<BackbeatCatalogQuery, IReadOnlyList<BackbeatBundleEntry>>();
         private readonly Dictionary<string, int> keyCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly HashSet<string> keyCountsLookedUp = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, BmsChartMetadata> metadata = new Dictionary<string, BmsChartMetadata>(StringComparer.Ordinal);
+        private readonly HashSet<string> metadataLookedUp = new HashSet<string>(StringComparer.Ordinal);
 
         public BmsBackbeatCatalog(
             IBackbeatContentSource source,
-            Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? keyCountLookup)
+            Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? keyCountLookup,
+            IBackbeatChartMetadataSource? metadataSource = null)
         {
             this.source = source;
             this.keyCountLookup = keyCountLookup;
+            this.metadataSource = metadataSource;
         }
 
         public IReadOnlyList<BackbeatBundleEntry> GetBundles()
@@ -91,6 +96,51 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return keyCounts.TryGetValue(bundleId, out int count) ? count : BmsChartKeyCounter.FALLBACK_KEY_COUNT;
         }
 
+        public void EnsureMetadata(IReadOnlyCollection<BackbeatBundleEntry> targets)
+        {
+            lock (gate)
+                ensureMetadataCore(targets);
+        }
+
+        public BmsChartMetadata? GetMetadata(string bundleId)
+        {
+            lock (gate)
+                return metadata.TryGetValue(bundleId, out BmsChartMetadata? value) ? value : null;
+        }
+
+        private void ensureMetadataCore(IReadOnlyCollection<BackbeatBundleEntry> targets)
+        {
+            if (metadataSource == null)
+                return;
+
+            string[] missing = targets.Select(bundle => bundle.BundleId)
+                                      .Where(id => !metadataLookedUp.Contains(id))
+                                      .Distinct(StringComparer.Ordinal)
+                                      .ToArray();
+
+            if (missing.Length == 0)
+                return;
+
+            IReadOnlyDictionary<string, BmsChartMetadata>? found = null;
+
+            try
+            {
+                found = metadataSource.ReadChartMetadata(missing);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[BMS] Backbeat metadata read failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+            }
+
+            foreach (string id in missing)
+            {
+                metadataLookedUp.Add(id);
+
+                if (found != null && found.TryGetValue(id, out BmsChartMetadata? value))
+                    metadata[id] = value;
+            }
+        }
+
         private IReadOnlyList<BackbeatBundleEntry> getBundlesCore()
         {
             if (bundles != null)
@@ -139,9 +189,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 keyCountsLookedUp.Add(id);
                 if (found != null && found.TryGetValue(id, out int count))
-                    keyCounts[id] = count;
+                    keyCounts[id] = toLocalKeyCount(count);
             }
         }
+
+        // Realm projections store jbms-parser lane counts (7K = 8 lanes including scratch);
+        // the local library index and its key-mode filter use key counts (7K = 7).
+        private static int toLocalKeyCount(int count) => count switch
+        {
+            6 => 5,
+            8 => 7,
+            12 => 10,
+            16 => 14,
+            _ => count,
+        };
 
         private readonly record struct BackbeatCatalogQuery(BmsSortMode SortMode, string Filter, string KeyMode);
 

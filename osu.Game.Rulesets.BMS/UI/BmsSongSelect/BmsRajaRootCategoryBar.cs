@@ -78,7 +78,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
 
                 if (context.TryGetBackbeatBundleByContentHash(hash, out BmsBackbeatChartProjection projection))
-                    bars.Add(BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection));
+                    bars.Add(BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(context, projection));
             }
 
             BmsBarPageCursor? next = index < hashes.Length

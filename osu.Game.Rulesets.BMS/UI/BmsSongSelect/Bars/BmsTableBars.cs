@@ -90,11 +90,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
             if (!string.IsNullOrEmpty(entry.Sha256)
                 && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out BmsBackbeatChartProjection projection))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(context, projection);
 
             if (!string.IsNullOrEmpty(entry.Md5)
                 && context.TryGetBackbeatBundleByContentHash(entry.Md5, out projection))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
+                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(context, projection);
 
             return new BmsMissingChartBar(entry, levelName);
         }

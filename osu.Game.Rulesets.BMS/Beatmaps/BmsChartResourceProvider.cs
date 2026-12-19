@@ -11,23 +11,35 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         Stream? OpenStream(string path);
     }
 
-    public sealed class BackbeatBmsChart : IBmsChartResourceProvider
+    /// <summary>
+    /// Optional capability for providers backed by a virtual asset map: exposes the available asset paths
+    /// so background resolution and text-encoding evidence can mirror a local chart folder.
+    /// </summary>
+    public interface IBmsChartAssetIndex
+    {
+        IReadOnlyCollection<string> AssetPaths { get; }
+    }
+
+    public sealed class BackbeatBmsChart : IBmsChartResourceProvider, IBmsChartAssetIndex
     {
         private readonly byte[] chartData;
         private readonly Func<string, Stream?> openAsset;
 
-        public BackbeatBmsChart(string bundleId, string description, string extension, byte[] chartData, Func<string, Stream?> openAsset)
+        public BackbeatBmsChart(string bundleId, string description, string extension, byte[] chartData, Func<string, Stream?> openAsset,
+                                IReadOnlyCollection<string>? assetPaths = null)
         {
             BundleId = bundleId;
             Description = description;
             Extension = extension;
             this.chartData = chartData;
             this.openAsset = openAsset;
+            AssetPaths = assetPaths ?? Array.Empty<string>();
         }
 
         public string BundleId { get; }
         public string Description { get; }
         public string Extension { get; }
+        public IReadOnlyCollection<string> AssetPaths { get; }
 
         /// <summary>
         /// Raw chart bytes as stored in the bundle (already decompressed by the Backbeat SDK).
