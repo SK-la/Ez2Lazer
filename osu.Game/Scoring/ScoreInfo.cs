@@ -66,6 +66,9 @@ namespace osu.Game.Scoring
 
         public string Hash { get; set; } = string.Empty;
 
+        /// <summary>Whether this score was set as part of a local Dan/Course examination run.</summary>
+        public bool DanMode { get; set; }
+
         public bool DeletePending { get; set; }
 
         /// <summary>

@@ -2,12 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Testing;
-using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
+using osu.Game.EzOsuGame.LocalProfile;
 
 namespace osu.Game.Tests.EzOsuGame.Courses
 {
@@ -15,92 +14,74 @@ namespace osu.Game.Tests.EzOsuGame.Courses
     public class CourseScoreIndexTest
     {
         [Test]
-        public void ReloadIncludesPassedAndRealmPresentPendingOrphansOnly()
+        public void Reload_only_indexes_currently_verified_dan_score_relations()
         {
-            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(ReloadIncludesPassedAndRealmPresentPendingOrphansOnly)}");
-            using var db = new CourseDatabase(storage);
-            var store = new CourseSqliteStore(db);
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(Reload_only_indexes_currently_verified_dan_score_relations)}-{Guid.NewGuid():N}");
+            var relationStore = new DanCourseRelationStore(new EzLocalProfileDatabase(storage));
+            Guid runId = Guid.NewGuid();
+            Guid validScore = Guid.NewGuid();
+            Guid deletedScore = Guid.NewGuid();
 
-            Guid passedScore1 = Guid.NewGuid();
-            Guid passedScore2 = Guid.NewGuid();
-            Guid failedScore3 = Guid.NewGuid();
-            Guid passedScore4 = Guid.NewGuid();
-            Guid pendingInRealm = Guid.NewGuid();
-            Guid pendingOrphanMissingInRealm = Guid.NewGuid();
-
-            var run1 = new CourseRunResult
+            relationStore.SaveRun(new DanCourseRunRelation
             {
-                RunId = Guid.NewGuid(),
+                RunId = runId,
                 CourseId = Guid.NewGuid(),
-                CourseName = "皆传",
-                Status = CourseRunStatus.Cleared,
-                TrackResults =
+                CourseContentHash = "course-v1",
+                Status = DanCourseRunStatus.Cleared,
+                StartedAtMs = 10,
+                CompletedAtMs = 20,
+                Tracks = new[]
                 {
-                    new CourseTrackResult { Order = 1, BeatmapMd5 = "m1", ScoreId = passedScore1, ScoreHash = "h1", State = CourseTrackState.Passed },
-                    new CourseTrackResult { Order = 2, BeatmapMd5 = "m2", ScoreId = passedScore2, ScoreHash = "h2", State = CourseTrackState.Passed },
-                    new CourseTrackResult { Order = 3, BeatmapMd5 = "m3", ScoreId = failedScore3, ScoreHash = "h3", State = CourseTrackState.Failed },
-                    new CourseTrackResult { Order = 4, BeatmapMd5 = "m4", ScoreId = passedScore4, ScoreHash = "h4", State = CourseTrackState.Passed },
+                    new DanCourseTrackRelation
+                    {
+                        RunId = runId,
+                        Order = 1,
+                        BeatmapMd5 = "valid-md5",
+                        ScoreId = validScore,
+                        ScoreHash = "valid-hash",
+                        StartHealth = 1,
+                        EndHealth = 0.8,
+                        Status = DanCourseTrackStatus.Passed,
+                    },
+                    new DanCourseTrackRelation
+                    {
+                        RunId = runId,
+                        Order = 2,
+                        BeatmapMd5 = "deleted-md5",
+                        ScoreId = deletedScore,
+                        ScoreHash = "deleted-hash",
+                        StartHealth = 0.8,
+                        EndHealth = 0.6,
+                        Status = DanCourseTrackStatus.Passed,
+                    },
                 },
-            };
-            store.SaveRunResult(run1);
+            }, id => id == validScore
+                ? new DanCourseScoreIdentity { ScoreHash = "valid-hash", BeatmapMd5 = "valid-md5", DanMode = true }
+                : new DanCourseScoreIdentity { ScoreHash = "deleted-hash", BeatmapMd5 = "deleted-md5", DanMode = true });
 
-            var crashRun = new CourseRunResult
-            {
-                RunId = Guid.NewGuid(),
-                CourseId = Guid.NewGuid(),
-                CourseName = "崩溃中断段位",
-                Status = CourseRunStatus.InProgress,
-                TrackResults =
-                {
-                    new CourseTrackResult { Order = 1, BeatmapMd5 = "c1", ScoreId = pendingInRealm, ScoreHash = "ch1", State = CourseTrackState.Pending },
-                    new CourseTrackResult { Order = 2, BeatmapMd5 = "c2", ScoreId = pendingOrphanMissingInRealm, ScoreHash = "ch2", State = CourseTrackState.Pending },
-                },
-            };
-            store.SaveRunResult(crashRun);
+            var index = new CourseScoreIndex(relationStore);
+            index.Reload(track => track.ScoreId == validScore);
 
-            var index = new CourseScoreIndex(store);
-            int changedEvents = 0;
-            index.IndexChanged += () => changedEvents++;
-
-            var realmExistingScores = new HashSet<Guid> { pendingInRealm };
-            index.Reload(id => realmExistingScores.Contains(id));
-
-            Assert.That(changedEvents, Is.EqualTo(1));
-            Assert.That(index.IsCourseScore(passedScore1), Is.True);
-            Assert.That(index.IsCourseScore(passedScore2), Is.True);
-            Assert.That(index.IsCourseScore(failedScore3), Is.False);
-            Assert.That(index.IsCourseScore(passedScore4), Is.True);
-            Assert.That(index.IsCourseScore(pendingInRealm), Is.True);
-            Assert.That(index.IsCourseScore(pendingOrphanMissingInRealm), Is.False);
-
-            Assert.That(index.TryGetBadge(passedScore2, out var badge), Is.True);
-            Assert.That(badge.RunId, Is.EqualTo(run1.RunId));
-            Assert.That(badge.DanHash, Is.EqualTo(run1.DanHash));
-            Assert.That(badge.TrackOrder, Is.EqualTo(2));
-            Assert.That(badge.StatusMask, Is.EqualTo("⭕⭕❌⭕"));
+            Assert.That(index.Count, Is.EqualTo(1));
+            Assert.That(index.IsCourseScore(validScore), Is.True);
+            Assert.That(index.IsCourseScore(deletedScore), Is.False);
         }
 
         [Test]
-        public void UpsertAndRemoveFireIndexChangedAndSupportConcurrentReads()
+        public void Reload_and_remove_support_concurrent_reads_and_single_event_per_change()
         {
-            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(UpsertAndRemoveFireIndexChangedAndSupportConcurrentReads)}");
-            using var db = new CourseDatabase(storage);
-            var store = new CourseSqliteStore(db);
-            var index = new CourseScoreIndex(store);
-
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(Reload_and_remove_support_concurrent_reads_and_single_event_per_change)}-{Guid.NewGuid():N}");
+            var relationStore = new DanCourseRelationStore(new EzLocalProfileDatabase(storage));
+            Guid runId = Guid.NewGuid();
             Guid scoreId = Guid.NewGuid();
-            var run = new CourseRunResult
+            relationStore.SaveRun(createRun(runId, scoreId), _ => new DanCourseScoreIdentity
             {
-                RunId = Guid.NewGuid(),
-                CourseId = Guid.NewGuid(),
-                CourseName = "并发测试",
-                DanHash = "DANHASH1",
-                TrackResults =
-                {
-                    new CourseTrackResult { Order = 1, ScoreId = scoreId, ScoreHash = "h1", State = CourseTrackState.Passed },
-                },
-            };
+                ScoreHash = "hash",
+                BeatmapMd5 = "md5",
+                DanMode = true,
+            });
 
+            var index = new CourseScoreIndex(relationStore);
             int events = 0;
             index.IndexChanged += () => events++;
 
@@ -115,68 +96,81 @@ namespace osu.Game.Tests.EzOsuGame.Courses
 
             for (int i = 0; i < 50; i++)
             {
-                index.UpsertRun(run);
-                index.RemoveRun(run.RunId);
+                index.Reload(_ => true);
+                index.RemoveRun(runId);
             }
 
             readTask.GetAwaiter().GetResult();
-
             Assert.That(events, Is.EqualTo(100));
             Assert.That(index.IsCourseScore(scoreId), Is.False);
         }
 
         [Test]
-        public void RemoveRunsRemovesMultipleRunsWithSingleEvent()
+        public void RemoveRuns_removes_multiple_runs_with_single_event()
         {
-            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(RemoveRunsRemovesMultipleRunsWithSingleEvent)}");
-            using var db = new CourseDatabase(storage);
-            var store = new CourseSqliteStore(db);
-            var index = new CourseScoreIndex(store);
-
-            Guid s1 = Guid.NewGuid();
-            Guid s2 = Guid.NewGuid();
-            Guid s3 = Guid.NewGuid();
-
-            var run1 = new CourseRunResult
+            using var storage = new TemporaryNativeStorage($"{nameof(CourseScoreIndexTest)}-{nameof(RemoveRuns_removes_multiple_runs_with_single_event)}-{Guid.NewGuid():N}");
+            var relationStore = new DanCourseRelationStore(new EzLocalProfileDatabase(storage));
+            Guid run1 = Guid.NewGuid();
+            Guid run2 = Guid.NewGuid();
+            Guid run3 = Guid.NewGuid();
+            Guid score1 = Guid.NewGuid();
+            Guid score2 = Guid.NewGuid();
+            Guid score3 = Guid.NewGuid();
+            DanCourseScoreIdentity? resolve(Guid id) => id switch
             {
-                RunId = Guid.NewGuid(),
-                CourseId = Guid.NewGuid(),
-                CourseName = "段位A",
-                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s1, ScoreHash = "h1", State = CourseTrackState.Passed } },
-            };
-            var run2 = new CourseRunResult
-            {
-                RunId = Guid.NewGuid(),
-                CourseId = run1.CourseId,
-                CourseName = "段位A",
-                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s2, ScoreHash = "h2", State = CourseTrackState.Passed } },
-            };
-            var run3 = new CourseRunResult
-            {
-                RunId = Guid.NewGuid(),
-                CourseId = Guid.NewGuid(),
-                CourseName = "段位B",
-                TrackResults = { new CourseTrackResult { Order = 1, ScoreId = s3, ScoreHash = "h3", State = CourseTrackState.Passed } },
+                var value when value == score1 => identity("hash", "md5"),
+                var value when value == score2 => identity("hash", "md5"),
+                var value when value == score3 => identity("hash", "md5"),
+                _ => null,
             };
 
-            index.UpsertRun(run1);
-            index.UpsertRun(run2);
-            index.UpsertRun(run3);
+            relationStore.SaveRun(createRun(run1, score1), resolve);
+            relationStore.SaveRun(createRun(run2, score2), resolve);
+            relationStore.SaveRun(createRun(run3, score3), resolve);
 
+            var index = new CourseScoreIndex(relationStore);
+            index.Reload(_ => true);
             int events = 0;
             index.IndexChanged += () => events++;
 
-            index.RemoveRuns(new[] { run1.RunId, run2.RunId });
+            index.RemoveRuns(new[] { run1, run2 });
 
             Assert.That(events, Is.EqualTo(1));
-            Assert.That(index.IsCourseScore(s1), Is.False);
-            Assert.That(index.IsCourseScore(s2), Is.False);
-            Assert.That(index.IsCourseScore(s3), Is.True);
+            Assert.That(index.IsCourseScore(score1), Is.False);
+            Assert.That(index.IsCourseScore(score2), Is.False);
+            Assert.That(index.IsCourseScore(score3), Is.True);
 
-            // 移除不存在的 ID 与空集合均不触发额外事件。
             index.RemoveRuns(new[] { Guid.NewGuid() });
             index.RemoveRuns(Array.Empty<Guid>());
             Assert.That(events, Is.EqualTo(1));
         }
+
+        private static DanCourseRunRelation createRun(Guid runId, Guid scoreId)
+            => new DanCourseRunRelation
+            {
+                RunId = runId,
+                CourseId = Guid.NewGuid(),
+                CourseContentHash = "course-v1",
+                Status = DanCourseRunStatus.Cleared,
+                StartedAtMs = 10,
+                CompletedAtMs = 20,
+                Tracks = new[]
+                {
+                    new DanCourseTrackRelation
+                    {
+                        RunId = runId,
+                        Order = 1,
+                        BeatmapMd5 = "md5",
+                        ScoreId = scoreId,
+                        ScoreHash = "hash",
+                        StartHealth = 1,
+                        EndHealth = 0.8,
+                        Status = DanCourseTrackStatus.Passed,
+                    },
+                },
+            };
+
+        private static DanCourseScoreIdentity identity(string hash, string md5)
+            => new DanCourseScoreIdentity { ScoreHash = hash, BeatmapMd5 = md5, DanMode = true };
     }
 }

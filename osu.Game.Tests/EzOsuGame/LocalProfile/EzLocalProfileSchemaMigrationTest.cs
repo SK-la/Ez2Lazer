@@ -20,6 +20,47 @@ namespace osu.Game.Tests.EzOsuGame.LocalProfile
     public class EzLocalProfileSchemaMigrationTest
     {
         [Test]
+        public void Open_v4_file_adds_dan_course_relationship_schema_incrementally()
+        {
+            using var storage = new TemporaryNativeStorage($"ez-migrate-dan-course-{Guid.NewGuid():N}");
+            string path = storage.GetFullPath(EzLocalProfileStore.DATABASE_FILENAME, true);
+
+            using (var connection = new SqliteConnection($"Data Source={path};Mode=ReadWriteCreate"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = """
+                                      CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+                                      INSERT INTO meta (key, value) VALUES ('schema_version', '4');
+                                      CREATE TABLE legacy_marker (id INTEGER PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+                                      INSERT INTO legacy_marker (id, value) VALUES (1, 'preserved');
+                                      """;
+                command.ExecuteNonQuery();
+            }
+
+            SqliteConnection.ClearAllPools();
+            using var store = new EzLocalProfileStore(storage);
+            store.SetMostPlayedOffset(3, 5);
+            Assert.That(store.GetMostPlayedOffset(3), Is.EqualTo(5));
+
+            using var migrated = new SqliteConnection($"Data Source={path};Mode=ReadWrite");
+            migrated.Open();
+
+            using (var readVersion = migrated.CreateCommand())
+            {
+                readVersion.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
+                Assert.That(readVersion.ExecuteScalar(), Is.EqualTo(EzLocalProfileStore.SCHEMA_VERSION.ToString()));
+            }
+
+            foreach (string table in new[] { "dan_definitions", "dan_runs", "dan_run_tracks", "player_dan_progress", "dan_badges" })
+                Assert.That(tableExists(migrated, table), Is.True, table);
+
+            using var readLegacy = migrated.CreateCommand();
+            readLegacy.CommandText = "SELECT value FROM legacy_marker WHERE id = 1;";
+            Assert.That(readLegacy.ExecuteScalar(), Is.EqualTo("preserved"));
+        }
+
+        [Test]
         public void Open_legacy_file_without_online_contribution_username()
         {
             using var storage = new TemporaryNativeStorage($"ez-migrate-online-{Guid.NewGuid():N}");
@@ -204,6 +245,14 @@ namespace osu.Game.Tests.EzOsuGame.LocalProfile
             }
 
             return false;
+        }
+
+        private static bool tableExists(SqliteConnection connection, string table)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name;";
+            command.Parameters.AddWithValue("$name", table);
+            return command.ExecuteScalar() != null;
         }
 
         /// <summary>
