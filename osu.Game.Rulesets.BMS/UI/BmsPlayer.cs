@@ -180,10 +180,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
             BmsRuntimeAudioContext.Clear();
 
-            if (disposeKeysoundManagerOnExit)
-                keysoundManager?.Dispose();
-
+            var manager = keysoundManager;
             keysoundManager = null;
+
+            if (manager != null)
+                manager.FadeOutBackgroundAndStop(5000, disposeWhenFinished: disposeKeysoundManagerOnExit);
+
             base.Dispose(isDisposing);
         }
     }
