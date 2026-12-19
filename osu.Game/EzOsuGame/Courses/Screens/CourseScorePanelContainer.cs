@@ -10,8 +10,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
-using osu.Game.Beatmaps;
-using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.Scoring;
@@ -19,9 +17,9 @@ using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Online.API;
-using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Scoring;
+using osu.Game.Screens;
 using osu.Game.Screens.Ranking;
 using osuTK;
 using osuTK.Graphics;
@@ -42,10 +40,11 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private const float scroll_horizontal_padding = 40f;
 
         private readonly IReadOnlyList<CourseTrackResult> orderedTracks;
+        private readonly IReadOnlyDictionary<Guid, ScoreInfo> verifiedScores;
+        private readonly IReadOnlyList<ScoreInfo?> verifiedScoresInTrackOrder;
         private readonly GameplayEnvironment? frozenEnvironment;
-        private readonly APIUser? userOverride;
-        private readonly CourseScoreInfoHydrator.BeatmapResolver? beatmapResolverOverride;
         private readonly int initialExpandedIndex;
+        private readonly bool allowReplay;
 
         private readonly List<CourseTrackCardSlot> slots = new List<CourseTrackCardSlot>();
 
@@ -57,6 +56,28 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         /// <summary>当前展开的单曲成绩（无展开项时为 <see langword="null"/>）。</summary>
         public CourseTrackResult? SelectedTrack => expandedSlot?.Track;
 
+        /// <summary>当前展开的关系核验成绩（成绩不可用时为 <see langword="null"/>）。</summary>
+        public ScoreInfo? SelectedScore => expandedSlot?.Score;
+
+        /// <summary>Relation-verified scores aligned to the displayed track order; null entries are unavailable tracks.</summary>
+        public IReadOnlyList<ScoreInfo?> VerifiedScoresInTrackOrder => verifiedScoresInTrackOrder;
+
+        internal static string GetUnavailableMessage(CourseTrackResult track)
+        {
+            ArgumentNullException.ThrowIfNull(track);
+            return string.IsNullOrWhiteSpace(track.InvalidReason)
+                ? "成绩或关系不可用，已禁止回放"
+                : $"成绩或关系不可用（{track.InvalidReason}），已禁止回放";
+        }
+
+        internal static string GetTrackHealthText(CourseTrackResult track, bool hasVerifiedScore)
+        {
+            ArgumentNullException.ThrowIfNull(track);
+            return track.State == CourseTrackState.Passed && hasVerifiedScore
+                ? $"{Math.Clamp(track.EndHealth, 0, 1) * 100:0.0}%"
+                : "不可用";
+        }
+
         /// <summary>展开态切换时触发（收起全部时参数为 <see langword="null"/>）。</summary>
         public event Action<CourseTrackResult?>? SelectedTrackChanged;
 
@@ -65,36 +86,34 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         /// </summary>
         /// <param name="trackResults">通关单曲明细集合；构造时按 <see cref="CourseTrackResult.Order"/> 稳定升序排列。</param>
         /// <param name="frozenEnvironment">可选冻结游玩环境，供每张面板对齐判定/血槽显示。</param>
-        /// <param name="user">可选成绩署名用户；未提供时按当前生效身份解析。</param>
-        /// <param name="beatmapResolver">可选谱面 MD5 解析委托；未提供时自动按本地 <see cref="BeatmapManager"/> 查询。</param>
         /// <param name="initialExpandedIndex">初始展开的曲目索引（默认 0，即第 1 首；传负值表示初始全部收起）。</param>
+        /// <param name="allowReplay">是否允许在卡片上显示回放入口；仅完整 Cleared 结果页可启用。</param>
         public CourseScorePanelContainer(
             IReadOnlyList<CourseTrackResult> trackResults,
             GameplayEnvironment? frozenEnvironment = null,
-            APIUser? user = null,
-            CourseScoreInfoHydrator.BeatmapResolver? beatmapResolver = null,
-            int initialExpandedIndex = 0)
+            int initialExpandedIndex = 0,
+            IReadOnlyDictionary<Guid, ScoreInfo>? verifiedScores = null,
+            bool allowReplay = false)
         {
             ArgumentNullException.ThrowIfNull(trackResults);
 
             orderedTracks = trackResults.OrderBy(t => t.Order).ToArray();
+            this.verifiedScores = verifiedScores ?? new Dictionary<Guid, ScoreInfo>();
+            verifiedScoresInTrackOrder = orderedTracks
+                                         .Select(track => track.ScoreId.HasValue && this.verifiedScores.TryGetValue(track.ScoreId.Value, out var score)
+                                             ? score
+                                             : null)
+                                         .ToArray();
             this.frozenEnvironment = frozenEnvironment;
-            userOverride = user;
-            beatmapResolverOverride = beatmapResolver;
             this.initialExpandedIndex = initialExpandedIndex;
+            this.allowReplay = allowReplay;
 
             RelativeSizeAxes = Axes.Both;
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(BeatmapManager? beatmaps, Ez2ConfigManager? ezConfig, IAPIProvider? api)
+        private void load(OsuGame? game)
         {
-            CourseScoreInfoHydrator.BeatmapResolver? resolver = beatmapResolverOverride;
-            if (resolver == null && beatmaps != null)
-                resolver = md5 => string.IsNullOrEmpty(md5) ? null : beatmaps.QueryBeatmap(b => b.MD5Hash == md5);
-
-            APIUser? effectiveUser = userOverride ?? api?.LocalUser.Value;
-
             InternalChild = scroll = new OsuScrollContainer(Direction.Horizontal)
             {
                 RelativeSizeAxes = Axes.Both,
@@ -126,10 +145,10 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             for (int i = 0; i < orderedTracks.Count; i++)
             {
                 var track = orderedTracks[i];
-                var hydratedScore = hydrateTrackScore(track, resolver, effectiveUser);
+                ScoreInfo? score = verifiedScoresInTrackOrder[i];
                 bool startExpanded = i == initialExpandedIndex;
 
-                var slot = new CourseTrackCardSlot(track, hydratedScore, i, startExpanded);
+                var slot = new CourseTrackCardSlot(track, score, frozenEnvironment, i, startExpanded, game, allowReplay);
                 slot.ExpandedChanged += onSlotExpandedChanged;
 
                 slots.Add(slot);
@@ -194,22 +213,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 SelectTrackAt(nextIndex);
         }
 
-        private ScoreInfo hydrateTrackScore(
-            CourseTrackResult track,
-            CourseScoreInfoHydrator.BeatmapResolver? resolver,
-            APIUser? user)
-        {
-            var score = CourseScoreInfoHydrator.Hydrate(track, resolver, user);
-
-            if (frozenEnvironment != null)
-            {
-                score.JudgeMode = (int)frozenEnvironment.JudgeMode;
-                score.HealthMode = (int)frozenEnvironment.HealthMode;
-            }
-
-            return score;
-        }
-
         private void onSlotExpandedChanged(CourseTrackCardSlot slot, bool isExpanded)
         {
             if (syncingState)
@@ -256,111 +259,200 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private sealed partial class CourseTrackCardSlot : CompositeDrawable
         {
             public CourseTrackResult Track { get; }
+            public ScoreInfo? Score { get; }
 
             public event Action<CourseTrackCardSlot, bool>? ExpandedChanged;
 
-            private readonly ScorePanel panel;
+            private readonly ScorePanel? panel;
             private readonly Container panelHost;
             private readonly Box badgeBackground;
 
-            public CourseTrackCardSlot(CourseTrackResult track, ScoreInfo score, int displayIndex, bool startExpanded)
+            public CourseTrackCardSlot(
+                CourseTrackResult track,
+                ScoreInfo? score,
+                GameplayEnvironment? environment,
+                int displayIndex,
+                bool startExpanded,
+                OsuGame? game,
+                bool allowReplay)
             {
                 Track = track;
+                Score = score;
 
                 Anchor = Anchor.CentreLeft;
                 Origin = Anchor.CentreLeft;
                 AutoSizeAxes = Axes.Both;
 
                 var initialState = startExpanded ? PanelState.Expanded : PanelState.Contracted;
-                var healthColour = GetHealthColour(track.EndHealth);
-                string healthText = $"{Math.Clamp(track.EndHealth, 0, 1) * 100:0.0}%";
+                bool isTrackAvailable = track.State == CourseTrackState.Passed && score != null;
+                var healthColour = GetHealthColour(isTrackAvailable ? track.EndHealth : 0);
+                string healthText = CourseScorePanelContainer.GetTrackHealthText(track, score != null);
                 int order = track.Order > 0 ? track.Order : displayIndex + 1;
 
-                panel = new ScorePanel(score, isNewLocalScore: false)
+                if (score != null)
                 {
-                    Anchor = Anchor.BottomCentre,
-                    Origin = Anchor.BottomCentre,
-                    Scale = new Vector2(card_scale),
-                    ScorePosition = { Value = order },
-                    State = initialState,
+                    panel = new ScorePanel(score, isNewLocalScore: false)
+                    {
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        Scale = new Vector2(card_scale),
+                        ScorePosition = { Value = order },
+                        State = initialState,
+                    };
+
+                    panel.PostExpandAction = () => SetExpanded(false);
+                    panel.StateChanged += onPanelStateChanged;
+                }
+
+                var cardChildren = new List<Drawable>
+                {
+                    new Container
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        AutoSizeAxes = Axes.X,
+                        Height = 28,
+                        Masking = true,
+                        CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
+                        Children = new Drawable[]
+                        {
+                            badgeBackground = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = getBadgeColour(startExpanded),
+                            },
+                            new FillFlowContainer
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(8, 0),
+                                Padding = new MarginPadding { Horizontal = 12 },
+                                Children = new Drawable[]
+                                {
+                                    new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Text = $"#{order}",
+                                        Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
+                                        Colour = Color4.White,
+                                    },
+                                    new Circle
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Size = new Vector2(7),
+                                        Colour = healthColour,
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Text = $"余血 {healthText}",
+                                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                        Colour = healthColour,
+                                    },
+                                },
+                            },
+                        },
+                    },
                 };
 
-                panel.PostExpandAction = () => SetExpanded(false);
-                panel.StateChanged += onPanelStateChanged;
+                if (allowReplay)
+                {
+                    bool replayAvailable = hasReplay(score, environment) && game != null;
+                    cardChildren.Add(new RoundedButton
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Width = 112,
+                        Height = 28,
+                        Text = replayAvailable ? "观看回放" : "回放不可用",
+                        Enabled = { Value = replayAvailable },
+                        Action = replayAvailable
+                            ? () => game!.PresentScore(score!, ScorePresentType.Gameplay, environment!, track.StartHealth)
+                            : null,
+                        BackgroundColour = Color4Extensions.FromHex("#244854"),
+                    });
+                }
+
+                cardChildren.Add(panelHost = new Container
+                {
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopCentre,
+                    Size = hostSizeFor(initialState),
+                    Child = panel ?? createUnavailableDrawable(track),
+                });
 
                 InternalChild = new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
                     Spacing = new Vector2(0, 8),
-                    Children = new Drawable[]
-                    {
-                        new Container
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            AutoSizeAxes = Axes.X,
-                            Height = 28,
-                            Masking = true,
-                            CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
-                            Children = new Drawable[]
-                            {
-                                badgeBackground = new Box
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Colour = getBadgeColour(startExpanded),
-                                },
-                                new FillFlowContainer
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(8, 0),
-                                    Padding = new MarginPadding { Horizontal = 12 },
-                                    Children = new Drawable[]
-                                    {
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = $"#{order}",
-                                            Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
-                                            Colour = Color4.White,
-                                        },
-                                        new Circle
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Size = new Vector2(7),
-                                            Colour = healthColour,
-                                        },
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = $"余血 {healthText}",
-                                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
-                                            Colour = healthColour,
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                        panelHost = new Container
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Size = hostSizeFor(initialState),
-                            Child = panel,
-                        },
-                    },
+                    Children = cardChildren.ToArray(),
                 };
             }
 
             public void SetExpanded(bool expanded)
             {
-                panel.State = expanded ? PanelState.Expanded : PanelState.Contracted;
+                if (panel != null)
+                    panel.State = expanded ? PanelState.Expanded : PanelState.Contracted;
+            }
+
+            private static bool hasReplay(ScoreInfo? score, GameplayEnvironment? environment)
+                => score != null && environment != null
+                                  && score.Files.Any(file => file.Filename.EndsWith(".osr", StringComparison.OrdinalIgnoreCase)
+                                                             || file.Filename.EndsWith(EzHighPrecisionReplayFrames.EXTENSION, StringComparison.OrdinalIgnoreCase));
+
+            private static Drawable createUnavailableDrawable(CourseTrackResult track)
+            {
+                string title = string.IsNullOrWhiteSpace(track.Snapshot.Title) ? track.BeatmapMd5 : track.Snapshot.Title;
+
+                return new Container
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(ScorePanel.EXPANDED_WIDTH * card_scale, score_panel_expanded_height * card_scale),
+                    Masking = true,
+                    CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
+                    Children = new Drawable[]
+                    {
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4Extensions.FromHex("#181E29").Opacity(0.96f),
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 12),
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Text = title,
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                                    Colour = Color4.White,
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Text = CourseScorePanelContainer.GetUnavailableMessage(track),
+                                    Font = OsuFont.GetFont(size: 13),
+                                    Colour = Color4Extensions.FromHex("#FBBF24"),
+                                },
+                            },
+                        },
+                    },
+                };
             }
 
             private void onPanelStateChanged(PanelState newState)

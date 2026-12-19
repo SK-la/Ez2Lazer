@@ -11,21 +11,27 @@ using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 
 namespace osu.Game.EzOsuGame.Courses.Gameplay
 {
     /// <summary>
     /// 独立 Course 的局内播放器：直接继承 <see cref="Player"/>（不继承 SoloPlayer / SubmittingPlayer），
-    /// 拦截常规单曲 Realm 写入，单曲明细与末余血只回写 Course 会话。
+    /// 通过基类 ScoreManager 保存通过单曲的 DanMode 成绩，并将 Course 关系与末余血回写会话。
     /// </summary>
     public partial class CoursePlayer : Player
     {
+        [Cached(typeof(IGameplayLeaderboardProvider))]
+        private readonly EmptyGameplayLeaderboardProvider leaderboardProvider = new EmptyGameplayLeaderboardProvider();
+
         private readonly CourseSession session;
         private readonly CourseCoordinator coordinator;
+        private readonly object importCompletionLock = new object();
 
         /// <summary>后台成绩收集完成后的放行句柄；被丢弃（离场 / 回收）时需放行基类后台任务。</summary>
         private TaskCompletionSource? importCompletion;
+        private bool disposed;
 
         public CoursePlayer(CourseSession session, CourseCoordinator coordinator, PlayerConfiguration? configuration = null)
             : base(configuration)
@@ -59,33 +65,97 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
         }
 
         /// <summary>
-        /// 拦截常规 Realm 写入：Course 单曲不进本地排行榜、不落存档。
-        /// 单曲明细与末余血只回写 Course 会话，供跨曲血量继承与通关聚合。
+        /// 仅通过 Course 成绩导入：通过曲目先写入 DanMode Realm 成绩，再将单曲明细与末余血回写会话；
+        /// 失败和中止曲目不导入，避免 failed-score save 意外产生 Course 成绩。
         /// </summary>
         /// <remarks>
         /// 基类经 <c>Task.Run</c> 在后台线程调用本方法；明细收集涉及
         /// <see cref="HealthProcessor"/> 与 <see cref="CourseSession"/> 的主线程状态，
         /// 一律 <see cref="Drawable.Schedule"/> 回主线程执行，避免与 Update 线程的读写竞态。
         /// </remarks>
-        protected override Task ImportScore(Score score)
+        protected override async Task ImportScore(Score score)
         {
-            var completion = new TaskCompletionSource();
-            importCompletion = completion;
+            var preparation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            lock (importCompletionLock)
+            {
+                if (disposed)
+                    return;
+
+                importCompletion = preparation;
+            }
+
+            bool shouldImport = false;
 
             Schedule(() =>
             {
                 try
                 {
+                    // Failed-score save and aborted plays must not create a local score or Course relation.
+                    if (GameplayState.HasPassed && session.State == CourseSessionState.PlayingTrack)
+                    {
+                        // ScoreManager clones this ScoreInfo into Realm, so mark it before the base import.
+                        score.ScoreInfo.DanMode = true;
+                        score.ScoreInfo.GameplayEnvironmentSnapshot = session.FrozenEnvironment;
+                        shouldImport = true;
+                    }
+                }
+                finally
+                {
+                    lock (importCompletionLock)
+                    {
+                        if (ReferenceEquals(importCompletion, preparation))
+                            importCompletion = null;
+                    }
+
+                    preparation.TrySetResult();
+                }
+            });
+
+            await preparation.Task.ConfigureAwait(false);
+
+            if (!shouldImport)
+                return;
+
+            // Preserve Player's background import behavior after the main-thread pass/state check.
+            await Task.Run(() => base.ImportScore(score)).ConfigureAwait(false);
+
+            // ImportScore runs on a worker thread and copies the persisted score ID/hash/replay files back to
+            // the detached ScoreInfo. Only after that completes can the Course relation be recorded.
+            var collection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            lock (importCompletionLock)
+            {
+                if (disposed)
+                    return;
+
+                importCompletion = collection;
+            }
+
+            Schedule(() =>
+            {
+                try
+                {
+                    lock (importCompletionLock)
+                    {
+                        if (disposed)
+                            return;
+                    }
+
                     collectTrackResult(score);
                 }
                 finally
                 {
-                    importCompletion = null;
-                    completion.TrySetResult();
+                    lock (importCompletionLock)
+                    {
+                        if (ReferenceEquals(importCompletion, collection))
+                            importCompletion = null;
+                    }
+                    collection.TrySetResult();
                 }
             });
 
-            return completion.Task;
+            await collection.Task.ConfigureAwait(false);
         }
 
         /// <summary>主线程内完成单曲明细收集与会话回写；非通关或会话已不在游玩态时静默丢弃。</summary>
@@ -101,12 +171,16 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             {
                 Order = session.CurrentTrackIndex + 1,
                 BeatmapMd5 = entry?.BeatmapMd5 ?? score.ScoreInfo.BeatmapInfo?.MD5Hash ?? string.Empty,
+                ScoreId = score.ScoreInfo.ID,
+                ScoreHash = score.ScoreInfo.Hash,
+                State = CourseTrackState.Passed,
                 Snapshot = entry?.Snapshot ?? new CourseBeatmapSnapshot(),
                 TotalScore = score.ScoreInfo.TotalScore,
                 Accuracy = score.ScoreInfo.Accuracy,
                 Rank = score.ScoreInfo.Rank,
                 MaxCombo = score.ScoreInfo.MaxCombo,
                 Date = DateTimeOffset.Now,
+                StartHealth = session.CarriedHealth,
                 EndHealth = HealthProcessor.Health.Value,
                 Statistics = new Dictionary<HitResult, int>(score.ScoreInfo.Statistics),
                 MaximumStatistics = new Dictionary<HitResult, int>(score.ScoreInfo.MaximumStatistics),
@@ -152,8 +226,12 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             if (isDisposing)
             {
                 // 回收会清掉未执行的 Schedule；放行基类后台任务，避免 prepare 任务永久挂起。
-                importCompletion?.TrySetResult();
-                importCompletion = null;
+                lock (importCompletionLock)
+                {
+                    disposed = true;
+                    importCompletion?.TrySetResult();
+                    importCompletion = null;
+                }
             }
 
             base.Dispose(isDisposing);

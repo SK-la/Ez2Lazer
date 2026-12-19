@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
+using osu.Framework.Logging;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
@@ -39,6 +41,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
     {
         private readonly Func<GameplayEnvironment>? environmentProvider;
         private readonly Action<CourseRunResult>? runPersister;
+        private Guid activeRunId;
 
         /// <summary>UI 导航回调（4/5 装配 <see cref="ICourseNavigation.LoadTrack"/>，5/5 装配总成绩页）。</summary>
         public ICourseNavigation? Navigation { get; set; }
@@ -51,11 +54,14 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
         /// <summary>当前活跃会话；已收尾（通关 / 失败 / 中止）的会话保留到下次 BeginSession 覆盖。</summary>
         public CourseSession? Session { get; private set; }
 
+        /// <summary>当前 Course 会话使用的持久化运行标识。</summary>
+        public Guid CurrentRunId => activeRunId;
+
         /// <param name="environmentProvider">
         /// 游玩环境冻结来源；未提供时回退 <see cref="GlobalConfigStore.EzConfig"/> 的实时配置（按开局规则集取档）。
         /// </param>
         /// <param name="runPersister">
-        /// 通关聚合成绩的落盘回调（UI 装配 CourseStore.SaveRunResult）；未提供时聚合结果只在内存中导航。
+        /// 运行快照与通关聚合成绩的落盘回调（UI 装配 CourseStore.SaveRunResult）；未提供时结果只保留在内存。
         /// </param>
         public CourseCoordinator(Func<GameplayEnvironment>? environmentProvider = null, Action<CourseRunResult>? runPersister = null)
         {
@@ -82,6 +88,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             var frozenMods = requestedMods.Select(m => m.DeepClone()).ToArray();
 
             Session = new CourseSession(definition, environment, frozenMods);
+            activeRunId = Guid.NewGuid();
             ResetSessionAndHealth(); // 重置点 1：新开局前
             return Session;
         }
@@ -131,6 +138,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
 
             session.AddTrackResult(result);
             session.State = CourseSessionState.TrackResults;
+            persistRunSnapshot(session, CourseRunStatus.InProgress);
         }
 
         /// <summary>
@@ -172,6 +180,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             if (Session.State is not (CourseSessionState.Preparing or CourseSessionState.LoadingTrack or CourseSessionState.PlayingTrack))
                 return;
 
+            persistTerminalRun(Session, CourseRunStatus.Failed);
             Session.State = CourseSessionState.CourseFailed;
             ResetSessionAndHealth(); // 重置点 3：中途 Fail / 血量归零后
         }
@@ -189,6 +198,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                     or CourseSessionState.PlayingTrack or CourseSessionState.TrackResults))
                 return;
 
+            persistTerminalRun(Session, CourseRunStatus.Aborted);
             Session.State = CourseSessionState.Aborted;
             ResetSessionAndHealth(); // 重置点 4：任意路径主动退出
         }
@@ -203,13 +213,41 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                 Session.CarriedHealth = 1.0;
         }
 
-        /// <summary>全曲通关聚合（合并判定计数算总准度 + 单曲总分求和）并交落盘回调；MVP 仅通关落盘。</summary>
+        /// <summary>全曲通关聚合并将同一 RunId 的 in-progress 关系推进为 cleared。</summary>
         private CourseRunResult persistClearedRun(CourseSession session)
         {
-            var run = CourseResultAggregator.Aggregate(session.Definition, session.TrackResults, DateTimeOffset.Now);
+            var run = createRunSnapshot(session, CourseRunStatus.Cleared);
 
             runPersister?.Invoke(run);
 
+            return run;
+        }
+
+        /// <summary>通过曲目后立即追加 in-progress 快照，确保已导入成绩的 Course 关系可恢复。</summary>
+        private void persistRunSnapshot(CourseSession session, CourseRunStatus status)
+        {
+            var run = createRunSnapshot(session, status);
+            runPersister?.Invoke(run);
+        }
+
+        /// <summary>失败 / 中止时封存已有通过曲目；当前失败或未完成曲目不会被加入轨道。</summary>
+        private void persistTerminalRun(CourseSession session, CourseRunStatus status)
+        {
+            if (session.TrackResults.Count == 0)
+                return;
+
+            var run = createRunSnapshot(session, status);
+            if (status == CourseRunStatus.Failed)
+                run.FailedTrackIndex = session.CurrentTrackIndex + 1;
+
+            runPersister?.Invoke(run);
+        }
+
+        private CourseRunResult createRunSnapshot(CourseSession session, CourseRunStatus status)
+        {
+            var run = CourseResultAggregator.Aggregate(session.Definition, session.TrackResults, DateTimeOffset.Now, activeRunId);
+            run.Status = status;
+            run.EnvironmentSnapshotJson = JsonConvert.SerializeObject(session.FrozenEnvironment);
             return run;
         }
 

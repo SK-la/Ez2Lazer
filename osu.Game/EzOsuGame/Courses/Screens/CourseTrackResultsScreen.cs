@@ -10,25 +10,29 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Logging;
 using osu.Framework.Screens;
-using osu.Game.Beatmaps;
+using osu.Game.Database;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Gameplay;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
+using osu.Game.EzOsuGame.LocalProfile;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Online.API;
-using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
 using osuTK;
 using osuTK.Graphics;
+using FrameworkStorage = osu.Framework.Platform.Storage;
 
 namespace osu.Game.EzOsuGame.Courses.Screens
 {
@@ -46,13 +50,38 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private readonly CourseCoordinator coordinator;
         private readonly ScoreInfo? rawScore;
 
+        private CourseStore? resolvedStore;
+        private bool ownsStore;
+        private ScoreInfo? verifiedScore;
+        private GameplayEnvironment? storedEnvironment;
+        private double verifiedStartHealth;
+        private double verifiedEndHealth;
+        private string invalidReason = string.Empty;
+        private Container scorePanelHost = null!;
+        private int projectionRetryCount;
+        private bool projectionRetryCancelled;
         private bool resultsReturnHandled;
+
+        private const int max_projection_retries = 20;
+        private const double projection_retry_delay = 100;
+
+        [Resolved(canBeNull: true)]
+        private CourseDatabase? courseDatabase { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private CourseScoreIndex? courseScoreIndex { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private DanCourseRelationStore? danCourseRelationStore { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private RealmAccess? realm { get; set; }
 
         /// <summary>
         /// 创建 Course 单曲结算页。
         /// </summary>
         /// <param name="coordinator">当前 Course 编排器，用于读取进度/余血并在返回时推进状态机。</param>
-        /// <param name="rawScore">可选的播放器原始成绩，用于补充署名或在缺会话明细时降级水合。</param>
+        /// <param name="rawScore">播放器原始成绩；仅在会话关系缺失时提供谱面名称等不可权威化的占位元数据。</param>
         public CourseTrackResultsScreen(CourseCoordinator coordinator, ScoreInfo? rawScore = null)
             : base(null)
         {
@@ -65,15 +94,16 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             ValidForResume = false;
         }
 
-        /// <summary>底边栏仅保留全局「返回」按钮，禁止 Retry、回放与环境调节等附加操作。</summary>
-        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => Array.Empty<ScreenFooterButton>();
+        /// <summary>单曲结算页不提供回放、Retry 或其他成绩操作。</summary>
+        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
+            => Array.Empty<ScreenFooterButton>();
 
         protected override Task<ScoreInfo[]> FetchScores() => Task.FromResult(Array.Empty<ScoreInfo>());
 
         protected override Task<ScoreInfo[]> FetchNextPage(int direction) => Task.FromResult(Array.Empty<ScoreInfo>());
 
         [BackgroundDependencyLoader(true)]
-        private void load(BeatmapManager? beatmaps, Ez2ConfigManager? ezConfig, IAPIProvider? api)
+        private void load(FrameworkStorage? storage)
         {
             // 隐藏基类 ResultsScreen 的 ScorePanelList 与 StatisticsPanel，避免空列表占位文本与拉榜交互干扰。
             VerticalScrollContent.Hide();
@@ -83,18 +113,22 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             var session = coordinator.Session;
             var trackResult = session?.TrackResults.LastOrDefault() ?? createFallbackTrackResult(rawScore, session);
 
-            CourseScoreInfoHydrator.BeatmapResolver? resolver = beatmaps != null
-                ? md5 => string.IsNullOrEmpty(md5) ? null : beatmaps.QueryBeatmap(b => b.MD5Hash == md5)
-                : null;
-
-            APIUser? effectiveUser = rawScore?.User ?? api?.LocalUser.Value;
-
-            var displayScore = CourseScoreInfoHydrator.Hydrate(trackResult, resolver, effectiveUser);
-
-            if (session != null)
+            if (storage != null)
             {
-                displayScore.JudgeMode = (int)session.FrozenEnvironment.JudgeMode;
-                displayScore.HealthMode = (int)session.FrozenEnvironment.HealthMode;
+                resolvedStore = courseDatabase != null && danCourseRelationStore != null && realm != null
+                    ? new CourseStore(storage, courseDatabase, courseScoreIndex, danCourseRelationStore, realm)
+                    : new CourseStore(storage);
+                ownsStore = true;
+            }
+
+            if (session != null && resolvedStore != null)
+            {
+                var projection = CreateVerifiedProjection(resolvedStore, session.Definition.CourseId, coordinator.CurrentRunId, session.Definition.ContentHash, trackResult);
+                verifiedScore = projection.Score;
+                storedEnvironment = projection.Environment;
+                verifiedStartHealth = projection.StartHealth;
+                verifiedEndHealth = projection.EndHealth;
+                invalidReason = projection.InvalidReason;
             }
 
             int totalTracks = Math.Max(session?.Definition.Tracks.Count ?? 0, trackResult.Order);
@@ -107,13 +141,15 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 ? "Course"
                 : session!.Definition.Name;
 
-            var scorePanel = new ScorePanel(displayScore, isNewLocalScore: true)
+            scorePanelHost = new Container
             {
-                Anchor = Anchor.BottomCentre,
-                Origin = Anchor.BottomCentre,
-                Scale = new Vector2(panel_scale),
-                ScorePosition = { Value = completedOrder },
-                State = PanelState.Expanded,
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Margin = new MarginPadding { Top = 36 },
+                Size = new Vector2(
+                    ScorePanel.EXPANDED_WIDTH * panel_scale,
+                    (score_panel_expanded_height + panel_top_headroom) * panel_scale),
+                Child = createScorePanel(trackResult, completedOrder),
             };
 
             AddInternal(new Container
@@ -122,21 +158,57 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 Padding = new MarginPadding { Horizontal = 28, Top = 18, Bottom = 12 },
                 Children = new Drawable[]
                 {
-                    createHeaderBar(courseName, completedOrder, totalTracks, trackResult.EndHealth, isFinalTrack),
-                    new Container
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Margin = new MarginPadding { Top = 36 },
-                        Size = new Vector2(
-                            ScorePanel.EXPANDED_WIDTH * panel_scale,
-                            (score_panel_expanded_height + panel_top_headroom) * panel_scale),
-                        Child = scorePanel,
-                    },
+                    createHeaderBar(courseName, completedOrder, totalTracks, verifiedScore != null ? verifiedEndHealth : null, isFinalTrack),
+                    scorePanelHost,
                 },
             });
 
             Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, AccuracyCircle.TOTAL_DURATION + 1000);
+
+            scheduleProjectionRetry(session, trackResult, completedOrder);
+        }
+
+        private Drawable createScorePanel(CourseTrackResult trackResult, int completedOrder)
+            => verifiedScore != null
+                ? new ScorePanel(verifiedScore, isNewLocalScore: true)
+                {
+                    Anchor = Anchor.BottomCentre,
+                    Origin = Anchor.BottomCentre,
+                    Scale = new Vector2(panel_scale),
+                    ScorePosition = { Value = completedOrder },
+                    State = PanelState.Expanded,
+                }
+                : createUnavailableScore(trackResult, invalidReason);
+
+        private void scheduleProjectionRetry(CourseSession? session, CourseTrackResult trackResult, int completedOrder)
+        {
+            if (session == null || resolvedStore == null || verifiedScore != null || invalidReason != "score_not_found" || projectionRetryCount >= max_projection_retries)
+                return;
+
+            projectionRetryCount++;
+            Scheduler.AddDelayed(() =>
+            {
+                if (projectionRetryCancelled || resolvedStore == null)
+                    return;
+
+                var projection = CreateVerifiedProjection(
+                    resolvedStore,
+                    session.Definition.CourseId,
+                    coordinator.CurrentRunId,
+                    session.Definition.ContentHash,
+                    trackResult);
+
+                verifiedScore = projection.Score;
+                storedEnvironment = projection.Environment;
+                verifiedStartHealth = projection.StartHealth;
+                verifiedEndHealth = projection.EndHealth;
+                invalidReason = projection.InvalidReason;
+
+                if (verifiedScore != null)
+                    scorePanelHost.Child = createScorePanel(trackResult, completedOrder);
+                else
+                    scheduleProjectionRetry(session, trackResult, completedOrder);
+            }, projection_retry_delay);
         }
 
         public override bool OnBackButton() => false;
@@ -148,6 +220,99 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
             handleTrackResultsReturned(e.Destination);
             return false;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+            {
+                projectionRetryCancelled = true;
+                if (ownsStore)
+                    resolvedStore?.Dispose();
+            }
+
+            base.Dispose(isDisposing);
+        }
+
+        internal static (ScoreInfo? Score, GameplayEnvironment? Environment, double StartHealth, double EndHealth, string InvalidReason) CreateVerifiedProjection(
+            CourseStore store,
+            Guid courseId,
+            Guid runId,
+            string contentHash,
+            CourseTrackResult track)
+        {
+            ArgumentNullException.ThrowIfNull(store);
+            ArgumentNullException.ThrowIfNull(track);
+
+            ScoreInfo? score = store.LoadVerifiedScore(courseId, contentHash, track, allowInProgress: true);
+            GameplayEnvironment? environment = store.LoadVerifiedTrackEnvironment(
+                courseId,
+                contentHash,
+                track,
+                allowInProgress: true,
+                out double startHealth,
+                out double endHealth);
+            var diagnostic = store.LoadTrackRelationDiagnostic(courseId, runId, contentHash, track);
+
+            return (score, environment, startHealth, endHealth,
+                score != null ? string.Empty : diagnostic.IsInvalid ? diagnostic.InvalidReason : "score_unavailable");
+        }
+
+        internal static string GetUnavailableMessage(CourseTrackResult track, string invalidReason)
+        {
+            ArgumentNullException.ThrowIfNull(track);
+            return string.IsNullOrWhiteSpace(invalidReason)
+                ? "成绩或关系不可用"
+                : $"成绩或关系不可用：{invalidReason}";
+        }
+
+        private static Drawable createUnavailableScore(CourseTrackResult track, string invalidReason)
+        {
+            string title = string.IsNullOrWhiteSpace(track.Snapshot.Title) ? track.BeatmapMd5 : track.Snapshot.Title;
+
+            return new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = new Vector2(ScorePanel.EXPANDED_WIDTH * panel_scale, score_panel_expanded_height * panel_scale),
+                Masking = true,
+                CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex("#181E29").Opacity(0.96f),
+                    },
+                    new FillFlowContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Vertical,
+                        Spacing = new Vector2(0, 12),
+                        Children = new Drawable[]
+                        {
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Text = title,
+                                Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                                Colour = Color4.White,
+                            },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Text = GetUnavailableMessage(track, invalidReason),
+                                Font = OsuFont.GetFont(size: 13),
+                                Colour = Color4Extensions.FromHex("#FBBF24"),
+                            },
+                        },
+                    },
+                },
+            };
         }
 
         private void handleTrackResultsReturned(IScreen? destination)
@@ -187,11 +352,13 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             string courseName,
             int completedOrder,
             int totalTracks,
-            double endHealth,
+            double? endHealth,
             bool isFinalTrack)
         {
-            double clampedHealth = Math.Clamp(endHealth, 0, 1);
-            var healthColour = CourseScorePanelContainer.GetHealthColour(clampedHealth);
+            double clampedHealth = Math.Clamp(endHealth ?? 0, 0, 1);
+            var healthColour = endHealth.HasValue
+                ? CourseScorePanelContainer.GetHealthColour(clampedHealth)
+                : Color4Extensions.FromHex("#94A3B8");
 
             return new Container
             {
@@ -241,7 +408,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                     {
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
-                                        Text = $"余血 {clampedHealth * 100:0.0}%",
+                                        Text = endHealth.HasValue ? $"余血 {clampedHealth * 100:0.0}%" : "余血 不可用",
                                         Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
                                         Colour = healthColour,
                                     },
@@ -262,7 +429,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                             new Box
                                             {
                                                 RelativeSizeAxes = Axes.Both,
-                                                Width = (float)clampedHealth,
+                                                Width = endHealth.HasValue ? (float)clampedHealth : 0,
                                                 Colour = healthColour,
                                             },
                                         },
@@ -335,5 +502,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 ModsJson = score?.ModsJson ?? string.Empty,
             };
         }
+
     }
 }

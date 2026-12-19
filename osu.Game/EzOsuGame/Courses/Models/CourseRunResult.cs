@@ -77,5 +77,13 @@ namespace osu.Game.EzOsuGame.Courses.Models
         /// </summary>
         [JsonIgnore]
         public bool IsOutdatedVersion { get; set; }
+
+        /// <summary>Whether the relationship projection was invalidated by the relation store.</summary>
+        [JsonIgnore]
+        public bool RelationInvalid { get; set; }
+
+        /// <summary>Diagnostic cause returned by the relation store; never persisted in the Course snapshot.</summary>
+        [JsonIgnore]
+        public string InvalidReason { get; set; } = string.Empty;
     }
 }

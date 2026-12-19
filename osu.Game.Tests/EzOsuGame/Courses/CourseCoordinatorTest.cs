@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Gameplay;
@@ -41,6 +42,10 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         private static CourseTrackResult createTrackResult(int order, long totalScore, double endHealth) => new CourseTrackResult
         {
             Order = order,
+            BeatmapMd5 = $"md5-{order - 1}",
+            ScoreId = Guid.NewGuid(),
+            ScoreHash = $"score-hash-{order}",
+            State = CourseTrackState.Passed,
             TotalScore = totalScore,
             EndHealth = endHealth,
             Date = date,
@@ -68,6 +73,12 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             coordinator.NotifyTrackCompleted(createTrackResult(trackIndex + 1, 100 * (trackIndex + 1), endHealth));
         }
 
+        private static void assertEnvironmentSnapshot(CourseRunResult run, GameplayEnvironment expectedEnvironment)
+        {
+            Assert.That(run.EnvironmentSnapshotJson, Is.Not.Empty);
+            Assert.That(JsonConvert.DeserializeObject<GameplayEnvironment>(run.EnvironmentSnapshotJson), Is.EqualTo(expectedEnvironment));
+        }
+
         [Test]
         public void BeginSessionFreezesEnvironmentModsAndResetsHealth()
         {
@@ -92,7 +103,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         {
             var definition = createDefinition();
             definition.DanPreset = CourseDanPreset.IIDX;
-            var (coordinator, _, _) = createCoordinator();
+            var (coordinator, _, persisted) = createCoordinator();
 
             var session = coordinator.BeginSession(definition, Array.Empty<Mod>());
 
@@ -102,6 +113,9 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             // 预设只覆盖判定档 / 血量档 / Dan 扣血三件套，玩家其余环境字段保持基线全局值。
             Assert.That(session.FrozenEnvironment.OffsetPlusMania, Is.EqualTo(0.25).Within(1e-9));
             Assert.That(session.FrozenEnvironment.JudgePrecedence, Is.EqualTo(EzEnumJudgePrecedence.Combo));
+
+            playTrack(coordinator, 0, 0.6);
+            assertEnvironmentSnapshot(persisted.Single(), session.FrozenEnvironment);
         }
 
         [Test]
@@ -242,8 +256,11 @@ namespace osu.Game.Tests.EzOsuGame.Courses
 
             Assert.That(session.State, Is.EqualTo(CourseSessionState.StageReady));
             Assert.That(session.CurrentTrackIndex, Is.EqualTo(1));
-            // 未全通不落盘、不进总成绩页。
-            Assert.That(persisted, Is.Empty);
+            // 未全通时立即保留 in-progress 关系，但不进总成绩页。
+            Assert.That(persisted, Has.Count.EqualTo(1));
+            Assert.That(persisted[0].Status, Is.EqualTo(CourseRunStatus.InProgress));
+            Assert.That(persisted[0].TrackResults, Has.Count.EqualTo(1));
+            assertEnvironmentSnapshot(persisted[0], session.FrozenEnvironment);
             Assert.That(navigation.CourseResultsCalls, Is.Empty);
         }
 
@@ -263,16 +280,69 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(session.State, Is.EqualTo(CourseSessionState.CourseCleared));
             // 重置点 2：全曲通关落盘后归位 1.0。
             Assert.That(session.CarriedHealth, Is.EqualTo(1.0).Within(1e-9));
-            Assert.That(persisted, Has.Count.EqualTo(1));
+            Assert.That(persisted, Has.Count.EqualTo(3));
             Assert.That(navigation.CourseResultsCalls, Has.Count.EqualTo(1));
 
-            var run = persisted[0];
+            var run = persisted[2];
 
             Assert.That(run, Is.EqualTo(navigation.CourseResultsCalls[0].Run));
             Assert.That(run.CourseId, Is.EqualTo(session.Definition.CourseId));
+            Assert.That(persisted.Select(snapshot => snapshot.RunId), Is.All.EqualTo(persisted[0].RunId));
+            Assert.That(persisted[0].Status, Is.EqualTo(CourseRunStatus.InProgress));
+            Assert.That(persisted[1].Status, Is.EqualTo(CourseRunStatus.InProgress));
+            Assert.That(run.Status, Is.EqualTo(CourseRunStatus.Cleared));
+            foreach (var snapshot in persisted)
+                assertEnvironmentSnapshot(snapshot, session.FrozenEnvironment);
             Assert.That(run.Aggregate.TotalScore, Is.EqualTo(100 + 200));
             Assert.That(run.Aggregate.EndHealth, Is.EqualTo(0.4).Within(1e-9));
             Assert.That(run.TrackResults, Has.Count.EqualTo(2));
+            Assert.That(run.TrackResults.Select(track => track.Order), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(persisted.Count(snapshot => snapshot.Status == CourseRunStatus.Cleared), Is.EqualTo(1));
+            Assert.Throws<InvalidOperationException>(() => coordinator.NotifyTrackResultsReturned());
+        }
+
+        [Test]
+        public void FailureAfterPassPersistsTerminalSnapshotWithPriorPassedTrack()
+        {
+            var (coordinator, _, persisted) = createCoordinator();
+            coordinator.BeginSession(createDefinition(trackCount: 2), Array.Empty<Mod>());
+
+            playTrack(coordinator, 0, 0.6);
+            coordinator.NotifyTrackResultsReturned();
+            coordinator.RequestStartTrack(1);
+            coordinator.NotifyTrackPlaying();
+            coordinator.NotifyTrackFailed();
+
+            Assert.That(persisted, Has.Count.EqualTo(2));
+            Assert.That(persisted[0].Status, Is.EqualTo(CourseRunStatus.InProgress));
+            Assert.That(persisted[1].Status, Is.EqualTo(CourseRunStatus.Failed));
+            Assert.That(persisted[1].RunId, Is.EqualTo(persisted[0].RunId));
+            Assert.That(persisted[1].FailedTrackIndex, Is.EqualTo(2));
+            Assert.That(persisted[1].TrackResults, Has.Count.EqualTo(1));
+            Assert.That(persisted[1].TrackResults[0].ScoreId, Is.EqualTo(persisted[0].TrackResults[0].ScoreId));
+            Assert.That(persisted[1].TrackResults[0].ScoreHash, Is.EqualTo(persisted[0].TrackResults[0].ScoreHash));
+            assertEnvironmentSnapshot(persisted[0], coordinator.Session!.FrozenEnvironment);
+            assertEnvironmentSnapshot(persisted[1], coordinator.Session.FrozenEnvironment);
+        }
+
+        [Test]
+        public void AbortAfterPassPersistsTerminalSnapshotWithPriorPassedTrack()
+        {
+            var (coordinator, _, persisted) = createCoordinator();
+            coordinator.BeginSession(createDefinition(trackCount: 2), Array.Empty<Mod>());
+
+            playTrack(coordinator, 0, 0.6);
+            coordinator.NotifyTrackResultsReturned();
+            coordinator.NotifyAborted();
+
+            Assert.That(persisted, Has.Count.EqualTo(2));
+            Assert.That(persisted[0].Status, Is.EqualTo(CourseRunStatus.InProgress));
+            Assert.That(persisted[1].Status, Is.EqualTo(CourseRunStatus.Aborted));
+            Assert.That(persisted[1].RunId, Is.EqualTo(persisted[0].RunId));
+            Assert.That(persisted[1].TrackResults, Has.Count.EqualTo(1));
+            Assert.That(persisted[1].TrackResults[0].ScoreId, Is.EqualTo(persisted[0].TrackResults[0].ScoreId));
+            assertEnvironmentSnapshot(persisted[0], coordinator.Session!.FrozenEnvironment);
+            assertEnvironmentSnapshot(persisted[1], coordinator.Session.FrozenEnvironment);
         }
 
         [Test]

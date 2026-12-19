@@ -4,23 +4,30 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Logging;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
+using osu.Game.Database;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
+using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
+using osu.Game.Online.API;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
@@ -63,6 +70,12 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         [Resolved(canBeNull: true)]
         private CourseScoreIndex? courseScoreIndex { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private DanCourseRelationStore? danCourseRelationStore { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private RealmAccess? realm { get; set; }
+
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
 
@@ -95,8 +108,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             }
             else if (storage != null)
             {
-                resolvedStore = courseDatabase != null
-                    ? new CourseStore(storage, courseDatabase, courseScoreIndex)
+                resolvedStore = courseDatabase != null && danCourseRelationStore != null && realm != null
+                    ? new CourseStore(storage, courseDatabase, courseScoreIndex, danCourseRelationStore, realm)
                     : new CourseStore(storage);
                 ownsStore = true;
             }
@@ -275,15 +288,21 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
         private List<(CourseRunResult Run, CourseDefinition? Definition)> loadHistoryEntries()
         {
-            var entries = new List<(CourseRunResult Run, CourseDefinition? Definition)>();
-
             if (resolvedStore == null)
-                return entries;
+                return new List<(CourseRunResult Run, CourseDefinition? Definition)>();
+
+            return LoadHistoryEntries(resolvedStore, targetCourse);
+        }
+
+        internal static List<(CourseRunResult Run, CourseDefinition? Definition)> LoadHistoryEntries(CourseStore store, CourseDefinition? targetCourse)
+        {
+            ArgumentNullException.ThrowIfNull(store);
+            var entries = new List<(CourseRunResult Run, CourseDefinition? Definition)>();
 
             if (targetCourse != null)
             {
-                var latestDefinition = resolvedStore.LoadDefinition(targetCourse.CourseId) ?? targetCourse;
-                var runs = resolvedStore.LoadRunResults(latestDefinition.CourseId, latestDefinition.ContentHash);
+                var latestDefinition = store.LoadDefinition(targetCourse.CourseId) ?? targetCourse;
+                var runs = store.LoadRunResults(latestDefinition.CourseId, latestDefinition.ContentHash);
 
                 foreach (var run in runs)
                     entries.Add((run, latestDefinition));
@@ -291,11 +310,11 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 return entries;
             }
 
-            var definitions = resolvedStore.LoadAllDefinitions();
+            var definitions = store.LoadAllDefinitions();
 
             foreach (var definition in definitions)
             {
-                var runs = resolvedStore.LoadRunResults(definition.CourseId, definition.ContentHash);
+                var runs = store.LoadRunResults(definition.CourseId, definition.ContentHash);
 
                 foreach (var run in runs)
                     entries.Add((run, definition));
@@ -304,6 +323,63 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             return entries
                    .OrderByDescending(e => e.Run.Date)
                    .ToList();
+        }
+
+        internal static string GetVerifiedModsSummary(CourseRunResult run)
+        {
+            ArgumentNullException.ThrowIfNull(run);
+
+            if (run.RelationInvalid)
+                return "运行关系不可用";
+
+            if (!run.TrackResults.Any(track => track.State == CourseTrackState.Passed && track.ScoreId.HasValue))
+                return "Mod 不可用";
+
+            if (string.IsNullOrWhiteSpace(run.EnvironmentSnapshotJson))
+                return "运行环境不可用";
+
+            if (string.IsNullOrWhiteSpace(run.ModsJson))
+                return "NoMod";
+
+            try
+            {
+                var mods = JsonConvert.DeserializeObject<APIMod[]>(run.ModsJson);
+                if (mods == null)
+                    return "Mod 不可用";
+
+                var acronyms = mods.Select(m => m.Acronym).Where(a => !string.IsNullOrWhiteSpace(a)).ToArray();
+                return acronyms.Length > 0 ? string.Join('+', acronyms) : "NoMod";
+            }
+            catch (JsonException)
+            {
+                return "Mod 不可用";
+            }
+        }
+
+        internal static bool HasVerifiedStatistics(CourseRunResult run)
+            => !run.RelationInvalid
+               && run.TrackResults.Count > 0
+               && run.TrackResults.All(track => track.State == CourseTrackState.Passed && track.ScoreId.HasValue);
+
+        internal static string GetRunStatusText(CourseRunResult run)
+        {
+            ArgumentNullException.ThrowIfNull(run);
+            return run.RelationInvalid
+                ? "关系不可用"
+                : run.Status switch
+                {
+                    CourseRunStatus.Failed => "中途失败",
+                    CourseRunStatus.Aborted => "主动中止",
+                    _ => "已通关",
+                };
+        }
+
+        internal static string GetRunDiagnosticText(CourseRunResult run)
+        {
+            ArgumentNullException.ThrowIfNull(run);
+            return run.RelationInvalid && !string.IsNullOrWhiteSpace(run.InvalidReason)
+                ? $"关系原因：{run.InvalidReason}"
+                : string.Empty;
         }
 
         private void openRunResults(CourseRunResult run, CourseDefinition? definition)
@@ -370,9 +446,12 @@ namespace osu.Game.EzOsuGame.Courses.Screens
 
                 string courseName = string.IsNullOrWhiteSpace(run.CourseName) ? "Course" : run.CourseName;
                 string dateText = run.Date != default ? run.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
-                string modsSummary = extractModAcronymsSummary(run);
-                double clampedHealth = Math.Clamp(run.Aggregate.EndHealth, 0, 1);
+                string modsSummary = GetVerifiedModsSummary(run);
+                bool allPassedScoresAvailable = HasVerifiedStatistics(run);
+                double clampedHealth = allPassedScoresAvailable ? Math.Clamp(run.Aggregate.EndHealth, 0, 1) : 0;
                 var healthColour = CourseScorePanelContainer.GetHealthColour(clampedHealth);
+                string status = GetRunStatusText(run);
+                int passedCount = run.TrackResults.Count(track => track.State == CourseTrackState.Passed && track.ScoreId.HasValue);
 
                 var titleChildren = new List<Drawable>
                 {
@@ -417,9 +496,44 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                     });
                 }
 
-                string subtitle = string.IsNullOrEmpty(modsSummary)
-                    ? $"{dateText}  ·  {run.TrackResults.Count} 曲  ·  NoMod"
-                    : $"{dateText}  ·  {run.TrackResults.Count} 曲  ·  {modsSummary}";
+                titleChildren.Add(new Container
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    AutoSizeAxes = Axes.X,
+                    Height = 20,
+                    Masking = true,
+                    CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
+                    Children = new Drawable[]
+                    {
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = (run.RelationInvalid
+                                ? Color4Extensions.FromHex("#FBBF24")
+                                : run.Status == CourseRunStatus.Cleared
+                                ? Color4Extensions.FromHex("#4ADE80")
+                                : Color4Extensions.FromHex("#F87171")).Opacity(0.18f),
+                        },
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Margin = new MarginPadding { Horizontal = 8 },
+                            Text = status,
+                            Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                            Colour = run.RelationInvalid
+                                ? Color4Extensions.FromHex("#FBBF24")
+                                : run.Status == CourseRunStatus.Cleared
+                                ? Color4Extensions.FromHex("#4ADE80")
+                                : Color4Extensions.FromHex("#F87171"),
+                        },
+                    },
+                });
+
+                string diagnostic = GetRunDiagnosticText(run);
+                string subtitle = $"{dateText}  ·  已核验 {passedCount} 曲  ·  {modsSummary}"
+                                  + (diagnostic.Length > 0 ? $"  ·  {diagnostic}" : string.Empty);
 
                 Children = new Drawable[]
                 {
@@ -448,7 +562,16 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
                                         Size = new Vector2(52, 26),
-                                        Child = new DrawableRank(run.Aggregate.Rank),
+                                        Child = run.RelationInvalid
+                                            ? new OsuSpriteText
+                                            {
+                                                Anchor = Anchor.Centre,
+                                                Origin = Anchor.Centre,
+                                                Text = "—",
+                                                Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
+                                                Colour = Color4Extensions.FromHex("#FBBF24"),
+                                            }
+                                            : new DrawableRank(run.Aggregate.Rank),
                                     },
                                     new FillFlowContainer
                                     {
@@ -487,7 +610,7 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                                 AutoSizeAxes = Axes.Both,
                                 Direction = FillDirection.Horizontal,
                                 Spacing = new Vector2(20, 0),
-                                Children = createRightChildren(run, clampedHealth, healthColour, onDelete),
+                                Children = createRightChildren(run, clampedHealth, healthColour, allPassedScoresAvailable, onDelete),
                             },
                         },
                     },
@@ -506,13 +629,13 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 base.OnHoverLost(e);
             }
 
-            private static Drawable[] createRightChildren(CourseRunResult run, double clampedHealth, Color4 healthColour, Action? onDelete)
+            private static Drawable[] createRightChildren(CourseRunResult run, double clampedHealth, Color4 healthColour, bool allPassedScoresAvailable, Action? onDelete)
             {
                 var items = new List<Drawable>
                 {
-                    createMetricColumn("总分", run.Aggregate.TotalScore.ToString("N0"), Color4.White),
-                    createMetricColumn("总准度", run.Aggregate.OverallAccuracy.FormatAccuracy().ToString(), Color4Extensions.FromHex("#38BDF8")),
-                    createMetricColumn("余血", $"{clampedHealth * 100:0.0}%", healthColour),
+                    createMetricColumn("总分", allPassedScoresAvailable ? run.Aggregate.TotalScore.ToString("N0") : "不可用", Color4.White),
+                    createMetricColumn("总准度", allPassedScoresAvailable ? run.Aggregate.OverallAccuracy.FormatAccuracy().ToString() : "不可用", Color4Extensions.FromHex("#38BDF8")),
+                    createMetricColumn("余血", allPassedScoresAvailable ? $"{clampedHealth * 100:0.0}%" : "不可用", allPassedScoresAvailable ? healthColour : Color4Extensions.FromHex("#FBBF24")),
                 };
 
                 if (onDelete != null)
@@ -560,20 +683,6 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 },
             };
 
-            private static string extractModAcronymsSummary(CourseRunResult run)
-            {
-                var firstTrack = run.TrackResults.OrderBy(t => t.Order).FirstOrDefault();
-                if (firstTrack == null || string.IsNullOrWhiteSpace(firstTrack.ModsJson))
-                    return string.Empty;
-
-                var hydrated = CourseScoreInfoHydrator.Hydrate(firstTrack);
-                var acronyms = hydrated.APIMods
-                                       .Select(m => m.Acronym)
-                                       .Where(a => !string.IsNullOrWhiteSpace(a))
-                                       .ToArray();
-
-                return acronyms.Length > 0 ? string.Join('+', acronyms) : string.Empty;
-            }
         }
     }
 

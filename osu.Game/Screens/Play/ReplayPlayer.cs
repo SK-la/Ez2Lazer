@@ -12,11 +12,13 @@ using osu.Framework.Input.Events;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Screens.Play;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Play.Leaderboards;
@@ -34,6 +36,11 @@ namespace osu.Game.Screens.Play
         public const double BASE_SEEK_AMOUNT = 1000;
 
         private readonly Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore;
+        private readonly GameplayEnvironment? courseEnvironment;
+        private readonly double? courseStartHealth;
+
+        public GameplayEnvironment? CourseEnvironment => courseEnvironment;
+        public double? CourseStartHealth => courseStartHealth;
 
         [Cached(typeof(IGameplayLeaderboardProvider))]
         private readonly SoloGameplayLeaderboardProvider leaderboardProvider = new SoloGameplayLeaderboardProvider();
@@ -71,16 +78,40 @@ namespace osu.Game.Screens.Play
         }
 
         public ReplayPlayer(Score score, PlayerConfiguration? configuration = null)
-            : this((_, _) => score, configuration)
+            : this((_, _) => score, null, null, configuration)
+        {
+        }
+
+        internal ReplayPlayer(Score score, GameplayEnvironment courseEnvironment, double courseStartHealth, PlayerConfiguration? configuration = null)
+            : this((_, _) => score, courseEnvironment ?? throw new ArgumentNullException(nameof(courseEnvironment)), courseStartHealth, configuration)
         {
         }
 
         public ReplayPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, PlayerConfiguration? configuration = null)
+            : this(createScore, null, null, configuration)
+        {
+        }
+
+        private ReplayPlayer(
+            Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore,
+            GameplayEnvironment? courseEnvironment,
+            double? courseStartHealth,
+            PlayerConfiguration? configuration)
             : base(configuration)
         {
+            if ((courseEnvironment == null) != !courseStartHealth.HasValue)
+                throw new ArgumentException("Course replay environment and starting health must be supplied together.");
+
+            if (courseStartHealth.HasValue && (!double.IsFinite(courseStartHealth.Value) || courseStartHealth.Value is < 0 or > 1))
+                throw new ArgumentOutOfRangeException(nameof(courseStartHealth));
+
             this.createScore = createScore;
+            this.courseEnvironment = courseEnvironment;
+            this.courseStartHealth = courseStartHealth;
             Configuration.ShowLeaderboard = true;
         }
+
+        protected override GameplayEnvironment? EzGameplayEnvironmentSnapshot => courseEnvironment;
 
         /// <summary>
         /// Add a settings group to the HUD overlay. Intended to be used by rulesets to add replay-specific settings.
@@ -93,6 +124,10 @@ namespace osu.Game.Screens.Play
         {
             if (!LoadedBeatmapSuccessfully)
                 return;
+
+            // Player has applied the playable beatmap to HealthProcessor by this loader stage.
+            // Restore the course track's initial health before the replay clock begins.
+            ApplyCourseStartHealth(HealthProcessor, courseStartHealth);
 
             AddInternal(leaderboardProvider);
 
@@ -159,6 +194,14 @@ namespace osu.Game.Screens.Play
         {
             DrawableRuleset?.SetReplayScore(Score);
             lastFrameTime = Score.Replay.Frames.LastOrDefault()?.Time;
+        }
+
+        internal static void ApplyCourseStartHealth(HealthProcessor healthProcessor, double? startHealth)
+        {
+            ArgumentNullException.ThrowIfNull(healthProcessor);
+
+            if (startHealth.HasValue)
+                healthProcessor.Health.Value = startHealth.Value;
         }
 
         protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);

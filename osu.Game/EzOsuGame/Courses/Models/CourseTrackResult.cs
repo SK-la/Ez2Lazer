@@ -112,5 +112,9 @@ namespace osu.Game.EzOsuGame.Courses.Models
         /// </summary>
         [JsonPropertyName("modsJson")]
         public string ModsJson { get; set; } = string.Empty;
+
+        /// <summary>Relation-store invalidation cause; diagnostic-only and never persisted in Course snapshots.</summary>
+        [JsonIgnore]
+        public string InvalidReason { get; set; } = string.Empty;
     }
 }
