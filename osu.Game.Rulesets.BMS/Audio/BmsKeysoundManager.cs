@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.IO.Stores;
@@ -24,6 +25,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private const string bms_log_prefix = "[BMS]";
         private const int max_background_triggers_per_update = 32;
         private const double stale_background_event_threshold = 250;
+        private const double default_background_fade_out_ms = 5000;
 
         private readonly AudioManager audioManager;
         private readonly ISampleStore? sampleStore;
@@ -37,6 +39,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private readonly Lock syncRoot = new Lock();
 
         private readonly Dictionary<string, ISample> keysoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<SampleChannel> activeBackgroundChannels = new List<SampleChannel>();
         private BmsFolderSampleIndex? folderIndex;
         private CancellationTokenSource? preloadCancellation;
         private Task? preloadTask;
@@ -264,8 +267,20 @@ namespace osu.Game.Rulesets.BMS.Audio
 
             try
             {
-                var channel = sample.Play();
+                SampleChannel channel = sample.Play();
                 channel.Volume.Value = sampleVolume;
+
+                lock (syncRoot)
+                {
+                    if (IsDisposed)
+                    {
+                        channel.Stop();
+                        channel.Dispose();
+                        return;
+                    }
+
+                    activeBackgroundChannels?.Add(channel);
+                }
             }
             catch (Exception ex)
             {
@@ -278,6 +293,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (IsDisposed)
                 return;
 
+            pruneStoppedBackgroundChannels();
             gameplayTime = currentGameplayTime;
 
             if (backgroundEvents.Count == 0)
@@ -333,16 +349,44 @@ namespace osu.Game.Rulesets.BMS.Audio
             sampleVolume = Math.Clamp(volume, 0, 1);
         }
 
+        /// <summary>
+        /// Fades currently playing background/BGM channels over <paramref name="durationMs"/> and stops them.
+        /// Used when leaving gameplay so long BGM samples do not keep playing over song select.
+        /// </summary>
+        public void FadeOutBackgroundAndStop(double durationMs = default_background_fade_out_ms, bool disposeWhenFinished = false)
+        {
+            SampleChannel[] channels;
+
+            lock (syncRoot)
+            {
+                if (activeBackgroundChannels == null || activeBackgroundChannels.Count == 0)
+                {
+                    if (disposeWhenFinished && !IsDisposed)
+                        Dispose();
+
+                    return;
+                }
+
+                channels = activeBackgroundChannels.ToArray();
+                activeBackgroundChannels.Clear();
+            }
+
+            _ = fadeOutBackgroundChannelsAsync(channels, durationMs, disposeWhenFinished);
+        }
+
         public void Dispose()
         {
             if (IsDisposed)
                 return;
 
             IsDisposed = true;
+            SampleChannel[] channels;
 
             lock (syncRoot)
             {
                 preloadCancellation?.Cancel();
+                channels = activeBackgroundChannels?.ToArray() ?? Array.Empty<SampleChannel>();
+                activeBackgroundChannels?.Clear();
 
                 foreach (var sample in keysoundCache.Values)
                     (sample as IDisposable)?.Dispose();
@@ -350,7 +394,118 @@ namespace osu.Game.Rulesets.BMS.Audio
                 keysoundCache.Clear();
             }
 
+            foreach (SampleChannel channel in channels)
+            {
+                try
+                {
+                    channel.Stop();
+
+                    if (!channel.IsDisposed && !channel.ManualFree)
+                        channel.Dispose();
+                }
+                catch
+                {
+                    // Ignore disposal races with the audio thread.
+                }
+            }
+
             backgroundEvents.Clear();
+        }
+
+        private void pruneStoppedBackgroundChannels()
+        {
+            lock (syncRoot)
+            {
+                if (activeBackgroundChannels == null)
+                    return;
+
+                for (int i = activeBackgroundChannels.Count - 1; i >= 0; i--)
+                {
+                    if (activeBackgroundChannels[i].IsDisposed)
+                        activeBackgroundChannels.RemoveAt(i);
+                }
+            }
+        }
+
+        private async Task fadeOutBackgroundChannelsAsync(SampleChannel[] channels, double durationMs, bool disposeWhenFinished)
+        {
+            try
+            {
+                double duration = Math.Max(1, durationMs);
+                double[] startVolumes = new double[channels.Length];
+
+                for (int i = 0; i < channels.Length; i++)
+                {
+                    try
+                    {
+                        startVolumes[i] = channels[i].Volume.Value;
+                    }
+                    catch
+                    {
+                        startVolumes[i] = sampleVolume;
+                    }
+                }
+
+                var stopwatch = Stopwatch.StartNew();
+
+                while (!IsDisposed)
+                {
+                    double progress = Math.Min(1, stopwatch.Elapsed.TotalMilliseconds / duration);
+
+                    if (progress >= 1)
+                        break;
+
+                    double factor = 1 - progress;
+                    bool anyAlive = false;
+
+                    for (int i = 0; i < channels.Length; i++)
+                    {
+                        SampleChannel channel = channels[i];
+
+                        try
+                        {
+                            if (channel.IsDisposed)
+                                continue;
+
+                            anyAlive = true;
+                            channel.Volume.Value = startVolumes[i] * factor;
+                        }
+                        catch
+                        {
+                            // Ignore a channel disappearing mid-fade.
+                        }
+                    }
+
+                    if (!anyAlive)
+                        break;
+
+                    await Task.Delay(16).ConfigureAwait(false);
+                }
+
+                foreach (SampleChannel channel in channels)
+                {
+                    try
+                    {
+                        channel.Stop();
+
+                        if (!channel.IsDisposed && !channel.ManualFree)
+                            channel.Dispose();
+                    }
+                    catch
+                    {
+                        // Ignore disposal races with the audio thread.
+                    }
+                }
+            }
+            catch
+            {
+                // Never let a background fade failure escape into the game thread.
+            }
+            finally
+            {
+                if (disposeWhenFinished && !IsDisposed)
+                    Dispose();
+            }
         }
 
         private ISample? loadIntoCache(string filename)

@@ -113,8 +113,9 @@ namespace osu.Game.Rulesets.BMS.UI
             if (keysoundVolume != null)
                 keysoundVolume.ValueChanged -= onKeysoundVolumeChanged;
 
-            keysoundManager?.Dispose();
+            var manager = keysoundManager;
             keysoundManager = null;
+            manager?.FadeOutBackgroundAndStop(5000, disposeWhenFinished: true);
 
             base.Dispose(isDisposing);
         }
