@@ -51,9 +51,12 @@ namespace osu.Game.EzOsuGame.Courses.Screens
         private Box orderBadgeBg = null!;
         private bool overlaysAttached;
         private (bool Completed, bool IsCurrent, CourseTrackResult? Result)? pendingTrackState;
+        private EzLocalBeatmapPreviewTrack? previewTrack;
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
+
+        public EzLocalBeatmapPreviewTrack? PreviewTrack => previewTrack;
 
         public CourseStageTrackCard(int trackIndex, CourseTrackEntry trackEntry, BeatmapInfo? localBeatmap, RulesetInfo? rulesetInfo)
             : base(new RankedPlayCardWithPlaylistItem(new RankedPlayCardItem { ID = Guid.NewGuid() })
@@ -77,7 +80,8 @@ namespace osu.Game.EzOsuGame.Courses.Screens
                 APIBeatmap apiBeatmap = EzQuickRotationApiBeatmapFactory.Create(LocalBeatmap, effectiveRuleset);
                 SetContent(new EzQuickRotationRankedPlayCardContent(apiBeatmap, LocalBeatmap));
                 SongPreviewEnabled.Value = false;
-                LoadSongPreview(apiBeatmap, new EzLocalBeatmapPreviewTrack(beatmaps.GetWorkingBeatmap(LocalBeatmap)));
+                previewTrack = new EzLocalBeatmapPreviewTrack(beatmaps.GetWorkingBeatmap(LocalBeatmap));
+                LoadSongPreview(apiBeatmap, previewTrack);
             }
             else
             {

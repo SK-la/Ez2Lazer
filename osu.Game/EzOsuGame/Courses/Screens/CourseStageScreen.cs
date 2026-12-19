@@ -957,7 +957,11 @@ namespace osu.Game.EzOsuGame.Courses.Screens
             previewTrackManager.StopAnyPlaying(this);
 
             foreach (var card in cardHand.GetTrackCards())
+            {
+                card.PreviewTrack?.ForceStopBorrowedTrack();
+                card.PreviewTrack?.Stop();
                 card.SongPreviewEnabled.Value = false;
+            }
         }
 
         private void showBanner(string message, Color4 colour, bool showStripModsButton)

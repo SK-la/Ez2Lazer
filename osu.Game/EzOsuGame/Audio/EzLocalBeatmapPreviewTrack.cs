@@ -13,17 +13,36 @@ namespace osu.Game.EzOsuGame.Audio
     public partial class EzLocalBeatmapPreviewTrack : PreviewTrack
     {
         private readonly IWorkingBeatmap workingBeatmap;
+        private Track? borrowedTrack;
 
         public EzLocalBeatmapPreviewTrack(IWorkingBeatmap workingBeatmap)
         {
             this.workingBeatmap = workingBeatmap;
+
+            Stopped += () =>
+            {
+                if (Track != null)
+                    Track.Looping = false;
+            };
         }
 
         protected override Track? GetTrack()
         {
             workingBeatmap.LoadTrack();
             workingBeatmap.PrepareTrackForPreview(true);
-            return workingBeatmap.Track;
+            Track? track = workingBeatmap.Track;
+            borrowedTrack = track;
+            return track;
+        }
+
+        public void ForceStopBorrowedTrack()
+        {
+            if (borrowedTrack == null)
+                return;
+
+            borrowedTrack.Stop();
+            borrowedTrack.Seek(0);
+            borrowedTrack.Looping = false;
         }
 
         /// <summary>
