@@ -56,6 +56,100 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestWorkingBeatmapProviderUsesAssetReferenceEncodingEvidence()
+        {
+            var bytes = new List<byte>();
+            bytes.AddRange(Encoding.ASCII.GetBytes("#TITLE "));
+            bytes.AddRange(new byte[] { 0x93, 0x8C, 0x95, 0xFB });
+            bytes.AddRange(Encoding.ASCII.GetBytes("\n#WAV01 "));
+            bytes.AddRange(new byte[] { 0x89, 0xB9 });
+            bytes.AddRange(Encoding.ASCII.GetBytes(".wav\n#00111:01\n"));
+
+            var provider = new BackbeatBmsChart(
+                "b-" + new string('a', 64),
+                "Test",
+                "bms",
+                bytes.ToArray(),
+                _ => null,
+                new[] { "音.wav" });
+            var working = new BMSWorkingBeatmap(
+                "backbeat-virtual/chart.bms",
+                createUninitialisedAudioManager(),
+                renderer: null,
+                chartCache: null,
+                beatmapInfoOverride: null,
+                resourceProvider: provider,
+                chartDescription: null);
+
+            Assert.That(working.Beatmap.BeatmapInfo.Metadata.Title, Is.EqualTo("東方"));
+            Assert.That(working.Beatmap.HitObjects.OfType<BMSHitObject>(), Is.Not.Empty);
+        }
+
+        [Test]
+        public void TestLocalFileAndBackbeatProviderDecodeIdenticalBeatmaps()
+        {
+            var bytes = new List<byte>();
+            bytes.AddRange(Encoding.ASCII.GetBytes("#TITLE "));
+            bytes.AddRange(new byte[] { 0x93, 0x8C, 0x95, 0xFB });
+            bytes.AddRange(Encoding.ASCII.GetBytes("\n#ARTIST "));
+            bytes.AddRange(new byte[] { 0x89, 0xB9 });
+            bytes.AddRange(Encoding.ASCII.GetBytes("\n#BPM 150\n#WAV01 "));
+            bytes.AddRange(new byte[] { 0x89, 0xB9 });
+            bytes.AddRange(Encoding.ASCII.GetBytes(".wav\n#00111:01\n#00112:0100\n"));
+            byte[] chartBytes = bytes.ToArray();
+
+            string folder = Path.Combine(Path.GetTempPath(), "bms-provider-parity-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string chartPath = Path.Combine(folder, "chart.bms");
+                File.WriteAllBytes(chartPath, chartBytes);
+                File.WriteAllBytes(Path.Combine(folder, "音.wav"), new byte[] { 0 });
+                string[] assetPaths = Directory.EnumerateFiles(folder)
+                                                .Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/'))
+                                                .ToArray();
+                AudioManager audio = createUninitialisedAudioManager();
+
+                var local = new BMSWorkingBeatmap(chartPath, audio);
+                var provider = new BackbeatBmsChart(
+                    "b-" + new string('a', 64),
+                    "Test",
+                    "bms",
+                    chartBytes,
+                    _ => null,
+                    assetPaths);
+                var remote = new BMSWorkingBeatmap(
+                    "backbeat-virtual/chart.bms",
+                    audio,
+                    renderer: null,
+                    chartCache: null,
+                    beatmapInfoOverride: null,
+                    resourceProvider: provider,
+                    chartDescription: null);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(remote.Beatmap.BeatmapInfo.Metadata.Title, Is.EqualTo(local.Beatmap.BeatmapInfo.Metadata.Title));
+                    Assert.That(remote.Beatmap.BeatmapInfo.Metadata.Artist, Is.EqualTo(local.Beatmap.BeatmapInfo.Metadata.Artist));
+                    Assert.That(remote.Beatmap.HitObjects.OfType<BMSNote>().Select(note => (note.Column, note.StartTime)),
+                        Is.EqualTo(local.Beatmap.HitObjects.OfType<BMSNote>().Select(note => (note.Column, note.StartTime))));
+                });
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch
+                {
+                    // Temp folder cleanup is best effort on Windows.
+                }
+            }
+        }
+
+        [Test]
         public void TestProviderReturnsResolvedAssetAsStream()
         {
             byte[] expected = { 1, 4, 9, 16 };

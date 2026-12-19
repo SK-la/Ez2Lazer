@@ -24,6 +24,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
         private const int schema_version = 2;
         private readonly string databasePath;
         private readonly object writeLock = new object();
+        private readonly object cacheLock = new object();
+        private Dictionary<string, BmsAnalyticsRecord>? cache;
 
         public BmsAnalyticsSqliteRepository(string databasePath)
         {
@@ -33,8 +35,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
 
         public void Upsert(BmsAnalyticsRecord record)
         {
-            ensureInitialized();
-
             lock (writeLock)
             {
                 using var connection = openConnection();
@@ -70,34 +70,31 @@ ON CONFLICT(path_key) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$scanned_at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 cmd.ExecuteNonQuery();
             }
+
+            lock (cacheLock)
+            {
+                if (cache != null)
+                    cache[record.PathKey] = record;
+            }
         }
 
         public bool TryGet(string pathKey, out BmsAnalyticsRecord record)
         {
-            record = null!;
-            ensureInitialized();
+            lock (cacheLock)
+            {
+                cache ??= loadAllCore();
+                return cache.TryGetValue(pathKey, out record!);
+            }
+        }
 
-            using var connection = openConnection();
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = @"
-SELECT path_key, pp, sunny_sr, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
-FROM chart_analytics
-WHERE path_key = $path_key
-LIMIT 1;";
-            cmd.Parameters.AddWithValue("$path_key", pathKey);
-
-            using var reader = cmd.ExecuteReader();
-            if (!reader.Read())
-                return false;
-
-            record = readRecord(reader);
-            return true;
+        public void InvalidateCache()
+        {
+            lock (cacheLock)
+                cache = null;
         }
 
         public bool IsUpToDate(string pathKey, long fileSize, long lastModifiedTicks)
         {
-            ensureInitialized();
-
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = @"
@@ -115,7 +112,15 @@ LIMIT 1;";
 
         public IReadOnlyDictionary<string, BmsAnalyticsRecord> LoadAll()
         {
-            ensureInitialized();
+            lock (cacheLock)
+            {
+                cache = loadAllCore();
+                return new Dictionary<string, BmsAnalyticsRecord>(cache, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        private Dictionary<string, BmsAnalyticsRecord> loadAllCore()
+        {
             var result = new Dictionary<string, BmsAnalyticsRecord>(StringComparer.OrdinalIgnoreCase);
 
             using var connection = openConnection();

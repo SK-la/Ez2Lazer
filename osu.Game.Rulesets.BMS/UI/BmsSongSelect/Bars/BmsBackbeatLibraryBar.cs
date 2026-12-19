@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
-using osu.Framework.Logging;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 
@@ -16,12 +15,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
     {
         private const int list_page_size = 150;
 
-        private IReadOnlyList<BackbeatBundleEntry>? bundles;
-        private readonly Dictionary<BmsSortMode, IReadOnlyList<BackbeatBundleEntry>> orderedBundles = new Dictionary<BmsSortMode, IReadOnlyList<BackbeatBundleEntry>>();
-        private readonly Dictionary<BackbeatPageQuery, IReadOnlyList<BackbeatBundleEntry>> matchedBundles = new Dictionary<BackbeatPageQuery, IReadOnlyList<BackbeatBundleEntry>>();
-        private readonly Dictionary<string, int> keyCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        private readonly HashSet<string> keyCountsLookedUp = new HashSet<string>(StringComparer.Ordinal);
-
         public BmsBackbeatLibraryBar(string? searchText = null)
         {
             SearchText = searchText;
@@ -29,6 +22,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         }
 
         public string? SearchText { get; }
+
+        public int TotalMatchedBundleCount { get; private set; }
 
         public override string Title { get; }
 
@@ -42,84 +37,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             if (context.BackbeatContentSource == null)
                 return new BmsBarPage(Array.Empty<BmsBar>(), null);
 
-            try
-            {
-                bundles ??= context.BackbeatContentSource.EnumerateBmsBundles();
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"[BMS] Backbeat library enumeration failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
-                return new BmsBarPage(Array.Empty<BmsBar>(), null);
-            }
-
             int offset = int.TryParse(after?.FilterCursor, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) ? parsed : 0;
             string? filter = string.IsNullOrWhiteSpace(SearchText) ? context.ListFilterText : SearchText;
             string normalizedFilter = string.IsNullOrWhiteSpace(filter) ? string.Empty : filter.Trim();
             IReadOnlyCollection<int>? keyMode = context.KeyModeFilter.ToKeyCounts();
-            string keyModeKey = keyMode == null ? string.Empty : string.Join(",", keyMode.OrderBy(count => count));
-            var query = new BackbeatPageQuery(context.SortPolicy.Mode, normalizedFilter, keyModeKey);
-            IReadOnlyList<BackbeatBundleEntry> matched;
+            BmsBackbeatCatalog catalog = context.GetBackbeatCatalog();
+            IReadOnlyList<BackbeatBundleEntry> matched = catalog.GetMatched(context.SortPolicy.Mode, normalizedFilter, keyMode);
 
-            if (!matchedBundles.TryGetValue(query, out matched!))
-            {
-                if (!orderedBundles.TryGetValue(context.SortPolicy.Mode, out IReadOnlyList<BackbeatBundleEntry>? ordered))
-                {
-                    ordered = orderBundles(bundles, context.SortPolicy.Mode).ToArray();
-                    orderedBundles.Add(context.SortPolicy.Mode, ordered);
-                }
-
-                if (keyMode != null)
-                    loadKeyCounts(context, bundles);
-
-                IEnumerable<BackbeatBundleEntry> results = ordered;
-
-                if (!string.IsNullOrEmpty(normalizedFilter))
-                {
-                    results = results.Where(bundle => bundle.Description.Contains(normalizedFilter, StringComparison.OrdinalIgnoreCase)
-                                                      || bundle.BundleId.Contains(normalizedFilter, StringComparison.OrdinalIgnoreCase)
-                                                      || bundle.Extension.Contains(normalizedFilter, StringComparison.OrdinalIgnoreCase));
-                }
-
-                if (keyMode != null)
-                    results = results.Where(bundle => keyCounts.TryGetValue(bundle.BundleId, out int count) && keyMode.Contains(count));
-
-                matched = results.ToArray();
-                matchedBundles.Add(query, matched);
-            }
-
+            TotalMatchedBundleCount = matched.Count;
             int pageOffset = Math.Clamp(offset, 0, matched.Count);
-            IReadOnlyList<BackbeatBundleEntry> page = matched.Skip(pageOffset).Take(Math.Max(1, limit)).ToArray();
-            int? nextOffset = pageOffset + limit < matched.Count ? pageOffset + limit : null;
-            loadKeyCounts(context, page);
-            BmsBar[] bars = page.Select(bundle => (BmsBar)createSongBar(bundle, keyCounts)).ToArray();
+            int take = Math.Max(1, limit);
+            int pageCount = Math.Min(take, matched.Count - pageOffset);
+            var page = new BackbeatBundleEntry[pageCount];
+
+            for (int i = 0; i < pageCount; i++)
+                page[i] = matched[pageOffset + i];
+
+            int? nextOffset = pageOffset + take < matched.Count ? pageOffset + take : null;
+            catalog.EnsureKeyCounts(page);
+            catalog.EnsureMetadata(page);
+            BmsBar[] bars = page.Select(bundle => (BmsBar)createSongBar(bundle, catalog.GetKeyCount(bundle.BundleId), catalog.GetMetadata(bundle.BundleId))).ToArray();
             BmsBarPageCursor? next = nextOffset == null
                 ? null
                 : new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture));
 
             return new BmsBarPage(bars, next);
         }
-
-        private void loadKeyCounts(BmsBarContext context, IReadOnlyCollection<BackbeatBundleEntry> targets)
-        {
-            string[] missing = targets.Select(bundle => bundle.BundleId)
-                                      .Where(id => !keyCountsLookedUp.Contains(id))
-                                      .Distinct(StringComparer.Ordinal)
-                                      .ToArray();
-
-            if (missing.Length == 0)
-                return;
-
-            IReadOnlyDictionary<string, int>? found = lookupKeyCounts(context, missing);
-
-            foreach (string id in missing)
-            {
-                keyCountsLookedUp.Add(id);
-                if (found != null && found.TryGetValue(id, out int count))
-                    keyCounts[id] = count;
-            }
-        }
-
-        private readonly record struct BackbeatPageQuery(BmsSortMode SortMode, string Filter, string KeyMode);
 
         internal static (IReadOnlyList<BackbeatBundleEntry> Page, int? NextOffset) BuildPage(
             IEnumerable<BackbeatBundleEntry> orderedBundles,
@@ -173,38 +116,33 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             return end > digitsStart && int.TryParse(title.AsSpan(digitsStart, end - digitsStart), out int level) ? level : 0;
         }
 
-        private static IEnumerable<BackbeatBundleEntry> orderBundles(IReadOnlyList<BackbeatBundleEntry> source, BmsSortMode mode)
-        {
-            IOrderedEnumerable<BackbeatBundleEntry> ordered = mode == BmsSortMode.Level
-                ? source.OrderBy(bundle => ParseLevel(bundle.Description)).ThenBy(bundle => bundle.Description, StringComparer.OrdinalIgnoreCase)
-                : source.OrderBy(bundle => bundle.Description, StringComparer.OrdinalIgnoreCase);
-
-            return ordered.ThenBy(bundle => bundle.BundleId, StringComparer.Ordinal);
-        }
-
-        private static IReadOnlyDictionary<string, int>? lookupKeyCounts(BmsBarContext context, IReadOnlyCollection<string> bundleIds)
-        {
-            try
-            {
-                return context.BackbeatKeyCountLookup?.Invoke(bundleIds);
-            }
-            catch (Exception ex)
-            {
-                // Key counts only decorate rows; a failing lookup must not take the song select down.
-                Logger.Log($"[BMS] Backbeat key count lookup failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
-                return null;
-            }
-        }
-
-        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, IReadOnlyDictionary<string, int> keyCounts)
-            => createSongBar(bundle, keyCounts.GetValueOrDefault(bundle.BundleId, BmsChartKeyCounter.FALLBACK_KEY_COUNT));
-
         internal static BmsSongBar CreateSongBarForDifficultyTable(BmsBackbeatChartProjection projection)
             => createSongBar(projection.Bundle, projection.KeyCount);
 
-        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, int keyCount)
+        internal static BmsSongBar CreateSongBarForDifficultyTable(BmsBarContext context, BmsBackbeatChartProjection projection)
         {
-            string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            BmsChartMetadata? metadata = null;
+
+            if (context.BackbeatContentSource != null)
+            {
+                BmsBackbeatCatalog catalog = context.GetBackbeatCatalog();
+                catalog.EnsureMetadata(new[] { projection.Bundle });
+                metadata = catalog.GetMetadata(projection.Bundle.BundleId);
+            }
+
+            return createSongBar(projection.Bundle, projection.KeyCount, metadata);
+        }
+
+        private static BmsSongBar createSongBar(BackbeatBundleEntry bundle, int keyCount, BmsChartMetadata? metadata = null)
+        {
+            string fallbackTitle = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            string title = metadata != null ? metadata.Title : fallbackTitle;
+            string artist = metadata != null ? metadata.Artist : "Backbeat";
+            int playLevel = metadata != null ? metadata.PlayLevel : ParseLevel(fallbackTitle);
+            int summaryKeyCount = metadata != null ? metadata.KeyCount : keyCount;
+            double bpm = metadata?.Bpm ?? 0;
+            int totalNotes = metadata?.TotalNotes ?? -1;
+            int previewTime = metadata?.PreviewTime ?? -1;
 
             var summary = new BmsChartSummary(
                 BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId),
@@ -214,12 +152,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 string.Empty,
                 BackbeatVirtualLibrary.GetChartFilename(bundle.BundleId, bundle.Extension),
                 title,
-                "Backbeat",
-                ParseLevel(title),
-                keyCount,
-                0,
-                -1,
-                -1);
+                artist,
+                playLevel,
+                summaryKeyCount,
+                bpm,
+                totalNotes,
+                previewTime);
 
             return new BmsSongBar(summary, bundle.BundleId);
         }

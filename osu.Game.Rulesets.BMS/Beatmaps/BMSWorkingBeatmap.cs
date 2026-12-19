@@ -217,6 +217,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return Path.GetFileName(trimmed);
         }
 
+        private static readonly string[] background_stems = { "stagefile", "stage", "bg", "backbmp", "back" };
+        private static readonly string[] background_extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
+
         public static string? ResolveBackgroundFile(string folderPath, string? declaredFile)
         {
             if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
@@ -236,21 +239,196 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     return fileName;
             }
 
-            string[] stems = { "stagefile", "stage", "bg", "backbmp", "back" };
-            string[] extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
+            string? best = null;
+            int bestRank = int.MaxValue;
 
-            foreach (string stem in stems)
+            try
             {
-                foreach (string extension in extensions)
+                foreach (string path in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly))
                 {
-                    string[] files = Directory.GetFiles(folderPath, $"*{stem}*{extension}", SearchOption.TopDirectoryOnly);
+                    string fileName = Path.GetFileName(path);
 
-                    if (files.Length > 0)
-                        return Path.GetFileName(files[0]);
+                    if (!tryRankBackgroundFileName(fileName, out int rank))
+                        continue;
+
+                    if (rank < bestRank || (rank == bestRank && string.CompareOrdinal(fileName, best) < 0))
+                    {
+                        bestRank = rank;
+                        best = fileName;
+                    }
+                }
+            }
+            catch
+            {
+                return best;
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Resolves a background image from a virtual asset path list using the same declared-file and
+        /// stage/bg fallback rules as a local chart folder.
+        /// </summary>
+        public static string? ResolveBackgroundFile(IReadOnlyCollection<string> assetPaths, string? declaredFile)
+        {
+            if (assetPaths.Count == 0)
+                return null;
+
+            if (!string.IsNullOrWhiteSpace(declaredFile))
+            {
+                string trimmed = declaredFile.Trim().Replace('\\', '/');
+
+                foreach (string path in assetPaths)
+                {
+                    if (path.Replace('\\', '/').Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+                        return path;
+                }
+
+                string declaredName = fileNameOfNormalizedPath(trimmed);
+
+                if (!string.IsNullOrEmpty(declaredName))
+                {
+                    foreach (string path in assetPaths)
+                    {
+                        string normalized = path.Replace('\\', '/');
+
+                        // Local folder lookup only tries the declared basename at the top level.
+                        if (isTopLevelPath(normalized) && fileNameOfNormalizedPath(normalized).Equals(declaredName, StringComparison.OrdinalIgnoreCase))
+                            return path;
+                    }
                 }
             }
 
-            return null;
+            string? best = null;
+            int bestRank = int.MaxValue;
+
+            foreach (string path in assetPaths)
+            {
+                string normalized = path.Replace('\\', '/');
+
+                // Local folder fallback scans the chart folder top level only.
+                if (!isTopLevelPath(normalized))
+                    continue;
+
+                string fileName = fileNameOfNormalizedPath(normalized);
+
+                if (!tryRankBackgroundFileName(fileName, out int rank))
+                    continue;
+
+                if (rank < bestRank || (rank == bestRank && string.CompareOrdinal(normalized, best) < 0))
+                {
+                    bestRank = rank;
+                    best = path;
+                }
+            }
+
+            return best;
+        }
+
+        private static bool isTopLevelPath(string normalizedPath) => !normalizedPath.Contains('/');
+
+        private static string fileNameOfNormalizedPath(string normalizedPath)
+        {
+            int separator = normalizedPath.LastIndexOf('/');
+            return separator < 0 ? normalizedPath : normalizedPath.Substring(separator + 1);
+        }
+
+        private static bool tryRankBackgroundFileName(string fileName, out int rank)
+        {
+            rank = 0;
+            string extension = Path.GetExtension(fileName);
+            int extensionIndex = Array.FindIndex(background_extensions, candidate => candidate.Equals(extension, StringComparison.OrdinalIgnoreCase));
+
+            if (extensionIndex < 0)
+                return false;
+
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            int stemIndex = Array.FindIndex(background_stems, candidate => stem.Contains(candidate, StringComparison.OrdinalIgnoreCase));
+
+            if (stemIndex < 0)
+                return false;
+
+            rank = stemIndex * background_extensions.Length + extensionIndex;
+            return true;
+        }
+
+        /// <summary>
+        /// Reads only the stage/back background header from a chart stream, without decoding notes or building the beatmap.
+        /// </summary>
+        public static string? ReadBackgroundFile(Stream chartStream)
+        {
+            using var reader = new LineBufferedReader(chartStream);
+            return ReadBackgroundFile(BmsChartTextEncoding.ReadLines(reader));
+        }
+
+        private static string? ReadBackgroundFile(IEnumerable<string> lines)
+        {
+            string stageFile = string.Empty;
+
+            foreach (string rawLine in lines)
+            {
+                string line = rawLine.Trim();
+
+                if (line.Length == 0 || line.StartsWith('*') || !line.StartsWith('#'))
+                    continue;
+
+                int spaceIndex = line.IndexOfAny(new[] { ' ', '\t' }, 1);
+
+                if (spaceIndex <= 1)
+                    continue;
+
+                string header = line.Substring(1, spaceIndex - 1).Trim();
+                string value = line.Substring(spaceIndex + 1).Trim();
+
+                if (header.Equals("STAGEFILE", StringComparison.OrdinalIgnoreCase))
+                    stageFile = value;
+                else if (header.Equals("BACKBMP", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(stageFile))
+                    stageFile = value;
+            }
+
+            return string.IsNullOrEmpty(stageFile) ? null : stageFile;
+        }
+
+        private string? readChartBackgroundFile()
+        {
+            try
+            {
+                string? backgroundFile;
+
+                if (resourceProvider != null)
+                {
+                    byte[] bytes = readProviderChartBytes(resourceProvider);
+                    IReadOnlyCollection<string>? assetPaths = resourceProvider is IBmsChartAssetIndex assetIndex ? assetIndex.AssetPaths : null;
+                    string text = BmsChartTextEncoding.DecodeBytesWithAssetReferences(bytes, assetPaths);
+                    backgroundFile = ReadBackgroundFile(BmsChartTextEncoding.SplitLines(text));
+                }
+                else
+                {
+                    using Stream stream = File.OpenRead(bmsFilePath);
+                    backgroundFile = ReadBackgroundFile(stream);
+                }
+
+                if (!string.IsNullOrEmpty(backgroundFile))
+                    BeatmapInfo.Metadata.BackgroundFile = backgroundFile;
+
+                return backgroundFile;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static byte[] readProviderChartBytes(IBmsChartResourceProvider provider)
+        {
+            if (provider is BackbeatBmsChart backbeatChart)
+                return backbeatChart.ChartData.ToArray();
+
+            using Stream stream = provider.OpenChartStream();
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            return memory.ToArray();
         }
 
         private string? resolveBackgroundFile(string? declaredFile)
@@ -271,14 +449,28 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             try
             {
-                using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
-                using var reader = new LineBufferedReader(stream);
                 var decoder = new BMSBeatmapDecoder();
-                var result = decoder.Decode(reader);
+                BMSBeatmap? decoded;
 
-                if (result is BMSBeatmap bmsBeatmap)
+                if (resourceProvider != null)
                 {
-                    cachedBeatmap = bmsBeatmap;
+                    byte[] bytes = readProviderChartBytes(resourceProvider);
+                    IReadOnlyCollection<string>? assetPaths = resourceProvider is IBmsChartAssetIndex assetIndex ? assetIndex.AssetPaths : null;
+                    string text = BmsChartTextEncoding.DecodeBytesWithAssetReferences(bytes, assetPaths);
+                    var beatmap = new BMSBeatmap();
+                    decoder.ParseLines(BmsChartTextEncoding.SplitLines(text), beatmap);
+                    decoded = beatmap;
+                }
+                else
+                {
+                    using Stream stream = File.OpenRead(bmsFilePath);
+                    using var reader = new LineBufferedReader(stream);
+                    decoded = decoder.Decode(reader) as BMSBeatmap;
+                }
+
+                if (decoded != null)
+                {
+                    cachedBeatmap = decoded;
                     // Update BeatmapInfo with parsed metadata
                     BeatmapInfo.Ruleset = cachedBeatmap.BeatmapInfo.Ruleset;
                     BeatmapInfo.Metadata.Title = cachedBeatmap.BeatmapInfo.Metadata.Title;
@@ -305,45 +497,56 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
         }
 
-        public override Texture? GetBackground()
+        public BmsBackgroundTextureSource? GetBackgroundSource()
         {
             string? backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
 
             if (resourceProvider != null)
             {
-                if (string.IsNullOrEmpty(backgroundFile))
-                {
-                    _ = GetBeatmap();
-                    backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
-                }
-
-                if (string.IsNullOrWhiteSpace(backgroundFile))
+                if (localBackgroundStore == null)
                     return null;
 
-                return localBackgroundStore?.Get(backgroundFile.Trim().Replace('\\', '/'));
+                if (string.IsNullOrEmpty(backgroundFile))
+                    backgroundFile = readChartBackgroundFile();
+
+                if (resourceProvider is IBmsChartAssetIndex assetIndex)
+                {
+                    string? resolved = ResolveBackgroundFile(assetIndex.AssetPaths, backgroundFile);
+
+                    if (string.IsNullOrWhiteSpace(resolved))
+                        return null;
+
+                    return new BmsBackgroundTextureSource(localBackgroundStore, resolved.Replace('\\', '/'));
+                }
+
+                if (!string.IsNullOrWhiteSpace(backgroundFile))
+                    return new BmsBackgroundTextureSource(localBackgroundStore, backgroundFile.Trim().Replace('\\', '/'));
+
+                return null;
             }
 
             if (localBackgroundStore == null)
                 return null;
 
-            // GetBackground may run before chart metadata has been parsed.
-            {
-                _ = GetBeatmap();
-                backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
-            }
+            // GetBackground may run before chart metadata has been parsed; only the header matters here.
+            if (string.IsNullOrEmpty(backgroundFile))
+                backgroundFile = readChartBackgroundFile();
 
             backgroundFile = resolveBackgroundFile(backgroundFile);
 
             if (string.IsNullOrEmpty(backgroundFile))
                 return null;
 
-            var texture = localBackgroundStore.Get(backgroundFile);
+            return new BmsBackgroundTextureSource(localBackgroundStore, backgroundFile);
+        }
 
-            if (texture == null)
-            {
-                Logger.Log($"BMS background not found: {backgroundFile}", LoggingTarget.Runtime, LogLevel.Debug);
-                return null;
-            }
+        public override Texture? GetBackground()
+        {
+            BmsBackgroundTextureSource? source = GetBackgroundSource();
+            Texture? texture = source?.Prepare();
+
+            if (texture == null && source != null)
+                Logger.Log($"BMS background not found: {source.Key}", LoggingTarget.Runtime, LogLevel.Debug);
 
             return texture;
         }

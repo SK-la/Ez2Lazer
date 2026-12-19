@@ -17,9 +17,17 @@ namespace osu.Game.Rulesets.BMS.Audio
     }
 
     /// <summary>
+    /// Optional capability: reads lightweight chart metadata for a batch of bundles without constructing beatmaps.
+    /// </summary>
+    public interface IBackbeatChartMetadataSource
+    {
+        IReadOnlyDictionary<string, BmsChartMetadata> ReadChartMetadata(IReadOnlyCollection<string> bundleIds);
+    }
+
+    /// <summary>
     /// Process-wide, lazily opened Backbeat store. Only called when the Backbeat library feature is enabled.
     /// </summary>
-    public sealed class BackbeatContentService : IBackbeatContentSource
+    public sealed class BackbeatContentService : IBackbeatContentSource, IBackbeatChartMetadataSource
     {
         public static readonly BackbeatContentService INSTANCE = new BackbeatContentService();
 
@@ -183,6 +191,52 @@ namespace osu.Game.Rulesets.BMS.Audio
                 Logger.Log($"[Backbeat] Failed to open bundle {bundleId}: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
                 return null;
             }
+        }
+
+        public IReadOnlyDictionary<string, BmsChartMetadata> ReadChartMetadata(IReadOnlyCollection<string> bundleIds)
+        {
+            var result = new Dictionary<string, BmsChartMetadata>(StringComparer.Ordinal);
+
+            if (bundleIds.Count == 0)
+                return result;
+
+            if (!TryGetReader(out IBackbeatStoreReader? store, out _) || store == null)
+                return result;
+
+            if (store is BackbeatSqliteStoreReader sqlite)
+            {
+                try
+                {
+                    return sqlite.ReadChartMetadata(bundleIds);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"[Backbeat] Failed to read chart metadata: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                    return result;
+                }
+            }
+
+            foreach (string bundleId in bundleIds)
+            {
+                try
+                {
+                    BackbeatBmsChart? chart = store.TryOpenChart(bundleId);
+
+                    if (chart == null)
+                        continue;
+
+                    BmsChartMetadata? metadata = BmsChartMetadataParser.TryParse(chart.ChartData.Span, chart.AssetPaths);
+
+                    if (metadata != null)
+                        result[bundleId] = metadata;
+                }
+                catch
+                {
+                    // Skip unreadable charts; metadata is decoration only.
+                }
+            }
+
+            return result;
         }
     }
 }

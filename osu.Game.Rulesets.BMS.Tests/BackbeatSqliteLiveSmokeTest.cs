@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -31,7 +32,14 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(chart, Is.Not.Null);
             Assert.That(chart!.ChartData.Length, Is.GreaterThan(0));
 
-            TestContext.Out.WriteLine($"C# read-only Backbeat smoke test: {bundles.Count} BMS bundles, first chart {bundles[0].BundleId}, {chart.ChartData.Length} chart bytes.");
+            string[] sampleIds = bundles.Take(50).Select(bundle => bundle.BundleId).ToArray();
+            IReadOnlyDictionary<string, BmsChartMetadata> metadata = reader.ReadChartMetadata(sampleIds);
+            Assert.That(metadata, Is.Not.Empty);
+
+            TestContext.Out.WriteLine($"C# read-only Backbeat smoke test: {bundles.Count} BMS bundles, first chart {bundles[0].BundleId}, {chart.ChartData.Length} chart bytes, {metadata.Count}/50 metadata rows.");
+            BmsChartMetadata firstMetadata = metadata[bundles[0].BundleId];
+
+            TestContext.Out.WriteLine($"first metadata: title={firstMetadata.Title}, artist={firstMetadata.Artist}, level={firstMetadata.PlayLevel}, bpm={firstMetadata.Bpm}, notes={firstMetadata.TotalNotes}, keys={firstMetadata.KeyCount}, preview={firstMetadata.PreviewTime}, stage='{firstMetadata.StageFile}', back='{firstMetadata.BackBmpFile}'");
         }
     }
 }

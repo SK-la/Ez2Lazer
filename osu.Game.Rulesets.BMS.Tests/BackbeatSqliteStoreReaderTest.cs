@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -79,6 +80,53 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
 
             Assert.That(hashDatabaseAndAssets(), Is.EqualTo(before), "all reader operations must be read-only");
+        }
+
+        [Test]
+        public void TestReadsChartMetadataWithoutOpeningHitObjects()
+        {
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            IReadOnlyDictionary<string, BmsChartMetadata> metadata = reader.ReadChartMetadata(new[] { bundle_id });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(metadata.ContainsKey(bundle_id), Is.True);
+                Assert.That(metadata[bundle_id].Title, Is.EqualTo("Read-only chart"));
+                Assert.That(metadata[bundle_id].TotalNotes, Is.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void TestEnumeratesMoreThanOneSqlPageInOneSnapshot()
+        {
+            using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
+            {
+                connection.Open();
+
+                for (int i = 0; i < 600; i++)
+                {
+                    using var command = connection.CreateCommand();
+                    command.CommandText = """
+                                          INSERT INTO bundle (id, chart_sha256, filename, extension, combined_assets_id, description)
+                                          SELECT $id, chart_sha256, 'extra.bms', $extension, combined_assets_id, $description
+                                          FROM bundle WHERE id = $base;
+                                          """;
+                    command.Parameters.AddWithValue("$id", "b-" + i.ToString("x64"));
+                    command.Parameters.AddWithValue("$extension", i % 2 == 0 ? "bms" : "BME");
+                    command.Parameters.AddWithValue("$description", $"Extra {i:000}");
+                    command.Parameters.AddWithValue("$base", bundle_id);
+                    command.ExecuteNonQuery();
+                }
+            }
+
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            IReadOnlyList<BackbeatBundleEntry> bundles = reader.EnumerateBmsBundles();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(bundles, Has.Count.EqualTo(601));
+                Assert.That(bundles.Select(entry => entry.BundleId).Distinct().Count(), Is.EqualTo(601));
+            });
         }
 
         [Test]

@@ -72,6 +72,8 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             var table = new BmsDifficultyTable { Name = "Test table", Levels = new[] { level } };
             var navigator = new BmsSongSelectNavigator(context, new SingleTableProvider(table));
             navigator.Reset();
+            navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsRajaRootCategoryBar root && root.Category == BmsRajaRootCategory.Tables));
+            navigator.ActivateSource();
             navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsTableBar));
             navigator.ActivateSource();
             navigator.SelectSourceIndex(navigator.SourceBars.ToList().FindIndex(bar => bar is BmsHashBar));
