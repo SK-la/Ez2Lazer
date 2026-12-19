@@ -1,26 +1,19 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
-using osu.Game.Beatmaps;
-using osu.Game.Beatmaps.Drawables;
-using osu.Game.EzOsuGame.UI;
-using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
-using osu.Game.Screens.Select;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osuTK;
 using osuTK.Graphics;
 
@@ -37,308 +30,291 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         string FormatLabel = "",
         BmsClearLamp? Lamp = null,
         BmsAnalyticsRecord? Analytics = null,
-        Color4? AccentColour = null,
-        Color4? IconColour = null)
+        Color4? ArtBackground = null,
+        Color4? ArtAccent = null,
+        string SortKey = "")
     {
         public bool ShowsBottomStats => IsSong;
     }
 
     /// <summary>
-    /// A right-hand Raja browse row styled after Solo's <see cref="PanelBeatmapStandalone"/> carousel card.
-    /// The star rating pill is intentionally omitted; only song rows show the bottom analytics row.
+    /// A compact Raja list row matching the reference design: index, cover tile, title/meta and PP/KPS pills.
     /// </summary>
     internal sealed partial class BmsRajaCarouselRow : CompositeDrawable
     {
-        private const float icon_size = 12f;
-        private const float icon_strip_width = 4f + icon_size + 3f;
-
         private readonly Action click;
-        private readonly Color4 accentColour;
-        private readonly Container topLevelContent;
-        private readonly Box gradientBackground;
-        private readonly Box hoverLayer;
-        private readonly Box selectionLayer;
-        private readonly OsuSpriteText? formatText;
+        private readonly Box background;
+        private readonly Container container;
+        private readonly Container indexContainer;
+        private readonly Box indexBackground;
+        private readonly OsuSpriteText indexText;
+        private readonly FillFlowContainer statsFlow;
         private bool selected;
 
-        public BmsRajaCarouselRow(BmsRajaRowInfo info, bool selected, Action click)
+        public BmsRajaCarouselRow(BmsRajaRowInfo info, int index, bool selected, Action click, BmsSongBar? song = null, Func<BmsSongBar, Task<Texture?>>? backgroundResolver = null)
         {
             this.click = click;
             this.selected = selected;
 
-            accentColour = info.AccentColour ?? Color4Extensions.FromHex("3F4248");
-            Color4 iconColour = info.IconColour ?? Color4.White;
-
             RelativeSizeAxes = Axes.X;
-            Height = PanelBeatmapStandalone.HEIGHT;
+            Height = 70;
 
-            gradientBackground = new Box
-            {
-                RelativeSizeAxes = Axes.Both,
-            };
+            Color4 artBackground = info.ArtBackground ?? BmsRajaPalette.Surface2;
+            Color4 artAccent = info.ArtAccent ?? BmsRajaPalette.Accent;
 
-            List<Drawable> cardChildren = new List<Drawable>
+            var artContainer = new Container
             {
-                gradientBackground,
-                new FillFlowContainer
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                X = 46,
+                Size = new Vector2(48),
+                Masking = true,
+                CornerRadius = 10,
+                Children = new Drawable[]
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Shear = new Vector2(0.8f, 0),
-                    Children = new Drawable[]
+                    new Box
                     {
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Color4.Black.Opacity(0.5f),
-                            Width = 0.4f,
-                        },
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.5f), Color4.Black.Opacity(0.3f)),
-                            Width = 0.2f,
-                        },
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0.2f)),
-                            Width = 0.45f,
-                        },
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = artBackground,
+                    },
+                    new Box
+                    {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                        X = 8,
+                        Y = 6,
+                        Width = 1,
+                        Height = 36,
+                        Colour = new Color4(1f, 1f, 1f, 0.12f),
+                    },
+                    new Box
+                    {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                        X = 20,
+                        Y = 6,
+                        Width = 1,
+                        Height = 36,
+                        Colour = new Color4(1f, 1f, 1f, 0.12f),
+                    },
+                    new Box
+                    {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                        X = 32,
+                        Y = 6,
+                        Width = 1,
+                        Height = 36,
+                        Colour = new Color4(1f, 1f, 1f, 0.12f),
                     },
                 },
-                new Box
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Colour = Color4.Black.Opacity(0.3f),
-                },
             };
 
-            FillFlowContainer mainFlow = new FillFlowContainer
+            if (info.IsSong)
+            {
+                artContainer.Add(new Circle
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    X = -6,
+                    Y = 6,
+                    Size = new Vector2(15),
+                    Colour = artAccent,
+                });
+            }
+            else
+            {
+                artContainer.Add(new SpriteIcon
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(20),
+                    Colour = artAccent,
+                    Icon = info.Icon,
+                });
+            }
+
+            if (info.IsSong && song != null && backgroundResolver != null)
+            {
+                BmsSongBar capturedSong = song;
+                artContainer.Add(new DelayedLoadUnloadWrapper(() => new BmsRajaRowBackgroundSprite(() => backgroundResolver(capturedSong)), 80, 6000)
+                {
+                    RelativeSizeAxes = Axes.Both,
+                });
+            }
+
+            var mainFlow = new FillFlowContainer
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 2),
-                Padding = new MarginPadding { Bottom = 4.8f },
+                Spacing = new Vector2(0, 3),
+                Children = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = 19,
+                        Masking = true,
+                        Child = new OsuSpriteText
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Colour = BmsRajaPalette.Foreground,
+                            Text = info.Title,
+                        },
+                    },
+                },
             };
 
-            mainFlow.Add(new TruncatingSpriteText
+            var metaFlow = new FillFlowContainer
             {
-                RelativeSizeAxes = Axes.X,
-                Font = OsuFont.Style.Heading2.With(typeface: Typeface.TitleAlternate, weight: FontWeight.Bold),
-                Text = info.Title,
-            });
+                Direction = FillDirection.Horizontal,
+                AutoSizeAxes = Axes.Both,
+                Spacing = new Vector2(5, 0),
+            };
 
-            mainFlow.Add(new TruncatingSpriteText
+            metaFlow.Add(new Container
             {
-                RelativeSizeAxes = Axes.X,
-                Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
-                Padding = new MarginPadding { Top = -2, Bottom = -2 },
-                Text = info.Subtitle,
+                Width = 190,
+                Height = 16,
+                Masking = true,
+                Child = new OsuSpriteText
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Font = OsuFont.GetFont(size: 11),
+                    Colour = BmsRajaPalette.Muted,
+                    Text = info.Subtitle,
+                },
             });
 
             if (info.IsSong)
             {
-                var metaChildren = new List<Drawable>
+                addMetaSeparator(metaFlow);
+                metaFlow.Add(new OsuSpriteText
                 {
-                    new BeatmapSetOnlineStatusPill
-                    {
-                        Animated = false,
-                        Origin = Anchor.BottomLeft,
-                        Anchor = Anchor.BottomLeft,
-                        TextSize = OsuFont.Style.Caption2.Size,
-                        Margin = new MarginPadding { Right = 4f },
-                        Status = BeatmapOnlineStatus.LocallyModified,
-                    },
-                };
-
-                if (info.KeyCount > 0)
+                    Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                    Colour = BmsRajaPalette.Cyan,
+                    Text = info.KeyCount > 0 ? $"{info.KeyCount}K" : "—",
+                });
+                addMetaSeparator(metaFlow);
+                metaFlow.Add(new OsuSpriteText
                 {
-                    metaChildren.Add(new OsuSpriteText
-                    {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
-                        Colour = Colour4.LightPink.ToLinear(),
-                        Text = $"[{info.KeyCount}K] ",
-                    });
-                }
-
-                metaChildren.Add(new OsuSpriteText
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
-                    Margin = new MarginPadding { Right = 3f },
+                    Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                    Colour = BmsRajaPalette.Amber,
                     Text = $"Lv.{info.PlayLevel}",
                 });
 
                 if (!string.IsNullOrWhiteSpace(info.FormatLabel))
                 {
-                    metaChildren.Add(formatText = new OsuSpriteText
+                    addMetaSeparator(metaFlow);
+                    metaFlow.Add(new OsuSpriteText
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
+                        Font = OsuFont.GetFont(size: 11),
+                        Colour = BmsRajaPalette.Muted,
                         Text = info.FormatLabel,
                     });
                 }
-
-                mainFlow.Add(new FillFlowContainer
-                {
-                    Direction = FillDirection.Horizontal,
-                    AutoSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Top = 2, Bottom = 2 },
-                    Spacing = new Vector2(3, 0),
-                    Children = metaChildren,
-                });
-
-                EzDisplayPP ppDisplay = new EzDisplayPP(StarRatingDisplaySize.Small)
-                {
-                    Origin = Anchor.CentreLeft,
-                    Anchor = Anchor.CentreLeft,
-                    Scale = new Vector2(0.875f),
-                };
-                ppDisplay.Current.Value = info.Analytics?.Pp;
-
-                EzDisplayKps kpsDisplay = new EzDisplayKps
-                {
-                    Origin = Anchor.CentreLeft,
-                    Anchor = Anchor.CentreLeft,
-                    Scale = new Vector2(0.875f),
-                };
-                kpsDisplay.SetKpsMetrics(info.Analytics?.AvgKps ?? 0, info.Analytics?.MaxKps ?? 0);
-
-                mainFlow.Add(new FillFlowContainer
-                {
-                    Direction = FillDirection.Horizontal,
-                    AutoSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Top = 2, Bottom = 2 },
-                    Spacing = new Vector2(3, 0),
-                    Children = new Drawable[]
-                    {
-                        ppDisplay,
-                        kpsDisplay,
-                    },
-                });
             }
 
-            float rightPadding = !info.IsSong && !string.IsNullOrWhiteSpace(info.Count) ? 64f : 14f;
+            mainFlow.Add(metaFlow);
 
-            var contentBackground = new Container
+            statsFlow = new FillFlowContainer
             {
-                RelativeSizeAxes = Axes.Both,
-                Masking = true,
-                CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
-                Children = cardChildren,
+                Anchor = Anchor.CentreRight,
+                Origin = Anchor.CentreRight,
+                X = -12,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(5, 0),
             };
 
-            contentBackground.Add(new Container
+            if (info.IsSong)
             {
-                RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Left = 6.5f, Right = rightPadding },
-                Child = mainFlow,
-            });
+                string ppValue = info.Analytics?.Pp is double pp ? pp.ToString("0.#") : "—";
+                string kpsValue = info.Analytics?.AvgKps is double avgKps && avgKps > 0 ? avgKps.ToString("0.#") : "—";
 
-            if (!info.IsSong && !string.IsNullOrWhiteSpace(info.Count))
+                statsFlow.Add(new BmsRajaMiniStatPill("PP", ppValue, BmsRajaPalette.Foreground));
+                statsFlow.Add(new BmsRajaMiniStatPill("KPS", kpsValue, BmsRajaPalette.Cyan));
+            }
+            else if (!string.IsNullOrWhiteSpace(info.Count))
             {
-                contentBackground.Add(new CircularContainer
-                {
-                    Anchor = Anchor.CentreRight,
-                    Origin = Anchor.CentreRight,
-                    AutoSizeAxes = Axes.Both,
-                    Masking = true,
-                    Margin = new MarginPadding { Right = 14f },
-                    Children = new Drawable[]
-                    {
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Color4.Black.Opacity(0.3f),
-                        },
-                        new OsuSpriteText
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Margin = new MarginPadding { Horizontal = 8f, Vertical = 3f },
-                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                            Colour = Colour4.White.Opacity(0.85f),
-                            Text = info.Count,
-                        },
-                    },
-                });
+                statsFlow.Add(new BmsRajaMiniStatPill(string.Empty, info.Count, BmsRajaPalette.Foreground));
             }
 
-            InternalChild = topLevelContent = new Container
+            float rightPadding = info.IsSong ? 156f : Math.Max(88f, 28f + info.Count.Length * 8f);
+
+            InternalChild = container = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
+                CornerRadius = 10,
+                BorderThickness = 1,
+                BorderColour = selected ? BmsRajaPalette.Accent.Opacity(0.42f) : BmsRajaPalette.Border,
                 Children = new Drawable[]
                 {
-                    new Box
+                    background = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = accentColour,
+                        Colour = getBackgroundColour(),
                     },
-                    new Container
+                    indexContainer = new Container
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        AutoSizeAxes = Axes.Both,
-                        Child = new ConstrainedIconContainer
+                        X = 12,
+                        Size = new Vector2(22),
+                        Masking = true,
+                        CornerRadius = 5,
+                        BorderThickness = 1,
+                        BorderColour = selected ? BmsRajaPalette.Accent : BmsRajaPalette.Border,
+                        Children = new Drawable[]
                         {
-                            Size = new Vector2(icon_size),
-                            Margin = new MarginPadding { Left = 4f, Right = 3f },
-                            Colour = iconColour,
-                            Icon = new SpriteIcon
+                            indexBackground = new Box
                             {
-                                Size = new Vector2(20f),
-                                Icon = info.Icon,
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = selected ? BmsRajaPalette.Accent : Color4.Transparent,
+                            },
+                            indexText = new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
+                                Colour = selected ? BmsRajaPalette.AccentInk : BmsRajaPalette.Faint,
+                                Text = (index + 1).ToString("00"),
                             },
                         },
                     },
+                    artContainer,
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Left = icon_strip_width },
-                        Child = contentBackground,
+                        Padding = new MarginPadding { Left = 106, Right = rightPadding },
+                        Child = mainFlow,
                     },
-                    hoverLayer = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Alpha = 0,
-                        Blending = BlendingParameters.Additive,
-                    },
-                    selectionLayer = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Alpha = 0,
-                        Blending = BlendingParameters.Additive,
-                    },
+                    statsFlow,
                 },
             };
         }
 
-        [BackgroundDependencyLoader]
-        private void load(OverlayColourProvider colourProvider, OsuColour colours)
+        private static void addMetaSeparator(FillFlowContainer flow)
         {
-            gradientBackground.Colour = ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4);
-            hoverLayer.Colour = colours.Blue.Opacity(0.1f);
-            selectionLayer.Colour = ColourInfo.GradientHorizontal(accentColour.Opacity(0f), accentColour.Opacity(0.3f));
-
-            if (formatText != null)
-                formatText.Colour = colourProvider.Content2;
+            flow.Add(new OsuSpriteText
+            {
+                Font = OsuFont.GetFont(size: 11),
+                Colour = BmsRajaPalette.Faint,
+                Text = "·",
+            });
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-            updateSelected(animated: false);
-        }
+        private Color4 getBackgroundColour()
+            => selected
+                ? new Color4(0.059f, 0.157f, 0.196f, 0.96f)
+                : new Color4(0.059f, 0.098f, 0.122f, 0.72f);
 
         public void SetSelected(bool value)
         {
@@ -346,49 +322,83 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
 
             selected = value;
-            updateSelected();
-        }
-
-        private void updateSelected(bool animated = true)
-        {
-            double duration = animated ? 200 : 0;
-
-            if (selected)
-            {
-                topLevelContent.EdgeEffect = new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Glow,
-                    Radius = 3,
-                    Roundness = 1f,
-                    Hollow = true,
-                };
-                topLevelContent.FadeEdgeEffectTo(accentColour.Opacity(0.65f), duration, Easing.OutQuint);
-                selectionLayer.FadeIn(duration, Easing.OutQuint);
-            }
-            else
-            {
-                topLevelContent.EdgeEffect = new EdgeEffectParameters();
-                topLevelContent.FadeEdgeEffectTo(Color4.Transparent, duration, Easing.OutQuint);
-                selectionLayer.FadeOut(duration, Easing.OutQuint);
-            }
+            background.FadeColour(getBackgroundColour(), 140, Easing.OutQuint);
+            container.BorderColour = selected ? BmsRajaPalette.Accent.Opacity(0.42f) : BmsRajaPalette.Border;
+            indexContainer.BorderColour = selected ? BmsRajaPalette.Accent : BmsRajaPalette.Border;
+            indexBackground.FadeColour(selected ? BmsRajaPalette.Accent : Color4.Transparent, 140, Easing.OutQuint);
+            indexText.FadeColour(selected ? BmsRajaPalette.AccentInk : BmsRajaPalette.Faint, 140, Easing.OutQuint);
         }
 
         protected override bool OnHover(HoverEvent e)
         {
-            hoverLayer.FadeIn(100, Easing.OutQuint);
-            return false;
+            if (!selected)
+                background.FadeColour(new Color4(0.082f, 0.145f, 0.176f, 0.9f), 140, Easing.OutQuint);
+
+            return true;
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
-            hoverLayer.FadeOut(1000, Easing.OutQuint);
             base.OnHoverLost(e);
+
+            if (!selected)
+                background.FadeColour(getBackgroundColour(), 140, Easing.OutQuint);
         }
 
         protected override bool OnClick(ClickEvent e)
         {
             click();
             return true;
+        }
+
+        private sealed partial class BmsRajaRowBackgroundSprite : Sprite
+        {
+            private readonly Func<Task<Texture?>> load;
+            private Task<Texture?>? pending;
+
+            public BmsRajaRowBackgroundSprite(Func<Task<Texture?>> load)
+            {
+                this.load = load;
+                RelativeSizeAxes = Axes.Both;
+                Anchor = Anchor.Centre;
+                Origin = Anchor.Centre;
+                FillMode = FillMode.Fill;
+                Alpha = 0;
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                pending = load();
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (pending == null || !pending.IsCompleted)
+                    return;
+
+                Task<Texture?> task = pending;
+                pending = null;
+
+                if (!task.IsCompletedSuccessfully)
+                    return;
+
+                Texture? texture = task.GetResultSafely();
+
+                if (texture == null)
+                    return;
+
+                Texture = texture;
+                this.FadeIn(160, Easing.OutQuint);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                pending = null;
+                base.Dispose(isDisposing);
+            }
         }
     }
 }

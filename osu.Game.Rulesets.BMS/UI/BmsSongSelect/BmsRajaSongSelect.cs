@@ -5,10 +5,12 @@ using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
@@ -55,6 +57,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private RulesetInfo bmsRulesetInfo = null!;
         private BmsDifficultyTableStore tableStore = null!;
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
+        private readonly object rowBackgroundLock = new object();
+        private readonly Dictionary<string, Texture?> rowBackgroundCache = new Dictionary<string, Texture?>();
+        private readonly Dictionary<string, Task<Texture?>> rowBackgroundTasks = new Dictionary<string, Task<Texture?>>();
+        private readonly SemaphoreSlim rowBackgroundGate = new SemaphoreSlim(2, 2);
+        private Task<Texture?>? pendingArtworkTask;
+        private int pendingArtworkVersion;
+        private int artworkVersion;
+        private bool previewEnabled = true;
 
         private BMSRulesetConfigManager? bmsConfig;
 
@@ -138,7 +148,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             rebuildBarContext();
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
-            navigator.Reset();
 
             InternalChild = new Container
             {
@@ -155,8 +164,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     {
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
-                        Size = new Vector2(380, 40),
-                        Margin = new MarginPadding { Top = 12, Right = 20 },
+                        Size = new Vector2(280, 36),
+                        Margin = new MarginPadding { Top = 12, Right = 26 },
                         Masking = true,
                         Child = searchTextBox = new OsuTextBox
                         {
@@ -174,6 +183,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             shell.RequestPlay += tryStartSelectedChart;
             shell.RequestOpenDownload += openSelectedChartDownload;
+            shell.RequestTogglePreview += togglePreview;
+            shell.RequestClearSearch += clearSearch;
+            shell.SongBackgroundResolver = getOrLoadSongBackgroundAsync;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
         }
@@ -195,8 +207,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             refreshFilterDatabase();
-            tableStore.Invalidate();
-            navigator.Reset();
+            navigator.OpenRootCategory(BmsRajaRootCategory.Backbeat);
             ensureBackbeatLibrarySynced();
             backbeatEnabled.BindValueChanged(_ => rebuildNavigator());
         }
@@ -210,7 +221,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
             navigator.Changed += onSelectionChanged;
             shell.Rebind(navigator, barContext);
-            navigator.Reset();
+            navigator.OpenRootCategory(BmsRajaRootCategory.Backbeat);
             ensureBackbeatLibrarySynced();
         }
 
@@ -224,7 +235,34 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.OnResuming(e);
             stopGlobalMusic();
+            analyticsRepository?.InvalidateCache();
             onSelectionChanged();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (pendingArtworkTask == null || !pendingArtworkTask.IsCompleted)
+                return;
+
+            Task<Texture?> task = pendingArtworkTask;
+            int version = pendingArtworkVersion;
+            pendingArtworkTask = null;
+
+            if (version != artworkVersion)
+                return;
+
+            if (task.IsCompletedSuccessfully)
+            {
+                Texture? artwork = task.GetResultSafely();
+                chartBackground.SetTexture(artwork);
+                shell.SetSelectedArtwork(artwork);
+                return;
+            }
+
+            chartBackground.ClearChart();
+            shell.SetSelectedArtwork(null);
         }
 
         public override bool OnBackButton() => navigator.TryGoBack();
@@ -303,10 +341,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void onSelectionChanged()
         {
             previewPlayer.StopPreview();
+            int version = ++artworkVersion;
+            pendingArtworkTask = null;
 
             if (navigator.GetSelectedSong() is not BmsSongBar song)
             {
                 chartBackground.ClearChart();
+                shell.SetSelectedArtwork(null);
                 return;
             }
 
@@ -317,18 +358,128 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (working == null)
                 {
                     chartBackground.ClearChart();
+                    shell.SetSelectedArtwork(null);
                     return;
                 }
 
-                chartBackground.SetFromWorking(working);
+                pendingArtworkTask = getOrLoadSongBackgroundAsync(song);
+                pendingArtworkVersion = version;
+
+                if (!previewEnabled)
+                    return;
+
                 previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
                 previewPlayer.StartPreview(working);
             }
             catch (Exception ex)
             {
                 chartBackground.ClearChart();
+                shell.SetSelectedArtwork(null);
                 Logger.Error(ex, "[BMS] Raja preview failed");
             }
+        }
+
+        private Task<Texture?> getOrLoadSongBackgroundAsync(BmsSongBar song)
+        {
+            string key = song.PathKey;
+
+            lock (rowBackgroundLock)
+            {
+                if (rowBackgroundCache.TryGetValue(key, out Texture? cached))
+                    return Task.FromResult(cached);
+
+                if (rowBackgroundTasks.TryGetValue(key, out Task<Texture?>? existing))
+                    return existing;
+
+                Task<Texture?> task = Task.Run(async () =>
+                {
+                    await rowBackgroundGate.WaitAsync().ConfigureAwait(false);
+
+                    try
+                    {
+                        return loadSongBackgroundCore(song);
+                    }
+                    finally
+                    {
+                        rowBackgroundGate.Release();
+                    }
+                });
+                rowBackgroundTasks[key] = task;
+                _ = task.ContinueWith(completed =>
+                {
+                    Texture? result = completed.Status == TaskStatus.RanToCompletion ? completed.GetResultSafely() : null;
+
+                    lock (rowBackgroundLock)
+                    {
+                        rowBackgroundTasks.Remove(key);
+
+                        if (rowBackgroundCache.Count >= 64)
+                            rowBackgroundCache.Clear();
+
+                        rowBackgroundCache[key] = result;
+                    }
+                }, TaskScheduler.Default);
+                return task;
+            }
+        }
+
+        private Texture? loadSongBackgroundCore(BmsSongBar song)
+        {
+            try
+            {
+                lock (rowBackgroundLock)
+                {
+                    if (rowBackgroundCache.TryGetValue(song.PathKey, out Texture? cached))
+                        return cached;
+                }
+
+                if (song.BackbeatBundleId is string bundleId)
+                {
+                    BackbeatBmsChart? chart = BackbeatContentService.INSTANCE.TryOpenChart(bundleId);
+
+                    if (chart == null)
+                        return null;
+
+                    var working = new BMSWorkingBeatmap(
+                        BackbeatVirtualLibrary.GetVirtualChartPath(bundleId, chart.Extension),
+                        audioManager,
+                        renderer,
+                        null,
+                        null,
+                        chart,
+                        null);
+                    return working.GetBackground();
+                }
+
+                if (!beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chartCache))
+                    return null;
+
+                var localWorking = new BMSWorkingBeatmap(chartCache.FullPath, audioManager, renderer, chartCache);
+                return localWorking.GetBackground();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] Raja song background failed");
+                return null;
+            }
+        }
+
+        private void togglePreview()
+        {
+            previewEnabled = !previewEnabled;
+
+            if (previewEnabled)
+                onSelectionChanged();
+            else
+                previewPlayer.StopPreview();
+
+            shell.SetPreviewState(previewEnabled);
+        }
+
+        private void clearSearch()
+        {
+            searchTextBox.Text = string.Empty;
+            navigator.SetListFilter(string.Empty);
         }
 
         private void tryStartSelectedChart()
@@ -393,7 +544,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 try
                 {
-                    await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                    BackbeatSyncResult syncResult = await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
                         storage,
                         realm,
                         bmsRulesetInfo,
@@ -401,7 +552,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         force: false,
                         CancellationToken.None).ConfigureAwait(false);
 
+                    if (syncResult.Changed)
+                        context.InvalidateBackbeatCatalog();
+
                     context.BuildBackbeatHashIndex();
+
+                    if (!syncResult.Changed)
+                        return;
 
                     Schedule(() =>
                     {
@@ -471,7 +628,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 onComplete: () => Schedule(() =>
                 {
                     if (this.IsCurrentScreen())
+                    {
+                        analyticsRepository?.InvalidateCache();
                         navigator.Reset();
+                    }
                 }),
                 cancellationToken: screenWorkCts.Token);
         }
@@ -599,13 +759,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 try
                 {
-                    filterSync.ApplyPendingDelta(beatmapManager, lampRepository, realm, analyticsRepository, token);
+                    int applied = filterSync.ApplyPendingDelta(beatmapManager, lampRepository, realm, analyticsRepository, token);
+
+                    if (applied <= 0)
+                        return;
+
                     Schedule(() =>
                     {
                         if (token.IsCancellationRequested || !this.IsCurrentScreen())
                             return;
 
-                        navigator.Reset();
+                        navigator.RefreshAfterFilterSync();
                     });
                 }
                 catch (OperationCanceledException)
@@ -642,6 +806,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             shell.RequestPlay -= tryStartSelectedChart;
             shell.RequestOpenDownload -= openSelectedChartDownload;
+            shell.RequestTogglePreview -= togglePreview;
+            shell.RequestClearSearch -= clearSearch;
         }
 
         private void rebuildBarContext()

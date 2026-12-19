@@ -14,8 +14,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     public sealed class BmsBarContext
     {
         private readonly Lock backbeatHashLock = new Lock();
+        private readonly Lock backbeatCatalogLock = new Lock();
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionBySha256;
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionByMd5;
+        private BmsBackbeatCatalog? backbeatCatalog;
 
         public required BMSBeatmapManager BeatmapManager { get; init; }
 
@@ -41,6 +43,24 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? BackbeatKeyCountLookup { get; init; }
 
+        internal BmsBackbeatCatalog GetBackbeatCatalog()
+        {
+            if (BackbeatContentSource == null)
+                throw new InvalidOperationException("Backbeat content source is not enabled.");
+
+            lock (backbeatCatalogLock)
+                return backbeatCatalog ??= new BmsBackbeatCatalog(BackbeatContentSource, BackbeatKeyCountLookup);
+        }
+
+        /// <summary>
+        /// Drops the shared Backbeat snapshot so the next access re-reads the store and projected key counts.
+        /// </summary>
+        internal void InvalidateBackbeatCatalog()
+        {
+            lock (backbeatCatalogLock)
+                backbeatCatalog = null;
+        }
+
         /// <summary>
         /// Builds the hash lookup using already-synchronised Realm projections. Call from a background thread.
         /// </summary>
@@ -52,18 +72,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            IReadOnlyList<BackbeatBundleEntry> bundles;
+            IReadOnlyList<BackbeatBundleEntry> bundles = GetBackbeatCatalog()
+                                                        .GetBundles()
+                                                        .Where(bundle => !string.IsNullOrWhiteSpace(bundle.BundleId))
+                                                        .GroupBy(bundle => bundle.BundleId, StringComparer.Ordinal)
+                                                        .Select(group => group.Last())
+                                                        .OrderBy(bundle => bundle.BundleId, StringComparer.Ordinal)
+                                                        .ToArray();
 
-            try
-            {
-                bundles = BackbeatContentSource.EnumerateBmsBundles()
-                                               .Where(bundle => !string.IsNullOrWhiteSpace(bundle.BundleId))
-                                               .GroupBy(bundle => bundle.BundleId, StringComparer.Ordinal)
-                                               .Select(group => group.Last())
-                                               .OrderBy(bundle => bundle.BundleId, StringComparer.Ordinal)
-                                               .ToArray();
-            }
-            catch
+            if (bundles.Count == 0)
             {
                 setBackbeatProjections(Array.Empty<BmsBackbeatChartProjection>());
                 return;
@@ -92,14 +109,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return result;
             });
 
-            IReadOnlyDictionary<string, int> keyCounts = BackbeatKeyCountLookup?.Invoke(projections.Select(projection => projection.Bundle.BundleId).ToArray())
-                                                         ?? new Dictionary<string, int>(StringComparer.Ordinal);
-
             setBackbeatProjections(projections.Select(projection => new BmsBackbeatChartProjection(
                 projection.Bundle,
                 projection.Sha256,
                 projection.Md5,
-                keyCounts.TryGetValue(projection.Bundle.BundleId, out int keyCount) ? keyCount : projection.KeyCount)));
+                projection.KeyCount)));
         }
 
         internal bool TryGetBackbeatBundleByContentHash(string hash, out BmsBackbeatChartProjection projection)

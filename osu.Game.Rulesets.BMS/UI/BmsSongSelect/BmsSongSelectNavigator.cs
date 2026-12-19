@@ -37,7 +37,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// </summary>
     public sealed class BmsSongSelectNavigator
     {
-        private const int list_page_size = 150;
+        public static readonly IReadOnlyList<int> ListPageSizes = Array.AsReadOnly(new[] { 100, 500, 1000 });
 
         private readonly BmsBarContext context;
         private readonly IBmsDifficultyTableProvider tableProvider;
@@ -63,6 +63,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public int ListPageIndex { get; private set; }
 
+        /// <summary>
+        /// Number of rows requested per page. Only values in <see cref="ListPageSizes"/> are supported.
+        /// </summary>
+        public int ListPageSize { get; private set; } = ListPageSizes[0];
+
         public bool HasNextListPage => nextListPage != null;
 
         public bool HasPreviousListPage => previousListPages.Count > 0;
@@ -76,6 +81,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public string Breadcrumb { get; private set; } = string.Empty;
 
         public BmsSongSelectSourceKind SourceKind { get; private set; } = BmsSongSelectSourceKind.TablesRoot;
+
+        public BmsRajaRootCategory? ActiveRootCategory { get; private set; }
 
         public BmsTableBar? ActiveTable { get; private set; }
 
@@ -137,6 +144,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             listFilterText = string.Empty;
             context.ListFilterText = string.Empty;
             clearListPaging();
+            ActiveRootCategory = null;
             FocusPane = BmsSongSelectFocusPane.Source;
             SourceKind = BmsSongSelectSourceKind.TablesRoot;
             rebuildSourceRoot();
@@ -237,6 +245,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Changed?.Invoke();
         }
 
+        public void SetListPageSize(int size)
+        {
+            if (size == ListPageSize || !ListPageSizes.Contains(size))
+                return;
+
+            ListPageSize = size;
+
+            if (currentDirectory != null && !BrowseUsesSource)
+                refreshList();
+
+            Changed?.Invoke();
+        }
+
         public void RefreshOpenTableLevel()
         {
             if (currentDirectory is not BmsHashBar)
@@ -254,7 +275,25 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (currentDirectory is not BmsBackbeatLibraryBar open)
                 return;
 
-            openDirectory(new BmsBackbeatLibraryBar(open.SearchText), BmsSongSelectSourceKind.Backbeat, pushHistory: false);
+            var refreshed = new BmsBackbeatLibraryBar(open.SearchText);
+            currentDirectory = refreshed;
+            showListPage(refreshed, currentListPage);
+            Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Refreshes SQL-backed views after the filter database changed without resetting the current navigation state.
+        /// </summary>
+        public void RefreshAfterFilterSync()
+        {
+            if (currentDirectory == null)
+                return;
+
+            if (currentDirectory is BmsCommandBar or BmsSearchBar or BmsSameFolderBar)
+            {
+                refreshList();
+                Changed?.Invoke();
+            }
         }
 
         public void MoveSource(int delta)
@@ -349,6 +388,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         currentDirectory = backbeat;
                         ActiveTable = null;
                         ActiveLevel = null;
+                        ActiveRootCategory = BmsRajaRootCategory.Backbeat;
                         SourceKind = BmsSongSelectSourceKind.Backbeat;
                         refreshListFromDirectory(backbeat);
                         FocusPane = BmsSongSelectFocusPane.List;
@@ -414,6 +454,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void GoBack() => TryGoBack();
 
+        /// <summary>
+        /// Jumps to a root category from anywhere in the navigation stack.
+        /// </summary>
+        public void OpenRootCategory(BmsRajaRootCategory category)
+        {
+            Reset();
+
+            int index = -1;
+            for (int i = 0; i < SourceBars.Count; i++)
+            {
+                if (SourceBars[i] is BmsRajaRootCategoryBar root && root.Category == category)
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            if (index < 0)
+                return;
+
+            SelectSourceIndex(index);
+            ActivateSource();
+        }
+
         public BmsBar? GetSelectedSourceBar()
             => SourceBars.Count == 0 ? null : SourceBars[Math.Clamp(SourceIndex, 0, SourceBars.Count - 1)];
 
@@ -456,6 +520,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             currentDirectory = category;
             ActiveTable = null;
             ActiveLevel = null;
+            ActiveRootCategory = category.Category;
             SourceKind = BmsSongSelectSourceKind.RootCategory;
             SourceBars = category.GetChildren(context).ToList();
             SourceIndex = findNearestSelectable(SourceBars, 0);
@@ -487,6 +552,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ListPageIndex,
                 Breadcrumb,
                 SourceKind,
+                ActiveRootCategory,
                 ActiveTable,
                 ActiveLevel));
         }
@@ -511,6 +577,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             ListPageIndex = state.ListPageIndex;
             Breadcrumb = state.Breadcrumb;
             SourceKind = state.SourceKind;
+            ActiveRootCategory = state.ActiveRootCategory;
             ActiveTable = state.ActiveTable;
             ActiveLevel = state.ActiveLevel;
         }
@@ -531,6 +598,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             int ListPageIndex,
             string Breadcrumb,
             BmsSongSelectSourceKind SourceKind,
+            BmsRajaRootCategory? ActiveRootCategory,
             BmsTableBar? ActiveTable,
             BmsHashBar? ActiveLevel);
 
@@ -619,7 +687,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void showListPage(BmsDirectoryBar dir, BmsBarPageCursor? cursor)
         {
             // Sources that page serve every window through GetPage; the rest expose a single window via GetChildren.
-            BmsBarPage? page = dir.GetPage(context, cursor, list_page_size);
+            BmsBarPage? page = dir.GetPage(context, cursor, ListPageSize);
             IReadOnlyList<BmsBar> children = page?.Bars ?? dir.GetChildren(context);
             IEnumerable<BmsBar> filtered = children;
 
@@ -666,33 +734,41 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             IReadOnlyList<BmsBar> backbeatBars = context.BackbeatContentSource == null
                 ? new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_BACKBEAT_DISABLED.ToString()) }
                 : new BmsBar[] { backbeatBar };
-            IReadOnlyList<BmsBar> tables = tableProvider.GetTables().Cast<BmsBar>().ToArray();
-            if (tables.Count == 0)
-                tables = new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_TABLES_EMPTY.ToString()) };
+            IReadOnlyList<BmsTableBar> tableBars = tableProvider.GetTables();
+            IReadOnlyList<BmsBar> tables = tableBars.Count == 0
+                ? new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_TABLES_EMPTY.ToString()) }
+                : tableBars.Cast<BmsBar>().ToArray();
 
-            IReadOnlyList<BmsBar> collections = getCollections();
-            if (collections.Count == 0)
-                collections = new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_COLLECTIONS_EMPTY.ToString()) };
+            IReadOnlyList<BmsBar> collections = getCollections(true, out int collectionCount);
 
             SourceBars = new BmsBar[]
             {
                 new BmsRajaRootCategoryBar(BmsRajaRootCategory.Library, BmsStrings.RAJA_ROOT_LIBRARY.ToString(), BmsStrings.RAJA_LOCAL_SONGS(context.BeatmapManager.SongCount).ToString(), libraryBars),
                 new BmsRajaRootCategoryBar(BmsRajaRootCategory.Backbeat, BmsStrings.RAJA_ROOT_BACKBEAT.ToString(), context.BackbeatContentSource == null ? BmsStrings.RAJA_NOT_ENABLED.ToString() : BmsStrings.RAJA_CHART_COUNT(backbeatBar.TotalMatchedBundleCount).ToString(), backbeatBars),
-                new BmsRajaRootCategoryBar(BmsRajaRootCategory.Tables, BmsStrings.RAJA_ROOT_TABLES.ToString(), BmsStrings.RAJA_TABLE_COUNT(tableProvider.GetTables().Count).ToString(), tables),
-                new BmsRajaRootCategoryBar(BmsRajaRootCategory.Collections, BmsStrings.RAJA_ROOT_COLLECTIONS.ToString(), BmsStrings.RAJA_COLLECTION_COUNT(collections.Count).ToString(), collections),
+                new BmsRajaRootCategoryBar(BmsRajaRootCategory.Tables, BmsStrings.RAJA_ROOT_TABLES.ToString(), BmsStrings.RAJA_TABLE_COUNT(tableBars.Count).ToString(), tables),
+                new BmsRajaRootCategoryBar(BmsRajaRootCategory.Collections, BmsStrings.RAJA_ROOT_COLLECTIONS.ToString(), BmsStrings.RAJA_COLLECTION_COUNT(collectionCount).ToString(), collections),
             };
             SourceIndex = Math.Clamp(SourceIndex, 0, SourceBars.Count - 1);
         }
 
-        private IReadOnlyList<BmsBar> getCollections()
+        private IReadOnlyList<BmsBar> getCollections(bool padEmpty, out int count)
         {
             if (context.Realm == null)
-                return Array.Empty<BmsBar>();
+            {
+                count = 0;
+                return padEmpty ? new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_COLLECTIONS_EMPTY.ToString()) } : Array.Empty<BmsBar>();
+            }
 
-            return context.Realm.Run(r => r.All<BeatmapCollection>().ToArray()
+            BmsBar[] collections = context.Realm.Run(r => r.All<BeatmapCollection>().ToArray()
                 .Select(collection => (BmsBar)new BmsCollectionBar(collection.Name, collection.BeatmapMD5Hashes.ToArray()))
                 .OrderBy(bar => bar.Title, StringComparer.OrdinalIgnoreCase)
                 .ToArray());
+            count = collections.Length;
+
+            if (count == 0 && padEmpty)
+                return new BmsBar[] { new BmsPlaceholderHintBar(BmsStrings.RAJA_COLLECTIONS_EMPTY.ToString()) };
+
+            return collections;
         }
 
         private void selectRootCategory(BmsSongSelectSourceKind kind)

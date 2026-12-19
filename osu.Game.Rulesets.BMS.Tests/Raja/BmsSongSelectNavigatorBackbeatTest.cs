@@ -113,7 +113,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             {
                 Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Backbeat));
                 Assert.That(navigator.Breadcrumb, Is.EqualTo("Backbeat"));
-                Assert.That(navigator.ListBars, Has.Count.EqualTo(150));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(100));
                 Assert.That(navigator.ListBars.Cast<BmsSongBar>().All(song => song.BackbeatBundleId != null), Is.True);
                 Assert.That(navigator.HasNextListPage, Is.True);
                 Assert.That(navigator.HasPreviousListPage, Is.False);
@@ -123,11 +123,11 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
 
             Assert.Multiple(() =>
             {
-                Assert.That(navigator.ListBars, Has.Count.EqualTo(10));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(60));
                 Assert.That(navigator.ListPageIndex, Is.EqualTo(1));
                 Assert.That(navigator.HasNextListPage, Is.False);
                 Assert.That(navigator.HasPreviousListPage, Is.True);
-                Assert.That(navigator.GetSelectedSong()!.BackbeatBundleId, Is.EqualTo(bundleId(150)));
+                Assert.That(navigator.GetSelectedSong()!.BackbeatBundleId, Is.EqualTo(bundleId(100)));
                 Assert.That(navigator.DifficultyBars, Has.Count.EqualTo(1), "a Backbeat row has no local siblings");
             });
 
@@ -135,7 +135,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
 
             Assert.Multiple(() =>
             {
-                Assert.That(navigator.ListBars, Has.Count.EqualTo(150));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(100));
                 Assert.That(navigator.ListPageIndex, Is.Zero);
                 Assert.That(navigator.HasPreviousListPage, Is.False);
                 Assert.That(navigator.HasNextListPage, Is.True);
@@ -179,8 +179,76 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
 
             Assert.Multiple(() =>
             {
-                Assert.That(navigator.ListBars, Has.Count.EqualTo(150));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(100));
                 Assert.That(navigator.HasNextListPage, Is.True);
+            });
+        }
+
+        [Test]
+        public void TestPageSizeOptionsResizeBackbeatPagesFromTheFirstPage()
+        {
+            var source = new FakeBackbeatSource();
+
+            for (int i = 0; i < 1200; i++)
+                source.Bundles.Add(bundle(i, $"Chart {i:0000}"));
+
+            BmsSongSelectNavigator navigator = openBackbeat(createContext(source));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(navigator.ListPageSize, Is.EqualTo(100));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(100));
+                Assert.That(navigator.HasNextListPage, Is.True);
+            });
+
+            navigator.MoveToNextListPage();
+            Assert.That(navigator.ListBars.Cast<BmsSongBar>().First().BackbeatBundleId, Is.EqualTo(bundleId(100)));
+
+            navigator.SetListPageSize(500);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(navigator.ListPageSize, Is.EqualTo(500));
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(500));
+                Assert.That(navigator.ListBars.Cast<BmsSongBar>().First().BackbeatBundleId, Is.EqualTo(bundleId(0)));
+                Assert.That(navigator.ListPageIndex, Is.Zero);
+                Assert.That(navigator.HasPreviousListPage, Is.False);
+                Assert.That(navigator.HasNextListPage, Is.True);
+            });
+
+            navigator.SetListPageSize(1000);
+            Assert.That(navigator.ListBars, Has.Count.EqualTo(1000));
+
+            navigator.MoveToNextListPage();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(200));
+                Assert.That(navigator.ListPageIndex, Is.EqualTo(1));
+                Assert.That(navigator.HasNextListPage, Is.False);
+            });
+
+            navigator.SetListPageSize(250);
+            Assert.That(navigator.ListPageSize, Is.EqualTo(1000), "unsupported page sizes are ignored");
+        }
+
+        [Test]
+        public void TestResetReusesTheSharedBackbeatCatalog()
+        {
+            var source = new FakeBackbeatSource();
+
+            for (int i = 0; i < 10; i++)
+                source.Bundles.Add(bundle(i, $"Chart {i}"));
+
+            BmsBarContext context = createContext(source);
+            BmsSongSelectNavigator navigator = openBackbeat(context);
+            navigator.Reset();
+            openBackbeat(navigator);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(navigator.ListBars, Has.Count.EqualTo(10));
+                Assert.That(source.EnumerateCalls, Is.EqualTo(1), "reopening the source reuses the snapshot on the context");
             });
         }
 
@@ -232,7 +300,7 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
             Assert.Multiple(() =>
             {
                 Assert.That(navigator.ListBars, Is.Empty, "nothing is projected as 7K");
-                Assert.That(lookups, Is.EqualTo(2));
+                Assert.That(lookups, Is.EqualTo(1), "the shared catalog keeps key counts across resets");
             });
         }
 
@@ -338,10 +406,15 @@ namespace osu.Game.Rulesets.BMS.Tests.Raja
         {
             public List<BackbeatBundleEntry> Bundles { get; } = new List<BackbeatBundleEntry>();
 
+            public int EnumerateCalls { get; private set; }
+
             public bool ThrowOnEnumerate { get; set; }
 
             public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles()
-                => ThrowOnEnumerate ? throw new InvalidOperationException("store offline") : Bundles;
+            {
+                EnumerateCalls++;
+                return ThrowOnEnumerate ? throw new InvalidOperationException("store offline") : Bundles;
+            }
 
             public BackbeatBmsChart? TryOpenChart(string bundleId) => null;
         }

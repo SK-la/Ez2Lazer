@@ -260,7 +260,56 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         #region Raja song select UI
 
-        public static readonly LocalisableString RAJA_SEARCH_PLACEHOLDER = new BmsLocalizationManager.BmsLocalisableString("搜索曲目 (Enter)", "Search charts (Enter)");
+        public static readonly LocalisableString RAJA_SEARCH_PLACEHOLDER = new BmsLocalizationManager.BmsLocalisableString("搜索标题、艺术家…", "Search title, artist…");
+
+        public static readonly LocalisableString RAJA_BRAND_TITLE = new BmsLocalizationManager.BmsLocalisableString("BMS / RAJA", "BMS / RAJA");
+        public static readonly LocalisableString RAJA_BRAND_SUBTITLE = new BmsLocalizationManager.BmsLocalisableString("选歌界面", "Song select");
+        public static readonly LocalisableString RAJA_TOPBAR_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("曲库入口", "Library");
+        public static readonly LocalisableString RAJA_SOURCE_SECTION = new BmsLocalizationManager.BmsLocalisableString("入口 SOURCES", "SOURCES");
+        public static readonly LocalisableString RAJA_FILTER_KEYS = new BmsLocalizationManager.BmsLocalisableString("键数", "Keys");
+        public static readonly LocalisableString RAJA_FILTER_SORT = new BmsLocalizationManager.BmsLocalisableString("排序", "Sort");
+        public static readonly LocalisableString RAJA_FILTER_ANY = new BmsLocalizationManager.BmsLocalisableString("任意", "Any");
+        public static readonly LocalisableString RAJA_LIST_SETTINGS = new BmsLocalizationManager.BmsLocalisableString("当前列表设置", "List settings");
+        public static readonly LocalisableString RAJA_SETTING_KEY_FILTER = new BmsLocalizationManager.BmsLocalisableString("键数筛选", "Key filter");
+        public static readonly LocalisableString RAJA_SETTING_SORT_MODE = new BmsLocalizationManager.BmsLocalisableString("排序方式", "Sort mode");
+        public static readonly LocalisableString RAJA_SETTING_PAGE_SIZE = new BmsLocalizationManager.BmsLocalisableString("每页谱面", "Per page");
+        public static readonly LocalisableString RAJA_RECENT_BROWSE = new BmsLocalizationManager.BmsLocalisableString("最近浏览", "Recent");
+        public static readonly LocalisableString RAJA_CURRENT_FOCUS = new BmsLocalizationManager.BmsLocalisableString("当前焦点", "Focus");
+        public static readonly LocalisableString RAJA_FOCUS_LIST = new BmsLocalizationManager.BmsLocalisableString("浏览列表", "Browse list");
+        public static readonly LocalisableString RAJA_FOCUS_HINT = new BmsLocalizationManager.BmsLocalisableString("上下移动会即时更新右侧详情；Esc 逐层返回。", "Moving updates details; Esc goes back.");
+        public static readonly LocalisableString RAJA_KEYS_BROWSE = new BmsLocalizationManager.BmsLocalisableString("浏览", "Browse");
+        public static readonly LocalisableString RAJA_KEYS_OPEN = new BmsLocalizationManager.BmsLocalisableString("打开", "Open");
+        public static readonly LocalisableString RAJA_KEYS_BACK = new BmsLocalizationManager.BmsLocalisableString("返回", "Back");
+        public static readonly LocalisableString RAJA_KEYS_PLAY_OR_OPEN = new BmsLocalizationManager.BmsLocalisableString("游玩 / 打开", "Play / open");
+        public static readonly LocalisableString RAJA_PAGE_LABEL = new BmsLocalizationManager.BmsLocalisableString("PAGE", "PAGE");
+        public static readonly LocalisableString RAJA_PAGE_PREV = new BmsLocalizationManager.BmsLocalisableString("‹ 上一页", "‹ Prev");
+        public static readonly LocalisableString RAJA_PAGE_NEXT = new BmsLocalizationManager.BmsLocalisableString("下一页 ›", "Next ›");
+        public static readonly LocalisableString RAJA_STATS_NOTES = new BmsLocalizationManager.BmsLocalisableString("NOTES", "NOTES");
+        public static readonly LocalisableString RAJA_STATS_LEVEL = new BmsLocalizationManager.BmsLocalisableString("LEVEL", "LEVEL");
+        public static readonly LocalisableString RAJA_STATS_KEYS = new BmsLocalizationManager.BmsLocalisableString("KEYS", "KEYS");
+        public static readonly LocalisableString RAJA_DIFFICULTY_SELECT = new BmsLocalizationManager.BmsLocalisableString("难度选择", "Difficulties");
+        public static readonly LocalisableString RAJA_DOUBLE_CLICK_PLAY = new BmsLocalizationManager.BmsLocalisableString("双击游玩", "Double-click to play");
+        public static readonly LocalisableString RAJA_RECORD_LAMP = new BmsLocalizationManager.BmsLocalisableString("LAMP", "LAMP");
+        public static readonly LocalisableString RAJA_RECORD_BEST = new BmsLocalizationManager.BmsLocalisableString("BEST", "BEST");
+        public static readonly LocalisableString RAJA_RECORD_SOURCE = new BmsLocalizationManager.BmsLocalisableString("SOURCE", "SOURCE");
+        public static readonly LocalisableString RAJA_PLAY = new BmsLocalizationManager.BmsLocalisableString("开始游玩", "Play");
+        public static readonly LocalisableString RAJA_OPEN_DIRECTORY = new BmsLocalizationManager.BmsLocalisableString("打开目录", "Open folder");
+        public static readonly LocalisableString RAJA_PREVIEW = new BmsLocalizationManager.BmsLocalisableString("试听", "Preview");
+        public static readonly LocalisableString RAJA_PREVIEWING = new BmsLocalizationManager.BmsLocalisableString("试听中", "Previewing");
+        public static readonly LocalisableString RAJA_PREVIEW_PAUSED = new BmsLocalizationManager.BmsLocalisableString("试听已暂停", "Preview paused");
+        public static readonly LocalisableString RAJA_DIRECTORY_NO_PREVIEW = new BmsLocalizationManager.BmsLocalisableString("目录不提供试听", "No preview for folders");
+        public static readonly LocalisableString RAJA_CURRENT_ENTRY = new BmsLocalizationManager.BmsLocalisableString("当前入口", "Current entry");
+        public static readonly LocalisableString RAJA_CURRENT_SELECTION = new BmsLocalizationManager.BmsLocalisableString("CURRENT SELECTION", "CURRENT SELECTION");
+        public static readonly LocalisableString RAJA_NO_SELECTION = new BmsLocalizationManager.BmsLocalisableString("选择一个条目", "Select an item");
+        public static readonly LocalisableString RAJA_NO_SELECTION_HINT = new BmsLocalizationManager.BmsLocalisableString("当前筛选没有结果。", "No items match the current filter.");
+        public static readonly LocalisableString RAJA_NO_MATCH = new BmsLocalizationManager.BmsLocalisableString("没有匹配的条目", "No matching items");
+        public static readonly LocalisableString RAJA_SORT_TITLE = new BmsLocalizationManager.BmsLocalisableString("标题", "Title");
+        public static readonly LocalisableString RAJA_SORT_LEVEL = new BmsLocalizationManager.BmsLocalisableString("等级", "Level");
+        public static readonly LocalisableString RAJA_SORT_ARTIST = new BmsLocalizationManager.BmsLocalisableString("艺术家", "Artist");
+        public static readonly LocalisableString RAJA_SORT_FOLDER = new BmsLocalizationManager.BmsLocalisableString("文件夹", "Folder");
+        public static string Raja_SelectedIndex(int index) => new BmsLocalizationManager.BmsLocalisableString($"已选中第 {index} 项", $"Selected item {index}").ToString();
+        public static string Raja_ItemCount(int count) => new BmsLocalizationManager.BmsLocalisableString($"{count:N0} 个条目", $"{count:N0} items").ToString();
+        public static string Raja_SubtitleCount(int count, int page) => new BmsLocalizationManager.BmsLocalisableString($"{count:N0} 个条目 · 第 {page} 页", $"{count:N0} items · page {page}").ToString();
 
         public static readonly LocalisableString RAJA_ROOT_LIBRARY = new BmsLocalizationManager.BmsLocalisableString("曲库", "Library");
         public static readonly LocalisableString RAJA_ROOT_BACKBEAT = new BmsLocalizationManager.BmsLocalisableString("Backbeat 曲库", "Backbeat library");

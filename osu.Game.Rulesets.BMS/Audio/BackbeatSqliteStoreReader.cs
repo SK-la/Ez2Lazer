@@ -69,36 +69,20 @@ namespace osu.Game.Rulesets.BMS.Audio
         public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles()
         {
             var result = new List<BackbeatBundleEntry>();
-            const int page_size = 500;
-            int offset = 0;
+            using SqliteConnection connection = openConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = """
+                                  SELECT id, description, extension
+                                  FROM bundle
+                                  WHERE lower(extension) IN ('bms', 'bme', 'bml', 'pms')
+                                  ORDER BY COALESCE(description, ''), id;
+                                  """;
+            using SqliteDataReader reader = command.ExecuteReader();
 
-            while (true)
-            {
-                using SqliteConnection connection = openConnection();
-                using SqliteCommand command = connection.CreateCommand();
-                command.CommandText = """
-                                      SELECT id, description, extension
-                                      FROM bundle
-                                      WHERE lower(extension) IN ('bms', 'bme', 'bml', 'pms')
-                                      ORDER BY COALESCE(description, ''), id
-                                      LIMIT $limit OFFSET $offset;
-                                      """;
-                command.Parameters.AddWithValue("$limit", page_size);
-                command.Parameters.AddWithValue("$offset", offset);
-                using SqliteDataReader reader = command.ExecuteReader();
-                int count = 0;
+            while (reader.Read())
+                result.Add(new BackbeatBundleEntry(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
 
-                while (reader.Read())
-                {
-                    result.Add(new BackbeatBundleEntry(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
-                    count++;
-                }
-
-                if (count < page_size)
-                    return result;
-
-                offset += count;
-            }
+            return result;
         }
 
         public BackbeatBmsChart? TryOpenChart(string bundleId)

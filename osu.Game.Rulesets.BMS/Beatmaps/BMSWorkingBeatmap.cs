@@ -238,19 +238,96 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             string[] stems = { "stagefile", "stage", "bg", "backbmp", "back" };
             string[] extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
+            string? best = null;
+            int bestRank = int.MaxValue;
 
-            foreach (string stem in stems)
+            try
             {
-                foreach (string extension in extensions)
+                foreach (string path in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly))
                 {
-                    string[] files = Directory.GetFiles(folderPath, $"*{stem}*{extension}", SearchOption.TopDirectoryOnly);
+                    string fileName = Path.GetFileName(path);
+                    string extension = Path.GetExtension(fileName);
+                    int extensionIndex = Array.FindIndex(extensions, candidate => candidate.Equals(extension, StringComparison.OrdinalIgnoreCase));
 
-                    if (files.Length > 0)
-                        return Path.GetFileName(files[0]);
+                    if (extensionIndex < 0)
+                        continue;
+
+                    string stem = Path.GetFileNameWithoutExtension(fileName);
+                    int stemIndex = Array.FindIndex(stems, candidate => stem.Contains(candidate, StringComparison.OrdinalIgnoreCase));
+
+                    if (stemIndex < 0)
+                        continue;
+
+                    int rank = stemIndex * extensions.Length + extensionIndex;
+
+                    if (rank < bestRank || (rank == bestRank && string.CompareOrdinal(fileName, best) < 0))
+                    {
+                        bestRank = rank;
+                        best = fileName;
+                    }
                 }
             }
+            catch
+            {
+                return best;
+            }
 
-            return null;
+            return best;
+        }
+
+        /// <summary>
+        /// Reads only the stage/back background header from a chart stream, without decoding notes or building the beatmap.
+        /// </summary>
+        public static string? ReadBackgroundFile(Stream chartStream)
+        {
+            using var reader = new LineBufferedReader(chartStream);
+            return ReadBackgroundFile(BmsChartTextEncoding.ReadLines(reader));
+        }
+
+        private static string? ReadBackgroundFile(IEnumerable<string> lines)
+        {
+            string stageFile = string.Empty;
+
+            foreach (string rawLine in lines)
+            {
+                string line = rawLine.Trim();
+
+                if (line.Length == 0 || line.StartsWith('*') || !line.StartsWith('#'))
+                    continue;
+
+                int spaceIndex = line.IndexOfAny(new[] { ' ', '\t' }, 1);
+
+                if (spaceIndex <= 1)
+                    continue;
+
+                string header = line.Substring(1, spaceIndex - 1).Trim();
+                string value = line.Substring(spaceIndex + 1).Trim();
+
+                if (header.Equals("STAGEFILE", StringComparison.OrdinalIgnoreCase))
+                    stageFile = value;
+                else if (header.Equals("BACKBMP", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(stageFile))
+                    stageFile = value;
+            }
+
+            return string.IsNullOrEmpty(stageFile) ? null : stageFile;
+        }
+
+        private string? readChartBackgroundFile()
+        {
+            try
+            {
+                using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
+                string? backgroundFile = ReadBackgroundFile(stream);
+
+                if (!string.IsNullOrEmpty(backgroundFile))
+                    BeatmapInfo.Metadata.BackgroundFile = backgroundFile;
+
+                return backgroundFile;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private string? resolveBackgroundFile(string? declaredFile)
@@ -312,10 +389,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (resourceProvider != null)
             {
                 if (string.IsNullOrEmpty(backgroundFile))
-                {
-                    _ = GetBeatmap();
-                    backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
-                }
+                    backgroundFile = readChartBackgroundFile();
 
                 if (string.IsNullOrWhiteSpace(backgroundFile))
                     return null;
@@ -326,11 +400,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (localBackgroundStore == null)
                 return null;
 
-            // GetBackground may run before chart metadata has been parsed.
-            {
-                _ = GetBeatmap();
-                backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
-            }
+            // GetBackground may run before chart metadata has been parsed; only the header matters here.
+            if (string.IsNullOrEmpty(backgroundFile))
+                backgroundFile = readChartBackgroundFile();
 
             backgroundFile = resolveBackgroundFile(backgroundFile);
 
