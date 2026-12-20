@@ -90,18 +90,65 @@ namespace osu.Game.Tests.NonVisual
         {
             var firstReplay = new Mock<IEzReplaySession>();
             var secondReplay = new Mock<IEzReplaySession>();
-            var firstLoader = new CountingLoader(firstReplay.Object);
-            var secondLoader = new CountingLoader(secondReplay.Object);
+            var firstLoader = new GateLoader(firstReplay.Object);
+            var secondLoader = new GateLoader(secondReplay.Object);
             var score = TestResources.CreateTestScoreInfo();
             score.HitEvents.Clear();
 
             var firstTask = firstLoader.LoadAsync(score, true, CancellationToken.None);
-            var secondTask = secondLoader.LoadAsync(score, true, CancellationToken.None);
+            await firstLoader.Started.Task.WaitAsync(CancellationToken.None);
+            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
 
-            await Task.WhenAll(firstTask, secondTask);
+            var secondTask = secondLoader.LoadAsync(score, true, CancellationToken.None);
+            await secondLoader.Started.Task.WaitAsync(CancellationToken.None);
 
             Assert.That(firstLoader.PlayableBeatmapLoads, Is.EqualTo(1));
             Assert.That(secondLoader.PlayableBeatmapLoads, Is.EqualTo(1));
+            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(2));
+            Assert.That(firstTask.IsCompleted, Is.False);
+            Assert.That(secondTask.IsCompleted, Is.False);
+
+            firstLoader.Release.TrySetResult();
+            secondLoader.Release.TrySetResult();
+
+            await Task.WhenAll(firstTask, secondTask);
+
+            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
+        }
+
+        [Test]
+        public async Task TestNewWaiterAfterCancelStartsFreshLoad()
+        {
+            var loader = new GateLoader();
+            var score = TestResources.CreateTestScoreInfo();
+            score.HitEvents.Clear();
+            using var firstCancellation = new CancellationTokenSource();
+
+            var firstLoad = loader.LoadAsync(score, true, firstCancellation.Token);
+            await loader.Started.Task.WaitAsync(CancellationToken.None);
+            Assert.That(loader.PlayableBeatmapLoads, Is.EqualTo(1));
+
+            firstCancellation.Cancel();
+
+            try
+            {
+                await firstLoad;
+                Assert.Fail("Expected the first waiter to cancel.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            await waitUntil(() => EzResultsV2ScoreDataLoader.InflightLoadCount == 0);
+
+            var secondLoad = loader.LoadAsync(score, true, CancellationToken.None);
+            await waitUntil(() => loader.PlayableBeatmapLoads == 2);
+            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
+
+            loader.Release.TrySetResult();
+            var snapshot = await secondLoad;
+
+            Assert.That(snapshot, Is.Not.Null);
             Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
         }
 
@@ -132,6 +179,26 @@ namespace osu.Game.Tests.NonVisual
                 Interlocked.Increment(ref PlayableBeatmapLoads);
                 cancellationToken.ThrowIfCancellationRequested();
                 return Task.FromResult<IBeatmap?>(null);
+            }
+        }
+
+        private class GateLoader : EzResultsV2ScoreDataLoader
+        {
+            public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            public int PlayableBeatmapLoads;
+
+            public GateLoader(IEzReplaySession? replaySession = null)
+                : base(null, null, replaySession, true)
+            {
+            }
+
+            internal override async Task<IBeatmap?> LoadPlayableBeatmapAsync(ScoreInfo score, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref PlayableBeatmapLoads);
+                Started.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return null;
             }
         }
 
