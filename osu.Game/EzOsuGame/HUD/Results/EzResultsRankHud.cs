@@ -9,8 +9,11 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
-using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Imaging;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
@@ -33,6 +36,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public const float CANVAS_SIZE = 780f;
         public const float SUN_RADIUS = 85f;
         public const float SUN_CLIP_RADIUS = 89f;
+        public const int ORBIT_TEXTURE_SIZE = 1560;
         public const double ORBIT_CYCLE_DURATION = 48000;
         public const double ORBIT_REASSIGN_DURATION = 480;
         public const int ORBIT_COUNT = 6;
@@ -115,6 +119,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
         internal Color4 SunLetterColour => sun.LetterColour;
 
         internal Color4 SunBodyColour => sun.BodyColour;
+
+        internal bool UsesAntialiasedOrbitTextures => backOrbits.HasTexture && frontOrbits.HasTexture;
 
         public EzResultsRankHud()
         {
@@ -275,16 +281,25 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         internal bool FrontOrbitsClearSun()
         {
-            foreach (var path in frontOrbits.Paths)
+            const int samples = 180;
+
+            for (int orbit = 0; orbit < ORBIT_SPECS.Length; orbit++)
             {
-                foreach (var vertex in path.Vertices)
+                var spec = ORBIT_SPECS[orbit];
+
+                for (int i = 0; i <= samples; i++)
                 {
-                    if (Vector2.Distance(path.Position + vertex, canvas_centre) < SUN_CLIP_RADIUS - 0.75f)
+                    var point = PointOnOrbit(spec, i / (float)samples * MathF.PI * 2f);
+
+                    if (point.Y < canvas_centre.Y)
+                        continue;
+
+                    if (Vector2.Distance(point, canvas_centre) < SUN_CLIP_RADIUS - 0.75f)
                         return false;
                 }
             }
 
-            return frontOrbits.Paths.Count > 0;
+            return frontOrbits.HasTexture;
         }
 
         internal bool PlanetsClearSun()
@@ -344,6 +359,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
             float cos = MathF.Cos(MathHelper.DegreesToRadians(spec.RotationDegrees));
             float sin = MathF.Sin(MathHelper.DegreesToRadians(spec.RotationDegrees));
             return pointOnOrbit(spec.RadiusX, spec.RadiusY, cos, sin, theta);
+        }
+
+        internal static float OrbitSignedDistance(OrbitSpec spec, Vector2 point)
+        {
+            float rotation = MathHelper.DegreesToRadians(spec.RotationDegrees);
+            return orbitSignedDistance(spec, MathF.Cos(rotation), MathF.Sin(rotation), point);
         }
 
         internal static float EllipseResidual(OrbitSpec spec, Vector2 point)
@@ -427,14 +448,35 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private static Vector2 pointOnOrbit(in OrbitMath math, OrbitSpec spec, float theta)
             => pointOnOrbit(spec.RadiusX, spec.RadiusY, math.Cos, math.Sin, theta);
 
+        private static float orbitSignedDistance(OrbitSpec spec, float cos, float sin, Vector2 point)
+        {
+            float dx = point.X - canvas_centre.X;
+            float dy = point.Y - canvas_centre.Y;
+            float localX = dx * cos + dy * sin;
+            float localY = -dx * sin + dy * cos;
+            float radiusX = spec.RadiusX;
+            float radiusY = spec.RadiusY;
+            float nx = localX / radiusX;
+            float ny = localY / radiusY;
+            float k1 = MathF.Sqrt(nx * nx + ny * ny);
+            float gx = localX / (radiusX * radiusX);
+            float gy = localY / (radiusY * radiusY);
+            float k2 = MathF.Sqrt(gx * gx + gy * gy);
+
+            if (k2 < 1e-6f)
+                return -MathF.Min(radiusX, radiusY);
+
+            return k1 * (k1 - 1f) / k2;
+        }
+
         private readonly record struct OrbitMath(float Cos, float Sin, float RestTheta);
 
         private partial class OrbitLayer : CompositeDrawable
         {
             private readonly bool front;
-            private readonly List<SmoothPath> paths = [];
+            private Texture? texture;
 
-            public IReadOnlyList<SmoothPath> Paths => paths;
+            public bool HasTexture => texture != null;
 
             public OrbitLayer(bool front)
             {
@@ -443,74 +485,136 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             [BackgroundDependencyLoader]
-            private void load()
+            private void load(IRenderer renderer)
             {
+                texture = createOrbitTexture(renderer, front);
+                InternalChild = new Sprite
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Texture = texture,
+                };
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+
+                if (isDisposing)
+                    texture?.Dispose();
+            }
+
+            private static Texture createOrbitTexture(IRenderer renderer, bool front)
+            {
+                const float texture_scale = ORBIT_TEXTURE_SIZE / CANVAS_SIZE;
+                const float pixel_size = 1f / texture_scale;
+                const float aa = pixel_size * 0.85f;
+
+                var image = new RgbaImage(ORBIT_TEXTURE_SIZE, ORBIT_TEXTURE_SIZE);
+                var pixels = image.PixelSpan;
+
                 for (int i = 0; i < ORBIT_SPECS.Length; i++)
                 {
                     var spec = ORBIT_SPECS[i];
+                    float rotation = MathHelper.DegreesToRadians(spec.RotationDegrees);
+                    float cos = MathF.Cos(rotation);
+                    float sin = MathF.Sin(rotation);
+                    float extentX = MathF.Sqrt(square(spec.RadiusX * cos) + square(spec.RadiusY * sin));
+                    float extentY = MathF.Sqrt(square(spec.RadiusX * sin) + square(spec.RadiusY * cos));
+                    float pad = (front ? 0.48f : 1.6f) + 2f;
 
-                    if (!front)
+                    int minX = Math.Clamp((int)MathF.Floor((canvas_centre.X - extentX - pad) * texture_scale), 0, ORBIT_TEXTURE_SIZE - 1);
+                    int maxX = Math.Clamp((int)MathF.Ceiling((canvas_centre.X + extentX + pad) * texture_scale), 0, ORBIT_TEXTURE_SIZE - 1);
+                    int minY = Math.Clamp((int)MathF.Floor((canvas_centre.Y - extentY - pad) * texture_scale), 0, ORBIT_TEXTURE_SIZE - 1);
+                    int maxY = Math.Clamp((int)MathF.Ceiling((canvas_centre.Y + extentY + pad) * texture_scale), 0, ORBIT_TEXTURE_SIZE - 1);
+
+                    if (front)
+                        minY = Math.Max(minY, (int)MathF.Floor((canvas_centre.Y - pad) * texture_scale));
+                    else
+                        maxY = Math.Min(maxY, (int)MathF.Ceiling((canvas_centre.Y + pad) * texture_scale));
+
+                    for (int y = minY; y <= maxY; y++)
                     {
-                        foreach (var segment in sampleOrbitSegments(spec, frontHalf: false, clipSun: false))
+                        float canvasY = (y + 0.5f) / texture_scale;
+                        float halfMask = front
+                            ? smoothstep(canvas_centre.Y - aa, canvas_centre.Y + aa, canvasY)
+                            : 1f - smoothstep(canvas_centre.Y - aa, canvas_centre.Y + aa, canvasY);
+
+                        if (halfMask <= 0)
+                            continue;
+
+                        for (int x = minX; x <= maxX; x++)
                         {
-                            addPath(segment, Color4Extensions.FromHex("6288A8").Opacity(0.18f), 1.6f);
-                            addPath(segment, Color4Extensions.FromHex("9CBAD4").Opacity(0.42f), 0.45f);
+                            float canvasX = (x + 0.5f) / texture_scale;
+                            var point = new Vector2(canvasX, canvasY);
+                            float sunMask = 1f;
+
+                            if (front)
+                            {
+                                float sunDistance = Vector2.Distance(point, canvas_centre);
+                                sunMask = smoothstep(SUN_CLIP_RADIUS - aa, SUN_CLIP_RADIUS + aa, sunDistance);
+
+                                if (sunMask <= 0)
+                                    continue;
+                            }
+
+                            float signedDistance = orbitSignedDistance(spec, cos, sin, point);
+                            int index = y * ORBIT_TEXTURE_SIZE + x;
+
+                            if (front)
+                            {
+                                blendStroke(ref pixels[index], signedDistance, 0.48f, Color4Extensions.FromHex("DDF3FF"), 0.55f, halfMask * sunMask, aa);
+                            }
+                            else
+                            {
+                                blendStroke(ref pixels[index], signedDistance, 1.6f, Color4Extensions.FromHex("6288A8"), 0.18f, halfMask, aa);
+                                blendStroke(ref pixels[index], signedDistance, 0.45f, Color4Extensions.FromHex("9CBAD4"), 0.42f, halfMask, aa);
+                            }
                         }
                     }
-                    else
-                    {
-                        foreach (var segment in sampleOrbitSegments(spec, frontHalf: true, clipSun: true))
-                            addPath(segment, Color4Extensions.FromHex("DDF3FF").Opacity(0.55f), 0.48f);
-                    }
                 }
+
+                var created = renderer.CreateTexture(ORBIT_TEXTURE_SIZE, ORBIT_TEXTURE_SIZE, false, TextureFilteringMode.Linear);
+                created.SetData(new TextureUpload(image));
+                return created;
             }
 
-            private void addPath(Vector2[] vertices, Color4 colour, float radius)
+            private static void blendStroke(ref Rgba32 pixel, float signedDistance, float halfWidth, Color4 colour, float opacity, float mask, float aa)
             {
-                if (vertices.Length < 2)
+                float coverage = 1f - smoothstep(-aa, aa, MathF.Abs(signedDistance) - halfWidth);
+                float alpha = coverage * opacity * mask;
+
+                if (alpha <= 0)
                     return;
 
-                var path = new SmoothPath
-                {
-                    PathRadius = radius,
-                    Colour = colour,
-                    Vertices = vertices,
-                };
+                float sourceAlpha = alpha;
+                float destAlpha = pixel.A / 255f;
+                float outAlpha = sourceAlpha + destAlpha * (1f - sourceAlpha);
 
-                paths.Add(path);
-                AddInternal(path);
+                if (outAlpha <= 0)
+                    return;
+
+                float sourceR = colour.R;
+                float sourceG = colour.G;
+                float sourceB = colour.B;
+                float destR = pixel.R / 255f;
+                float destG = pixel.G / 255f;
+                float destB = pixel.B / 255f;
+
+                pixel.R = toByte((sourceR * sourceAlpha + destR * destAlpha * (1f - sourceAlpha)) / outAlpha);
+                pixel.G = toByte((sourceG * sourceAlpha + destG * destAlpha * (1f - sourceAlpha)) / outAlpha);
+                pixel.B = toByte((sourceB * sourceAlpha + destB * destAlpha * (1f - sourceAlpha)) / outAlpha);
+                pixel.A = toByte(outAlpha);
             }
 
-            private static List<Vector2[]> sampleOrbitSegments(OrbitSpec spec, bool frontHalf, bool clipSun)
+            private static float smoothstep(float edge0, float edge1, float value)
             {
-                var segments = new List<Vector2[]>();
-                var current = new List<Vector2>();
-                const int samples = 180;
-
-                for (int i = 0; i <= samples; i++)
-                {
-                    var point = PointOnOrbit(spec, i / (float)samples * MathF.PI * 2f);
-                    bool inHalf = frontHalf ? point.Y >= canvas_centre.Y - 0.01f : point.Y <= canvas_centre.Y + 0.01f;
-                    bool visible = inHalf && (!clipSun || Vector2.Distance(point, canvas_centre) >= SUN_CLIP_RADIUS);
-
-                    if (visible)
-                    {
-                        current.Add(point);
-                    }
-                    else if (current.Count > 0)
-                    {
-                        if (current.Count >= 2)
-                            segments.Add([.. current]);
-
-                        current.Clear();
-                    }
-                }
-
-                if (current.Count >= 2)
-                    segments.Add([.. current]);
-
-                return segments;
+                float t = Math.Clamp((value - edge0) / (edge1 - edge0), 0f, 1f);
+                return t * t * (3f - 2f * t);
             }
+
+            private static float square(float value) => value * value;
+
+            private static byte toByte(float value) => (byte)Math.Clamp((int)MathF.Round(value * 255f), 0, 255);
         }
 
         private partial class SunCore : CompositeDrawable

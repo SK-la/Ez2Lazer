@@ -37,11 +37,13 @@ namespace osu.Game.Tests.NonVisual
                     float theta = sample / 16f * MathF.PI * 2f;
                     var point = EzResultsRankHud.PointOnOrbit(spec, theta);
                     Assert.That(EzResultsRankHud.EllipseResidual(spec, point), Is.LessThan(0.05f));
+                    Assert.That(MathF.Abs(EzResultsRankHud.OrbitSignedDistance(spec, point)), Is.LessThan(0.05f));
                     Assert.That(Vector2.Distance(point, new Vector2(EzResultsRankHud.CANVAS_SIZE / 2f)), Is.GreaterThanOrEqualTo(EzResultsRankHud.SUN_CLIP_RADIUS - 0.01f));
                 }
             }
 
             Assert.That(EzResultsRankHud.ORBIT_SPECS[^1].RadiusX, Is.LessThanOrEqualTo(280f));
+            Assert.That(EzResultsRankHud.ORBIT_TEXTURE_SIZE, Is.EqualTo(1560));
         }
 
         [Test]

@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Lines;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
@@ -54,11 +55,15 @@ namespace osu.Game.Tests.Visual.Edit
             AddAssert("hud is square", () => Precision.AlmostEquals(hud.Width, hud.Height) && Precision.AlmostEquals(hud.Width, EzResultsRankHud.CANVAS_SIZE));
             AddAssert("dark core only", () => sameColour(hud.SunBodyColour, Color4Extensions.FromHex("11141B")));
             AddAssert("six orbits after dropping silver pair", () => EzResultsRankHud.ORBIT_SPECS.Length == EzResultsRankHud.ORBIT_COUNT && EzResultsRankHud.ORBIT_COUNT == 6);
+            AddAssert("orbits use antialiased textures", () => hud.UsesAntialiasedOrbitTextures && !hud.ChildrenOfType<SmoothPath>().Any() && !hud.ChildrenOfType<Path>().Any());
             AddAssert("front orbits stay outside sun", () => hud.FrontOrbitsClearSun());
             AddAssert("planets stay outside sun", () => hud.PlanetsClearSun());
             AddAssert("planets stay on 2.5D orbits", () => hud.VisiblePlanetsOnOrbits());
             AddAssert("outermost orbit is tightened", () => EzResultsRankHud.ORBIT_SPECS[^1].RadiusX <= 280f);
             AddAssert("orbit radii increase outward", orbitRadiiIncrease);
+            AddStep("scale hud down", () => hud.Scale = new osuTK.Vector2(0.72f));
+            AddAssert("scaled orbits stay textured", () => hud.UsesAntialiasedOrbitTextures && hud.FrontOrbitsClearSun() && hud.VisiblePlanetsOnOrbits());
+            AddStep("restore hud scale", () => hud.Scale = osuTK.Vector2.One);
             AddAssert("gold ranks exclude silver", goldRanksVisible);
             AddAssert("rank letters use osu colours", rankLettersUseOsuColours);
 
@@ -69,6 +74,7 @@ namespace osu.Game.Tests.Visual.Edit
                 AddUntilStep("orbit reassignment settled", () => hud.PlanetOrbitIndices.Count == EzResultsRankHud.ORBIT_COUNT && hud.VisiblePlanetsOnOrbits());
                 AddAssert($"six planets exclude {rank}", () => hud.PlanetOrbitIndices.Count == 6 && !hud.PlanetOrbitIndices.ContainsKey(rank));
                 AddAssert($"orbit distance follows {rank}", () => orbitsFollowRankDistance(rank, silver: false));
+                AddAssert("orbits use antialiased textures", () => hud.UsesAntialiasedOrbitTextures && !hud.ChildrenOfType<SmoothPath>().Any());
                 AddAssert("front orbits stay outside sun", () => hud.FrontOrbitsClearSun());
                 AddAssert("planets stay outside sun", () => hud.PlanetsClearSun());
                 AddAssert("planets stay on 2.5D orbits", () => hud.VisiblePlanetsOnOrbits());
