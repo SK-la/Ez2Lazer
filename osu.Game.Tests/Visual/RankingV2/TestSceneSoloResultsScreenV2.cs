@@ -4,7 +4,9 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
@@ -16,12 +18,15 @@ using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Footer;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
+using osuTK;
 using Realms;
 
 namespace osu.Game.Tests.Visual.RankingV2
@@ -131,6 +136,42 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("overview is restored", () =>
                 ezResults.SelectedEzPage.Value == 0
                 && ((IResultsScreenV2)ezResults).ActiveExtendedView.Value == null);
+            AddAssert("v1 footer buttons restored", () =>
+                ScreenFooter.ChildrenOfType<ReplayDownloadButton>().Any()
+                && !ScreenFooter.ChildrenOfType<ResultsScreenFooterButton>().Any());
+            AddAssert("background dim covers results and footer strip", () =>
+            {
+                var dim = ezResults.ChildrenOfType<Box>().SingleOrDefault(box => box.Name == "EzResultsV2BackgroundDim");
+                return dim != null
+                       && dim.Alpha >= 0.4f
+                       && dim.DrawHeight + 1f >= ezResults.DrawHeight + ScreenFooter.HEIGHT
+                       && dim.ScreenSpaceDrawQuad.AABBFloat.Bottom + 1f >= ScreenFooter.ScreenSpaceDrawQuad.AABBFloat.Bottom;
+            });
+        }
+
+        [Test]
+        public void TestEzV2SkinEditorKeepsFooterVisible()
+        {
+            EzSoloResultsScreenV2 ezResults = null!;
+            SkinEditorOverlay skinEditor = null!;
+
+            AddStep("load Ez V2 results", () =>
+            {
+                skins.CurrentSkinInfo.SetDefault();
+                LoadScreen(ezResults = new EzSoloResultsScreenV2(createTestScore())
+                {
+                    CanRetry = true,
+                    AllowWatchingReplay = true,
+                    IsLocalPlay = true,
+                });
+                ((Container)ScalingContainer.Parent!).Add(skinEditor = new SkinEditorOverlay(ScalingContainer));
+                skinEditor.SetTarget(ezResults);
+            });
+            AddUntilStep("footer leased", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
+            AddStep("open skin editor", () => skinEditor.State.Value = Visibility.Visible);
+            AddUntilStep("footer stays visible in editor", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
+            AddStep("close skin editor", () => skinEditor.State.Value = Visibility.Hidden);
+            AddUntilStep("footer stays visible after exit", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
         }
 
         [Test]
@@ -153,6 +194,12 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             AddStep("scroll to more statistics", () => soloResults.SetExtendedView(ExtendedResultsView.MoreStatistics));
             AddUntilStep("watch replay button present and enabled", () => this.ChildrenOfType<ShearedButtonWithIcon>().Any(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText && b.Enabled.Value));
+            AddAssert("watch replay matches footer button height", () =>
+            {
+                var button = this.ChildrenOfType<ShearedButtonWithIcon>().Single(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
+                return Precision.AlmostEquals(button.DrawHeight, ScreenFooterButton.HEIGHT)
+                       && button.Shear == Vector2.Zero;
+            });
 
             AddStep("scroll back up", () => soloResults.SetExtendedView(null));
             AddAssert("legacy watch replay button visible", () => soloResults.ChildrenOfType<LegacyRankingWatchReplayButton>().Single().Alpha, () => Is.EqualTo(1));

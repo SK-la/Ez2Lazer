@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -8,13 +10,16 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.HUD.Results;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
 using osu.Game.Screens.RankingV2.Argon;
+using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osuTK;
 
@@ -50,19 +55,51 @@ namespace osu.Game.Tests.Visual.RankingV2
         [Test]
         public void TestHomePageFitsSixteenByNine()
         {
-            AddStep("layout 1280x720", () => showHomePage(new Vector2(1280, 670)));
+            AddStep("layout 1280x720", () => showHomePage(new Vector2(1280, 720)));
             AddUntilStep("home page loaded", homePageReady);
             AddAssert("five home components", homePageHasFiveComponents);
             AddAssert("rank hud is square", rankHudIsSquare);
             AddAssert("components stay inside page", componentsStayInsidePage);
             AddAssert("corners clear centre hud", cornersClearCentreHud);
 
-            AddStep("layout 1920x1080", () => showHomePage(new Vector2(1920, 1030)));
+            AddStep("layout 1920x1080", () => showHomePage(new Vector2(1920, 1080)));
             AddUntilStep("home page loaded", homePageReady);
             AddAssert("five home components", homePageHasFiveComponents);
             AddAssert("rank hud is square", rankHudIsSquare);
             AddAssert("components stay inside page", componentsStayInsidePage);
             AddAssert("corners clear centre hud", cornersClearCentreHud);
+        }
+
+        [Test]
+        public void TestPageHeightMatchesScrollHost()
+        {
+            AddStep("host dummy results pages", () =>
+            {
+                string path = Path.Combine(Path.GetTempPath(), "ez-results-gap-" + Guid.NewGuid().ToString("N"));
+                var store = new EzConfigLayoutStore(new NativeStorage(path));
+                var saved = new SkinLayoutInfo();
+                saved.Update(null, new[]
+                {
+                    new SerialisedDrawableInfo(new EzResultsV2Page()),
+                    new SerialisedDrawableInfo(new EzResultsV2Page()),
+                });
+                store.Save(EzLayoutFiles.RESULTS, saved, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
+
+                var layout = new EzLayoutContainer(store, EzLayoutFiles.RESULTS, null);
+                Child = new EzResultsV2ScrollContainer(layout, new Bindable<int>(), new Bindable<bool>(true), EzResultsPageDirection.Vertical)
+                {
+                    RelativeSizeAxes = Axes.Both,
+                };
+            });
+            AddUntilStep("page height matches host", () =>
+            {
+                var scroll = this.ChildrenOfType<EzResultsV2ScrollContainer>().SingleOrDefault();
+                var page = this.ChildrenOfType<EzResultsV2Page>().FirstOrDefault();
+                return scroll != null
+                       && page != null
+                       && page.DrawHeight > 0
+                       && Precision.AlmostEquals(page.DrawHeight, scroll.DrawHeight);
+            });
         }
 
         private void showHomePage(Vector2 size)
