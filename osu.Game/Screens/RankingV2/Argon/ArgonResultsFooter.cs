@@ -10,6 +10,8 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Edit;
+using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.Graphics;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Footer;
@@ -62,7 +64,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         {
             base.LoadComplete();
 
-            if (isAttachedToResultsScreen())
+            if (isLiveResultsFooter())
             {
                 if (results != null)
                     acquireLease(results.FooterContent, results.CreateFooterContent());
@@ -86,9 +88,18 @@ namespace osu.Game.Screens.RankingV2.Argon
             }
         }
 
+        private bool isLiveResultsFooter()
+            => !isSkinEditorPreviewInstance() && isAttachedToResultsScreen();
+
         private bool isAttachedToResultsScreen()
             => this.FindClosestParent<SoloResultsScreenV2>() != null
                || this.FindClosestParent<ResultsScreen>() != null;
+
+        private bool isSkinEditorPreviewInstance()
+            => this.FindClosestParent<SkinEditor>() != null
+               || this.FindClosestParent<SkinComponentToolbox>() != null
+               || this.FindClosestParent<EzSkinEditorScreen>() != null
+               || this.FindClosestParent<EzSkinEditorComponentLibrarySection>() != null;
 
         private void acquireLease(Bindable<ScreenFooterContent?> footerContent, ScreenFooterContent content)
         {
