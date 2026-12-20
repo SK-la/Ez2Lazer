@@ -15,10 +15,11 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
-using osu.Game.EzOsuGame.Layout;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -33,6 +34,7 @@ using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
+using osuTK;
 
 namespace osu.Game.Screens.RankingV2
 {
@@ -377,34 +379,41 @@ namespace osu.Game.Screens.RankingV2
 
         Bindable<ScreenFooterContent?> IResultsScreenV2.FooterContent => FooterContent;
 
-        public ScreenFooterContent CreateFooterContent()
+        public virtual ScreenFooterContent CreateFooterContent()
         {
             return ScreenFooterContent.Argon(
                 leftButtons: () => CreateLeftButtons(colours),
                 rightButtons: createRightButtons);
         }
 
-        public static IEnumerable<ScreenFooterButton> CreateLeftButtons(OsuColour colours) =>
-        [
-            new ResultsScreenFooterButton(ExtendedResultsView.Ranking)
-            {
-                Icon = OsuIcon.Ranking,
-                Text = ResultsScreenStrings.RankingFooterButtonText,
-                AccentColour = colours.Green1, // to match web ranking pages
-            },
-            new ResultsScreenFooterButton(ExtendedResultsView.MoreStatistics)
-            {
-                Icon = OsuIcon.Information,
-                Text = ResultsScreenStrings.MoreStatisticsFooterButtonText,
-                AccentColour = colours.Blue1, // to match web score pages
-            },
-            new ResultsScreenFooterButton(ExtendedResultsView.Catalogue)
-            {
-                Icon = OsuIcon.Folder,
-                Text = ResultsScreenStrings.CatalogueFooterButtonText,
-                AccentColour = colours.Blue1, // to match web beatmap pages
-            },
-        ];
+        public static IEnumerable<ScreenFooterButton> CreateLeftButtons(OsuColour colours)
+        {
+            _ = colours;
+
+            // TODO: 待上游完善 Ranking、MoreStatistics、Catalogue 后再评估启用。
+            // return
+            // [
+            //     new ResultsScreenFooterButton(ExtendedResultsView.Ranking)
+            //     {
+            //         Icon = OsuIcon.Ranking,
+            //         Text = ResultsScreenStrings.RankingFooterButtonText,
+            //         AccentColour = colours.Green1,
+            //     },
+            //     new ResultsScreenFooterButton(ExtendedResultsView.MoreStatistics)
+            //     {
+            //         Icon = OsuIcon.Information,
+            //         Text = ResultsScreenStrings.MoreStatisticsFooterButtonText,
+            //         AccentColour = colours.Blue1,
+            //     },
+            //     new ResultsScreenFooterButton(ExtendedResultsView.Catalogue)
+            //     {
+            //         Icon = OsuIcon.Folder,
+            //         Text = ResultsScreenStrings.CatalogueFooterButtonText,
+            //         AccentColour = colours.Blue1,
+            //     },
+            // ];
+            return [];
+        }
 
         private IEnumerable<ShearedButton> createRightButtons()
         {
@@ -436,8 +445,11 @@ namespace osu.Game.Screens.RankingV2
             public FooterButtonWatchReplay()
             {
                 Width = 150;
+                Height = ScreenFooterButton.HEIGHT;
                 Text = ResultsScreenStrings.WatchReplayFooterButtonText;
                 Icon = OsuIcon.Reel;
+                Shear = Vector2.Zero;
+                ApplyCornerRadius(EzUIStyleV1.CORNER_RADIUS_FOOTER);
             }
 
             [BackgroundDependencyLoader]
