@@ -131,8 +131,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
         public Bindable<ProcessingAlgorithm> Algorithm { get; } = new Bindable<ProcessingAlgorithm>(ProcessingAlgorithm.Generate);
 
         /// <summary>
-        /// Maximum bombs that can be placed in one row, from 0 to 5 (default 1). Zero disables bomb placement.
-        /// TODO: Consider a separate option for filling an entire row with bombs.
+        /// Maximum bombs that can be placed in one row. Zero disables bomb placement.
         /// </summary>
         [SettingSource(typeof(BombDropStrings), nameof(BombDropStrings.MAX_PER_ROW_LABEL), nameof(BombDropStrings.MAX_PER_ROW_DESCRIPTION), SettingControlType = typeof(SettingsSlider<int>))]
         public BindableNumber<int> MaxBombsPerRow { get; } = new BindableInt(1)
@@ -143,7 +142,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
         };
 
         /// <summary>
-        /// Modulates the chance that a row is processed, from 0 to 10 (default 5).
+        /// Modulates the chance that a row is processed.
         /// </summary>
         [SettingSource(typeof(BombDropStrings), nameof(BombDropStrings.RANDOM_INTENSITY_LABEL), nameof(BombDropStrings.RANDOM_INTENSITY_DESCRIPTION), SettingControlType = typeof(SettingsSlider<int>))]
         public BindableNumber<int> RandomIntensity { get; } = new BindableInt(3)
