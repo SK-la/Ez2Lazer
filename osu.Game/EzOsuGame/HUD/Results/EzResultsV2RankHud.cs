@@ -66,6 +66,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private static readonly Color4 dark_body = Color4Extensions.FromHex("11141B");
         private static readonly Color4 dark_label = Color4Extensions.FromHex("F1F2F5");
         private static readonly Vector2 canvas_centre = new Vector2(CANVAS_SIZE / 2f);
+        private static readonly Dictionary<ScoreRank, DriftKey[]> drift_key_cache = createDriftKeyCache();
 
         public bool UsesFixedAnchor { get; set; }
 
@@ -427,7 +428,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             public readonly ScoreRank Rank;
 
             private Vector2 restPosition;
+            private Vector2 restMoveFrom;
             private Vector2 driftOffset;
+            private double restMoveStart = double.NegativeInfinity;
 
             public PlanetBadge(ScoreRank rank)
             {
@@ -487,28 +490,52 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             public void MoveToOrbit(OrbitSpec spec, bool animated)
             {
-                restPosition = EzResultsV2RankHud.restPosition(spec);
+                var nextRest = EzResultsV2RankHud.restPosition(spec);
                 Show();
-
-                var target = KeepOutsideSun(restPosition + driftOffset, DrawWidth / 2f);
+                ClearTransforms();
 
                 if (animated)
-                    this.MoveTo(target, ORBIT_REASSIGN_DURATION, Easing.OutQuint);
+                {
+                    restMoveFrom = currentRest();
+                    restPosition = nextRest;
+                    restMoveStart = Clock.CurrentTime;
+                }
                 else
-                    Position = target;
+                {
+                    restPosition = nextRest;
+                    restMoveStart = double.NegativeInfinity;
+                    Position = KeepOutsideSun(restPosition + driftOffset, DrawWidth / 2f);
+                }
             }
 
             public void HidePlanet()
             {
+                restMoveStart = double.NegativeInfinity;
+                ClearTransforms();
                 Hide();
             }
 
             public void ApplyDrift(double cycleTime)
             {
                 driftOffset = sampleDrift(Rank, cycleTime);
+                Position = KeepOutsideSun(currentRest() + driftOffset, DrawWidth / 2f);
+            }
 
-                if (!Transforms.Any())
-                    Position = KeepOutsideSun(restPosition + driftOffset, DrawWidth / 2f);
+            private Vector2 currentRest()
+            {
+                if (double.IsNegativeInfinity(restMoveStart))
+                    return restPosition;
+
+                double progress = (Clock.CurrentTime - restMoveStart) / ORBIT_REASSIGN_DURATION;
+
+                if (progress >= 1)
+                {
+                    restMoveStart = double.NegativeInfinity;
+                    return restPosition;
+                }
+
+                float eased = (float)Interpolation.ApplyEasing(Easing.OutQuint, Math.Clamp(progress, 0, 1));
+                return Vector2.Lerp(restMoveFrom, restPosition, eased);
             }
 
             private static float badgeSize(ScoreRank rank) => rank switch
@@ -537,7 +564,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private static Vector2 sampleDrift(ScoreRank rank, double cycleTime)
         {
-            var keys = driftKeys(rank);
+            var keys = drift_key_cache[rank];
             double progress = cycleTime / ORBIT_CYCLE_DURATION;
 
             for (int i = 0; i < keys.Length - 1; i++)
@@ -552,6 +579,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             return keys[^1].Offset;
+        }
+
+        private static Dictionary<ScoreRank, DriftKey[]> createDriftKeyCache()
+        {
+            var cache = new Dictionary<ScoreRank, DriftKey[]>();
+
+            foreach (var rank in RANK_ORDER)
+                cache[rank] = driftKeys(rank);
+
+            return cache;
         }
 
         private static DriftKey[] driftKeys(ScoreRank rank) => rank switch
