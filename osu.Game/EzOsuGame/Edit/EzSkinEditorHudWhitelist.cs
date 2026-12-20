@@ -26,7 +26,7 @@ namespace osu.Game.EzOsuGame.Edit
             typeof(ArgonScoreRankDisplay),
             typeof(EzResultsV2MoreStatisticsView),
             typeof(EzResultsV2OffsetGraph),
-            typeof(EzResultsV2RankHud),
+            typeof(EzResultsRankHud),
             typeof(EzResultsJudgementDistribution),
             typeof(EzResultsTimingDistribution),
             typeof(EzResultsTimingStatistics),
