@@ -6,8 +6,11 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
-using osu.Game.EzOsuGame.Configuration;
+using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -31,6 +34,7 @@ namespace osu.Game.EzOsuGame.UserInterface
         private readonly OsuSpriteText label;
         private readonly Box background;
 
+        private OsuColour osuColours = null!;
         private Bindable<string>? configSelection;
 
         [Resolved]
@@ -64,7 +68,8 @@ namespace osu.Game.EzOsuGame.UserInterface
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, Ez2ConfigManager ezConfig)
         {
-            background.Colour = colours.BlueDarker;
+            osuColours = colours;
+            background.Colour = osuColours.BlueDarker;
             configSelection = ezConfig.GetBindable<string>(Ez2Setting.AnalysisSystemSelection);
 
             Action = () =>
@@ -82,6 +87,20 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             // The settings dropdown writes the same setting; pick that up so the chip and the panel follow it.
             configSelection?.BindValueChanged(_ => refresh(ruleset.Value?.OnlineID ?? 0));
+        }
+
+        public override LocalisableString TooltipText { get; set; } = EzSettingsStrings.ANALYSIS_SYSTEM_SELECTION_TOOLTIP;
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            background.FadeColour(osuColours.BlueDark, 150, Easing.OutQuint);
+            return true;
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            base.OnHoverLost(e);
+            background.FadeColour(osuColours.BlueDarker, 150, Easing.OutQuint);
         }
 
         /// <summary>Current system for the active ruleset, or null when the ruleset has no analysis.</summary>

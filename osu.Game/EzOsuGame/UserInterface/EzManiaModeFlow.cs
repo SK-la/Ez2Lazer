@@ -12,7 +12,9 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
@@ -29,6 +31,10 @@ namespace osu.Game.EzOsuGame.UserInterface
 {
     public partial class EzManiaModeFlow : CompositeDrawable
     {
+        private static readonly LocalisableString alt_click_tooltip = new EzLocalizationManager.EzLocalisableString(
+            "按住左 Alt 并点击可打开下拉菜单",
+            "Hold Left Alt and click to open the dropdown.");
+
         public float BlockMinWidth { get; set; } = 110f;
 
         private const float min_gap = 10f;
@@ -96,6 +102,8 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             blockA.Attach(maniaJudgeModeBindable);
             blockB.Attach(maniaHealthModeBindable);
+            blockA.TooltipText = alt_click_tooltip;
+            blockB.TooltipText = alt_click_tooltip;
         }
 
         protected override void LoadComplete()
