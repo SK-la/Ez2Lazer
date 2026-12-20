@@ -410,7 +410,7 @@ namespace osu.Game.Overlays
                 "rankings" => new ToolbarRankingsButton(),
                 "beatmap-listing" => new ToolbarBeatmapListingButton(),
                 "chat" => new ToolbarChatButton(),
-                "social" => new ToolbarSocialButton(),
+                "social" => new ToolbarDashboardButton(),
                 _ => throw new ArgumentOutOfRangeException(nameof(id)),
             };
 

@@ -1,17 +1,21 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
+using osu.Framework.Text;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Osu;
@@ -30,6 +34,9 @@ namespace osu.Game.Tests.Visual.RankingV2
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
+
+        [Resolved]
+        private FontStore fonts { get; set; } = null!;
 
         private ArgonTotalScorePanel panel = null!;
         private SkinnableTestScene.OutlineBox? outline;
@@ -123,6 +130,74 @@ namespace osu.Game.Tests.Visual.RankingV2
                 isPersonalBest = b;
                 refreshScore();
             });
+        }
+
+        [Test]
+        public void TestNumericFontGlyphsAndSpacing()
+        {
+            AddStep("show comma score", () =>
+            {
+                standardisedTotalScore = 750_000L;
+                refreshScore();
+            });
+            AddUntilStep("score digits loaded", () => numericScoreSprites().Length, () => Is.GreaterThan(0));
+            AddUntilStep("score finished rolling", () => string.Concat(numericScoreSprites().Select(s => s.Text)), () => Is.EqualTo("750,000"));
+            AddAssert("numeric bitmap glyphs present", () =>
+            {
+                var fallback = fonts.Get(@"Missing-Font-For-Fallback-Check", '0');
+
+                foreach (char c in "0123456789,")
+                {
+                    var glyph = fonts.Get(@"Torus-Light-Numeric", c);
+                    if (glyph?.Texture == null)
+                        return false;
+
+                    if (fallback?.Texture != null && glyph.Texture == fallback.Texture)
+                        return false;
+                }
+
+                return true;
+            });
+            AddAssert("score uses numeric font", () => numericScoreSprites().All(s => s.Font.Family == @"Torus-Light-Numeric"));
+            AddAssert("digits and commas do not overlap", () =>
+            {
+                var sprites = numericScoreSprites();
+                const float font_size = 120;
+
+                for (int i = 1; i < sprites.Length; i++)
+                {
+                    if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
+                        || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
+                        return false;
+
+                    if (nextLeft + 0.5f < prevRight)
+                        return false;
+                }
+
+                return sprites.Length > 0;
+            });
+        }
+
+        private OsuSpriteText[] numericScoreSprites() =>
+            panel.ChildrenOfType<OsuSpriteText>()
+                 .Where(s => s.Font.Family == @"Torus-Light-Numeric")
+                 .OrderBy(s => s.ScreenSpaceDrawQuad.Centre.X)
+                 .ToArray();
+
+        private bool tryGetInkBounds(OsuSpriteText sprite, float fontSize, out float left, out float right)
+        {
+            left = right = 0;
+
+            string text = sprite.Text.ToString();
+            if (text.Length == 0)
+                return false;
+
+            if (fonts.Get(@"Torus-Light-Numeric", text[0]) is not TexturedCharacterGlyph glyph)
+                return false;
+
+            left = sprite.X + glyph.XOffset * fontSize;
+            right = left + glyph.Width * fontSize;
+            return true;
         }
 
         private void refreshScore()

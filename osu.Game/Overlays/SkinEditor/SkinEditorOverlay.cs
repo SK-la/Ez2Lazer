@@ -32,6 +32,7 @@ using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Components;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Users;
 using osu.Game.Utils;
@@ -88,6 +89,9 @@ namespace osu.Game.Overlays.SkinEditor
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private ScoreManager? scores { get; set; }
 
         private EzSkinEditorBeatmapPicker? beatmapPicker;
 
@@ -394,6 +398,21 @@ namespace osu.Game.Overlays.SkinEditor
 
             return working.BeatmapInfo.TotalObjectCount != 0;
         }
+
+        public void PresentResults() => performer?.PerformFromScreen(screen =>
+        {
+            if (State.Value != Visibility.Visible)
+                return;
+
+            if (screen is IResultsScreenV2)
+                return;
+
+            var anyScore = scores?.Query(s => !s.DeletePending && !string.IsNullOrEmpty(s.Hash));
+            if (anyScore == null)
+                return;
+
+            game?.PresentScore(anyScore, ScorePresentType.Results);
+        }, [typeof(IResultsScreenV2)]);
 
         protected override void Update()
         {

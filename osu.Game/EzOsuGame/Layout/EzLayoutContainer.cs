@@ -11,7 +11,12 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics.Containers;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.UI;
+using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Skinning;
+using osu.Game.Utils;
 using osuTK;
 
 namespace osu.Game.EzOsuGame.Layout
@@ -143,6 +148,28 @@ namespace osu.Game.EzOsuGame.Layout
         {
             RelativeSizeAxes = Axes.Both;
             OnComponentsLoaded += _ => wrapComponents();
+        }
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = base.CreateChildDependencies(parent);
+
+            if (Lookup.Lookup != GlobalSkinnableContainers.Results)
+                return dependencies;
+
+            return new DependencyIsolationContainer(dependencies)
+            {
+                BlockedTypes =
+                [
+                    typeof(Player),
+                    typeof(GameplayState),
+                    typeof(ScoreProcessor),
+                    typeof(HealthProcessor),
+                    typeof(DrawableRuleset),
+                    typeof(IGameplayClock),
+                    typeof(IGameplayLeaderboardProvider),
+                ]
+            };
         }
 
         private void wrapComponents()
