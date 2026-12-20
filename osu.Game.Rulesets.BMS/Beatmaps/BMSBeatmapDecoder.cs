@@ -55,9 +55,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private double initialBpm = 130;
         private int totalKeys = 7;
 
-        /// <summary>1 = LN channel (51+), 2 = charge/note-based LN (+ optional LNOBJ), 3 = hell charge — generation matches 2 when LNOBJ set.</summary>
-        private int lnType = 1;
-
         private int eventSequence;
 
         /// <summary>Chart references #SCROLL (not measure channel).</summary>
@@ -134,7 +131,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             lnObjectKeys.Clear();
             eventSequence = 0;
             chartHasScrollDirective = false;
-            lnType = 1;
         }
 
         private void parseLine(string line)
@@ -284,7 +280,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     break;
 
                 case "LNTYPE":
-                    int.TryParse(value, out lnType);
+                    // LNTYPE only selects how long notes are notated (#LNTYPE 1 = LN channels, 2 = note-based);
+                    // #LNOBJ is independent of it and handled wherever it appears. Both channel forms need no
+                    // extra decoding here, so the value itself is not retained.
                     break;
 
                 case "LNOBJ":
@@ -549,7 +547,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private List<BMSHitObject> createHitObjects(Dictionary<BMSEvent, double> eventTimes)
         {
             var result = new List<BMSHitObject>();
-            var activeHolds = new Dictionary<int, BMSEvent>(); // For LN processing
+            var activeHolds = new Dictionary<int, BMSEvent>(); // LN channel start per column
+            var lastNormalNotes = new Dictionary<int, int>(); // column -> result index of the last regular note (LNOBJ start candidate)
 
             var noteEvents = events
                              .Where(e => isNoteChannel(e.Channel))
@@ -559,60 +558,100 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             // Logger.Log($"{bms_log_prefix} Found {noteEvents.Count} note events", LoggingTarget.Runtime, LogLevel.Debug);
 
-            bool longNotesFromVisibleWithLnObj = lnObjectKeys.Count > 0 && (lnType == 2 || lnType == 3);
+            bool hasLnObj = lnObjectKeys.Count > 0;
 
             foreach (var evt in noteEvents)
             {
                 int column = getColumn(evt.Channel);
                 bool isScratch = BmsLaneMapping.IsScratchChannel(evt.Channel);
-                bool isLongNote = isLongNoteChannel(evt.Channel)
-                                  || longNotesFromVisibleWithLnObj && isVisiblePlayerNoteChannel(evt.Channel) && lnObjectKeys.Contains(evt.Value);
                 double time = eventTimes[evt];
 
-                // Get keysound sample
-                var samples = new List<HitSampleInfo>();
-
-                if (wavDefinitions.TryGetValue(evt.Value, out string? wavFile))
+                if (hasLnObj && isVisiblePlayerNoteChannel(evt.Channel) && lnObjectKeys.Contains(evt.Value))
                 {
-                    samples.Add(new ConvertHitObjectParser.FileHitSampleInfo(wavFile, 100));
+                    // #LNOBJ is independent of #LNTYPE (same as LR2 / jbms-parser): the marker turns the
+                    // previous regular note in the lane into a long note head and is not a playable note
+                    // of its own, so the marker's own keysound is discarded.
+                    if (activeHolds.TryGetValue(column, out BMSEvent? holdStart))
+                    {
+                        addHold(column, isScratch, holdStart, time);
+                        activeHolds.Remove(column);
+                    }
+                    else if (lastNormalNotes.TryGetValue(column, out int noteIndex)
+                             && result[noteIndex] is BMSNote startNote
+                             && time > startNote.StartTime)
+                    {
+                        result[noteIndex] = new BMSHoldNote
+                        {
+                            Column = startNote.Column,
+                            StartTime = startNote.StartTime,
+                            Duration = time - startNote.StartTime,
+                            IsScratch = startNote.IsScratch,
+                            Samples = startNote.Samples,
+                        };
+                    }
+
+                    // A marker without a preceding note cannot form a long note and is ignored.
+                    lastNormalNotes.Remove(column);
+                    continue;
                 }
 
-                if (isLongNote)
+                if (isLongNoteChannel(evt.Channel))
                 {
-                    // LN processing: pair start and end
-                    if (activeHolds.TryGetValue(column, out var startEvent))
+                    // LN channel processing: pair start and end.
+                    if (activeHolds.TryGetValue(column, out BMSEvent? startEvent))
                     {
-                        double startTime = eventTimes[startEvent];
-
-                        result.Add(new BMSHoldNote
-                        {
-                            Column = column,
-                            StartTime = startTime,
-                            Duration = time - startTime,
-                            IsScratch = isScratch,
-                            Samples = samples,
-                        });
-
+                        addHold(column, isScratch, startEvent, time);
                         activeHolds.Remove(column);
                     }
                     else
                     {
                         activeHolds[column] = evt;
+                        lastNormalNotes.Remove(column);
                     }
+
+                    continue;
                 }
-                else
+
+                var note = new BMSNote
                 {
-                    result.Add(new BMSNote
-                    {
-                        Column = column,
-                        StartTime = time,
-                        IsScratch = isScratch,
-                        Samples = samples,
-                    });
-                }
+                    Column = column,
+                    StartTime = time,
+                    IsScratch = isScratch,
+                    Samples = createSamples(evt),
+                };
+
+                if (isVisiblePlayerNoteChannel(evt.Channel))
+                    lastNormalNotes[column] = result.Count;
+
+                result.Add(note);
             }
 
             compactColumns(result);
+
+            List<HitSampleInfo> createSamples(BMSEvent evt)
+            {
+                var samples = new List<HitSampleInfo>();
+
+                if (wavDefinitions.TryGetValue(evt.Value, out string? wavFile))
+                    samples.Add(new ConvertHitObjectParser.FileHitSampleInfo(wavFile, 100));
+
+                return samples;
+            }
+
+            void addHold(int column, bool isScratch, BMSEvent startEvent, double endTime)
+            {
+                double startTime = eventTimes[startEvent];
+
+                // The keysound belongs to the long note's head (the object that is pressed), matching LR2.
+                result.Add(new BMSHoldNote
+                {
+                    Column = column,
+                    StartTime = startTime,
+                    Duration = endTime - startTime,
+                    IsScratch = isScratch,
+                    Samples = createSamples(startEvent),
+                });
+            }
 
             // Update total keys based on used columns
             if (result.Count > 0)

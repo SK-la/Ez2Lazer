@@ -9,6 +9,7 @@ using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.BMS.Tests
 {
@@ -181,6 +182,48 @@ namespace osu.Game.Rulesets.BMS.Tests
             var layout = BMSStageLayout.FromBeatmap(beatmap);
             Assert.That(layout.TotalColumns, Is.EqualTo(16));
             Assert.That(layout.ScratchColumnIndices, Is.EqualTo(new[] { 0, 15 }));
+        }
+
+        [Test]
+        public void TestLnObjWorksWithoutLnTypeTwoAndUsesStartSample()
+        {
+            // #LNOBJ is independent of #LNTYPE (no #LNTYPE header here, which is the common case).
+            const string chart = """
+                                 #TITLE LNOBJ
+                                 #BPM 120
+                                 #LNOBJ ZZ
+                                 #WAV01 start.wav
+                                 #WAVZZ end.wav
+                                 #00011:01
+                                 #00111:ZZ
+                                 """;
+
+            BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
+            BMSHoldNote hold = beatmap.HitObjects.OfType<BMSHoldNote>().Single();
+
+            Assert.That(beatmap.HitObjects.OfType<BMSHitObject>().Count(), Is.EqualTo(1), "LNOBJ marker must not become a playable note of its own");
+            Assert.That(hold.StartTime, Is.EqualTo(0).Within(0.01));
+            Assert.That(hold.Duration, Is.EqualTo(2000).Within(0.01));
+            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)hold.Samples.Single()).Filename, Is.EqualTo("start.wav"));
+        }
+
+        [Test]
+        public void TestLnChannelHoldUsesStartEventSample()
+        {
+            const string chart = """
+                                 #TITLE LN channel
+                                 #BPM 120
+                                 #WAV01 start.wav
+                                 #WAV02 end.wav
+                                 #00051:01
+                                 #00151:02
+                                 """;
+
+            BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
+            BMSHoldNote hold = beatmap.HitObjects.OfType<BMSHoldNote>().Single();
+
+            Assert.That(hold.Duration, Is.EqualTo(2000).Within(0.01));
+            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)hold.Samples.Single()).Filename, Is.EqualTo("start.wav"));
         }
     }
 }
