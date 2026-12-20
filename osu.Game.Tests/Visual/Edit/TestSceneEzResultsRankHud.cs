@@ -6,6 +6,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -51,7 +52,7 @@ namespace osu.Game.Tests.Visual.Edit
         public void TestRankSwitchingAndOrbitDistance()
         {
             AddAssert("hud is square", () => Precision.AlmostEquals(hud.Width, hud.Height) && Precision.AlmostEquals(hud.Width, EzResultsRankHud.CANVAS_SIZE));
-            AddAssert("dark core only", () => hud.GetType() == typeof(EzResultsRankHud));
+            AddAssert("dark core only", () => sameColour(hud.SunBodyColour, Color4Extensions.FromHex("11141B")));
             AddAssert("six orbits after dropping silver pair", () => EzResultsRankHud.ORBIT_SPECS.Length == EzResultsRankHud.ORBIT_COUNT && EzResultsRankHud.ORBIT_COUNT == 6);
             AddAssert("front orbits stay outside sun", () => hud.FrontOrbitsClearSun());
             AddAssert("planets stay outside sun", () => hud.PlanetsClearSun());

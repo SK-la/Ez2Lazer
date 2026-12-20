@@ -114,6 +114,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         internal Color4 SunLetterColour => sun.LetterColour;
 
+        internal Color4 SunBodyColour => sun.BodyColour;
+
         public EzResultsRankHud()
         {
             Size = new Vector2(CANVAS_SIZE);
@@ -519,6 +521,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             public Color4 LetterColour { get; private set; }
 
+            public Color4 BodyColour { get; private set; }
+
             public SunCore()
             {
                 Size = new Vector2(SUN_RADIUS * 2f);
@@ -564,6 +568,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     },
                     letter,
                 };
+
+                BodyColour = dark_body;
             }
 
             public void SetRank(ScoreRank rank)
