@@ -15,6 +15,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Beatmaps.Legacy;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.UserInterface;
@@ -108,6 +109,35 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("switch to line graph", () => chart.GraphType.Value = EzNpsGraphType.Line);
             AddAssert("line graph selected", () => chart.GraphType.Value, () => Is.EqualTo(EzNpsGraphType.Line));
             AddAssert("line graph visible", () => lineGraph.Alpha, () => Is.EqualTo(1));
+            AddAssert("progress fill draws over the graph", () => progressFill.Depth, () => Is.LessThan(lineGraph.Depth));
+            AddAssert("progress marker draws over the fill", () => playhead.Depth, () => Is.LessThan(progressFill.Depth));
+            AddAssert("dotted grid enabled by default", () => chart.ShowDottedGrid.Value, () => Is.True);
+            AddUntilStep("dotted grid is drawn", () => chart.HasDottedGrid);
+            AddStep("hide dotted grid", () => chart.ShowDottedGrid.Value = false);
+            AddUntilStep("dotted grid is hidden", () => !chart.HasDottedGrid);
+            AddStep("show dotted grid", () => chart.ShowDottedGrid.Value = true);
+            AddUntilStep("dotted grid is restored", () => chart.HasDottedGrid);
+
+            Colour4 pressColour = Colour4.FromHex("e07821");
+            Colour4 releaseColour = Colour4.FromHex("22aadd");
+            Colour4 svColour = Colour4.FromHex("44cc88");
+            AddStep("change plot colours", () =>
+            {
+                chart.PressColour.Value = pressColour;
+                chart.ReleaseColour.Value = releaseColour;
+                chart.SVColour.Value = svColour;
+            });
+            AddAssert("tap line colour updates", () => coloursMatch(lineGraph.LineColour, chart.PressColour.Value));
+            AddAssert("tap legend colour updates", () => coloursMatch(chart.ChildrenOfType<Box>().Single(drawable => drawable.Name == "Tap legend swatch").Colour, chart.PressColour.Value));
+            AddAssert("release legend colour updates", () => coloursMatch(chart.ChildrenOfType<Box>().Single(drawable => drawable.Name == "Release legend swatch").Colour, chart.ReleaseColour.Value));
+            AddAssert("SV legend colour updates", () => coloursMatch(chart.ChildrenOfType<Box>().Single(drawable => drawable.Name == "SV legend swatch").Colour, chart.SVColour.Value));
+            AddStep("restore plot colours", () =>
+            {
+                chart.PressColour.Value = Colour4.IndianRed.Opacity(0.78f);
+                chart.ReleaseColour.Value = Colour4.CornflowerBlue.Opacity(0.55f);
+                chart.SVColour.Value = Colour4.Yellow;
+            });
+
             AddStep("switch to bars", () => chart.GraphType.Value = EzNpsGraphType.Bars);
             AddAssert("bars selected", () => chart.GraphType.Value, () => Is.EqualTo(EzNpsGraphType.Bars));
             AddAssert("line graph hidden for bars", () => lineGraph.Alpha, () => Is.EqualTo(0));
@@ -124,6 +154,21 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddAssert("SV labels hidden", () => chart.ChildrenOfType<OsuSpriteText>().Where(drawable => drawable.Name == "SV axis label").All(drawable => drawable.Alpha == 0));
             AddStep("enable SV", () => chart.ShowSV.Value = true);
             AddAssert("SV plot shown", () => chart.HasVisibleScrollVelocity, () => Is.True);
+        }
+
+        [Test]
+        public void TestNeutralScrollVelocityIsHidden()
+        {
+            AddStep("set neutral SV", () => chart.SetScrollVelocity(new[] { new EzScrollVelocitySegment(0, 6000, 1) }, 6000));
+            AddAssert("neutral SV plot hidden", () => chart.HasVisibleScrollVelocity, () => Is.False);
+            AddAssert("neutral SV legend hidden", () => chart.ChildrenOfType<Drawable>().Single(drawable => drawable.Name == "SV legend").Alpha, () => Is.EqualTo(0));
+
+            AddStep("set varying SV", () => chart.SetScrollVelocity(new[]
+            {
+                new EzScrollVelocitySegment(0, 3000, 1),
+                new EzScrollVelocitySegment(3000, 6000, 2),
+            }, 6000));
+            AddAssert("varying SV plot shown", () => chart.HasVisibleScrollVelocity, () => Is.True);
         }
 
         [Test]
@@ -181,6 +226,15 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         {
             Vector2 position = graph.ToScreenSpace(new Vector2(graph.DrawWidth * fraction, graph.DrawHeight / 2));
             InputManager.MoveMouseTo(position);
+        }
+
+        private static bool coloursMatch(Colour4 first, Colour4 second)
+        {
+            const float tolerance = 0.005f;
+            return Math.Abs(first.R - second.R) < tolerance
+                   && Math.Abs(first.G - second.G) < tolerance
+                   && Math.Abs(first.B - second.B) < tolerance
+                   && Math.Abs(first.A - second.A) < tolerance;
         }
 
         private double seekTrackToProgress(double fraction)

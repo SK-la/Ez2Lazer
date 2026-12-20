@@ -17,6 +17,14 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString NPS_SHOW_LABELS_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("显示图表刻度和图例。", "Show chart axis labels and the legend.");
         public static readonly LocalisableString NPS_SHOW_SV_LABEL = new EzLocalizationManager.EzLocalisableString("启动 SV", "Enable SV");
         public static readonly LocalisableString NPS_SHOW_SV_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("显示谱面的相对滚速曲线。", "Show the beatmap's relative scroll velocity.");
+        public static readonly LocalisableString NPS_SHOW_DOTTED_GRID_LABEL = new EzLocalizationManager.EzLocalisableString("显示点划网格", "Show Dotted Grid");
+        public static readonly LocalisableString NPS_SHOW_DOTTED_GRID_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("显示对应图表刻度的三条横向点划线。", "Show the three horizontal dotted lines aligned with the chart ticks.");
+        public static readonly LocalisableString NPS_PRESS_COLOUR_LABEL = new EzLocalizationManager.EzLocalisableString("按下颜色", "Tap Colour");
+        public static readonly LocalisableString NPS_PRESS_COLOUR_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("设置按下 NPS 柱和折线的颜色。", "Set the colour of tap NPS bars and line.");
+        public static readonly LocalisableString NPS_RELEASE_COLOUR_LABEL = new EzLocalizationManager.EzLocalisableString("释放颜色", "Release Colour");
+        public static readonly LocalisableString NPS_RELEASE_COLOUR_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("设置释放 NPS 柱的颜色。", "Set the colour of release NPS bars.");
+        public static readonly LocalisableString NPS_SV_COLOUR_LABEL = new EzLocalizationManager.EzLocalisableString("SV 颜色", "SV Colour");
+        public static readonly LocalisableString NPS_SV_COLOUR_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("设置 SV 曲线的颜色。", "Set the colour of the SV line.");
 
         public static readonly LocalisableString NPS_TAP_LEGEND = new EzLocalizationManager.EzLocalisableString("按下", "Tap");
         public static readonly LocalisableString NPS_RELEASE_LEGEND = new EzLocalizationManager.EzLocalisableString("释放", "Release");

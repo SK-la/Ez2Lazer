@@ -23,6 +23,7 @@ using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Localization;
+using osu.Game.EzOsuGame.Screens;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -65,14 +66,12 @@ namespace osu.Game.EzOsuGame.HUD
         private const int bar_gap_pixels = 1;
         private const int target_bar_pitch = 4;
         private const int max_bar_count = 256;
+        private const double neutral_sv_tolerance = 1e-6;
         private const double reference_bpm = 160;
         private const int kps_graph_points = 256;
         private const int line_graph_display_points = 128;
         private const int max_kps_buckets = 100_000;
 
-        private static readonly Color4 press_colour = Colour4.IndianRed.Opacity(0.78f);
-        private static readonly Color4 release_colour = Colour4.CornflowerBlue.Opacity(0.55f);
-        private static readonly Color4 sv_colour = Colour4.Yellow;
         private static readonly Color4 grid_colour = Colour4.White.Opacity(0.24f);
 
         public bool UsesFixedAnchor { get; set; }
@@ -117,6 +116,9 @@ namespace osu.Game.EzOsuGame.HUD
         private readonly OsuSpriteText npsText;
         private readonly OsuSpriteText timeText;
         private readonly FillFlowContainer legend;
+        private readonly Box pressLegendSwatch;
+        private readonly Box releaseLegendSwatch;
+        private readonly Box svLegendSwatch;
         private readonly Drawable svLegendItem;
         private readonly OsuSpriteText kpsBottomLabel;
         private readonly OsuSpriteText kpsMiddleLabel;
@@ -165,6 +167,18 @@ namespace osu.Game.EzOsuGame.HUD
         [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SHOW_SV_LABEL), nameof(EzHUDStrings.NPS_SHOW_SV_DESCRIPTION))]
         public BindableBool ShowSV { get; } = new BindableBool(true);
 
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SHOW_DOTTED_GRID_LABEL), nameof(EzHUDStrings.NPS_SHOW_DOTTED_GRID_DESCRIPTION))]
+        public BindableBool ShowDottedGrid { get; } = new BindableBool(true);
+
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_PRESS_COLOUR_LABEL), nameof(EzHUDStrings.NPS_PRESS_COLOUR_DESCRIPTION), SettingControlType = typeof(EzSettingsColour))]
+        public BindableColour4 PressColour { get; } = new BindableColour4(Colour4.IndianRed.Opacity(0.78f));
+
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_RELEASE_COLOUR_LABEL), nameof(EzHUDStrings.NPS_RELEASE_COLOUR_DESCRIPTION), SettingControlType = typeof(EzSettingsColour))]
+        public BindableColour4 ReleaseColour { get; } = new BindableColour4(Colour4.CornflowerBlue.Opacity(0.55f));
+
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SV_COLOUR_LABEL), nameof(EzHUDStrings.NPS_SV_COLOUR_DESCRIPTION), SettingControlType = typeof(EzSettingsColour))]
+        public BindableColour4 SVColour { get; } = new BindableColour4(Colour4.Yellow);
+
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.UseRelativeSize))]
         public BindableBool UseRelativeSize { get; } = new BindableBool(false);
 
@@ -172,7 +186,8 @@ namespace osu.Game.EzOsuGame.HUD
         internal double KpsBucketWidthMs => kpsReleaseBucketWidthMs;
         internal double TimelineLengthMs => displayDurationMs;
         internal bool HasLiveNpsData => npsValues.Length > 0;
-        internal bool HasVisibleScrollVelocity => ShowSV.Value && HasScrollVelocityData;
+        internal bool HasDottedGrid => gridLines.Count > 0;
+        internal bool HasVisibleScrollVelocity => ShowSV.Value && hasNonNeutralScrollVelocity;
 
         public EzHUDNpsProgress()
         {
@@ -192,6 +207,7 @@ namespace osu.Game.EzOsuGame.HUD
             {
                 Name = "NPS playhead",
                 Width = 2,
+                Depth = -2,
                 Alpha = 0,
             };
 
@@ -236,6 +252,7 @@ namespace osu.Game.EzOsuGame.HUD
 
             seekLayer = new SeekLayer
             {
+                Depth = -4,
                 CanSeek = canSeek,
                 SeekRequested = seekToProgress,
             };
@@ -247,10 +264,11 @@ namespace osu.Game.EzOsuGame.HUD
             svMiddleLabel = createAxisLabel("1", true);
             svTopLabel = createAxisLabel("∞", true);
 
-            AddInternal(progressFill);
-            AddInternal(playhead);
             AddInternal(plot);
             AddInternal(lineGraph);
+            progressFill.Depth = -1;
+            AddInternal(progressFill);
+            AddInternal(playhead);
             AddInternal(seekLayer);
             AddInternal(kpsBottomLabel);
             AddInternal(kpsMiddleLabel);
@@ -261,6 +279,13 @@ namespace osu.Game.EzOsuGame.HUD
 
             AddInternal(npsText);
             AddInternal(timeText);
+
+            var pressLegend = createLegendItem(PressColour.Value, EzHUDStrings.NPS_TAP_LEGEND, false, "Tap legend");
+            var releaseLegend = createLegendItem(ReleaseColour.Value, EzHUDStrings.NPS_RELEASE_LEGEND, false, "Release legend");
+            var svLegend = createLegendItem(SVColour.Value, EzHUDStrings.NPS_SV_LEGEND, true, "SV legend");
+            pressLegendSwatch = pressLegend.Swatch;
+            releaseLegendSwatch = releaseLegend.Swatch;
+            svLegendSwatch = svLegend.Swatch;
 
             legend = new FillFlowContainer
             {
@@ -273,9 +298,9 @@ namespace osu.Game.EzOsuGame.HUD
                 Spacing = new Vector2(6f, 0f),
                 Children = new Drawable[]
                 {
-                    createLegendItem(press_colour, EzHUDStrings.NPS_TAP_LEGEND, false, "Tap legend"),
-                    createLegendItem(release_colour, EzHUDStrings.NPS_RELEASE_LEGEND, false, "Release legend"),
-                    svLegendItem = createLegendItem(sv_colour, EzHUDStrings.NPS_SV_LEGEND, true, "SV legend"),
+                    pressLegend.Item,
+                    releaseLegend.Item,
+                    svLegendItem = svLegend.Item,
                 }
             };
             AddInternal(legend);
@@ -327,6 +352,10 @@ namespace osu.Game.EzOsuGame.HUD
             GraphType.BindValueChanged(_ => updateGraphType(), true);
             ShowLabels.BindValueChanged(_ => updateLabelVisibility(), true);
             ShowSV.BindValueChanged(_ => updateScrollVelocityVisibility(), true);
+            ShowDottedGrid.BindValueChanged(_ => updateDottedGridVisibility(), true);
+            PressColour.BindValueChanged(_ => updatePlotColours(), true);
+            ReleaseColour.BindValueChanged(_ => updatePlotColours(), true);
+            SVColour.BindValueChanged(_ => updatePlotColours(), true);
 
             float previousWidth = Width;
             UseRelativeSize.BindValueChanged(value => RelativeSizeAxes = value.NewValue ? Axes.X : Axes.None, true);
@@ -490,23 +519,25 @@ namespace osu.Game.EzOsuGame.HUD
             Colour = Colour4.White.Opacity(0.7f),
         };
 
-        private static Drawable createLegendItem(Color4 colour, LocalisableString text, bool line, string name)
+        private static (Drawable Item, Box Swatch) createLegendItem(Color4 colour, LocalisableString text, bool line, string name)
         {
             var swatch = line
                 ? new Box
                 {
+                    Name = $"{name} swatch",
                     Size = new Vector2(9f, 2f),
                     Margin = new MarginPadding { Top = 5f },
                     Colour = colour,
                 }
                 : new Box
                 {
+                    Name = $"{name} swatch",
                     Size = new Vector2(6f, 8f),
                     Margin = new MarginPadding { Top = 2f },
                     Colour = colour,
                 };
 
-            return new FillFlowContainer
+            return (new FillFlowContainer
             {
                 Name = name,
                 AutoSizeAxes = Axes.Both,
@@ -522,7 +553,7 @@ namespace osu.Game.EzOsuGame.HUD
                         Colour = Colour4.White.Opacity(0.8f),
                     }
                 }
-            };
+            }, swatch);
         }
 
         public void SetKps(IReadOnlyList<double>? pressValues, IReadOnlyList<double>? releaseValues, double bucketWidthMs, double sourceLengthMs, double baselineLengthMs)
@@ -560,6 +591,7 @@ namespace osu.Game.EzOsuGame.HUD
         {
             svSegments = segments;
             svLengthMs = double.IsFinite(lengthMs) && lengthMs > 0 ? lengthMs : 0;
+            updateScrollVelocityVisibility();
             geometryDirty = true;
         }
 
@@ -575,6 +607,7 @@ namespace osu.Game.EzOsuGame.HUD
             kpsBaselineLengthMs = 0;
             svSegments = null;
             svLengthMs = 0;
+            updateScrollVelocityVisibility();
             chartPlayableEndTime = 0;
             liveNpsSourceLengthMs = 0;
             npsValues = Array.Empty<double>();
@@ -586,6 +619,8 @@ namespace osu.Game.EzOsuGame.HUD
 
         internal bool HasKpsData => (kpsPressValues is { Length: > 0 }) || (kpsReleaseValues is { Length: > 0 });
         internal bool HasScrollVelocityData => svSegments is { Count: > 0 };
+
+        private bool hasNonNeutralScrollVelocity => svSegments?.Any(segment => double.IsFinite(segment.Ratio) && Math.Abs(segment.Ratio - 1) > neutral_sv_tolerance) == true;
 
         internal bool HasReleaseKpsData
         {
@@ -720,11 +755,23 @@ namespace osu.Game.EzOsuGame.HUD
 
         private void updateScrollVelocityVisibility()
         {
-            svLegendItem.Alpha = ShowSV.Value ? 1 : 0;
-            float labelAlpha = ShowSV.Value && ShowLabels.Value ? 1 : 0;
+            bool visible = HasVisibleScrollVelocity;
+            svLegendItem.Alpha = visible ? 1 : 0;
+            float labelAlpha = visible && ShowLabels.Value ? 1 : 0;
             svBottomLabel.Alpha = labelAlpha;
             svMiddleLabel.Alpha = labelAlpha;
             svTopLabel.Alpha = labelAlpha;
+            geometryDirty = true;
+        }
+
+        private void updateDottedGridVisibility() => geometryDirty = true;
+
+        private void updatePlotColours()
+        {
+            pressLegendSwatch.Colour = PressColour.Value;
+            releaseLegendSwatch.Colour = ReleaseColour.Value;
+            svLegendSwatch.Colour = SVColour.Value;
+            lineGraph.LineColour = PressColour.Value;
             geometryDirty = true;
         }
 
@@ -807,17 +854,18 @@ namespace osu.Game.EzOsuGame.HUD
                 float innerWidth = plotWidth - plot_inset * 2;
                 float innerHeight = plotHeight - plot_inset * 2;
 
-                addGridLines(innerWidth, innerHeight);
+                if (ShowDottedGrid.Value)
+                    addGridLines(innerWidth, innerHeight);
                 if (GraphType.Value == EzNpsGraphType.Bars)
                     addBars(innerWidth, innerHeight);
 
-                if (ShowSV.Value)
+                if (HasVisibleScrollVelocity)
                     svPointCount = buildScrollVelocityPoints(innerWidth, innerHeight);
             }
 
             buildScrollVelocityQuads(svPointCount);
             updateAxisLabels();
-            plot.SetGeometry(pressBars, releaseBars, gridLines, svHorizontalQuads, svVerticalQuads, press_colour, release_colour, grid_colour, sv_colour);
+            plot.SetGeometry(pressBars, releaseBars, gridLines, svHorizontalQuads, svVerticalQuads, PressColour.Value, ReleaseColour.Value, grid_colour, SVColour.Value);
         }
 
         private void updateAxisLabels()
@@ -1077,7 +1125,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         protected override bool OnHover(HoverEvent e)
         {
-            if (!isMouseInsidePlot(e.ScreenSpaceMousePosition) || displayDurationMs <= 0 || (!HasKpsData && !HasScrollVelocityData && !HasLiveNpsData))
+            if (!isMouseInsidePlot(e.ScreenSpaceMousePosition) || displayDurationMs <= 0 || (!HasKpsData && !HasVisibleScrollVelocity && !HasLiveNpsData))
                 return base.OnHover(e);
 
             updateHover(e.ScreenSpaceMousePosition);
@@ -1138,7 +1186,7 @@ namespace osu.Game.EzOsuGame.HUD
                     text += $"  {EzHUDStrings.NPS_TOOLTIP_RELEASE.Format(formatAxisValue((float)release))}";
             }
 
-            double sv = ShowSV.Value ? getSvAt(time) : double.NaN;
+            double sv = HasVisibleScrollVelocity ? getSvAt(time) : double.NaN;
             if (!double.IsNaN(sv))
                 text += $"  {EzHUDStrings.NPS_TOOLTIP_SV.Format(sv.ToString("0.##", CultureInfo.InvariantCulture))}";
 
@@ -1476,9 +1524,6 @@ namespace osu.Game.EzOsuGame.HUD
                         return;
 
                     renderer.PushLocalMatrix(DrawInfo.Matrix);
-                    drawSolidQuads(renderer, pressBarQuads, pressBarCount, applyAlpha(pressBarColour, inheritedAlpha));
-                    drawSolidQuads(renderer, releaseBarQuads, releaseBarCount, applyAlpha(releaseBarColour, inheritedAlpha));
-                    drawSolidQuads(renderer, gridQuads, gridCount, applyAlpha(gridColour, inheritedAlpha));
 
                     if (svVerticalQuadCount > 0)
                     {
@@ -1488,6 +1533,10 @@ namespace osu.Game.EzOsuGame.HUD
 
                     if (svHorizontalQuadCount > 0)
                         EzSoftStroke.Draw(renderer, renderer.WhitePixel, svHorizontalQuads.AsSpan(0, svHorizontalQuadCount), applyAlpha(svColour, inheritedAlpha));
+
+                    drawSolidQuads(renderer, pressBarQuads, pressBarCount, applyAlpha(pressBarColour, inheritedAlpha));
+                    drawSolidQuads(renderer, releaseBarQuads, releaseBarCount, applyAlpha(releaseBarColour, inheritedAlpha));
+                    drawSolidQuads(renderer, gridQuads, gridCount, applyAlpha(gridColour, inheritedAlpha));
 
                     renderer.PopLocalMatrix();
                 }
