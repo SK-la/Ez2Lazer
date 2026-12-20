@@ -299,8 +299,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             buttons.Add(new ScreenFooterButton
             {
-                Text = BmsStrings.SONG_SELECT_REFRESH_LIBRARY,
-                Icon = FontAwesome.Solid.SyncAlt,
+                IconText = BmsStrings.SONG_SELECT_REFRESH_LIBRARY,
                 TooltipText = BmsStrings.SONG_SELECT_REFRESH_LIBRARY_TOOLTIP,
                 Action = refreshLibrary,
             });

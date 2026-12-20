@@ -8,7 +8,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
@@ -283,8 +282,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_BACK,
-                    Icon = FontAwesome.Solid.SignOutAlt,
+                    IconText = BmsStrings.SONG_SELECT_BACK,
                     TooltipText = BmsStrings.SONG_SELECT_EXIT_TOOLTIP,
                     Action = () =>
                     {
@@ -294,43 +292,37 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_REFRESH_LIBRARY,
-                    Icon = FontAwesome.Solid.SyncAlt,
+                    IconText = BmsStrings.SONG_SELECT_REFRESH_LIBRARY,
                     TooltipText = BmsStrings.SONG_SELECT_REFRESH_LIBRARY_TOOLTIP,
                     Action = refreshLibrary,
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_SHORT,
-                    Icon = FontAwesome.Solid.ChartLine,
+                    IconText = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_SHORT,
                     TooltipText = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_TOOLTIP,
                     Action = buildAnalytics,
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES,
-                    Icon = FontAwesome.Solid.CloudDownloadAlt,
+                    IconText = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES,
                     TooltipText = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES_TOOLTIP,
                     Action = syncBuiltinTables,
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_ADD_TABLE_URL,
-                    Icon = FontAwesome.Solid.Link,
+                    IconText = BmsStrings.SONG_SELECT_ADD_TABLE_URL,
                     TooltipText = BmsStrings.SONG_SELECT_ADD_TABLE_URL_TOOLTIP,
                     Action = promptAddTableUrl,
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_OPEN_CHART_DOWNLOAD,
-                    Icon = FontAwesome.Solid.Download,
+                    IconText = BmsStrings.SONG_SELECT_OPEN_CHART_DOWNLOAD,
                     TooltipText = BmsStrings.SONG_SELECT_OPEN_CHART_DOWNLOAD_TOOLTIP,
                     Action = openSelectedChartDownload,
                 },
                 new ScreenFooterButton
                 {
-                    Text = BmsStrings.SONG_SELECT_OPEN_TABLES_FOLDER,
-                    Icon = FontAwesome.Solid.FolderOpen,
+                    IconText = BmsStrings.SONG_SELECT_OPEN_TABLES_FOLDER,
                     TooltipText = BmsStrings.SONG_SELECT_OPEN_TABLES_FOLDER_TOOLTIP,
                     Action = openTablesFolder,
                 },

@@ -78,6 +78,12 @@ namespace osu.Game.Screens.Footer
             set => text.Text = value;
         }
 
+        public LocalisableString IconText
+        {
+            get => iconText.Text;
+            set => iconText.Text = value;
+        }
+
         public new Action? Action
         {
             set
@@ -98,6 +104,7 @@ namespace osu.Game.Screens.Footer
         private readonly Container shearedContent;
 
         private readonly SpriteText text;
+        private readonly SpriteText iconText;
         private readonly SpriteIcon icon;
 
         protected Container TextContainer;
@@ -168,6 +175,14 @@ namespace osu.Game.Screens.Footer
                                     Size = new Vector2(22),
                                     Anchor = Anchor.TopCentre,
                                     Origin = Anchor.TopCentre
+                                },
+                                iconText = new OsuSpriteText
+                                {
+                                    // Y = 12.5f,
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    Font = OsuFont.Default.With(size: 11),
+                                    AlwaysPresent = true,
                                 },
                             }
                         },
@@ -270,6 +285,7 @@ namespace osu.Game.Screens.Footer
 
             text.FadeColour(textColour, 150, Easing.OutQuint);
             icon.FadeColour(accentColour, 150, Easing.OutQuint);
+            iconText.FadeColour(textColour, 150, Easing.OutQuint);
             bar.FadeColour(accentColour, 150, Easing.OutQuint);
 
             glowBox.FadeColour(ColourInfo.GradientVertical(buttonAccentColour.Opacity(0f), buttonAccentColour.Opacity(0.2f)), 150, Easing.OutQuint);
