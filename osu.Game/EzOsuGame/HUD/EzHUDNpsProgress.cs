@@ -27,14 +27,14 @@ using osu.Game.EzOsuGame.Screens;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation.SkinComponents;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
-using osu.Game.Localisation.SkinComponents;
-using osu.Game.Overlays;
-using osu.Game.Overlays.Settings;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -98,7 +98,6 @@ namespace osu.Game.EzOsuGame.HUD
         private CancellationTokenSource? computationCancellationSource;
         private int computationGeneration;
 
-        private double lastKpsLengthMs;
         private double chartPlayableEndTime;
         private double kpsAnalysisSourceEndTime;
         private double liveNpsSourceLengthMs;
@@ -138,7 +137,6 @@ namespace osu.Game.EzOsuGame.HUD
         private float[]? kpsPressValues;
         private float[]? kpsReleaseValues;
         private double kpsPressBucketWidthMs;
-        private double kpsReleaseBucketWidthMs;
         private double kpsPressSourceLengthMs;
         private double kpsReleaseSourceLengthMs;
         private double kpsSourceLengthMs;
@@ -182,8 +180,10 @@ namespace osu.Game.EzOsuGame.HUD
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.UseRelativeSize))]
         public BindableBool UseRelativeSize { get; } = new BindableBool(false);
 
-        internal double KpsCoverageLengthMs => lastKpsLengthMs;
-        internal double KpsBucketWidthMs => kpsReleaseBucketWidthMs;
+        internal double KpsCoverageLengthMs { get; private set; }
+
+        internal double KpsBucketWidthMs { get; private set; }
+
         internal double TimelineLengthMs => displayDurationMs;
         internal bool HasLiveNpsData => npsValues.Length > 0;
         internal bool HasDottedGrid => gridLines.Count > 0;
@@ -296,7 +296,7 @@ namespace osu.Game.EzOsuGame.HUD
                 Y = 1f,
                 Direction = FillDirection.Horizontal,
                 Spacing = new Vector2(6f, 0f),
-                Children = new Drawable[]
+                Children = new[]
                 {
                     pressLegend.Item,
                     releaseLegend.Item,
@@ -359,7 +359,9 @@ namespace osu.Game.EzOsuGame.HUD
 
             float previousWidth = Width;
             UseRelativeSize.BindValueChanged(value => RelativeSizeAxes = value.NewValue ? Axes.X : Axes.None, true);
-            Width = previousWidth;
+
+            if (!UseRelativeSize.Value)
+                Width = previousWidth;
 
             if (beatmap != null)
                 beatmap.BindValueChanged(_ => handleChartChanged(), true);
@@ -450,7 +452,7 @@ namespace osu.Game.EzOsuGame.HUD
                     if (generation != computationGeneration || token.IsCancellationRequested)
                         return;
 
-                    lastKpsLengthMs = chartData.DomainLength;
+                    KpsCoverageLengthMs = chartData.DomainLength;
                     chartPlayableEndTime = chartData.DomainLength;
                     liveNpsSourceLengthMs = chartData.PressSourceLength;
                     SetScrollVelocity(chartData.ScrollVelocity, chartData.DomainLength);
@@ -464,12 +466,13 @@ namespace osu.Game.EzOsuGame.HUD
             }
             catch
             {
+                _ = liveAnalysisTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 Schedule(() =>
                 {
                     if (generation != computationGeneration || token.IsCancellationRequested)
                         return;
 
-                    lastKpsLengthMs = 0;
+                    KpsCoverageLengthMs = 0;
                     Clear();
                 });
                 return;
@@ -566,7 +569,7 @@ namespace osu.Game.EzOsuGame.HUD
             kpsReleaseValues = copyKpsValues(releaseValues);
 
             kpsPressBucketWidthMs = kpsPressValues != null && double.IsFinite(pressBucketWidthMs) && pressBucketWidthMs > 0 ? pressBucketWidthMs : 0;
-            kpsReleaseBucketWidthMs = kpsReleaseValues != null && double.IsFinite(releaseBucketWidthMs) && releaseBucketWidthMs > 0 ? releaseBucketWidthMs : 0;
+            KpsBucketWidthMs = kpsReleaseValues != null && double.IsFinite(releaseBucketWidthMs) && releaseBucketWidthMs > 0 ? releaseBucketWidthMs : 0;
             kpsPressSourceLengthMs = kpsPressValues != null && double.IsFinite(pressSourceLengthMs) && pressSourceLengthMs > 0 ? pressSourceLengthMs : 0;
             kpsReleaseSourceLengthMs = kpsReleaseValues != null && double.IsFinite(releaseSourceLengthMs) && releaseSourceLengthMs > 0 ? releaseSourceLengthMs : 0;
             kpsSourceLengthMs = Math.Max(kpsPressSourceLengthMs, kpsReleaseSourceLengthMs);
@@ -574,6 +577,7 @@ namespace osu.Game.EzOsuGame.HUD
 
             geometryDirty = true;
         }
+
         private static float[]? copyKpsValues(IReadOnlyList<double>? values)
         {
             if (values == null || values.Count == 0)
@@ -600,7 +604,7 @@ namespace osu.Game.EzOsuGame.HUD
             kpsPressValues = null;
             kpsReleaseValues = null;
             kpsPressBucketWidthMs = 0;
-            kpsReleaseBucketWidthMs = 0;
+            KpsBucketWidthMs = 0;
             kpsPressSourceLengthMs = 0;
             kpsReleaseSourceLengthMs = 0;
             kpsSourceLengthMs = 0;
@@ -823,6 +827,7 @@ namespace osu.Game.EzOsuGame.HUD
             }
 
             double duration = displayDurationMs;
+
             if (Math.Abs(duration - lastDisplayDurationMs) > 0.5)
             {
                 lastDisplayDurationMs = duration;
@@ -919,7 +924,7 @@ namespace osu.Game.EzOsuGame.HUD
         private void addBars(float innerWidth, float innerHeight)
         {
             if ((kpsPressValues == null || kpsPressSourceLengthMs <= 0 || kpsPressBucketWidthMs <= 0)
-                && (kpsReleaseValues == null || kpsReleaseSourceLengthMs <= 0 || kpsReleaseBucketWidthMs <= 0))
+                && (kpsReleaseValues == null || kpsReleaseSourceLengthMs <= 0 || KpsBucketWidthMs <= 0))
                 return;
 
             double barDomain = displayDurationMs;
@@ -936,7 +941,7 @@ namespace osu.Game.EzOsuGame.HUD
             for (int i = 0; i < barCount; i++)
             {
                 float pressValue = getBarValue(kpsPressValues, kpsPressSourceLengthMs, kpsPressBucketWidthMs, i, barCount, barDomain);
-                float releaseValue = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, kpsReleaseBucketWidthMs, i, barCount, barDomain);
+                float releaseValue = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, KpsBucketWidthMs, i, barCount, barDomain);
                 float maximum = Math.Max(pressValue, releaseValue);
 
                 if (maximum > maxValue)
@@ -1210,7 +1215,7 @@ namespace osu.Game.EzOsuGame.HUD
             int barIndex = Math.Clamp((int)Math.Floor(fraction * barCount), 0, barCount - 1);
 
             float press = getBarValue(kpsPressValues, kpsPressSourceLengthMs, kpsPressBucketWidthMs, barIndex, barCount, barDomain);
-            float release = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, kpsReleaseBucketWidthMs, barIndex, barCount, barDomain);
+            float release = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, KpsBucketWidthMs, barIndex, barCount, barDomain);
             return (press, release);
         }
 
@@ -1218,7 +1223,7 @@ namespace osu.Game.EzOsuGame.HUD
         {
             Vector2 local = plot.ToLocalSpace(screenSpacePosition);
             return local.X >= plot_inset && local.X <= plotWidth - plot_inset
-                   && local.Y >= plot_inset && local.Y <= plotHeight - plot_inset;
+                                         && local.Y >= plot_inset && local.Y <= plotHeight - plot_inset;
         }
 
         private double getSvAt(double time)
@@ -1574,6 +1579,7 @@ namespace osu.Game.EzOsuGame.HUD
                     return false;
 
                 Vector2 delta = e.MouseDownPosition - e.MousePosition;
+
                 if (Math.Abs(delta.X) < Math.Abs(delta.Y))
                 {
                     handleClick = false;
