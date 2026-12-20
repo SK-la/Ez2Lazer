@@ -23,7 +23,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
     {
         private const int schema_version = 2;
         private readonly string databasePath;
-        private readonly object writeLock = new object();
+        private readonly Lock writeLock = new Lock();
 
         public BmsAnalyticsSqliteRepository(string databasePath)
         {
@@ -39,15 +39,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
             {
                 using var connection = openConnection();
                 using var cmd = connection.CreateCommand();
-                cmd.CommandText = @"
+                bool hasSunnySrColumn = columnExists(connection, "chart_analytics", "sunny_sr");
+                string sunnySrInsertColumn = hasSunnySrColumn ? ", sunny_sr" : string.Empty;
+                string sunnySrInsertValue = hasSunnySrColumn ? ", $sunny_sr" : string.Empty;
+                string sunnySrUpdate = hasSunnySrColumn ? "sunny_sr = excluded.sunny_sr," : string.Empty;
+                cmd.CommandText = $@"
 INSERT INTO chart_analytics (
-    path_key, pp, sunny_sr, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks, scanned_at
+    path_key, pp{sunnySrInsertColumn}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks, scanned_at
 ) VALUES (
-    $path_key, $pp, $sunny_sr, $avg_kps, $max_kps, $star_rating, $column_counts_json, $kps_list_json, $file_size, $last_modified_ticks, $scanned_at
+    $path_key, $pp{sunnySrInsertValue}, $avg_kps, $max_kps, $star_rating, $column_counts_json, $kps_list_json, $file_size, $last_modified_ticks, $scanned_at
 )
 ON CONFLICT(path_key) DO UPDATE SET
     pp = excluded.pp,
-    sunny_sr = excluded.sunny_sr,
+    {sunnySrUpdate}
     avg_kps = excluded.avg_kps,
     max_kps = excluded.max_kps,
     star_rating = excluded.star_rating,
@@ -59,7 +63,10 @@ ON CONFLICT(path_key) DO UPDATE SET
 
                 cmd.Parameters.AddWithValue("$path_key", record.PathKey);
                 cmd.Parameters.AddWithValue("$pp", (object?)record.Pp ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$sunny_sr", (object?)record.SunnySR ?? DBNull.Value);
+
+                if (hasSunnySrColumn)
+                    cmd.Parameters.AddWithValue("$sunny_sr", (object?)record.SunnySR ?? DBNull.Value);
+
                 cmd.Parameters.AddWithValue("$avg_kps", (object?)record.AvgKps ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$max_kps", (object?)record.MaxKps ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$star_rating", (object?)record.StarRating ?? DBNull.Value);
@@ -79,8 +86,9 @@ ON CONFLICT(path_key) DO UPDATE SET
 
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = @"
-SELECT path_key, pp, sunny_sr, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
+            string sunnySrExpression = getSunnySrExpression(connection);
+            cmd.CommandText = $@"
+SELECT path_key, pp, {sunnySrExpression}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
 FROM chart_analytics
 WHERE path_key = $path_key
 LIMIT 1;";
@@ -120,8 +128,9 @@ LIMIT 1;";
 
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = @"
-SELECT path_key, pp, sunny_sr, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
+            string sunnySrExpression = getSunnySrExpression(connection);
+            cmd.CommandText = $@"
+SELECT path_key, pp, {sunnySrExpression}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
 FROM chart_analytics;";
 
             using var reader = cmd.ExecuteReader();
@@ -189,6 +198,9 @@ CREATE TABLE IF NOT EXISTS chart_analytics (
                 alter.ExecuteNonQuery();
             }
         }
+
+        private static string getSunnySrExpression(SqliteConnection connection) =>
+            columnExists(connection, "chart_analytics", "sunny_sr") ? "sunny_sr" : "xxy_sr";
 
         private static bool columnExists(SqliteConnection connection, string table, string column)
         {
