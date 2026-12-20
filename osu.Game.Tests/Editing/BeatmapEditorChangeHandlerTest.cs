@@ -1,11 +1,15 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using NUnit.Framework;
+using osu.Game.Rulesets.Mania.Edit.Extension;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Beatmaps;
 using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Screens.Edit;
+using osu.Game.Storyboards;
 
 namespace osu.Game.Tests.Editing
 {
@@ -146,6 +150,39 @@ namespace osu.Game.Tests.Editing
             Assert.That(handler.CanUndo.Value, Is.False);
             Assert.That(handler.CanRedo.Value, Is.True);
             Assert.That(stateChangedFired, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void TestUndoRedoRestoresStoryboardSamplesAndExtensionNotes()
+        {
+            var (handler, beatmap) = createChangeHandler();
+            var columns = new ExtensionColumnSet();
+            columns.Append();
+
+            var contributor = new ExtensionColumnSetStateContributor(columns, beatmap.Storyboard);
+            contributor.LoadStoryboardSamples();
+            handler.AddContributor(contributor);
+            handler.SaveState();
+
+            var note = columns.AddNote(columns.Columns[0], 1500);
+            note.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo("sample.wav", 70));
+            handler.SaveState();
+
+            Assert.That(beatmap.Storyboard.GetLayer("Background").Elements.OfType<StoryboardSampleInfo>()
+                               .Any(sample => sample.Source == StoryboardElementSource.Beatmap && sample.Path == "sample.wav"), Is.True);
+
+            handler.RestoreState(-1);
+
+            Assert.That(columns.Columns[0].Notes, Is.Empty);
+            Assert.That(beatmap.Storyboard.Layers.SelectMany(layer => layer.Elements.OfType<StoryboardSampleInfo>())
+                               .Any(sample => sample.Source == StoryboardElementSource.Beatmap), Is.False);
+
+            handler.RestoreState(1);
+
+            Assert.That(columns.Columns[0].Notes.Single().Time, Is.EqualTo(1500));
+            Assert.That(columns.Columns[0].Notes.Single().Samples.Single().Volume, Is.EqualTo(70));
+            Assert.That(beatmap.Storyboard.GetLayer("Background").Elements.OfType<StoryboardSampleInfo>()
+                               .Any(sample => sample.Source == StoryboardElementSource.Beatmap && sample.Path == "sample.wav"), Is.True);
         }
 
         [Test]

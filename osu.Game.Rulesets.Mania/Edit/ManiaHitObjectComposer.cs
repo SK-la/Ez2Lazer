@@ -241,7 +241,8 @@ namespace osu.Game.Rulesets.Mania.Edit
             // and every undo step restores both regions together.
             if (changeHandler is EditorChangeHandler handler && PlayfieldContent != null)
             {
-                extensionStateContributor = new ExtensionColumnSetStateContributor(PlayfieldContent.ColumnSet);
+                extensionStateContributor = new ExtensionColumnSetStateContributor(PlayfieldContent.ColumnSet, EditorBeatmap.Storyboard);
+                extensionStateContributor.LoadStoryboardSamples();
                 handler.AddContributor(extensionStateContributor);
             }
 

@@ -20,6 +20,7 @@ using osu.Game.Extensions;
 using osu.Game.IO;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
+using osu.Game.Storyboards;
 using Decoder = osu.Game.Beatmaps.Formats.Decoder;
 
 namespace osu.Game.Screens.Edit
@@ -48,8 +49,47 @@ namespace osu.Game.Screens.Edit
             processBreaks(() => newBeatmap ??= readBeatmap(newState));
             processBookmarks(() => newBeatmap ??= readBeatmap(newState));
             processHitObjectLocalData(() => newBeatmap ??= readBeatmap(newState));
+            processStoryboardSamples(() => readStoryboard(newState));
             editorBeatmap.EndChange();
         }
+
+        private void processStoryboardSamples(Func<Storyboard> getNewStoryboard)
+        {
+            var newSamples = getBeatmapSamples(getNewStoryboard());
+            var currentSamples = getBeatmapSamples(editorBeatmap.Storyboard);
+
+            if (currentSamples.Count == newSamples.Count
+                && currentSamples.Zip(newSamples).All(pair => sampleEventsEqual(pair.First, pair.Second)))
+                return;
+
+            foreach (var layer in editorBeatmap.Storyboard.Layers)
+                layer.Elements.RemoveAll(element => element is StoryboardSampleInfo sample && sample.Source == StoryboardElementSource.Beatmap);
+
+            foreach (var (layerName, sample) in newSamples)
+                editorBeatmap.Storyboard.GetLayer(layerName).Add(sample);
+        }
+
+        private static List<(string layerName, StoryboardSampleInfo sample)> getBeatmapSamples(Storyboard storyboard)
+        {
+            var samples = new List<(string layerName, StoryboardSampleInfo sample)>();
+
+            foreach (var layer in storyboard.Layers)
+            {
+                foreach (var sample in layer.Elements.OfType<StoryboardSampleInfo>())
+                {
+                    if (sample.Source == StoryboardElementSource.Beatmap)
+                        samples.Add((layer.Name, sample));
+                }
+            }
+
+            return samples;
+        }
+
+        private static bool sampleEventsEqual((string layerName, StoryboardSampleInfo sample) first, (string layerName, StoryboardSampleInfo sample) second)
+            => first.layerName == second.layerName
+               && first.sample.Path == second.sample.Path
+               && first.sample.StartTime == second.sample.StartTime
+               && first.sample.Volume == second.sample.Volume;
 
         private void processTimingPoints(Func<IBeatmap> getNewBeatmap)
         {
@@ -241,6 +281,13 @@ namespace osu.Game.Screens.Edit
                 decoded.BeatmapInfo.Ruleset = editorBeatmap.BeatmapInfo.Ruleset;
                 return new PassThroughWorkingBeatmap(decoded).GetPlayableBeatmap(editorBeatmap.BeatmapInfo.Ruleset);
             }
+        }
+
+        private Storyboard readStoryboard(byte[] state)
+        {
+            using (var stream = new MemoryStream(state))
+            using (var reader = new LineBufferedReader(stream, true))
+                return Decoder.GetDecoder<Storyboard>(reader).Decode(reader);
         }
 
         private class PassThroughWorkingBeatmap : WorkingBeatmap

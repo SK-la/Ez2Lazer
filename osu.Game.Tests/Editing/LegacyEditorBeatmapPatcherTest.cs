@@ -4,6 +4,7 @@
 #nullable disable
 
 using System.IO;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using osu.Game.Audio;
@@ -16,6 +17,7 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Beatmaps;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Screens.Edit;
+using osu.Game.Storyboards;
 using osuTK;
 using Decoder = osu.Game.Beatmaps.Formats.Decoder;
 
@@ -43,6 +45,45 @@ namespace osu.Game.Tests.Editing
         public void TestPatchNoObjectChanges()
         {
             runTest(new OsuBeatmap());
+        }
+
+        [Test]
+        public void TestPatchStoryboardSamples()
+        {
+            current.Storyboard.GetLayer("Foreground").Add(new StoryboardSampleInfo(StoryboardElementSource.Shared, "shared.wav", 500, 100));
+            current.Storyboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "old.wav", 1000, 100));
+
+            var newStoryboard = new Storyboard();
+            newStoryboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "first.wav", 2000, 75));
+            newStoryboard.GetLayer("Foreground").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "second.wav", 2000, 60));
+
+            patcher.Patch(encode(current, current.Storyboard), encode(current, newStoryboard));
+
+            var beatmapSamples = current.Storyboard.Layers
+                                        .SelectMany(layer => layer.Elements.OfType<StoryboardSampleInfo>())
+                                        .Where(sample => sample.Source == StoryboardElementSource.Beatmap)
+                                        .ToArray();
+
+            Assert.That(beatmapSamples.Select(sample => sample.Path), Is.EqualTo(new[] { "first.wav", "second.wav" }));
+            Assert.That(beatmapSamples.Select(sample => sample.StartTime), Is.All.EqualTo(2000));
+            Assert.That(current.Storyboard.GetLayer("Foreground").Elements.OfType<StoryboardSampleInfo>()
+                               .Any(sample => sample.Source == StoryboardElementSource.Shared && sample.Path == "shared.wav"), Is.True);
+        }
+
+        [Test]
+        public void TestPatchStoryboardSampleWithEmptyPath()
+        {
+            var newStoryboard = new Storyboard();
+            newStoryboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, string.Empty, 2000, 100));
+
+            patcher.Patch(encode(current, current.Storyboard), encode(current, newStoryboard));
+
+            var sample = current.Storyboard.GetLayer("Background").Elements.OfType<StoryboardSampleInfo>()
+                                .SingleOrDefault(eventSample => eventSample.Source == StoryboardElementSource.Beatmap);
+
+            Assert.That(sample, Is.Not.Null);
+            Assert.That(sample.Path, Is.Empty);
+            Assert.That(sample.StartTime, Is.EqualTo(2000));
         }
 
         [Test]
@@ -357,12 +398,12 @@ namespace osu.Game.Tests.Editing
             Assert.That(currentStr, Is.EqualTo(patchStr));
         }
 
-        private byte[] encode(IBeatmap beatmap)
+        private byte[] encode(IBeatmap beatmap, Storyboard storyboard = null)
         {
             using (var encoded = new MemoryStream())
             {
                 using (var sw = new StreamWriter(encoded))
-                    new LegacyBeatmapEncoder(beatmap, null, null).Encode(sw);
+                    new LegacyBeatmapEncoder(beatmap, null, storyboard).Encode(sw);
 
                 return encoded.ToArray();
             }

@@ -25,4 +25,12 @@ namespace osu.Game.Screens.Edit
         /// </summary>
         void Restore(byte[] previous, byte[] current);
     }
+
+    /// <summary>
+    /// Prepares beatmap-backed state before an editor snapshot is written.
+    /// </summary>
+    public interface IEditorStatePreparer
+    {
+        void PrepareForWrite();
+    }
 }
