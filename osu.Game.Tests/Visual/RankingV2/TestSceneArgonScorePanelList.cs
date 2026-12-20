@@ -8,9 +8,15 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
+using osu.Framework.Text;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.HUD.Results;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
@@ -31,6 +37,17 @@ namespace osu.Game.Tests.Visual.RankingV2
 
         [Cached]
         private readonly EzResultsV2PreviewState previewState = new EzResultsV2PreviewState();
+
+        [Resolved]
+        private FontStore fonts { get; set; } = null!;
+
+        [BackgroundDependencyLoader]
+        private void load(OsuGameBase game, Ez2ConfigManager ezConfig)
+        {
+            // Visual tests skip the full font bootstrap; score digits need the numeric Harmony face.
+            EzFontBootstrap.Initialise(game, ezConfig);
+            EzFontBootstrap.ApplySettings(game, ezConfig);
+        }
 
         private ArgonScorePanelList panel = null!;
         private ScoreInfo firstScore = null!;
@@ -75,10 +92,149 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("empty state hidden", () => !panel.EmptyStateVisible);
         }
 
+        [Test]
+        public void TestUnsubmittedScoresAreNotDeduplicated()
+        {
+            AddStep("reset state", resetPlayState);
+            AddStep("seed unsubmitted scores", () =>
+            {
+                firstScore = createScore(ScoreRank.S, 980_000, 0.98, 800, DateTimeOffset.Now);
+                secondScore = createScore(ScoreRank.A, 810_000, 0.94, 520, DateTimeOffset.Now.AddHours(-5));
+                firstScore.OnlineID = -1;
+                secondScore.OnlineID = 0;
+
+                currentScore.Value = firstScore;
+                displayedScores.Add(firstScore);
+                displayedScores.Add(secondScore);
+            });
+            AddStep("create panel", createPanel);
+            AddUntilStep("both unsubmitted scores shown", () => panel.DisplayedScores.Count == 2 && panel.ChildrenOfType<ArgonScorePanelList.ScoreRow>().Count() == 2);
+            AddAssert("rows stay distinct", () => panel.GetRowForScore(firstScore) != null && panel.GetRowForScore(secondScore) != null);
+        }
+
+        [Test]
+        public void TestPreviewClickDoesNotOverwriteRealScore()
+        {
+            ScoreInfo realScore = null!;
+            IScoreInfo previewScore = null!;
+
+            AddStep("reset state", resetPlayState);
+            AddStep("enable layout preview", () =>
+            {
+                previewState.IsLayoutEditorPreview = true;
+                realScore = createScore(ScoreRank.S, 1_000_000, 0.95, 100, DateTimeOffset.Now);
+                currentScore.Value = realScore;
+            });
+            AddStep("create panel", createPanel);
+            AddUntilStep("preview rows shown", () => panel.PreviewEntriesAdded && panel.DisplayedScores.Count > 1);
+            AddStep("click preview row", () =>
+            {
+                previewScore = panel.DisplayedScores.First(score => !ReferenceEquals(score, realScore));
+                panel.GetRowForScore(previewScore)!.ChildrenOfType<OsuClickableContainer>().Single().TriggerClick();
+            });
+            AddAssert("real score kept", () => ReferenceEquals(currentScore.Value, realScore));
+        }
+
+        [Test]
+        public void TestDisabledBindableDoesNotThrow()
+        {
+            AddStep("reset state", resetPlayState);
+            AddStep("seed scores", () =>
+            {
+                firstScore = createScore(ScoreRank.S, 980_000, 0.98, 800, DateTimeOffset.Now);
+                secondScore = createScore(ScoreRank.A, 810_000, 0.94, 520, DateTimeOffset.Now.AddHours(-5));
+                currentScore.Value = firstScore;
+                displayedScores.Add(firstScore);
+                displayedScores.Add(secondScore);
+            });
+            AddStep("create panel", createPanel);
+            AddUntilStep("two rows shown", () => panel.DisplayedScores.Count == 2);
+            AddStep("disable score bindable", () => currentScore.Disabled = true);
+            AddStep("click second score", () => panel.GetRowForScore(secondScore)!.ChildrenOfType<OsuClickableContainer>().Single().TriggerClick());
+            AddAssert("disabled bindable unchanged", () => ReferenceEquals(currentScore.Value, firstScore));
+        }
+
+        [Test]
+        public void TestScoreDigitsAndCommasDoNotOverlap()
+        {
+            AddStep("reset state", resetPlayState);
+            AddStep("seed overlapping-risk score", () =>
+            {
+                firstScore = createScore(ScoreRank.S, 1_444_444, 0.98, 800, DateTimeOffset.Now);
+                currentScore.Value = firstScore;
+                displayedScores.Add(firstScore);
+            });
+            AddStep("create panel", createPanel);
+            AddUntilStep("score glyphs loaded", () => scoreGlyphs().Length, () => Is.EqualTo("1,444,444".Length));
+            AddUntilStep("numeric glyphs present", () =>
+            {
+                var font = OsuFont.GetFont(Typeface.Numeric, size: ArgonScorePanelList.ScoreDigitsDisplay.FONT_SIZE, weight: FontWeight.SemiBold, fixedWidth: true);
+                return "0123456789,".All(c => fonts.Get(font.FontName, c)?.Texture != null);
+            });
+            AddAssert("score uses numeric font", () =>
+            {
+                string family = OsuFont.GetFamilyString(Typeface.Numeric);
+                return scoreGlyphs().All(s => s.Font.Family == family && s.Font.FixedWidth);
+            });
+            AddAssert("digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+        }
+
         private void resetPlayState()
         {
             previewState.IsLayoutEditorPreview = false;
+            currentScore.Disabled = false;
             displayedScores.Clear();
+        }
+
+        private OsuSpriteText[] scoreGlyphs() =>
+            panel.ChildrenOfType<ArgonScorePanelList.ScoreDigitsDisplay>()
+                 .SelectMany(display => display.ChildrenOfType<OsuSpriteText>())
+                 .OrderBy(sprite => sprite.ScreenSpaceDrawQuad.Centre.X)
+                 .ToArray();
+
+        private bool scoreGlyphsDoNotOverlap()
+        {
+            var sprites = scoreGlyphs();
+            const float font_size = ArgonScorePanelList.ScoreDigitsDisplay.FONT_SIZE;
+
+            for (int i = 1; i < sprites.Length; i++)
+            {
+                if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
+                    || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
+                    return false;
+
+                if (nextLeft + 0.5f < prevRight)
+                    return false;
+            }
+
+            return sprites.Length > 0;
+        }
+
+        private bool tryGetInkBounds(OsuSpriteText sprite, float fontSize, out float left, out float right)
+        {
+            left = right = 0;
+
+            string text = sprite.Text.ToString();
+            if (text.Length == 0)
+                return false;
+
+            var font = OsuFont.GetFont(Typeface.Numeric, size: fontSize, weight: FontWeight.SemiBold, fixedWidth: true);
+            if (fonts.Get(font.FontName, text[0]) is not TexturedCharacterGlyph glyph)
+                return false;
+
+            float xOffset = glyph.XOffset;
+
+            if (text[0] >= '0' && text[0] <= '9')
+            {
+                if (fonts.Get(font.FontName, '0') is not TexturedCharacterGlyph reference)
+                    return false;
+
+                xOffset = (reference.Width - glyph.Width) / 2;
+            }
+
+            left = sprite.X + xOffset * fontSize;
+            right = left + glyph.Width * fontSize;
+            return true;
         }
 
         private void createPanel()
