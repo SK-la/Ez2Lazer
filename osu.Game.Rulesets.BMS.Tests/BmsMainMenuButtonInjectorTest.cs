@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.MenuEntry;
+using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Menu;
 using osuTK;
 
@@ -112,17 +113,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestClickTargetIsBmsOwnedSongSelect()
+        public void TestClickTargetUsesStandardSongSelect()
         {
-            // The BMS entry is the ruleset-owned screen: it lists the local library and Backbeat itself, so it must not
-            // derive from osu.Game's shared SongSelect / carousel, which assumes every beatmap belongs to a beatmap set.
             IScreen target = BmsMainMenuButtonInjector.CreateBmsSongSelectScreen();
 
             Assert.That(target, Is.Not.Null, "Injector factory must produce a screen.");
-            Assert.That(target, Is.InstanceOf<BmsBmsSongSelect>(),
-                "Main-menu BMS button must push the BMS-owned song select.");
-            Assert.That(target, Is.Not.InstanceOf<osu.Game.Screens.Select.SongSelect>(),
-                "The BMS song select must stay independent of osu.Game's shared SongSelect.");
+            Assert.That(target, Is.InstanceOf<BmsSoloSongSelect>(),
+                "Main-menu BMS button must push the BMS ruleset's standard song select.");
+            Assert.That(target, Is.Not.InstanceOf<BmsBmsSongSelect>());
         }
 
         private static FieldInfo? walkHierarchy(Type? type, string name)

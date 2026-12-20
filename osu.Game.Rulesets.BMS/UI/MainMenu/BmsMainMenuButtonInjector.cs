@@ -15,6 +15,7 @@ using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
+using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Menu;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -42,11 +43,10 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
 
         /// <summary>
         /// Factory for the screen that the injected "BMS Game" button pushes onto the screen stack.
-        /// Returns <see cref="BmsBmsSongSelect"/> — the BMS-owned song select for the local library and the Backbeat
-        /// library. Gameplay launches go through the BMS-owned <see cref="SongSelect.BMSPlayerLoader"/>.
+        /// Returns <see cref="BmsSoloSongSelect"/> — the standard song-select interface configured for BMS.
         /// Exposed as a static factory so tests can lock the click target type without exercising the full UI.
         /// </summary>
-        public static IScreen CreateBmsSongSelectScreen() => new BmsBmsSongSelect();
+        public static IScreen CreateBmsSongSelectScreen() => new BmsSoloSongSelect();
 
         // One MainMenu instance gets injected at most once. ConditionalWeakTable
         // means we don't keep MainMenus alive past their natural lifetime.
@@ -230,8 +230,7 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
 
             try
             {
-                // Push the BMS-owned song select. It browses the local BMS library and the read-only Backbeat library
-                // without going through osu.Game's beatmap set carousel, and routes starts to BMSPlayerLoader.
+                // Push the standard song-select interface configured for BMS.
                 osuGame.PerformFromScreen(s => s.Push(CreateBmsSongSelectScreen()), new[] { typeof(MainMenu) });
             }
             catch (Exception ex)
