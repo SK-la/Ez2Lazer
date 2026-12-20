@@ -104,7 +104,28 @@ namespace osu.Game.EzOsuGame.Edit.Components
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             if (!shouldApplyHudSnap())
+            {
+                switch (e.Key)
+                {
+                    case Key.Left:
+                        moveSelection(new Vector2(-1, 0));
+                        return true;
+
+                    case Key.Right:
+                        moveSelection(new Vector2(1, 0));
+                        return true;
+
+                    case Key.Up:
+                        moveSelection(new Vector2(0, -1));
+                        return true;
+
+                    case Key.Down:
+                        moveSelection(new Vector2(0, 1));
+                        return true;
+                }
+
                 return base.OnKeyDown(e);
+            }
 
             Vector2? screenDelta = e.Key switch
             {
@@ -140,8 +161,20 @@ namespace osu.Game.EzOsuGame.Edit.Components
             return true;
         }
 
+        private void moveSelection(Vector2 delta)
+        {
+            var firstBlueprint = SelectionHandler.SelectedBlueprints.FirstOrDefault();
+
+            if (firstBlueprint == null)
+                return;
+
+            delta = firstBlueprint.ToScreenSpace(delta) - firstBlueprint.ToScreenSpace(Vector2.Zero);
+
+            SelectionHandler.HandleMovement(new MoveSelectionEvent<ISerialisableDrawable>(firstBlueprint, delta));
+        }
+
         private bool shouldApplyHudSnap() =>
-            hudSnapEnabled.Value && SkinHudSnapSettings.CanSnap(targetContainer.Lookup);
+            hudSnapEnabled.Value && SkinHudSnapSettings.CanSnap(targetLookup);
 
         private static Vector2 parentDeltaToScreenDelta(Drawable drawable, Vector2 parentDelta)
         {

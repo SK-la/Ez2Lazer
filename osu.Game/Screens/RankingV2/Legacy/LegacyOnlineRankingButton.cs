@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Localisation;
 using osu.Game.Scoring;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
@@ -26,6 +27,9 @@ namespace osu.Game.Screens.RankingV2.Legacy
         [Resolved]
         private IResultsScreenV2? results { get; set; }
 
+        [Resolved]
+        private ResultsScreen? v1Results { get; set; }
+
         private readonly IBindable<ExtendedResultsView?> activeExtendedView = new Bindable<ExtendedResultsView?>();
 
         [BackgroundDependencyLoader]
@@ -41,7 +45,13 @@ namespace osu.Game.Screens.RankingV2.Legacy
                 AccentColour = Colour4.BlueViolet,
                 Text = ResultsScreenStrings.LegacyOnlineRankingButtonText,
                 Size = new Vector2(200, 30) * LegacySkin.STABLE_MAGIC_SCALE_FACTOR,
-                Action = () => results?.SetExtendedView(ExtendedResultsView.MoreStatistics),
+                Action = () =>
+                {
+                    if (results != null)
+                        results.SetExtendedView(ExtendedResultsView.MoreStatistics);
+                    else
+                        v1Results?.ToggleStatisticsPanel();
+                },
             };
 
             if (results != null)

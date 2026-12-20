@@ -19,6 +19,7 @@ using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Edit.Screens;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Screens.Visualizer;
+using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.API;
@@ -26,6 +27,8 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
@@ -291,7 +294,8 @@ namespace osu.Game.EzOsuGame.Edit
 
         private void initializeSceneCoordinator(EzSkinEditorScreen workspace)
         {
-            sceneCoordinator = new EzSkinEditorSceneCoordinator(scalingContainer, workspace, layoutLayer, updateScreenSizing, canPresentScene, () => game.ScreenStack.CurrentScreen, enterSongSelect, enterGameplay, enterFullMapPreview, enterBeatmapCompose, enterResults, enterMusicPlayer);
+            sceneCoordinator = new EzSkinEditorSceneCoordinator(scalingContainer, workspace, layoutLayer, updateScreenSizing, canPresentScene, () => game.ScreenStack.CurrentScreen, enterSongSelect,
+                enterGameplay, enterFullMapPreview, enterBeatmapCompose, enterResults, enterMusicPlayer);
             workspace.SceneApplied = scene => sceneCoordinator?.Present(scene, game.ScreenStack.CurrentScreen as OsuScreen);
             workspace.CanPresentScene = canPresentScene;
 
@@ -354,13 +358,15 @@ namespace osu.Game.EzOsuGame.Edit
         {
             performer?.PerformFromScreen(screen =>
             {
-                if (screen is ResultsScreen || State.Value != Visibility.Visible)
+                if (screen is ResultsScreen or EzSoloResultsScreenV2 || State.Value != Visibility.Visible)
                     return;
 
-                screen.Push(new SoloResultsScreen(createEditorPreviewScore())
-                {
-                    AllowRetry = false,
-                });
+                screen.Push(EzResultsScreenFactory.Create(
+                    createEditorPreviewScore(),
+                    useUpstreamResultsV2: false,
+                    pageType: layoutLayer?.Store.GetResultsPageType() ?? EzResultsPageType.EzV2,
+                    isLocalPlay: true,
+                    isLayoutEditorPreview: true));
             }, new[] { typeof(MainMenu) });
         }
 
@@ -375,16 +381,59 @@ namespace osu.Game.EzOsuGame.Edit
             }, new[] { typeof(MainMenu) });
         }
 
-        private ScoreInfo createEditorPreviewScore() => new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
+        private ScoreInfo createEditorPreviewScore()
         {
-            User = api.LocalUser.Value,
-            TotalScore = 1_000_000,
-            Accuracy = 1,
-            MaxCombo = 1000,
-            Rank = ScoreRank.X,
-            Date = DateTimeOffset.Now,
-            Position = 1,
-        };
+            var selectedMods = mods.Value.ToArray();
+            var playableBeatmap = beatmap.Value.GetPlayableBeatmap(ruleset.Value, selectedMods);
+            var scoreProcessor = ruleset.Value.CreateInstance().CreateScoreProcessor();
+
+            scoreProcessor.Mods.Value = selectedMods;
+            scoreProcessor.ApplyBeatmap(playableBeatmap);
+
+            var maximumStatistics = new Dictionary<HitResult, int>(scoreProcessor.MaximumStatistics);
+            var score = new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
+            {
+                User = api.LocalUser.Value,
+                TotalScore = scoreProcessor.MaximumTotalScore,
+                Accuracy = 1,
+                Combo = scoreProcessor.MaximumCombo,
+                MaxCombo = scoreProcessor.MaximumCombo,
+                Rank = scoreProcessor.Rank.Value,
+                Date = DateTimeOffset.Now,
+                Position = 1,
+                Mods = selectedMods,
+                Statistics = new Dictionary<HitResult, int>(maximumStatistics),
+                MaximumStatistics = maximumStatistics,
+                HitEvents = createPerfectHitEvents(playableBeatmap),
+            };
+
+            return score;
+        }
+
+        private static List<HitEvent> createPerfectHitEvents(IBeatmap beatmap)
+        {
+            var hitEvents = new List<HitEvent>();
+            HitObject? lastHitObject = null;
+
+            foreach (var hitObject in enumerateHitObjects(beatmap.HitObjects))
+            {
+                hitEvents.Add(new HitEvent(0, 1, hitObject.Judgement.MaxResult, hitObject, lastHitObject, null));
+                lastHitObject = hitObject;
+            }
+
+            return hitEvents;
+        }
+
+        private static IEnumerable<HitObject> enumerateHitObjects(IEnumerable<HitObject> hitObjects)
+        {
+            foreach (var hitObject in hitObjects)
+            {
+                foreach (var nested in enumerateHitObjects(hitObject.NestedHitObjects))
+                    yield return nested;
+
+                yield return hitObject;
+            }
+        }
 
         private void enterBeatmapCompose()
         {

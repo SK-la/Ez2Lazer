@@ -390,6 +390,31 @@ namespace osu.Game.Tests.Visual.Ranking
         }
 
         [Test]
+        public void TestStatisticsUseAvailablePageSpace()
+        {
+            StatisticsPanel statisticsPanel = null;
+
+            loadResultsScreen(() =>
+            {
+                var score = TestResources.CreateTestScoreInfo();
+                score.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
+                score.BeatmapInfo = Beatmap.Value.BeatmapInfo;
+                return createResultsScreen(score);
+            });
+
+            AddUntilStep("wait for score panels", () => this.ChildrenOfType<ScorePanelList>().Single().AllPanelsVisible);
+            AddStep("open statistics", () => this.ChildrenOfType<ScorePanel>().Single(p => p.State == PanelState.Expanded).TriggerClick());
+            AddUntilStep("wait for statistics pages", () =>
+            {
+                statisticsPanel = this.ChildrenOfType<StatisticsPanel>().Single();
+                return statisticsPanel.PageCount > 0;
+            });
+
+            AddAssert("statistics that fit remain on one page", () => statisticsPanel.PageCount == 1);
+            AddAssert("multiple statistics share the page", () => statisticsPanel.ChildrenOfType<StatisticItemContainer>().Count() > 1);
+        }
+
+        [Test]
         public void TestShowStatisticsAndClickOtherPanel()
         {
             TestResultsScreen screen = null;

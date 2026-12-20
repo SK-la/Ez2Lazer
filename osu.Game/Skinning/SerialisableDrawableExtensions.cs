@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -55,8 +56,22 @@ namespace osu.Game.Skinning
                 }
             }
 
-            if (component is Container container)
+            if (component is ISerialisableDrawableContainer drawableContainer)
             {
+                foreach (var child in drawableContainer.Components.ToArray())
+                    drawableContainer.Remove(child, true);
+
+                foreach (var child in drawableInfo.Children)
+                {
+                    if (child.CreateInstance() is ISerialisableDrawable serialisable)
+                        drawableContainer.Add(serialisable);
+                }
+            }
+            else if (component is Container container)
+            {
+                foreach (var child in container.Children.OfType<ISerialisableDrawable>().OfType<Drawable>().ToArray())
+                    container.Remove(child, true);
+
                 foreach (var child in drawableInfo.Children)
                     container.Add(child.CreateInstance());
             }

@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Game.Graphics;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Footer;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osuTK;
@@ -29,6 +30,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         private static readonly ConditionalWeakTable<Bindable<ScreenFooterContent?>, ArgonResultsFooter> active_leases = new ConditionalWeakTable<Bindable<ScreenFooterContent?>, ArgonResultsFooter>();
 
         private IResultsScreenV2? results;
+        private ResultsScreen? v1Results;
         private Bindable<ScreenFooterContent?>? leasedTarget;
         private LeasedBindable<ScreenFooterContent?>? leasedFooterContent;
         private bool disposed;
@@ -43,7 +45,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         private OsuColour colours { get; set; } = null!;
 
         [BackgroundDependencyLoader]
-        private void load(IResultsScreenV2 results, SkinEditor? skinEditor)
+        private void load(IResultsScreenV2? results, ResultsScreen? v1Results, SkinEditor? skinEditor)
         {
             Anchor = Anchor.BottomCentre;
             Origin = Anchor.BottomCentre;
@@ -52,6 +54,7 @@ namespace osu.Game.Screens.RankingV2.Argon
             if (skinEditor == null)
             {
                 this.results = results;
+                this.v1Results = v1Results;
             }
             else
             {
@@ -73,14 +76,13 @@ namespace osu.Game.Screens.RankingV2.Argon
             base.LoadComplete();
 
             if (results != null)
-                acquireLease(results);
+                acquireLease(results.FooterContent, results.CreateFooterContent());
+            else if (v1Results != null)
+                acquireLease(v1Results.FooterContent, ScreenFooterContent.Argon(leftButtons: v1Results.CreateFooterButtons));
         }
 
-        private void acquireLease(IResultsScreenV2 target)
+        private void acquireLease(Bindable<ScreenFooterContent?> footerContent, ScreenFooterContent content)
         {
-            var footerContent = target.FooterContent;
-            var content = target.CreateFooterContent();
-
             lock (lease_lock)
             {
                 if (disposed)

@@ -219,6 +219,11 @@ namespace osu.Game.Screens.Play
         [Resolved(canBeNull: true)]
         private EzLocalProfileService ezLocalProfileService { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private EzConfigLayoutStore ezLayoutStore { get; set; }
+
+        protected EzResultsPageType ResultsPageType => ezLayoutStore?.GetResultsPageType() ?? EzResultsPageType.EzV2;
+
         public GameplayState GameplayState { get; private set; }
 
         private Ruleset ruleset;
