@@ -11,7 +11,7 @@ using osu.Game.Rulesets.Mania.Objects;
 namespace osu.Game.Tests.EzOsuGame.HUD
 {
     [TestFixture]
-    public class ZzzzvHudKpsDualSVSeriesTest
+    public class EzHUDNpsProgressSeriesTest
     {
         [TestCase(40, 160)]
         [TestCase(80, 160)]
@@ -25,7 +25,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         [TestCase(1000, 125)]
         public void TestBpmNormalization(double bpm, double expected)
         {
-            Assert.That(ZzzzvHudKpsDualSV.NormalizeBpm(bpm), Is.EqualTo(expected).Within(1e-9));
+            Assert.That(EzHUDNpsProgress.NormalizeBpm(bpm), Is.EqualTo(expected).Within(1e-9));
         }
 
         [Test]
@@ -36,7 +36,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             beatmap.HitObjects.Add(new Note { StartTime = 1000, Column = 0 });
             beatmap.HitObjects.Add(new Note { StartTime = 2200, Column = 1 });
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, 3000);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 3000);
 
             Assert.That(series.Press, Is.EqualTo(new[] { 2d / 3, 2d / 3 }).Within(1e-9));
             Assert.That(series.Release, Is.EqualTo(new[] { 0d, 0d }).Within(1e-9));
@@ -48,7 +48,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         {
             foreach (float width in new[] { 50f, 100f, 334f, 336f, 800f })
             {
-                var layout = ZzzzvHudKpsDualSV.CalculateBarLayout(width);
+                var layout = EzHUDNpsProgress.CalculateBarLayout(width);
                 int totalPixels = (int)MathF.Floor(width);
                 int used = layout.Count * layout.BaseWidth + layout.ExtraCount + (layout.Count - 1);
                 Assert.That(used, Is.EqualTo(totalPixels));
@@ -58,11 +58,21 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         }
 
         [Test]
+        public void TestPressAndReleaseBarsOverlayFromSharedBaseline()
+        {
+            var heights = EzHUDNpsProgress.CalculateOverlayBarHeights(4, 2, 4, 60);
+
+            Assert.That(heights.PressHeight, Is.EqualTo(60));
+            Assert.That(heights.ReleaseHeight, Is.EqualTo(30));
+            Assert.That(heights.PressHeight + heights.ReleaseHeight, Is.GreaterThan(60));
+        }
+
+        [Test]
         public void TestTapAndReleaseBuckets()
         {
             var beatmap = createKpsBeatmap();
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, 6000);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 6000);
 
             Assert.That(series.Press, Is.EqualTo(new[] { 1.5d, 0.5d, 0.5d }).Within(1e-9));
             Assert.That(series.Release, Is.EqualTo(new[] { 0d, 1d, 0.5d }).Within(1e-9));
@@ -78,7 +88,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             beatmap.HitObjects.Add(new Note { StartTime = 0, Column = 0 });
             beatmap.HitObjects.Add(new HoldNote { StartTime = 4000, Duration = 2000, Column = 0 });
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, 6000);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 6000);
 
             Assert.That(series.Press, Is.EqualTo(new[] { 0.5d, 0.5d, 0d }).Within(1e-9));
             Assert.That(series.Release, Is.EqualTo(new[] { 0d, 0d, 0.5d }).Within(1e-9));
@@ -92,7 +102,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             beatmap.HitObjects.Add(new Note { StartTime = 6500, Column = 0 });
             beatmap.HitObjects.Add(new Note { StartTime = 7000, Column = 1 });
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, 500000);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 500000);
 
             Assert.That(series.Press.Count, Is.EqualTo(256));
             Assert.That(series.Press.Max(), Is.EqualTo(2d / 1.5).Within(1e-9));
@@ -108,7 +118,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             beatmap.BeatmapInfo.BPM = 120;
             beatmap.HitObjects.Add(new Note { StartTime = end_time, Column = 0 });
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, end_time);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, end_time);
 
             Assert.That(series.Press.Count, Is.EqualTo(256));
             Assert.That(series.Press[^1], Is.GreaterThan(0));
@@ -122,7 +132,7 @@ namespace osu.Game.Tests.EzOsuGame.HUD
             var beatmap = new Beatmap();
             beatmap.BeatmapInfo.BPM = 120;
 
-            var series = ZzzzvHudKpsDualSV.BuildKpsSeries(beatmap, 0);
+            var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 0);
 
             Assert.That(series.Press, Is.Empty);
             Assert.That(series.Release, Is.Empty);

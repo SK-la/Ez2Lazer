@@ -7,6 +7,27 @@ namespace osu.Game.EzOsuGame.Localization
 {
     public static class EzHUDStrings
     {
+        // EzHUDNpsProgress
+        public static readonly LocalisableString NPS_GRAPH_TYPE_LABEL = new EzLocalizationManager.EzLocalisableString("NPS 图表类型", "NPS Chart Type");
+        public static readonly LocalisableString NPS_GRAPH_TYPE_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("选择 NPS 图表的绘制方式。", "Choose how the NPS chart is rendered.");
+        public static readonly LocalisableString NPS_GRAPH_TYPE_LINE = new EzLocalizationManager.EzLocalisableString("折线图", "Line chart");
+        public static readonly LocalisableString NPS_GRAPH_TYPE_BARS = new EzLocalizationManager.EzLocalisableString("柱状图", "Bar chart");
+
+        public static readonly LocalisableString NPS_SHOW_LABELS_LABEL = new EzLocalizationManager.EzLocalisableString("启用标签", "Show Labels");
+        public static readonly LocalisableString NPS_SHOW_LABELS_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("显示图表刻度和图例。", "Show chart axis labels and the legend.");
+        public static readonly LocalisableString NPS_SHOW_SV_LABEL = new EzLocalizationManager.EzLocalisableString("启动 SV", "Enable SV");
+        public static readonly LocalisableString NPS_SHOW_SV_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("显示谱面的相对滚速曲线。", "Show the beatmap's relative scroll velocity.");
+
+        public static readonly LocalisableString NPS_TAP_LEGEND = new EzLocalizationManager.EzLocalisableString("按下", "Tap");
+        public static readonly LocalisableString NPS_RELEASE_LEGEND = new EzLocalizationManager.EzLocalisableString("释放", "Release");
+        public static readonly LocalisableString NPS_SV_LEGEND = new EzLocalizationManager.EzLocalisableString("SV", "SV");
+        public static readonly EzLocalizationManager.EzLocalisableString NPS_TOOLTIP_TAP = new EzLocalizationManager.EzLocalisableString("按下 {0}", "Tap {0}");
+        public static readonly EzLocalizationManager.EzLocalisableString NPS_TOOLTIP_RELEASE = new EzLocalizationManager.EzLocalisableString("释放 {0}", "Release {0}");
+        public static readonly EzLocalizationManager.EzLocalisableString NPS_TOOLTIP_SV = new EzLocalizationManager.EzLocalisableString("SV {0}", "SV {0}");
+
+        public static readonly EzLocalizationManager.EzLocalisableString NPS_READOUT =
+            new EzLocalizationManager.EzLocalisableString("NPS: {0} / s", "NPS: {0} / s");
+
         public static readonly LocalisableString TEST_MODE_LABEL = new EzLocalizationManager.EzLocalisableString("测试模式", "Test Mode");
         public static readonly LocalisableString TEST_MODE_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("强制显示内容，用于测试", "Force display content for testing.");
 

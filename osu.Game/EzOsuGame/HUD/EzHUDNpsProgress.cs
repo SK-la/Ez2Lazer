@@ -3,6 +3,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -14,8 +16,13 @@ using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -24,18 +31,31 @@ using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
+using osu.Game.Localisation.SkinComponents;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Settings;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 namespace osu.Game.EzOsuGame.HUD
 {
-    /// <summary>
-    /// Skinnable HUD timeline showing note density as stacked press/release bars and relative scroll speed as a step line.
-    /// </summary>
-    public partial class ZzzzvHudKpsDualSV : CompositeDrawable, ISerialisableDrawable
+    public enum EzNpsGraphType
     {
-        private const float plot_top = 15f;
+        [LocalisableDescription(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_GRAPH_TYPE_LINE))]
+        Line,
+
+        [LocalisableDescription(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_GRAPH_TYPE_BARS))]
+        Bars,
+    }
+
+    /// <summary>
+    /// Skinnable HUD timeline showing note density, release density, and relative scroll speed.
+    /// </summary>
+    public partial class EzHUDNpsProgress : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
+    {
+        private const float plot_top = 20f;
         private const float plot_bottom = 6f;
         private const float kps_gutter = 30f;
         private const float sv_gutter = 14f;
@@ -47,14 +67,19 @@ namespace osu.Game.EzOsuGame.HUD
         private const int max_bar_count = 256;
         private const double reference_bpm = 160;
         private const int kps_graph_points = 256;
+        private const int line_graph_display_points = 128;
         private const int max_kps_buckets = 100_000;
 
         private static readonly Color4 press_colour = Colour4.IndianRed.Opacity(0.78f);
-        private static readonly Color4 release_colour = Colour4.CornflowerBlue;
+        private static readonly Color4 release_colour = Colour4.CornflowerBlue.Opacity(0.55f);
         private static readonly Color4 sv_colour = Colour4.Yellow;
         private static readonly Color4 grid_colour = Colour4.White.Opacity(0.24f);
 
         public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.SongSelect;
+
+        public bool CanBePlaced(IEnumerable<ISerialisableDrawable> otherComponents) => otherComponents.All(component => component.GetType() != GetType());
 
         [Resolved(CanBeNull = true)]
         private IBindable<WorkingBeatmap>? beatmap { get; set; }
@@ -65,12 +90,34 @@ namespace osu.Game.EzOsuGame.HUD
         [Resolved(CanBeNull = true)]
         private IBindable<RulesetInfo>? ruleset { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private MusicController? musicController { get; set; }
+
+        [Resolved]
+        private OsuColour osuColour { get; set; } = null!;
+
         private CancellationTokenSource? computationCancellationSource;
         private int computationGeneration;
 
         private double lastKpsLengthMs;
+        private double chartPlayableEndTime;
+        private double kpsAnalysisSourceEndTime;
+        private double liveNpsSourceLengthMs;
+        private double currentProgress;
+        private double lastDisplayDurationMs = -1;
+        private double[] npsValues = Array.Empty<double>();
+        private int displayedNps = -1;
+        private string displayedTime = string.Empty;
 
         private readonly PlotLayer plot;
+        private readonly EzDisplayKpsGraph lineGraph;
+        private readonly SeekLayer seekLayer;
+        private readonly Box progressFill;
+        private readonly Box playhead;
+        private readonly OsuSpriteText npsText;
+        private readonly OsuSpriteText timeText;
+        private readonly FillFlowContainer legend;
+        private readonly Drawable svLegendItem;
         private readonly OsuSpriteText kpsBottomLabel;
         private readonly OsuSpriteText kpsMiddleLabel;
         private readonly OsuSpriteText kpsTopLabel;
@@ -88,7 +135,10 @@ namespace osu.Game.EzOsuGame.HUD
 
         private float[]? kpsPressValues;
         private float[]? kpsReleaseValues;
-        private double kpsBucketWidthMs;
+        private double kpsPressBucketWidthMs;
+        private double kpsReleaseBucketWidthMs;
+        private double kpsPressSourceLengthMs;
+        private double kpsReleaseSourceLengthMs;
         private double kpsSourceLengthMs;
         private double kpsBaselineLengthMs;
         private IReadOnlyList<EzScrollVelocitySegment>? svSegments;
@@ -106,19 +156,88 @@ namespace osu.Game.EzOsuGame.HUD
 
         private bool geometryDirty = true;
 
-        internal double KpsCoverageLengthMs => lastKpsLengthMs;
-        internal double KpsBucketWidthMs => kpsBucketWidthMs;
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_GRAPH_TYPE_LABEL), nameof(EzHUDStrings.NPS_GRAPH_TYPE_DESCRIPTION), SettingControlType = typeof(SettingsEnumDropdown<EzNpsGraphType>))]
+        public Bindable<EzNpsGraphType> GraphType { get; } = new Bindable<EzNpsGraphType>(EzNpsGraphType.Bars);
 
-        public ZzzzvHudKpsDualSV()
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SHOW_LABELS_LABEL), nameof(EzHUDStrings.NPS_SHOW_LABELS_DESCRIPTION))]
+        public BindableBool ShowLabels { get; } = new BindableBool(true);
+
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SHOW_SV_LABEL), nameof(EzHUDStrings.NPS_SHOW_SV_DESCRIPTION))]
+        public BindableBool ShowSV { get; } = new BindableBool(true);
+
+        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.UseRelativeSize))]
+        public BindableBool UseRelativeSize { get; } = new BindableBool(false);
+
+        internal double KpsCoverageLengthMs => lastKpsLengthMs;
+        internal double KpsBucketWidthMs => kpsReleaseBucketWidthMs;
+        internal double TimelineLengthMs => displayDurationMs;
+        internal bool HasLiveNpsData => npsValues.Length > 0;
+        internal bool HasVisibleScrollVelocity => ShowSV.Value && HasScrollVelocityData;
+
+        public EzHUDNpsProgress()
         {
             Anchor = Anchor.TopLeft;
             Origin = Anchor.TopLeft;
             Position = new Vector2(20);
             Size = new Vector2(380, 100);
 
+            progressFill = new Box
+            {
+                Name = "NPS progress fill",
+                Colour = Colour4.FromHex("66ccff"),
+                Alpha = 0.22f,
+            };
+
+            playhead = new Box
+            {
+                Name = "NPS playhead",
+                Width = 2,
+                Alpha = 0,
+            };
+
+            lineGraph = new EzDisplayKpsGraph
+            {
+                Name = "NPS line graph",
+                Alpha = 0,
+                LineColour = Colour4.IndianRed,
+                Blending = BlendingParameters.Mixture,
+                MinValue = 0,
+                HoverValueEnabled = false,
+            };
+
+            npsText = new OsuSpriteText
+            {
+                Name = "NPS readout",
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                Colour = Colour4.White,
+                X = 5,
+                Y = 1,
+                Font = OsuFont.UiDefault.With(size: 14),
+                Text = EzHUDStrings.NPS_READOUT.Format("0"),
+            };
+
+            timeText = new OsuSpriteText
+            {
+                Name = "NPS time readout",
+                Anchor = Anchor.TopRight,
+                Origin = Anchor.TopRight,
+                Colour = Colour4.White,
+                X = -5,
+                Y = 1,
+                Font = OsuFont.UiDefault.With(size: 14),
+                Text = "0:00 / 0:00",
+            };
+
             plot = new PlotLayer
             {
                 Position = new Vector2(kps_gutter, plot_top),
+            };
+
+            seekLayer = new SeekLayer
+            {
+                CanSeek = canSeek,
+                SeekRequested = seekToProgress,
             };
 
             kpsBottomLabel = createAxisLabel("0", false);
@@ -128,7 +247,11 @@ namespace osu.Game.EzOsuGame.HUD
             svMiddleLabel = createAxisLabel("1", true);
             svTopLabel = createAxisLabel("∞", true);
 
+            AddInternal(progressFill);
+            AddInternal(playhead);
             AddInternal(plot);
+            AddInternal(lineGraph);
+            AddInternal(seekLayer);
             AddInternal(kpsBottomLabel);
             AddInternal(kpsMiddleLabel);
             AddInternal(kpsTopLabel);
@@ -136,21 +259,26 @@ namespace osu.Game.EzOsuGame.HUD
             AddInternal(svMiddleLabel);
             AddInternal(svTopLabel);
 
-            AddInternal(new FillFlowContainer
+            AddInternal(npsText);
+            AddInternal(timeText);
+
+            legend = new FillFlowContainer
             {
+                Name = "NPS legend",
                 AutoSizeAxes = Axes.Both,
-                Anchor = Anchor.TopLeft,
-                Origin = Anchor.TopLeft,
-                Position = new Vector2(kps_gutter + 2f, 1f),
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Y = 1f,
                 Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(8f, 0f),
+                Spacing = new Vector2(6f, 0f),
                 Children = new Drawable[]
                 {
-                    createLegendItem(press_colour, "kps(tap)", false),
-                    createLegendItem(release_colour, "kps(release)", false),
-                    createLegendItem(sv_colour, "SV", true),
+                    createLegendItem(press_colour, EzHUDStrings.NPS_TAP_LEGEND, false, "Tap legend"),
+                    createLegendItem(release_colour, EzHUDStrings.NPS_RELEASE_LEGEND, false, "Release legend"),
+                    svLegendItem = createLegendItem(sv_colour, EzHUDStrings.NPS_SV_LEGEND, true, "SV legend"),
                 }
-            });
+            };
+            AddInternal(legend);
 
             hoverRoot = new Container
             {
@@ -178,6 +306,7 @@ namespace osu.Game.EzOsuGame.HUD
                     },
                     hoverText = new OsuSpriteText
                     {
+                        Name = "NPS hover readout",
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
@@ -191,6 +320,17 @@ namespace osu.Game.EzOsuGame.HUD
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            progressFill.Colour = osuColour.Blue1;
+            playhead.Colour = osuColour.Blue1;
+
+            GraphType.BindValueChanged(_ => updateGraphType(), true);
+            ShowLabels.BindValueChanged(_ => updateLabelVisibility(), true);
+            ShowSV.BindValueChanged(_ => updateScrollVelocityVisibility(), true);
+
+            float previousWidth = Width;
+            UseRelativeSize.BindValueChanged(value => RelativeSizeAxes = value.NewValue ? Axes.X : Axes.None, true);
+            Width = previousWidth;
 
             if (beatmap != null)
                 beatmap.BindValueChanged(_ => handleChartChanged(), true);
@@ -219,12 +359,29 @@ namespace osu.Game.EzOsuGame.HUD
             var working = beatmap.Value;
             var selectedMods = mods?.Value ?? Array.Empty<Mod>();
             var selectedRuleset = ruleset?.Value ?? working.BeatmapInfo.Ruleset;
+
+            Clear();
+            npsValues = Array.Empty<double>();
+            kpsAnalysisSourceEndTime = 0;
+            chartPlayableEndTime = 0;
+            updateLineGraph();
+
             computationCancellationSource = new CancellationTokenSource();
             var token = computationCancellationSource.Token;
+            liveNpsSourceLengthMs = 0;
+            var lookup = new EzAnalysisLookupCache(working.BeatmapInfo, selectedRuleset, selectedMods);
+            Task<EzAnalysisResult> liveAnalysisTask = Task.Run(() => EzAnalysisComputation.Compute(working, lookup, token), token);
 
-            Task.Run(() =>
+            _ = computeChartAsync(working, selectedRuleset, selectedMods, token, generation, liveAnalysisTask);
+        }
+
+        private async Task computeChartAsync(WorkingBeatmap working, RulesetInfo selectedRuleset, IReadOnlyList<Mod> selectedMods, CancellationToken token, int generation, Task<EzAnalysisResult> liveAnalysisTask)
+        {
+            (IReadOnlyList<EzScrollVelocitySegment> ScrollVelocity, double DomainLength, double PressSourceLength, KpsSeriesData KpsSeries) chartData;
+
+            try
             {
-                try
+                chartData = await Task.Run(() =>
                 {
                     token.ThrowIfCancellationRequested();
                     IBeatmap map = EzPlayableBeatmapCache.GetShared(working, selectedRuleset, selectedMods, token);
@@ -232,6 +389,7 @@ namespace osu.Game.EzOsuGame.HUD
 
                     double rate = ModUtils.CalculateRateWithMods(selectedMods);
                     double maxEnd = 0;
+                    double maxStart = 0;
                     int scanned = 0;
 
                     foreach (var hitObject in map.HitObjects)
@@ -243,40 +401,70 @@ namespace osu.Game.EzOsuGame.HUD
 
                         if (endTime > maxEnd)
                             maxEnd = endTime;
+
+                        if (hitObject.StartTime > maxStart)
+                            maxStart = hitObject.StartTime;
                     }
 
                     token.ThrowIfCancellationRequested();
                     double domainLength = Math.Max(0, maxEnd) / rate;
                     var scrollVelocity = EzScrollVelocitySeries.Build(map, domainLength, rate, token);
                     token.ThrowIfCancellationRequested();
-                    KpsSeriesData kps = BuildKpsSeries(map, maxEnd, rate, token);
+                    KpsSeriesData kps = BuildKpsSeries(map, maxEnd, rate, token, includePress: false);
                     token.ThrowIfCancellationRequested();
 
-                    Schedule(() =>
-                    {
-                        if (generation != computationGeneration || token.IsCancellationRequested)
-                            return;
+                    return (scrollVelocity, domainLength, maxStart / rate, kps);
+                }, token).ConfigureAwait(false);
 
-                        lastKpsLengthMs = domainLength;
-                        SetScrollVelocity(scrollVelocity, domainLength);
-                        SetKps(kps.Press, kps.Release, kps.BucketWidthMs, kps.DurationMs > 0 ? kps.DurationMs : domainLength, domainLength);
-                    });
-                }
-                catch (OperationCanceledException)
+                Schedule(() =>
                 {
-                }
-                catch
-                {
-                    Schedule(() =>
-                    {
-                        if (generation != computationGeneration || token.IsCancellationRequested)
-                            return;
+                    if (generation != computationGeneration || token.IsCancellationRequested)
+                        return;
 
-                        lastKpsLengthMs = 0;
-                        Clear();
-                    });
-                }
-            }, token);
+                    lastKpsLengthMs = chartData.DomainLength;
+                    chartPlayableEndTime = chartData.DomainLength;
+                    liveNpsSourceLengthMs = chartData.PressSourceLength;
+                    SetScrollVelocity(chartData.ScrollVelocity, chartData.DomainLength);
+                    setKps(null, 0, 0, chartData.KpsSeries.Release, chartData.KpsSeries.BucketWidthMs,
+                        chartData.KpsSeries.DurationMs > 0 ? chartData.KpsSeries.DurationMs : chartData.DomainLength, chartData.DomainLength);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                Schedule(() =>
+                {
+                    if (generation != computationGeneration || token.IsCancellationRequested)
+                        return;
+
+                    lastKpsLengthMs = 0;
+                    Clear();
+                });
+                return;
+            }
+
+            try
+            {
+                EzAnalysisResult liveAnalysis = await liveAnalysisTask.ConfigureAwait(false);
+                if (token.IsCancellationRequested)
+                    return;
+
+                Schedule(() =>
+                {
+                    if (generation == computationGeneration && !token.IsCancellationRequested)
+                        applyAnalysis(liveAnalysis);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch
+            {
+                _ = liveAnalysisTask.Exception;
+            }
         }
 
         protected override void Dispose(bool isDisposing)
@@ -294,6 +482,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         private static OsuSpriteText createAxisLabel(string text, bool rightSide) => new OsuSpriteText
         {
+            Name = rightSide ? "SV axis label" : "KPS axis label",
             Anchor = rightSide ? Anchor.TopRight : Anchor.TopLeft,
             Origin = Anchor.CentreRight,
             Text = text,
@@ -301,7 +490,7 @@ namespace osu.Game.EzOsuGame.HUD
             Colour = Colour4.White.Opacity(0.7f),
         };
 
-        private static Drawable createLegendItem(Color4 colour, string text, bool line)
+        private static Drawable createLegendItem(Color4 colour, LocalisableString text, bool line, string name)
         {
             var swatch = line
                 ? new Box
@@ -319,6 +508,7 @@ namespace osu.Game.EzOsuGame.HUD
 
             return new FillFlowContainer
             {
+                Name = name,
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
                 Spacing = new Vector2(3f, 0f),
@@ -336,18 +526,23 @@ namespace osu.Game.EzOsuGame.HUD
         }
 
         public void SetKps(IReadOnlyList<double>? pressValues, IReadOnlyList<double>? releaseValues, double bucketWidthMs, double sourceLengthMs, double baselineLengthMs)
+            => setKps(pressValues, bucketWidthMs, sourceLengthMs, releaseValues, bucketWidthMs, sourceLengthMs, baselineLengthMs);
+
+        private void setKps(IReadOnlyList<double>? pressValues, double pressBucketWidthMs, double pressSourceLengthMs,
+                            IReadOnlyList<double>? releaseValues, double releaseBucketWidthMs, double releaseSourceLengthMs, double baselineLengthMs)
         {
             kpsPressValues = copyKpsValues(pressValues);
             kpsReleaseValues = copyKpsValues(releaseValues);
 
-            bool hasValues = kpsPressValues != null || kpsReleaseValues != null;
-            kpsBucketWidthMs = hasValues && double.IsFinite(bucketWidthMs) && bucketWidthMs > 0 ? bucketWidthMs : 0;
-            kpsSourceLengthMs = hasValues && double.IsFinite(sourceLengthMs) && sourceLengthMs > 0 ? sourceLengthMs : 0;
-            kpsBaselineLengthMs = hasValues && double.IsFinite(baselineLengthMs) && baselineLengthMs > 0 ? baselineLengthMs : 0;
+            kpsPressBucketWidthMs = kpsPressValues != null && double.IsFinite(pressBucketWidthMs) && pressBucketWidthMs > 0 ? pressBucketWidthMs : 0;
+            kpsReleaseBucketWidthMs = kpsReleaseValues != null && double.IsFinite(releaseBucketWidthMs) && releaseBucketWidthMs > 0 ? releaseBucketWidthMs : 0;
+            kpsPressSourceLengthMs = kpsPressValues != null && double.IsFinite(pressSourceLengthMs) && pressSourceLengthMs > 0 ? pressSourceLengthMs : 0;
+            kpsReleaseSourceLengthMs = kpsReleaseValues != null && double.IsFinite(releaseSourceLengthMs) && releaseSourceLengthMs > 0 ? releaseSourceLengthMs : 0;
+            kpsSourceLengthMs = Math.Max(kpsPressSourceLengthMs, kpsReleaseSourceLengthMs);
+            kpsBaselineLengthMs = double.IsFinite(baselineLengthMs) && baselineLengthMs > 0 ? baselineLengthMs : 0;
 
             geometryDirty = true;
         }
-
         private static float[]? copyKpsValues(IReadOnlyList<double>? values)
         {
             if (values == null || values.Count == 0)
@@ -372,13 +567,177 @@ namespace osu.Game.EzOsuGame.HUD
         {
             kpsPressValues = null;
             kpsReleaseValues = null;
-            kpsBucketWidthMs = 0;
+            kpsPressBucketWidthMs = 0;
+            kpsReleaseBucketWidthMs = 0;
+            kpsPressSourceLengthMs = 0;
+            kpsReleaseSourceLengthMs = 0;
             kpsSourceLengthMs = 0;
             kpsBaselineLengthMs = 0;
             svSegments = null;
             svLengthMs = 0;
+            chartPlayableEndTime = 0;
+            liveNpsSourceLengthMs = 0;
+            npsValues = Array.Empty<double>();
+            kpsAnalysisSourceEndTime = 0;
+            lineGraph.SetPoints(Array.Empty<double>());
             hoverRoot.Alpha = 0;
             geometryDirty = true;
+        }
+
+        internal bool HasKpsData => (kpsPressValues is { Length: > 0 }) || (kpsReleaseValues is { Length: > 0 });
+        internal bool HasScrollVelocityData => svSegments is { Count: > 0 };
+
+        internal bool HasReleaseKpsData
+        {
+            get
+            {
+                if (kpsReleaseValues == null)
+                    return false;
+
+                foreach (float value in kpsReleaseValues)
+                {
+                    if (value > 0)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        private void updatePlaybackProgress(double duration)
+        {
+            if (musicController?.TrackLoaded != true || duration <= 0)
+            {
+                currentProgress = 0;
+                progressFill.Width = 0;
+                playhead.Alpha = 0;
+                updatePlaybackReadouts(0, 0, duration);
+                return;
+            }
+
+            double currentTime = Math.Clamp(musicController.CurrentTrack.CurrentTime, 0, duration);
+            currentProgress = currentTime / duration;
+
+            float innerWidth = Math.Max(0, plotWidth - plot_inset * 2);
+            float innerHeight = Math.Max(0, plotHeight - plot_inset * 2);
+            float startX = kps_gutter + plot_inset;
+            float startY = plot_top + plot_inset;
+
+            progressFill.Position = new Vector2(startX, startY);
+            progressFill.Size = new Vector2((float)(currentProgress * innerWidth), innerHeight);
+            playhead.Position = new Vector2(startX + (float)(currentProgress * innerWidth) - playhead.Width / 2, startY);
+            playhead.Height = innerHeight;
+            playhead.Alpha = 1;
+
+            updatePlaybackReadouts(currentProgress, currentTime, duration);
+        }
+
+        private void updatePlaybackReadouts(double progress, double currentTime, double duration)
+        {
+            currentProgress = progress;
+            updateNpsText(getNpsAtProgress(progress));
+
+            string formattedTime = $"{formatTime(currentTime)} / {formatTime(duration)}";
+            if (formattedTime == displayedTime)
+                return;
+
+            displayedTime = formattedTime;
+            timeText.Text = formattedTime;
+        }
+
+        private void updateNpsText(double value)
+        {
+            int rounded = Math.Max(0, (int)Math.Round(value));
+            if (rounded == displayedNps)
+                return;
+
+            displayedNps = rounded;
+            npsText.Text = EzHUDStrings.NPS_READOUT.Format(rounded.ToString("#,##0", CultureInfo.InvariantCulture));
+        }
+
+        private void applyAnalysis(EzAnalysisResult result)
+        {
+            npsValues = result.KpsList.ToArray();
+            kpsAnalysisSourceEndTime = liveNpsSourceLengthMs;
+            kpsPressValues = copyKpsValues(npsValues);
+            kpsPressSourceLengthMs = liveNpsSourceLengthMs;
+            kpsPressBucketWidthMs = npsValues.Length > 0 ? liveNpsSourceLengthMs / npsValues.Length : 0;
+            kpsSourceLengthMs = Math.Max(kpsPressSourceLengthMs, kpsReleaseSourceLengthMs);
+            updateLineGraph();
+            updateNpsText(getNpsAtProgress(currentProgress));
+            geometryDirty = true;
+        }
+
+        private void updateLineGraph()
+        {
+            lineGraph.SetPoints(npsValues, kpsAnalysisSourceEndTime, displayDurationMs, extendToBaseline: true);
+            lineGraph.Position = plot.Position + new Vector2(plot_inset);
+            lineGraph.Size = new Vector2(Math.Max(0, plotWidth - plot_inset * 2), Math.Max(0, plotHeight - plot_inset * 2));
+            seekLayer.Position = lineGraph.Position;
+            seekLayer.Size = lineGraph.Size;
+        }
+
+        private double getNpsAtProgress(double progress)
+        {
+            if (npsValues.Length == 0)
+                return 0;
+
+            double effectiveCount = npsValues.Length;
+            double baselineLength = displayDurationMs;
+
+            if (kpsAnalysisSourceEndTime > 0 && baselineLength > kpsAnalysisSourceEndTime)
+            {
+                double expandedCount = Math.Ceiling(npsValues.Length * baselineLength / kpsAnalysisSourceEndTime);
+                effectiveCount = expandedCount > int.MaxValue ? int.MaxValue : Math.Max(npsValues.Length, (int)expandedCount);
+            }
+
+            int displayCount = (int)Math.Min(effectiveCount, line_graph_display_points);
+            int displayIndex = displayCount <= 1
+                ? 0
+                : (int)Math.Round(Math.Clamp(progress, 0, 1) * (displayCount - 1));
+            int sourceIndex = displayCount <= 1
+                ? 0
+                : (int)Math.Round(displayIndex / (double)(displayCount - 1) * (effectiveCount - 1));
+
+            return sourceIndex < npsValues.Length ? npsValues[sourceIndex] : 0;
+        }
+
+        private void updateGraphType()
+        {
+            lineGraph.Alpha = GraphType.Value == EzNpsGraphType.Line ? 1 : 0;
+            geometryDirty = true;
+        }
+
+        private void updateLabelVisibility()
+        {
+            float alpha = ShowLabels.Value ? 1 : 0;
+            legend.Alpha = alpha;
+            kpsBottomLabel.Alpha = alpha;
+            kpsMiddleLabel.Alpha = alpha;
+            kpsTopLabel.Alpha = alpha;
+            updateScrollVelocityVisibility();
+        }
+
+        private void updateScrollVelocityVisibility()
+        {
+            svLegendItem.Alpha = ShowSV.Value ? 1 : 0;
+            float labelAlpha = ShowSV.Value && ShowLabels.Value ? 1 : 0;
+            svBottomLabel.Alpha = labelAlpha;
+            svMiddleLabel.Alpha = labelAlpha;
+            svTopLabel.Alpha = labelAlpha;
+            geometryDirty = true;
+        }
+
+        private bool canSeek() => musicController?.TrackLoaded == true && musicController.AllowTrackControl.Value;
+
+        private void seekToProgress(double progress)
+        {
+            if (!canSeek())
+                return;
+
+            var track = musicController!.CurrentTrack;
+            double targetTime = Math.Clamp(progress, 0, 1) * displayDurationMs;
+            track.Seek(Math.Clamp(targetTime, 0, track.Length));
         }
 
         private double displayDurationMs
@@ -387,6 +746,10 @@ namespace osu.Game.EzOsuGame.HUD
             {
                 double duration = Math.Max(kpsBaselineLengthMs, kpsSourceLengthMs);
                 duration = Math.Max(duration, svLengthMs);
+                duration = Math.Max(duration, chartPlayableEndTime);
+
+                if (musicController?.TrackLoaded == true)
+                    duration = Math.Max(duration, musicController.CurrentTrack.Length);
 
                 if (svSegments is { Count: > 0 })
                     duration = Math.Max(duration, svSegments[^1].EndTimeMs);
@@ -408,14 +771,25 @@ namespace osu.Game.EzOsuGame.HUD
                 plot.Size = expectedSize;
                 plotWidth = expectedWidth;
                 plotHeight = expectedHeight;
+                updateLineGraph();
                 geometryDirty = true;
             }
 
-            if (!geometryDirty)
-                return;
+            double duration = displayDurationMs;
+            if (Math.Abs(duration - lastDisplayDurationMs) > 0.5)
+            {
+                lastDisplayDurationMs = duration;
+                geometryDirty = true;
+                updateLineGraph();
+            }
 
-            geometryDirty = false;
-            rebuildGeometry();
+            updatePlaybackProgress(duration);
+
+            if (geometryDirty)
+            {
+                geometryDirty = false;
+                rebuildGeometry();
+            }
         }
 
         private void rebuildGeometry()
@@ -434,8 +808,11 @@ namespace osu.Game.EzOsuGame.HUD
                 float innerHeight = plotHeight - plot_inset * 2;
 
                 addGridLines(innerWidth, innerHeight);
-                addBars(innerWidth, innerHeight);
-                svPointCount = buildScrollVelocityPoints(innerWidth, innerHeight);
+                if (GraphType.Value == EzNpsGraphType.Bars)
+                    addBars(innerWidth, innerHeight);
+
+                if (ShowSV.Value)
+                    svPointCount = buildScrollVelocityPoints(innerWidth, innerHeight);
             }
 
             buildScrollVelocityQuads(svPointCount);
@@ -457,8 +834,12 @@ namespace osu.Game.EzOsuGame.HUD
             svMiddleLabel.Position = new Vector2(-3f, middleY);
             svBottomLabel.Position = new Vector2(-3f, bottomY);
 
-            kpsTopLabel.Text = barMaxValue > 0 ? formatAxisValue(barMaxValue) : string.Empty;
-            kpsMiddleLabel.Text = barMaxValue > 0 ? formatAxisValue(barMaxValue * 0.5f) : string.Empty;
+            float maxValue = GraphType.Value == EzNpsGraphType.Line && npsValues.Length > 0
+                ? (float)npsValues.Max()
+                : barMaxValue;
+
+            kpsTopLabel.Text = maxValue > 0 ? formatAxisValue(maxValue) : string.Empty;
+            kpsMiddleLabel.Text = maxValue > 0 ? formatAxisValue(maxValue * 0.5f) : string.Empty;
             kpsBottomLabel.Text = "0";
         }
 
@@ -489,7 +870,8 @@ namespace osu.Game.EzOsuGame.HUD
 
         private void addBars(float innerWidth, float innerHeight)
         {
-            if ((kpsPressValues == null && kpsReleaseValues == null) || kpsSourceLengthMs <= 0 || kpsBucketWidthMs <= 0)
+            if ((kpsPressValues == null || kpsPressSourceLengthMs <= 0 || kpsPressBucketWidthMs <= 0)
+                && (kpsReleaseValues == null || kpsReleaseSourceLengthMs <= 0 || kpsReleaseBucketWidthMs <= 0))
                 return;
 
             double barDomain = displayDurationMs;
@@ -505,12 +887,12 @@ namespace osu.Game.EzOsuGame.HUD
 
             for (int i = 0; i < barCount; i++)
             {
-                float pressValue = getBarValue(kpsPressValues, i, barCount, barDomain);
-                float releaseValue = getBarValue(kpsReleaseValues, i, barCount, barDomain);
-                float total = pressValue + releaseValue;
+                float pressValue = getBarValue(kpsPressValues, kpsPressSourceLengthMs, kpsPressBucketWidthMs, i, barCount, barDomain);
+                float releaseValue = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, kpsReleaseBucketWidthMs, i, barCount, barDomain);
+                float maximum = Math.Max(pressValue, releaseValue);
 
-                if (total > maxValue)
-                    maxValue = total;
+                if (maximum > maxValue)
+                    maxValue = maximum;
 
                 barPressValues.Add(pressValue);
                 barReleaseValues.Add(releaseValue);
@@ -529,15 +911,7 @@ namespace osu.Game.EzOsuGame.HUD
                 if (pressValue <= 0 && releaseValue <= 0)
                     continue;
 
-                float pressHeight = pressValue > 0 ? Math.Max(1f, pressValue / maxValue * innerHeight) : 0;
-                float releaseHeight = releaseValue > 0 ? Math.Max(1f, releaseValue / maxValue * innerHeight) : 0;
-
-                if (pressHeight + releaseHeight > innerHeight)
-                {
-                    float scale = innerHeight / (pressHeight + releaseHeight);
-                    pressHeight *= scale;
-                    releaseHeight *= scale;
-                }
+                (float pressHeight, float releaseHeight) = CalculateOverlayBarHeights(pressValue, releaseValue, maxValue, innerHeight);
 
                 int barWidth = layout.BaseWidth + (i < layout.ExtraCount ? 1 : 0);
                 float x0 = plot_inset + i * barPitch + Math.Min(i, layout.ExtraCount);
@@ -556,13 +930,13 @@ namespace osu.Game.EzOsuGame.HUD
 
                 if (releaseHeight > 0)
                 {
-                    float releaseTop = pressTop - releaseHeight;
+                    float releaseTop = bottom - releaseHeight;
 
                     releaseBars.Add(new Quad(
                         new Vector2(x0, releaseTop),
                         new Vector2(x1, releaseTop),
-                        new Vector2(x0, pressTop),
-                        new Vector2(x1, pressTop)));
+                        new Vector2(x0, bottom),
+                        new Vector2(x1, bottom)));
                 }
             }
         }
@@ -582,26 +956,36 @@ namespace osu.Game.EzOsuGame.HUD
             return (barCount, baseWidth, extraCount);
         }
 
-        private float getBarValue(float[]? values, int barIndex, int barCount, double barDomain)
+        internal static (float PressHeight, float ReleaseHeight) CalculateOverlayBarHeights(float pressValue, float releaseValue, float maxValue, float innerHeight)
         {
-            if (values == null || values.Length == 0 || kpsSourceLengthMs <= 0 || kpsBucketWidthMs <= 0 || barDomain <= 0)
+            if (maxValue <= 0 || innerHeight <= 0)
+                return (0, 0);
+
+            float pressHeight = pressValue > 0 ? Math.Max(1f, pressValue / maxValue * innerHeight) : 0;
+            float releaseHeight = releaseValue > 0 ? Math.Max(1f, releaseValue / maxValue * innerHeight) : 0;
+            return (Math.Min(pressHeight, innerHeight), Math.Min(releaseHeight, innerHeight));
+        }
+
+        private static float getBarValue(float[]? values, double sourceLengthMs, double bucketWidthMs, int barIndex, int barCount, double barDomain)
+        {
+            if (values == null || values.Length == 0 || sourceLengthMs <= 0 || bucketWidthMs <= 0 || barDomain <= 0)
                 return 0;
 
             double t0 = (double)barIndex / barCount * barDomain;
             double t1 = (double)(barIndex + 1) / barCount * barDomain;
 
-            if (t0 >= kpsSourceLengthMs)
+            if (t0 >= sourceLengthMs)
                 return 0;
 
-            if (t1 > kpsSourceLengthMs)
-                t1 = kpsSourceLengthMs;
+            if (t1 > sourceLengthMs)
+                t1 = sourceLengthMs;
 
             if (t1 <= t0)
                 return 0;
 
             int count = values.Length;
-            int startIndex = Math.Clamp((int)Math.Floor(t0 / kpsBucketWidthMs), 0, count - 1);
-            int endIndex = Math.Clamp((int)Math.Ceiling(t1 / kpsBucketWidthMs) - 1, startIndex, count - 1);
+            int startIndex = Math.Clamp((int)Math.Floor(t0 / bucketWidthMs), 0, count - 1);
+            int endIndex = Math.Clamp((int)Math.Ceiling(t1 / bucketWidthMs) - 1, startIndex, count - 1);
 
             float max = 0;
 
@@ -693,7 +1077,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         protected override bool OnHover(HoverEvent e)
         {
-            if (displayDurationMs <= 0 || (!HasKpsData && !HasScrollVelocityData))
+            if (!isMouseInsidePlot(e.ScreenSpaceMousePosition) || displayDurationMs <= 0 || (!HasKpsData && !HasScrollVelocityData && !HasLiveNpsData))
                 return base.OnHover(e);
 
             updateHover(e.ScreenSpaceMousePosition);
@@ -705,6 +1089,12 @@ namespace osu.Game.EzOsuGame.HUD
         {
             if (IsHovered && hoverRoot.Alpha > 0)
             {
+                if (!isMouseInsidePlot(e.ScreenSpaceMousePosition))
+                {
+                    hoverRoot.FadeOut(100, Easing.Out);
+                    return true;
+                }
+
                 updateHover(e.ScreenSpaceMousePosition);
                 return true;
             }
@@ -716,26 +1106,6 @@ namespace osu.Game.EzOsuGame.HUD
         {
             hoverRoot.FadeOut(100, Easing.Out);
             base.OnHoverLost(e);
-        }
-
-        internal bool HasKpsData => (kpsPressValues != null && kpsPressValues.Length > 0) || (kpsReleaseValues != null && kpsReleaseValues.Length > 0);
-        internal bool HasScrollVelocityData => svSegments != null && svSegments.Count > 0;
-
-        internal bool HasReleaseKpsData
-        {
-            get
-            {
-                if (kpsReleaseValues == null)
-                    return false;
-
-                foreach (float value in kpsReleaseValues)
-                {
-                    if (value > 0)
-                        return true;
-                }
-
-                return false;
-            }
         }
 
         private void updateHover(Vector2 screenSpaceMousePosition)
@@ -750,41 +1120,57 @@ namespace osu.Game.EzOsuGame.HUD
             float fraction = innerWidth > 0 ? Math.Clamp((plotLocal.X - plot_inset) / innerWidth, 0f, 1f) : 0f;
             double time = fraction * duration;
 
-            string timeText = formatTime(time);
-            string text = timeText;
+            string text = formatTime(time);
 
-            double kps = getBarKpsAt(fraction, duration);
+            if (GraphType.Value == EzNpsGraphType.Line)
+            {
+                if (HasLiveNpsData)
+                    text += $"  {EzHUDStrings.NPS_READOUT.Format(formatAxisValue((float)getNpsAtProgress(fraction)))}";
+            }
+            else
+            {
+                (double tap, double release) = getBarValuesAt(fraction, duration);
 
-            if (!double.IsNaN(kps))
-                text += $"  KPS {formatAxisValue((float)kps)}";
+                if (!double.IsNaN(tap))
+                    text += $"  {EzHUDStrings.NPS_TOOLTIP_TAP.Format(formatAxisValue((float)tap))}";
 
-            double sv = getSvAt(time);
+                if (!double.IsNaN(release))
+                    text += $"  {EzHUDStrings.NPS_TOOLTIP_RELEASE.Format(formatAxisValue((float)release))}";
+            }
 
+            double sv = ShowSV.Value ? getSvAt(time) : double.NaN;
             if (!double.IsNaN(sv))
-                text += $"  SV {sv:0.##}";
+                text += $"  {EzHUDStrings.NPS_TOOLTIP_SV.Format(sv.ToString("0.##", CultureInfo.InvariantCulture))}";
 
             hoverText.Text = text;
 
-            float chartX = kps_gutter + Math.Clamp(plotLocal.X, 0f, plotWidth);
-            hoverLabel.X = Math.Clamp(chartX, 0f, Math.Max(0f, DrawWidth));
-            hoverLabel.Y = -4f;
+            Vector2 localPosition = ToLocalSpace(screenSpaceMousePosition);
+            hoverLabel.X = Math.Clamp(localPosition.X, 0f, DrawWidth);
+            hoverLabel.Y = Math.Clamp(localPosition.Y - 5f, plot_top + 10f, DrawHeight - 2f);
         }
 
-        private double getBarKpsAt(float fraction, double barDomain)
+        private (double Tap, double Release) getBarValuesAt(float fraction, double barDomain)
         {
             if ((kpsPressValues == null || kpsPressValues.Length == 0) && (kpsReleaseValues == null || kpsReleaseValues.Length == 0))
-                return double.NaN;
+                return (double.NaN, double.NaN);
 
             if (barDomain <= 0)
-                return double.NaN;
+                return (double.NaN, double.NaN);
 
             float innerWidth = Math.Max(0, plotWidth - plot_inset * 2);
             int barCount = CalculateBarLayout(innerWidth).Count;
             int barIndex = Math.Clamp((int)Math.Floor(fraction * barCount), 0, barCount - 1);
 
-            float press = getBarValue(kpsPressValues, barIndex, barCount, barDomain);
-            float release = getBarValue(kpsReleaseValues, barIndex, barCount, barDomain);
-            return press + release;
+            float press = getBarValue(kpsPressValues, kpsPressSourceLengthMs, kpsPressBucketWidthMs, barIndex, barCount, barDomain);
+            float release = getBarValue(kpsReleaseValues, kpsReleaseSourceLengthMs, kpsReleaseBucketWidthMs, barIndex, barCount, barDomain);
+            return (press, release);
+        }
+
+        private bool isMouseInsidePlot(Vector2 screenSpacePosition)
+        {
+            Vector2 local = plot.ToLocalSpace(screenSpacePosition);
+            return local.X >= plot_inset && local.X <= plotWidth - plot_inset
+                   && local.Y >= plot_inset && local.Y <= plotHeight - plot_inset;
         }
 
         private double getSvAt(double time)
@@ -833,7 +1219,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         internal readonly record struct KpsSeriesData(List<double> Press, List<double> Release, double BucketWidthMs, double DurationMs);
 
-        internal static KpsSeriesData BuildKpsSeries(IBeatmap beatmap, double endTimeMs, double rate = 1, CancellationToken cancellationToken = default)
+        internal static KpsSeriesData BuildKpsSeries(IBeatmap beatmap, double endTimeMs, double rate = 1, CancellationToken cancellationToken = default, bool includePress = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var hitObjects = beatmap.HitObjects;
@@ -858,7 +1244,7 @@ namespace osu.Game.EzOsuGame.HUD
                 bucketCount = Math.Max(1, (int)Math.Ceiling(endTimeMs / interval));
             }
 
-            var pressTimes = new List<double>(hitObjects.Count);
+            var pressTimes = includePress ? new List<double>(hitObjects.Count) : null;
             var releaseTimes = new List<double>();
 
             for (int i = 0; i < hitObjects.Count; i++)
@@ -866,16 +1252,16 @@ namespace osu.Game.EzOsuGame.HUD
                 if ((i & 0xFF) == 0)
                     cancellationToken.ThrowIfCancellationRequested();
 
-                pressTimes.Add(hitObjects[i].StartTime);
+                pressTimes?.Add(hitObjects[i].StartTime);
 
                 if (hitObjects[i] is IHasColumn && hitObjects[i] is IHasDuration duration && duration.EndTime > hitObjects[i].StartTime)
                     releaseTimes.Add(duration.EndTime);
             }
 
-            pressTimes.Sort();
+            pressTimes?.Sort();
             releaseTimes.Sort();
 
-            var pressBuckets = new List<double>(bucketCount);
+            var pressBuckets = new List<double>(pressTimes == null ? 0 : bucketCount);
             var releaseBuckets = new List<double>(bucketCount);
             double bucketWidthSeconds = interval / 1000.0;
             int pressIndex = 0;
@@ -890,15 +1276,18 @@ namespace osu.Game.EzOsuGame.HUD
                 double bucketStart = i * interval;
                 double bucketEnd = Math.Min((i + 1) * interval, endTimeMs);
 
-                while (pressIndex < pressTimes.Count && pressTimes[pressIndex] < bucketStart)
-                    pressIndex++;
+                if (pressTimes != null)
+                {
+                    while (pressIndex < pressTimes.Count && pressTimes[pressIndex] < bucketStart)
+                        pressIndex++;
 
-                int pressStart = pressIndex;
+                    int pressStart = pressIndex;
 
-                while (pressIndex < pressTimes.Count && pressTimes[pressIndex] <= bucketEnd)
-                    pressIndex++;
+                    while (pressIndex < pressTimes.Count && pressTimes[pressIndex] <= bucketEnd)
+                        pressIndex++;
 
-                pressBuckets.Add((pressIndex - pressStart) / bucketWidthSeconds * rate);
+                    pressBuckets.Add((pressIndex - pressStart) / bucketWidthSeconds * rate);
+                }
 
                 while (releaseIndex < releaseTimes.Count && releaseTimes[releaseIndex] < bucketStart)
                     releaseIndex++;
@@ -1113,6 +1502,59 @@ namespace osu.Game.EzOsuGame.HUD
 
                 private static Color4 applyAlpha(Color4 colour, float alpha)
                     => new Color4(colour.R, colour.G, colour.B, colour.A * alpha);
+            }
+        }
+
+        private partial class SeekLayer : Drawable
+        {
+            private bool handleClick;
+
+            public Func<bool>? CanSeek { get; set; }
+
+            public Action<double>? SeekRequested { get; set; }
+
+            protected override bool OnMouseDown(MouseDownEvent e)
+            {
+                handleClick = e.Button == MouseButton.Left && CanSeek?.Invoke() == true;
+                return handleClick || base.OnMouseDown(e);
+            }
+
+            protected override bool OnDragStart(DragStartEvent e)
+            {
+                if (e.Button != MouseButton.Left || CanSeek?.Invoke() != true)
+                    return false;
+
+                Vector2 delta = e.MouseDownPosition - e.MousePosition;
+                if (Math.Abs(delta.X) < Math.Abs(delta.Y))
+                {
+                    handleClick = false;
+                    return false;
+                }
+
+                handleClick = false;
+                seek(e.ScreenSpaceMousePosition);
+                return true;
+            }
+
+            protected override void OnDrag(DragEvent e) => seek(e.ScreenSpaceMousePosition);
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                if (!handleClick || e.Button != MouseButton.Left)
+                    return base.OnClick(e);
+
+                handleClick = false;
+                seek(e.ScreenSpaceMousePosition);
+                return true;
+            }
+
+            private void seek(Vector2 screenSpacePosition)
+            {
+                if (DrawWidth <= 0 || CanSeek?.Invoke() != true)
+                    return;
+
+                double progress = Math.Clamp(ToLocalSpace(screenSpacePosition).X / DrawWidth, 0, 1);
+                SeekRequested?.Invoke(progress);
             }
         }
     }
