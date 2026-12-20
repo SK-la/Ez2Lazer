@@ -6,7 +6,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Tracks the latest asynchronous results load so cancelled work cannot overwrite newer content.
     /// </summary>
-    public sealed class EzResultsV2LoadGate
+    public sealed class EzResultsLoadGate
     {
         private int generation;
 

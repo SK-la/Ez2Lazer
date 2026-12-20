@@ -14,7 +14,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Resolves a health curve for Ez V2 results HUD components.
     /// </summary>
-    public static class EzResultsV2HealthSeries
+    public static class EzResultsHealthSeries
     {
         public static IReadOnlyList<HealthValue> Resolve(ScoreInfo score)
         {

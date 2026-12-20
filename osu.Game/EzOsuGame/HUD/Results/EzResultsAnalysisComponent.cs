@@ -22,7 +22,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// Shared Ez V2 results HUD base. Binds the current score, loads analysis data asynchronously,
     /// and ignores stale completions after the score changes or the component is disposed.
     /// </summary>
-    public abstract partial class EzResultsV2AnalysisComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
+    public abstract partial class EzResultsAnalysisComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
         [Resolved]
         private IBindable<IScoreInfo> score { get; set; } = null!;
@@ -39,9 +39,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [Resolved(CanBeNull = true)]
         private EzResultsV2PreviewState? previewState { get; set; }
 
-        private readonly EzResultsV2LoadGate loadGate = new EzResultsV2LoadGate();
+        private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
         private CancellationTokenSource? loadCancellation;
-        private EzResultsV2ScoreDataLoader? loader;
+        private EzResultsScoreDataLoader? loader;
 
         public bool UsesFixedAnchor { get; set; }
 
@@ -59,7 +59,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            loader = new EzResultsV2ScoreDataLoader(beatmapManager, scoreManager, replaySession);
+            loader = new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
             score.BindValueChanged(reloadOnScoreChanged, true);
         }
 
@@ -79,11 +79,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (!RequiresPlayableBeatmap && scoreInfo.HitEvents.Count > 0)
             {
-                ApplySnapshot(new EzResultsV2ScoreSnapshot(
+                ApplySnapshot(new EzResultsScoreSnapshot(
                     scoreInfo,
                     null,
                     scoreInfo.HitEvents,
-                    EzResultsV2HealthSeries.Resolve(scoreInfo),
+                    EzResultsHealthSeries.Resolve(scoreInfo),
                     Array.Empty<StatisticItem>()), generation);
                 return;
             }
@@ -113,7 +113,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         /// <summary>
         /// Applies a completed load. Implementations must ignore the snapshot when <paramref name="generation"/> is no longer current.
         /// </summary>
-        protected abstract void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation);
+        protected abstract void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation);
 
         protected virtual void ShowUnavailable()
         {

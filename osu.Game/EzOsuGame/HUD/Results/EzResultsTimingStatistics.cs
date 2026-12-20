@@ -11,9 +11,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Average hit error and unstable rate for the current Ez V2 results score.
     /// </summary>
-    public partial class EzResultsV2TimingStatistics : EzResultsV2AnalysisComponent
+    public partial class EzResultsTimingStatistics : EzResultsAnalysisComponent
     {
-        public EzResultsV2TimingStatistics()
+        public EzResultsTimingStatistics()
         {
             Width = 280;
             Height = 90;
@@ -21,7 +21,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override bool RequiresPlayableBeatmap => false;
 
-        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
+        protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;

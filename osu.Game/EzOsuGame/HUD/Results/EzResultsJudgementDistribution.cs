@@ -18,11 +18,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Compact Ez V2 judgement distribution bars for the current results score.
     /// </summary>
-    public partial class EzResultsV2JudgementDistribution : EzResultsV2AnalysisComponent
+    public partial class EzResultsJudgementDistribution : EzResultsAnalysisComponent
     {
         private IReadOnlyList<(HitResult Result, int Count)> displayedBars = Array.Empty<(HitResult Result, int Count)>();
 
-        public EzResultsV2JudgementDistribution()
+        public EzResultsJudgementDistribution()
         {
             Width = 420;
             Height = 160;
@@ -32,7 +32,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override bool RequiresPlayableBeatmap => false;
 
-        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
+        protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;

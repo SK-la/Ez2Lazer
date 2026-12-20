@@ -11,11 +11,11 @@ using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
-    public partial class EzResultsV2OffsetGraph : EzResultsV2AnalysisComponent
+    public partial class EzResultsV2OffsetGraph : EzResultsAnalysisComponent
     {
         protected override bool RequiresPlayableBeatmap => true;
 
-        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
+        protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (snapshot.HitEvents.Count == 0 || snapshot.PlayableBeatmap == null)
             {

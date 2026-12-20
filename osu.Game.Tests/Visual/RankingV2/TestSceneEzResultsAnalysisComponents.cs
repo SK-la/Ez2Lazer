@@ -23,7 +23,7 @@ using osuTK;
 
 namespace osu.Game.Tests.Visual.RankingV2
 {
-    public partial class TestSceneEzResultsV2AnalysisComponents : OsuTestScene
+    public partial class TestSceneEzResultsAnalysisComponents : OsuTestScene
     {
         [Cached(typeof(IBindable<IScoreInfo>))]
         private readonly Bindable<IScoreInfo> score = new Bindable<IScoreInfo>();
@@ -34,23 +34,23 @@ namespace osu.Game.Tests.Visual.RankingV2
         [Test]
         public void TestJudgementDistributionShowsBarsOnly()
         {
-            EzResultsV2JudgementDistribution distributor = null!;
+            EzResultsJudgementDistribution distributor = null!;
 
             AddStep("set score", () => score.Value = createScore());
-            AddStep("create distributor", () => Child = distributor = new EzResultsV2JudgementDistribution
+            AddStep("create distributor", () => Child = distributor = new EzResultsJudgementDistribution
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
             });
             AddUntilStep("bars loaded", () => distributor.ChildrenOfType<Circle>().Any());
-            AddAssert("no health curve", () => !distributor.ChildrenOfType<EzResultsV2HealthGraph.HealthCurve>().Any());
+            AddAssert("no health curve", () => !distributor.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("perfect count matches score", () => distributor.GetDisplayedCount(HitResult.Perfect) == 320);
         }
 
         [Test]
         public void TestJudgementDistributionPreviewFallback()
         {
-            EzResultsV2JudgementDistribution distributor = null!;
+            EzResultsJudgementDistribution distributor = null!;
 
             AddStep("enable preview", () => previewState.IsLayoutEditorPreview = true);
             AddStep("set empty score", () =>
@@ -60,20 +60,20 @@ namespace osu.Game.Tests.Visual.RankingV2
                 empty.MaximumStatistics.Clear();
                 score.Value = empty;
             });
-            AddStep("create distributor", () => Child = distributor = new EzResultsV2JudgementDistribution
+            AddStep("create distributor", () => Child = distributor = new EzResultsJudgementDistribution
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
             });
             AddUntilStep("preview bars loaded", () => distributor.ChildrenOfType<Circle>().Any());
-            AddAssert("no health curve", () => !distributor.ChildrenOfType<EzResultsV2HealthGraph.HealthCurve>().Any());
+            AddAssert("no health curve", () => !distributor.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
         [Test]
         public void TestHealthGraphDoesNotFabricatePreviewForRealScore()
         {
-            EzResultsV2HealthGraph healthGraph = null!;
+            EzResultsHealthGraph healthGraph = null!;
 
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
             AddStep("set score without health", () =>
@@ -83,22 +83,22 @@ namespace osu.Game.Tests.Visual.RankingV2
                 empty.HealthGraph.Clear();
                 score.Value = empty;
             });
-            AddStep("create health graph", () => Child = healthGraph = new EzResultsV2HealthGraph
+            AddStep("create health graph", () => Child = healthGraph = new EzResultsHealthGraph
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
             });
             AddWaitStep("wait for load", 5);
-            AddAssert("no fabricated health curve", () => !healthGraph.ChildrenOfType<EzResultsV2HealthGraph.HealthCurve>().Any());
+            AddAssert("no fabricated health curve", () => !healthGraph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
         }
 
         [Test]
         public void TestHitResultCountIsNumericOnly()
         {
-            EzResultsV2HitResultCount hitResultCount = null!;
+            EzResultsHitResultCount hitResultCount = null!;
 
             AddStep("set score", () => score.Value = createScore());
-            AddStep("create hit result count", () => Child = hitResultCount = new EzResultsV2HitResultCount
+            AddStep("create hit result count", () => Child = hitResultCount = new EzResultsHitResultCount
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
@@ -118,29 +118,29 @@ namespace osu.Game.Tests.Visual.RankingV2
                 Spacing = new Vector2(12),
                 Children = new Drawable[]
                 {
-                    new EzResultsV2TimingDistribution { Size = new Vector2(360, 180) },
-                    new EzResultsV2TimingStatistics(),
-                    new EzResultsV2HitResultCount { Size = new Vector2(360, 220) },
-                    new EzResultsV2ColumnTimingGraphs { Size = new Vector2(360, 180) },
-                    new EzResultsV2AccuracyHeatmap { Size = new Vector2(360, 180) },
-                    new EzResultsV2PerformanceBreakdown { Size = new Vector2(360, 180) },
-                    new EzResultsV2HealthGraph(),
-                    new EzResultsV2JudgementDistribution(),
+                    new EzResultsTimingDistribution { Size = new Vector2(360, 180) },
+                    new EzResultsTimingStatistics(),
+                    new EzResultsHitResultCount { Size = new Vector2(360, 220) },
+                    new EzResultsColumnTimingGraphs { Size = new Vector2(360, 180) },
+                    new EzResultsAccuracyHeatmap { Size = new Vector2(360, 180) },
+                    new EzResultsPerformanceBreakdown { Size = new Vector2(360, 180) },
+                    new EzResultsHealthGraph(),
+                    new EzResultsJudgementDistribution(),
                     new EzResultsV2OffsetGraph { Size = new Vector2(360, 180) },
-                    new EzResultsV2SimpleStatistics(),
+                    new EzResultsSimpleStatistics(),
                 },
             });
-            AddUntilStep("timing statistics present", () => this.ChildrenOfType<EzResultsV2TimingStatistics>().Any());
-            AddUntilStep("health graph present", () => this.ChildrenOfType<EzResultsV2HealthGraph.HealthCurve>().Any());
+            AddUntilStep("timing statistics present", () => this.ChildrenOfType<EzResultsTimingStatistics>().Any());
+            AddUntilStep("health graph present", () => this.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddUntilStep("timing distribution loaded", () => this.ChildrenOfType<HitEventTimingDistributionGraph>().Any());
-            AddUntilStep("hit result count loaded", () => this.ChildrenOfType<EzResultsV2HitResultCount>().Any(c => c.ChildrenOfType<SimpleStatisticTable>().Any()));
+            AddUntilStep("hit result count loaded", () => this.ChildrenOfType<EzResultsHitResultCount>().Any(c => c.ChildrenOfType<SimpleStatisticTable>().Any()));
             AddUntilStep("offset graph loaded", () => this.ChildrenOfType<EzScoreGraphBase>().Any());
         }
 
         [Test]
         public void TestScoreChangeKeepsLatestContent()
         {
-            EzResultsV2JudgementDistribution distributor = null!;
+            EzResultsJudgementDistribution distributor = null!;
             ScoreInfo first = null!;
             ScoreInfo second = null!;
 
@@ -150,7 +150,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 second = createScore();
                 second.Statistics[HitResult.Perfect] = 12;
                 score.Value = first;
-                Child = distributor = new EzResultsV2JudgementDistribution
+                Child = distributor = new EzResultsJudgementDistribution
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,

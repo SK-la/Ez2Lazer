@@ -19,9 +19,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Health curve for the current Ez V2 results score.
     /// </summary>
-    public partial class EzResultsV2HealthGraph : EzResultsV2AnalysisComponent
+    public partial class EzResultsHealthGraph : EzResultsAnalysisComponent
     {
-        public EzResultsV2HealthGraph()
+        public EzResultsHealthGraph()
         {
             Width = 420;
             Height = 120;
@@ -29,12 +29,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override bool RequiresPlayableBeatmap => false;
 
-        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
+        protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;
 
-            var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsV2HealthSeries.Simulate(snapshot.HitEvents);
+            var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
 
             if (series.Count == 0)
             {
@@ -51,7 +51,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(new HealthCurve(EzResultsV2HealthSeries.CreatePreview())
+            ReplaceContent(new HealthCurve(EzResultsHealthSeries.CreatePreview())
             {
                 RelativeSizeAxes = Axes.Both,
             });

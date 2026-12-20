@@ -17,12 +17,12 @@ using osu.Game.Tests.Resources;
 namespace osu.Game.Tests.NonVisual
 {
     [TestFixture]
-    public class EzResultsV2ScoreDataLoaderTest
+    public class EzResultsScoreDataLoaderTest
     {
         [SetUp]
         public void Setup()
         {
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.Zero);
         }
 
         [Test]
@@ -37,8 +37,8 @@ namespace osu.Game.Tests.NonVisual
             var secondLoad = loader.LoadAsync(score, true, second.Token);
 
             await loader.Started.Task.WaitAsync(CancellationToken.None);
-            await waitUntil(() => EzResultsV2ScoreDataLoader.InflightWaiterCount == 2);
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
+            await waitUntil(() => EzResultsScoreDataLoader.InflightWaiterCount == 2);
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
 
             first.Cancel();
 
@@ -66,7 +66,7 @@ namespace osu.Game.Tests.NonVisual
 
             await loader.Finished.Task.WaitAsync(CancellationToken.None);
             Assert.That(loader.ObservedToken.IsCancellationRequested, Is.True);
-            await waitUntil(() => EzResultsV2ScoreDataLoader.InflightLoadCount == 0);
+            await waitUntil(() => EzResultsScoreDataLoader.InflightLoadCount == 0);
         }
 
         [Test]
@@ -82,7 +82,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(loader.PlayableBeatmapLoads, Is.Zero);
             Assert.That(snapshot.PlayableBeatmap, Is.Null);
             Assert.That(snapshot.HitEvents, Has.Count.EqualTo(1));
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.Zero);
         }
 
         [Test]
@@ -97,14 +97,14 @@ namespace osu.Game.Tests.NonVisual
 
             var firstTask = firstLoader.LoadAsync(score, true, CancellationToken.None);
             await firstLoader.Started.Task.WaitAsync(CancellationToken.None);
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
 
             var secondTask = secondLoader.LoadAsync(score, true, CancellationToken.None);
             await secondLoader.Started.Task.WaitAsync(CancellationToken.None);
 
             Assert.That(firstLoader.PlayableBeatmapLoads, Is.EqualTo(1));
             Assert.That(secondLoader.PlayableBeatmapLoads, Is.EqualTo(1));
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(2));
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.EqualTo(2));
             Assert.That(firstTask.IsCompleted, Is.False);
             Assert.That(secondTask.IsCompleted, Is.False);
 
@@ -113,7 +113,7 @@ namespace osu.Game.Tests.NonVisual
 
             await Task.WhenAll(firstTask, secondTask);
 
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.Zero);
         }
 
         [Test]
@@ -139,17 +139,17 @@ namespace osu.Game.Tests.NonVisual
             {
             }
 
-            await waitUntil(() => EzResultsV2ScoreDataLoader.InflightLoadCount == 0);
+            await waitUntil(() => EzResultsScoreDataLoader.InflightLoadCount == 0);
 
             var secondLoad = loader.LoadAsync(score, true, CancellationToken.None);
             await waitUntil(() => loader.PlayableBeatmapLoads == 2);
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
 
             loader.Release.TrySetResult();
             var snapshot = await secondLoad;
 
             Assert.That(snapshot, Is.Not.Null);
-            Assert.That(EzResultsV2ScoreDataLoader.InflightLoadCount, Is.Zero);
+            Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.Zero);
         }
 
         private static async Task waitUntil(Func<bool> condition)
@@ -165,7 +165,7 @@ namespace osu.Game.Tests.NonVisual
             }
         }
 
-        private class CountingLoader : EzResultsV2ScoreDataLoader
+        private class CountingLoader : EzResultsScoreDataLoader
         {
             public int PlayableBeatmapLoads;
 
@@ -182,7 +182,7 @@ namespace osu.Game.Tests.NonVisual
             }
         }
 
-        private class GateLoader : EzResultsV2ScoreDataLoader
+        private class GateLoader : EzResultsScoreDataLoader
         {
             public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             public readonly TaskCompletionSource Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -202,7 +202,7 @@ namespace osu.Game.Tests.NonVisual
             }
         }
 
-        private class BlockingLoader : EzResultsV2ScoreDataLoader
+        private class BlockingLoader : EzResultsScoreDataLoader
         {
             public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             public readonly TaskCompletionSource Finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

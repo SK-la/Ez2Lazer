@@ -14,27 +14,27 @@ using osu.Game.Tests.Resources;
 namespace osu.Game.Tests.NonVisual
 {
     [TestFixture]
-    public class EzResultsV2AnalysisHudTest
+    public class EzResultsAnalysisHudTest
     {
         private static readonly Type[] analysis_components =
         [
             typeof(EzResultsV2OffsetGraph),
-            typeof(EzResultsV2JudgementDistribution),
-            typeof(EzResultsV2TimingDistribution),
-            typeof(EzResultsV2TimingStatistics),
-            typeof(EzResultsV2HitResultCount),
-            typeof(EzResultsV2ColumnTimingGraphs),
-            typeof(EzResultsV2AccuracyHeatmap),
-            typeof(EzResultsV2PerformanceBreakdown),
-            typeof(EzResultsV2HealthGraph),
-            typeof(EzResultsV2SimpleStatistics),
+            typeof(EzResultsJudgementDistribution),
+            typeof(EzResultsTimingDistribution),
+            typeof(EzResultsTimingStatistics),
+            typeof(EzResultsHitResultCount),
+            typeof(EzResultsColumnTimingGraphs),
+            typeof(EzResultsAccuracyHeatmap),
+            typeof(EzResultsPerformanceBreakdown),
+            typeof(EzResultsHealthGraph),
+            typeof(EzResultsSimpleStatistics),
             typeof(EzResultsV2MoreStatisticsView),
         ];
 
         [Test]
         public void TestLoadGateIgnoresStaleGenerations()
         {
-            var gate = new EzResultsV2LoadGate();
+            var gate = new EzResultsLoadGate();
             int first = gate.Begin();
             int second = gate.Begin();
 
@@ -52,7 +52,7 @@ namespace osu.Game.Tests.NonVisual
             score.HealthGraph.Add(new HealthValue(0, 1));
             score.HealthGraph.Add(new HealthValue(1000, 0.4));
 
-            var series = EzResultsV2HealthSeries.Resolve(score);
+            var series = EzResultsHealthSeries.Resolve(score);
 
             Assert.That(series, Has.Count.EqualTo(2));
             Assert.That(series[1].Health, Is.EqualTo(0.4));
@@ -66,7 +66,7 @@ namespace osu.Game.Tests.NonVisual
             score.HitEvents.Add(new HitEvent(0, 1, HitResult.Perfect, hitObject, hitObject, null));
             score.HitEvents.Add(new HitEvent(0, 1, HitResult.Miss, hitObject, hitObject, null));
 
-            var series = EzResultsV2HealthSeries.Resolve(score);
+            var series = EzResultsHealthSeries.Resolve(score);
 
             Assert.That(series, Has.Count.EqualTo(2));
             Assert.That(series[1].Health, Is.LessThan(series[0].Health));
@@ -87,19 +87,19 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestJudgementDistributionSerialises()
         {
-            var info = new SerialisedDrawableInfo(new EzResultsV2JudgementDistribution());
+            var info = new SerialisedDrawableInfo(new EzResultsJudgementDistribution());
 
-            Assert.That(info.Type, Is.EqualTo(typeof(EzResultsV2JudgementDistribution)));
-            Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsV2JudgementDistribution>());
+            Assert.That(info.Type, Is.EqualTo(typeof(EzResultsJudgementDistribution)));
+            Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsJudgementDistribution>());
         }
 
         [Test]
         public void TestHitResultCountSerialises()
         {
-            var info = new SerialisedDrawableInfo(new EzResultsV2HitResultCount());
+            var info = new SerialisedDrawableInfo(new EzResultsHitResultCount());
 
-            Assert.That(info.Type, Is.EqualTo(typeof(EzResultsV2HitResultCount)));
-            Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsV2HitResultCount>());
+            Assert.That(info.Type, Is.EqualTo(typeof(EzResultsHitResultCount)));
+            Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsHitResultCount>());
         }
 
         [Test]
@@ -109,8 +109,8 @@ namespace osu.Game.Tests.NonVisual
             score.HitEvents.Clear();
             score.HealthGraph.Clear();
 
-            Assert.That(EzResultsV2HealthSeries.Resolve(score), Is.Empty);
-            Assert.That(EzResultsV2HealthSeries.Simulate(score.HitEvents), Is.Empty);
+            Assert.That(EzResultsHealthSeries.Resolve(score), Is.Empty);
+            Assert.That(EzResultsHealthSeries.Simulate(score.HitEvents), Is.Empty);
         }
     }
 }

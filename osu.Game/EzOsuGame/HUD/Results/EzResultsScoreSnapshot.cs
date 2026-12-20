@@ -10,9 +10,9 @@ using osu.Game.Screens.Ranking.Statistics;
 namespace osu.Game.EzOsuGame.HUD.Results
 {
     /// <summary>
-    /// Immutable payload produced by <see cref="EzResultsV2ScoreDataLoader"/> for Ez V2 results HUD components.
+    /// Immutable payload produced by <see cref="EzResultsScoreDataLoader"/> for Ez V2 results HUD components.
     /// </summary>
-    public sealed class EzResultsV2ScoreSnapshot
+    public sealed class EzResultsScoreSnapshot
     {
         public ScoreInfo Score { get; }
 
@@ -24,7 +24,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public StatisticItem[] Statistics { get; }
 
-        public EzResultsV2ScoreSnapshot(ScoreInfo score, IBeatmap? playableBeatmap, IReadOnlyList<HitEvent> hitEvents, IReadOnlyList<HealthValue> healthGraph, StatisticItem[] statistics)
+        public EzResultsScoreSnapshot(ScoreInfo score, IBeatmap? playableBeatmap, IReadOnlyList<HitEvent> hitEvents, IReadOnlyList<HealthValue> healthGraph, StatisticItem[] statistics)
         {
             Score = score;
             PlayableBeatmap = playableBeatmap;

@@ -25,9 +25,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Numeric Total / Early / Late hit-result counts for the current Ez V2 results score.
     /// </summary>
-    public partial class EzResultsV2HitResultCount : EzResultsV2AnalysisComponent
+    public partial class EzResultsHitResultCount : EzResultsAnalysisComponent
     {
-        public EzResultsV2HitResultCount()
+        public EzResultsHitResultCount()
         {
             Width = 480;
             Height = 220;
@@ -35,7 +35,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override bool RequiresPlayableBeatmap => false;
 
-        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
+        protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;

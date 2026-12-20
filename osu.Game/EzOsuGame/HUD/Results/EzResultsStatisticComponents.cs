@@ -3,36 +3,36 @@
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
-    public partial class EzResultsV2PerformanceBreakdown : EzResultsV2NamedStatisticComponent
+    public partial class EzResultsPerformanceBreakdown : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Performance Breakdown";
     }
 
-    public partial class EzResultsV2TimingDistribution : EzResultsV2NamedStatisticComponent
+    public partial class EzResultsTimingDistribution : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Timing Distribution";
     }
 
-    public partial class EzResultsV2AccuracyHeatmap : EzResultsV2NamedStatisticComponent
+    public partial class EzResultsAccuracyHeatmap : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Accuracy Heatmap";
     }
 
-    public partial class EzResultsV2ColumnTimingGraphs : EzResultsV2NamedStatisticComponent
+    public partial class EzResultsColumnTimingGraphs : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Every Column Timing Graphs";
 
-        public EzResultsV2ColumnTimingGraphs()
+        public EzResultsColumnTimingGraphs()
         {
             Height = 250;
         }
     }
 
-    public partial class EzResultsV2SimpleStatistics : EzResultsV2NamedStatisticComponent
+    public partial class EzResultsSimpleStatistics : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Statistics";
 
-        public EzResultsV2SimpleStatistics()
+        public EzResultsSimpleStatistics()
         {
             Height = 120;
         }

@@ -20,7 +20,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Loads playable beatmaps, hit events and ruleset statistics for Ez V2 results HUD components.
     /// </summary>
-    public class EzResultsV2ScoreDataLoader
+    public class EzResultsScoreDataLoader
     {
         private static readonly ConcurrentDictionary<LoadKey, InflightLoad> inflight_loads = new ConcurrentDictionary<LoadKey, InflightLoad>(LoadKeyComparer.INSTANCE);
 
@@ -28,12 +28,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly ScoreManager? scoreManager;
         private readonly IEzReplaySession? replaySession;
 
-        public EzResultsV2ScoreDataLoader(BeatmapManager beatmapManager, ScoreManager? scoreManager = null, IEzReplaySession? replaySession = null)
+        public EzResultsScoreDataLoader(BeatmapManager beatmapManager, ScoreManager? scoreManager = null, IEzReplaySession? replaySession = null)
             : this(beatmapManager, scoreManager, replaySession, true)
         {
         }
 
-        internal EzResultsV2ScoreDataLoader(BeatmapManager? beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession, bool _)
+        internal EzResultsScoreDataLoader(BeatmapManager? beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession, bool _)
         {
             this.beatmapManager = beatmapManager;
             this.scoreManager = scoreManager;
@@ -58,7 +58,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        public async Task<EzResultsV2ScoreSnapshot> LoadAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
+        public async Task<EzResultsScoreSnapshot> LoadAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
         {
             var key = new LoadKey(score, beatmapManager, scoreManager, replaySession, requirePlayableBeatmap);
 
@@ -94,7 +94,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private async Task<EzResultsV2ScoreSnapshot> loadCoreAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
+        private async Task<EzResultsScoreSnapshot> loadCoreAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
         {
             IReadOnlyList<HitEvent> hitEvents = score.HitEvents.ToList();
             IBeatmap? playableBeatmap = null;
@@ -125,9 +125,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             IReadOnlyList<HealthValue> healthGraph = score.HealthGraph.Count > 0
                 ? score.HealthGraph.ToList()
-                : EzResultsV2HealthSeries.Simulate(hitEvents);
+                : EzResultsHealthSeries.Simulate(hitEvents);
 
-            return new EzResultsV2ScoreSnapshot(
+            return new EzResultsScoreSnapshot(
                 score,
                 playableBeatmap,
                 hitEvents,
@@ -249,7 +249,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             public readonly object Sync = new object();
             public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
-            public Task<EzResultsV2ScoreSnapshot>? Task;
+            public Task<EzResultsScoreSnapshot>? Task;
             public int Waiters;
             public bool CancelRequested;
         }
