@@ -126,7 +126,8 @@ namespace osu.Game.Tests.Visual.RankingV2
                     new EzResultsPerformanceBreakdown { Size = new Vector2(360, 180) },
                     new EzResultsHealthGraph(),
                     new EzResultsJudgementDistribution(),
-                    new EzResultsV2OffsetGraph { Size = new Vector2(360, 180) },
+                    new EzResultsScoreComparison(),
+                    new EzResultsOffsetGraph { Size = new Vector2(360, 180) },
                     new EzResultsSimpleStatistics(),
                 },
             });
@@ -135,6 +136,30 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("timing distribution loaded", () => this.ChildrenOfType<HitEventTimingDistributionGraph>().Any());
             AddUntilStep("hit result count loaded", () => this.ChildrenOfType<EzResultsHitResultCount>().Any(c => c.ChildrenOfType<SimpleStatisticTable>().Any()));
             AddUntilStep("offset graph loaded", () => this.ChildrenOfType<EzScoreGraphBase>().Any());
+            AddUntilStep("score comparison loaded", () => this.ChildrenOfType<EzResultsScoreComparison>().Any(c => c.ChildrenOfType<SimpleStatisticTable>().Any()));
+            AddAssert("offset graph hides mixed text and health", () =>
+            {
+                var offsetGraphs = this.ChildrenOfType<EzResultsOffsetGraph>().ToArray();
+                return offsetGraphs.Length == 1
+                       && offsetGraphs[0].ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && !g.ShowBoundaryLabels)
+                       && !offsetGraphs[0].ChildrenOfType<EzScoreGraphBase.HealthLine>().Any();
+            });
+            AddAssert("health graph stays curve only", () =>
+            {
+                var healthGraphs = this.ChildrenOfType<EzResultsHealthGraph>().ToArray();
+                return healthGraphs.Length == 1
+                       && healthGraphs[0].ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                       && !healthGraphs[0].ChildrenOfType<SimpleStatisticTable>().Any()
+                       && !healthGraphs[0].ChildrenOfType<EzScoreGraphBase>().Any();
+            });
+            AddAssert("score comparison stays numeric only", () =>
+            {
+                var comparisons = this.ChildrenOfType<EzResultsScoreComparison>().ToArray();
+                return comparisons.Length == 1
+                       && comparisons[0].ChildrenOfType<SimpleStatisticTable>().Any()
+                       && !comparisons[0].ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                       && !comparisons[0].ChildrenOfType<EzScoreGraphBase>().Any();
+            });
         }
 
         [Test]

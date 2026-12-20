@@ -575,7 +575,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         {
             base.UpdateDisplay();
 
-            bool show = offsetPlusMania.Value != 0;
+            bool show = ShowText && offsetPlusMania.Value != 0;
             OffsetOverlayText.Text = show
                 ? $"Fake Offset Fixing: {offsetPlusMania.Value:+0;-0;0} ms"
                 : string.Empty;

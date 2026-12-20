@@ -161,7 +161,10 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(components.RelativeSizeAxes, Is.EqualTo(Axes.X));
                 Assert.That(components.AutoSizeAxes, Is.EqualTo(Axes.Y));
                 Assert.That(pages[0].Children.OfType<ArgonScoreStatisticsGrid>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().Single().Width, Is.EqualTo(0.35f));
+                Assert.That(pages[0].Children.OfType<EzResultsOffsetGraph>().Single().Width, Is.EqualTo(0.35f));
+                Assert.That(pages[0].Children.OfType<EzResultsScoreComparison>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<EzResultsHealthGraph>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().ToArray(), Is.Empty);
                 Assert.That(pages[0].Children.OfType<ArgonTotalScorePanel>().ToArray(), Has.Length.EqualTo(1));
                 Assert.That(pages[1].Children.OfType<EzResultsV2MoreStatisticsView>().ToArray(), Has.Length.EqualTo(1));
 
