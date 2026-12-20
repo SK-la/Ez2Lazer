@@ -18,16 +18,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
         protected override string StatisticName => "Accuracy Heatmap";
     }
 
-    public partial class EzResultsV2HitResultCount : EzResultsV2NamedStatisticComponent
-    {
-        protected override string StatisticName => "HitResult Count";
-
-        public EzResultsV2HitResultCount()
-        {
-            Height = 360;
-        }
-    }
-
     public partial class EzResultsV2ColumnTimingGraphs : EzResultsV2NamedStatisticComponent
     {
         protected override string StatisticName => "Every Column Timing Graphs";

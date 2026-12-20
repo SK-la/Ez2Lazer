@@ -92,5 +92,25 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(info.Type, Is.EqualTo(typeof(EzResultsV2JudgementDistribution)));
             Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsV2JudgementDistribution>());
         }
+
+        [Test]
+        public void TestHitResultCountSerialises()
+        {
+            var info = new SerialisedDrawableInfo(new EzResultsV2HitResultCount());
+
+            Assert.That(info.Type, Is.EqualTo(typeof(EzResultsV2HitResultCount)));
+            Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsV2HitResultCount>());
+        }
+
+        [Test]
+        public void TestHealthSeriesDoesNotInventPreviewData()
+        {
+            var score = TestResources.CreateTestScoreInfo();
+            score.HitEvents.Clear();
+            score.HealthGraph.Clear();
+
+            Assert.That(EzResultsV2HealthSeries.Resolve(score), Is.Empty);
+            Assert.That(EzResultsV2HealthSeries.Simulate(score.HitEvents), Is.Empty);
+        }
     }
 }
