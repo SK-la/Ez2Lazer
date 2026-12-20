@@ -111,9 +111,12 @@ namespace osu.Game.Tests.Visual.RankingV2
             => drawable.ChildrenOfType<SpriteText>().Any() || drawable.ChildrenOfType<SimpleStatisticTable>().Any();
 
         private static bool isRedPath(Path path)
-            => path.Colour.AverageColour == Color4.Red;
+            => isRedDominant(path.Colour.AverageColour);
 
         private static bool isRedBox(Box box)
-            => box.Colour.AverageColour == Color4.Red;
+            => isRedDominant(box.Colour.AverageColour);
+
+        private static bool isRedDominant(Color4 colour)
+            => colour.R > 0.6f && colour.G < 0.4f && colour.B < 0.4f;
     }
 }

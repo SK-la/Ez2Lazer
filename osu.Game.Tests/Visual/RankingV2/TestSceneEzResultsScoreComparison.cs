@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Globalization;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -11,6 +12,8 @@ using osu.Framework.Testing;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Mods;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
@@ -48,6 +51,56 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
+        public void TestMultiplierModKeepsNowAndV1OnSameScoreBasis()
+        {
+            EzResultsScoreComparison comparison = null!;
+            ScoreInfo withEasy = null!;
+            ScoreInfo withoutMods = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set easy and nomod scores", () =>
+            {
+                withoutMods = createManiaScore();
+                withEasy = createManiaScore();
+                withEasy.Mods = new Mod[] { new ManiaModEasy() };
+            });
+            AddStep("show nomod comparison", () =>
+            {
+                score.Value = withoutMods;
+                Child = comparison = new EzResultsScoreComparison
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                };
+            });
+            AddUntilStep("nomod comparison loaded", () => comparison.ChildrenOfType<SimpleStatisticTable>().Any() && comparison.DisplayedNowScore > 0 && comparison.DisplayedV1Score > 0);
+            long nomodNow = 0;
+            long nomodV1 = 0;
+            AddStep("capture nomod scores", () =>
+            {
+                nomodNow = comparison.DisplayedNowScore;
+                nomodV1 = comparison.DisplayedV1Score;
+            });
+            AddStep("show easy comparison", () => score.Value = withEasy);
+            AddUntilStep("easy comparison loaded", () => comparison.ChildrenOfType<SimpleStatisticTable>().Any()
+                                                        && comparison.DisplayedNowScore > 0
+                                                        && comparison.DisplayedV1Score > 0
+                                                        && comparison.DisplayedNowScore != nomodNow
+                                                        && comparison.DisplayedV1Score != nomodV1);
+            AddAssert("easy reduces both now and v1 scores", () => comparison.DisplayedNowScore < nomodNow && comparison.DisplayedV1Score < nomodV1);
+            AddAssert("displayed scores match invariant formatting", () =>
+            {
+                string nowText = comparison.ChildrenOfType<SimpleStatisticItem<string>>().Single(item => item.Name == "Score Now Setting").Value;
+                string v1Text = comparison.ChildrenOfType<SimpleStatisticItem<string>>().Single(item => item.Name == "Score v1 Algorithm").Value;
+                string accText = comparison.ChildrenOfType<SimpleStatisticItem<string>>().Single(item => item.Name == "Acc Now Setting").Value;
+                return nowText == formatScore(comparison.DisplayedNowScore)
+                       && v1Text == formatScore(comparison.DisplayedV1Score)
+                       && accText.Contains('.')
+                       && !accText.Contains(',');
+            });
+        }
+
+        [Test]
         public void TestLayoutPreviewShowsComparisonTextOnly()
         {
             EzResultsScoreComparison comparison = null!;
@@ -80,5 +133,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             created.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
             return created;
         }
+
+        private static string formatScore(long score) => (score / 1000.0).ToString("F0", CultureInfo.InvariantCulture) + "k";
     }
 }

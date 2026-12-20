@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -32,6 +33,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
+
+        internal long DisplayedNowScore { get; private set; }
+
+        internal long DisplayedV1Score { get; private set; }
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
@@ -92,6 +97,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
             var ruleset = score.Ruleset.CreateInstance();
             var now = simulate(ruleset, beatmap, score, snapshot.HitEvents, legacy: false);
             var v1 = simulate(ruleset, beatmap, score, snapshot.HitEvents, legacy: true);
+            DisplayedNowScore = now.Score;
+            DisplayedV1Score = v1.Score;
             var judgements = new List<JudgementRow>();
 
             foreach (var result in ruleset.GetValidHitResults(score).Where(r => r.IsBasic() || r is HitResult.Miss or HitResult.Poor))
@@ -144,13 +151,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             double accuracy = legacy ? processor.AccuracyClassic.Value : processor.Accuracy.Value;
-            long totalScore = legacy ? processor.TotalScoreWithoutMods.Value : processor.TotalScore.Value;
-            return new SimulatedScore(accuracy, totalScore, counts);
+            return new SimulatedScore(accuracy, processor.TotalScore.Value, counts);
         }
 
-        private static string formatAccuracy(double accuracy) => (accuracy * 100).ToString("F1") + "%";
+        private static string formatAccuracy(double accuracy) => (accuracy * 100).ToString("F1", CultureInfo.InvariantCulture) + "%";
 
-        private static string formatScore(long score) => (score / 1000.0).ToString("F0") + "k";
+        private static string formatScore(long score) => (score / 1000.0).ToString("F0", CultureInfo.InvariantCulture) + "k";
 
         private readonly record struct SimulatedScore(double Accuracy, long Score, Dictionary<HitResult, int> Counts);
 
