@@ -9,7 +9,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics.Containers;
-using osu.Game.Screens.Footer;
 using osu.Game.Skinning;
 
 namespace osu.Game.EzOsuGame.HUD.Results
@@ -94,7 +93,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
             PageDirection = pageDirection;
 
             RelativeSizeAxes = Axes.Both;
-            Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT };
             ScrollbarVisible = false;
             ScrollbarOverlapsContent = false;
             Child = layoutContainer;
@@ -138,7 +136,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             base.Update();
 
-            float pageHeight = Math.Max(0, DrawHeight - ScreenFooter.HEIGHT);
+            float pageHeight = DrawHeight;
             float pageWidth = DrawWidth;
 
             var pages = layoutContainer.Components.OfType<EzResultsV2Page>().ToArray();
@@ -200,7 +198,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private float pageSize => PageDirection == EzResultsPageDirection.Horizontal ? DrawWidth : Math.Max(0, DrawHeight - ScreenFooter.HEIGHT);
+        private float pageSize => PageDirection == EzResultsPageDirection.Horizontal ? DrawWidth : DrawHeight;
 
         protected override void Dispose(bool isDisposing)
         {
