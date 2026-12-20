@@ -273,15 +273,68 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         [JsonPropertyName("data_url")]
         public string? DataUrlSnake { get; set; }
 
+        [JsonConverter(typeof(StringOrNumberListJsonConverter))]
         public List<string>? LevelOrder { get; set; }
 
         [JsonPropertyName("level_order")]
+        [JsonConverter(typeof(StringOrNumberListJsonConverter))]
         public List<string>? LevelOrderSnake { get; set; }
 
         public string ResolveDataUrl() => DataUrl ?? DataUrlSnake ?? string.Empty;
 
         public IReadOnlyList<string> ResolveLevelOrder()
             => LevelOrder ?? LevelOrderSnake ?? (IReadOnlyList<string>)Array.Empty<string>();
+    }
+
+    public sealed class StringOrNumberListJsonConverter : JsonConverter<List<string>>
+    {
+        public override List<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+                return null;
+
+            if (reader.TokenType != JsonTokenType.StartArray)
+                throw new JsonException("Expected an array of strings or numbers.");
+
+            var values = new List<string>();
+
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                switch (reader.TokenType)
+                {
+                    case JsonTokenType.String:
+                        values.Add(reader.GetString() ?? string.Empty);
+                        break;
+
+                    case JsonTokenType.Number:
+                        using (JsonDocument number = JsonDocument.ParseValue(ref reader))
+                            values.Add(number.RootElement.GetRawText());
+                        break;
+
+                    case JsonTokenType.Null:
+                        values.Add(string.Empty);
+                        break;
+
+                    default:
+                        throw new JsonException("Expected level order values to be strings or numbers.");
+                }
+            }
+
+            if (reader.TokenType != JsonTokenType.EndArray)
+                throw new JsonException("Unexpected end of level order array.");
+
+            return values;
+        }
+
+        public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+
+            foreach (string item in value)
+                writer.WriteStringValue(item);
+
+            writer.WriteEndArray();
+        }
     }
 
     public sealed class DifficultyTableElementDto
