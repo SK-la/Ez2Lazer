@@ -182,7 +182,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
         {
             MinValue = 0,
             MaxValue = HEALTH_ZONE_THRESHOLD * 0.5,
-            Precision = 0.015
+            Precision = 0.01
         };
 
         /// <summary>

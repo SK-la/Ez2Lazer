@@ -60,17 +60,17 @@ namespace osu.Game.Rulesets.Mania.Tests
             }
         }
 
-        [TestCase(0.8, 0.15, -0.15)]
-        [TestCase(0.3, 0.05, -0.05)]
-        [TestCase(0.2, 0.05, -0.05)]
-        public void TestBombDamageUsesConfiguredHealthZone(double startingHealth, double damage, double expectedChange)
+        [TestCase(0.8, 0.15, 0.05, -0.15)]
+        [TestCase(0.3, 0.15, 0.05, -0.05)]
+        [TestCase(0.2, 0.15, 0.05, -0.05)]
+        public void TestBombDamageUsesConfiguredHealthZone(double startingHealth, double highDamage, double lowDamage, double expectedChange)
         {
             var processor = new TestBombDropHealthProcessor(0);
             processor.Health.Value = startingHealth;
             var bomb = new ManiaModBombDrop.BombNote
             {
-                HighZoneDamage = damage,
-                LowZoneDamage = damage
+                HighZoneDamage = highDamage,
+                LowZoneDamage = lowDamage
             };
             bomb.WasTriggered = true;
 
