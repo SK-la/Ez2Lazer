@@ -1,0 +1,151 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Scoring;
+using osu.Game.Scoring;
+using osu.Game.Screens.Ranking.Statistics;
+using osu.Game.Skinning;
+
+namespace osu.Game.EzOsuGame.HUD.Results
+{
+    /// <summary>
+    /// Shared Ez V2 results HUD base. Binds the current score, loads analysis data asynchronously,
+    /// and ignores stale completions after the score changes or the component is disposed.
+    /// </summary>
+    public abstract partial class EzResultsAnalysisComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
+    {
+        [Resolved]
+        private IBindable<IScoreInfo> score { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapManager beatmapManager { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private ScoreManager? scoreManager { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private IEzReplaySession? replaySession { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsV2PreviewState? previewState { get; set; }
+
+        private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
+        private CancellationTokenSource? loadCancellation;
+        private EzResultsScoreDataLoader? loader;
+
+        public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.Results;
+
+        protected bool IsLayoutEditorPreview => previewState?.IsLayoutEditorPreview == true;
+
+        protected IBindable<IScoreInfo> CurrentScore => score;
+
+        /// <summary>
+        /// Whether this component needs a playable beatmap before content can be created.
+        /// </summary>
+        protected virtual bool RequiresPlayableBeatmap => true;
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            loader = new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
+            score.BindValueChanged(reloadOnScoreChanged, true);
+        }
+
+        private void reload()
+        {
+            int generation = loadGate.Begin();
+            loadCancellation?.Cancel();
+            loadCancellation?.Dispose();
+            loadCancellation = null;
+
+            if (score.Value is not ScoreInfo scoreInfo)
+            {
+                ClearInternal(true);
+                ShowUnavailable();
+                return;
+            }
+
+            if (!RequiresPlayableBeatmap && scoreInfo.HitEvents.Count > 0)
+            {
+                ApplySnapshot(new EzResultsScoreSnapshot(
+                    scoreInfo,
+                    null,
+                    scoreInfo.HitEvents,
+                    EzResultsHealthSeries.Resolve(scoreInfo),
+                    Array.Empty<StatisticItem>()), generation);
+                return;
+            }
+
+            var cancellation = loadCancellation = new CancellationTokenSource();
+            CancellationToken cancellationToken = cancellation.Token;
+            var currentLoader = loader!;
+            bool requireBeatmap = RequiresPlayableBeatmap;
+
+            Task.Run(() => currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken))
+                .ContinueWith(task => Schedule(() =>
+                {
+                    if (!loadGate.IsCurrent(generation) || cancellationToken.IsCancellationRequested)
+                        return;
+
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        ClearInternal(true);
+                        ShowUnavailable();
+                        return;
+                    }
+
+                    ApplySnapshot(task.GetResultSafely(), generation);
+                }), TaskContinuationOptions.None);
+        }
+
+        /// <summary>
+        /// Applies a completed load. Implementations must ignore the snapshot when <paramref name="generation"/> is no longer current.
+        /// </summary>
+        protected abstract void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation);
+
+        protected virtual void ShowUnavailable()
+        {
+            if (IsLayoutEditorPreview)
+                ShowPreviewFallback();
+        }
+
+        protected virtual void ShowPreviewFallback()
+        {
+        }
+
+        protected bool IsCurrentLoad(int generation) => loadGate.IsCurrent(generation);
+
+        protected void ReplaceContent(Drawable content)
+        {
+            ClearInternal(true);
+            AddInternal(content);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+            {
+                loadGate.Invalidate();
+                loadCancellation?.Cancel();
+                loadCancellation?.Dispose();
+                score.ValueChanged -= reloadOnScoreChanged;
+            }
+
+            base.Dispose(isDisposing);
+        }
+
+        private void reloadOnScoreChanged(ValueChangedEvent<IScoreInfo> _) => reload();
+    }
+}
