@@ -12,8 +12,11 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
+using osu.Framework.Text;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -28,7 +31,6 @@ using osu.Game.Models;
 using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
-using SkinEditorOverlay = osu.Game.Overlays.SkinEditor.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -40,6 +42,7 @@ using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
 using Realms;
+using SkinEditorOverlay = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
@@ -91,6 +94,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private OsuConfigManager? configManager { get; set; }
 
         private readonly Bindable<ScoringMode> scoringMode = new Bindable<ScoringMode>();
+
+        private readonly HashSet<IScoreInfo> previewScores = new HashSet<IScoreInfo>();
 
         private bool previewEntriesAdded;
 
@@ -227,16 +232,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (SelectedScore != null && scoresMatch(SelectedScore, next))
                 return;
 
-            if (score is Bindable<IScoreInfo> writable)
-            {
-                writable.Value = next;
+            // Synthetic preview rows must not replace the real results score.
+            if (previewScores.Contains(next))
                 return;
-            }
 
-            var valueProperty = score.GetType().GetProperty(nameof(Bindable<IScoreInfo>.Value));
+            if (score is not Bindable<IScoreInfo> writable || writable.Disabled)
+                return;
 
-            if (valueProperty?.CanWrite == true)
-                valueProperty.SetValue(score, next);
+            writable.Value = next;
         }
 
         private void scoresChanged(object? sender, NotifyCollectionChangedEventArgs e) => refreshScores();
@@ -245,6 +248,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             var collected = new List<IScoreInfo>();
             previewEntriesAdded = false;
+            previewScores.Clear();
 
             if (v1Scores != null)
             {
@@ -258,9 +262,15 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (shouldShowPreviewEntries(collected))
             {
                 foreach (var preview in createPreviewScores(score?.Value))
+                {
+                    int before = collected.Count;
                     addScore(collected, preview);
 
-                previewEntriesAdded = collected.Count > 1;
+                    if (collected.Count > before)
+                        previewScores.Add(preview);
+                }
+
+                previewEntriesAdded = previewScores.Count > 0;
             }
 
             displayedScores.Clear();
@@ -375,7 +385,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private static bool scoresMatch(IScoreInfo first, IScoreInfo second)
+        internal static bool ScoresMatch(IScoreInfo first, IScoreInfo second)
         {
             if (ReferenceEquals(first, second))
                 return true;
@@ -383,8 +393,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (first is ScoreInfo firstScore && second is ScoreInfo secondScore && firstScore.Equals(secondScore))
                 return true;
 
-            return first.MatchesOnlineID(second);
+            return first.OnlineID > 0 && second.OnlineID > 0 && first.MatchesOnlineID(second);
         }
+
+        private static bool scoresMatch(IScoreInfo first, IScoreInfo second) => ScoresMatch(first, second);
 
         protected override void Dispose(bool isDisposing)
         {
@@ -513,10 +525,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                                 Spacing = new Vector2(0, 1),
                                 Children =
                                 [
-                                    new OsuSpriteText
+                                    new ScoreDigitsDisplay
                                     {
                                         Text = Score.GetDisplayScore(scoringMode).ToLocalisableString(@"N0"),
-                                        Font = OsuFont.Default.With(size: 18, weight: FontWeight.SemiBold),
                                         Colour = ArgonTotalScorePanel.TEXT_GRADIENT,
                                     },
                                     new FillFlowContainer
@@ -600,6 +611,161 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 {
                     Action = action;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Per-character score digits that keep HarmonyOS Sans SC commas from overlapping neighbouring glyphs.
+        /// </summary>
+        public partial class ScoreDigitsDisplay : CompositeDrawable, IHasText
+        {
+            public const float FONT_SIZE = 18;
+
+            private readonly Container<ScoreSpriteText> flow;
+
+            private LocalisableString text;
+            private ILocalisedBindableString? bindableText;
+            private string currentValue = string.Empty;
+            private bool glyphsReady;
+
+            [Resolved]
+            private LocalisationManager localisationManager { get; set; } = null!;
+
+            [Resolved]
+            private FontStore fonts { get; set; } = null!;
+
+            public LocalisableString Text
+            {
+                get => text;
+                set
+                {
+                    text = value;
+                    Scheduler.AddOnce(updateText);
+                }
+            }
+
+            public ScoreDigitsDisplay()
+            {
+                AutoSizeAxes = Axes.Both;
+
+                InternalChild = flow = new Container<ScoreSpriteText>
+                {
+                    AutoSizeAxes = Axes.X,
+                    Height = FONT_SIZE + 4,
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                updateText();
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (glyphsReady || flow.Count == 0)
+                    return;
+
+                FontUsage font = scoreFont;
+
+                if (lookupGlyph(font, '0') == null)
+                    return;
+
+                layoutCharacters(currentValue, font);
+            }
+
+            private void updateText()
+            {
+                bindableText?.UnbindAll();
+                bindableText = localisationManager.GetLocalisedBindableString(text);
+                bindableText.BindValueChanged(t =>
+                {
+                    FontUsage font = scoreFont;
+                    currentValue = t.NewValue;
+                    glyphsReady = false;
+
+                    if (t.NewValue.Length == flow.Count)
+                    {
+                        for (int i = 0; i < t.NewValue.Length; i++)
+                            flow[i].Text = t.NewValue[i].ToString();
+                    }
+                    else
+                    {
+                        flow.Clear();
+
+                        foreach (char s in t.NewValue)
+                        {
+                            flow.Add(new ScoreSpriteText
+                            {
+                                Text = s.ToString(),
+                                Font = font,
+                            });
+                        }
+                    }
+
+                    layoutCharacters(t.NewValue, font);
+                }, true);
+            }
+
+            private static FontUsage scoreFont => OsuFont.GetFont(Typeface.Numeric, size: FONT_SIZE, weight: FontWeight.SemiBold, fixedWidth: true);
+
+            private void layoutCharacters(string value, FontUsage font)
+            {
+                float xPos = 0;
+
+                for (int i = 0; i < value.Length; i++)
+                {
+                    flow[i].X = xPos;
+                    xPos += getAdvance(value[i], font);
+                }
+
+                flow.Invalidate(Invalidation.RequiredParentSizeToFit);
+            }
+
+            private float getAdvance(char character, FontUsage font)
+            {
+                const float fallback_digit_advance = 10.2f;
+                const float fallback_comma_advance = 4.5f;
+
+                if (character >= '0' && character <= '9')
+                    return getDigitAdvance(font, fallback_digit_advance);
+
+                ITexturedCharacterGlyph? glyph = lookupGlyph(font, character);
+                return (glyph?.XAdvance ?? fallback_comma_advance / font.Size) * font.Size;
+            }
+
+            private float getDigitAdvance(FontUsage font, float fallbackAdvance)
+            {
+                float maxWidth = 0;
+
+                for (char digit = '0'; digit <= '9'; digit++)
+                {
+                    ITexturedCharacterGlyph? glyph = lookupGlyph(font, digit);
+                    if (glyph != null)
+                        maxWidth = Math.Max(maxWidth, glyph.Width);
+                }
+
+                if (maxWidth > 0)
+                    glyphsReady = true;
+
+                return (maxWidth > 0 ? maxWidth : fallbackAdvance / font.Size) * font.Size;
+            }
+
+            private ITexturedCharacterGlyph? lookupGlyph(FontUsage font, char character)
+            {
+                if (fonts == null)
+                    return null;
+
+                return fonts.Get(font.FontName, character) ?? fonts.Get(font.FontNameNoFamily, character);
+            }
+
+            private partial class ScoreSpriteText : OsuSpriteText
+            {
+                public const char FIXED_WIDTH_REFERENCE = '0';
+
+                protected override char FixedWidthReferenceCharacter => FIXED_WIDTH_REFERENCE;
             }
         }
     }
