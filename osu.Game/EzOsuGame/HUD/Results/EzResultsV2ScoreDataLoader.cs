@@ -20,45 +20,94 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Loads playable beatmaps, hit events and ruleset statistics for Ez V2 results HUD components.
     /// </summary>
-    public sealed class EzResultsV2ScoreDataLoader
+    public class EzResultsV2ScoreDataLoader
     {
-        private static readonly ConcurrentDictionary<ScoreInfo, Lazy<Task<EzResultsV2ScoreSnapshot>>> inflight_loads = new ConcurrentDictionary<ScoreInfo, Lazy<Task<EzResultsV2ScoreSnapshot>>>(ScoreReferenceComparer.INSTANCE);
+        private static readonly ConcurrentDictionary<LoadKey, InflightLoad> inflight_loads = new ConcurrentDictionary<LoadKey, InflightLoad>(LoadKeyComparer.INSTANCE);
 
-        private readonly BeatmapManager beatmapManager;
+        private readonly BeatmapManager? beatmapManager;
         private readonly ScoreManager? scoreManager;
         private readonly IEzReplaySession? replaySession;
 
         public EzResultsV2ScoreDataLoader(BeatmapManager beatmapManager, ScoreManager? scoreManager = null, IEzReplaySession? replaySession = null)
+            : this(beatmapManager, scoreManager, replaySession, true)
+        {
+        }
+
+        internal EzResultsV2ScoreDataLoader(BeatmapManager? beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession, bool _)
         {
             this.beatmapManager = beatmapManager;
             this.scoreManager = scoreManager;
             this.replaySession = replaySession;
         }
 
-        public async Task<EzResultsV2ScoreSnapshot> LoadAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
+        internal static int InflightLoadCount => inflight_loads.Count;
+
+        internal static int InflightWaiterCount
         {
-            _ = requirePlayableBeatmap;
-
-            var lazy = inflight_loads.GetOrAdd(score, _ => new Lazy<Task<EzResultsV2ScoreSnapshot>>(() => loadCoreAsync(score), LazyThreadSafetyMode.ExecutionAndPublication));
-
-            try
+            get
             {
-                return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (lazy.IsValueCreated && lazy.Value.IsCompleted)
-                    inflight_loads.TryRemove(new KeyValuePair<ScoreInfo, Lazy<Task<EzResultsV2ScoreSnapshot>>>(score, lazy));
+                int total = 0;
+
+                foreach (var load in inflight_loads.Values)
+                {
+                    lock (load.Sync)
+                        total += load.Waiters;
+                }
+
+                return total;
             }
         }
 
-        private async Task<EzResultsV2ScoreSnapshot> loadCoreAsync(ScoreInfo score)
+        public async Task<EzResultsV2ScoreSnapshot> LoadAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
+        {
+            var key = new LoadKey(score, beatmapManager, scoreManager, replaySession, requirePlayableBeatmap);
+
+            while (true)
+            {
+                var load = inflight_loads.GetOrAdd(key, _ => new InflightLoad());
+
+                lock (load.Sync)
+                {
+                    if (load.Task != null && (load.Task.IsCompleted || isCancellationRequested(load)))
+                    {
+                        inflight_loads.TryRemove(new KeyValuePair<LoadKey, InflightLoad>(key, load));
+                        continue;
+                    }
+
+                    if (load.Task == null)
+                    {
+                        load.Task = loadCoreAsync(score, requirePlayableBeatmap, load.Cancellation.Token);
+                        _ = load.Task.ContinueWith(_ => cleanupLoad(key, load), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    }
+
+                    load.Waiters++;
+                }
+
+                try
+                {
+                    return await load.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    releaseWaiter(load);
+                }
+            }
+        }
+
+        private async Task<EzResultsV2ScoreSnapshot> loadCoreAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
         {
             IReadOnlyList<HitEvent> hitEvents = score.HitEvents.ToList();
-            IBeatmap? playableBeatmap = await loadPlayableBeatmap(score, CancellationToken.None).ConfigureAwait(false);
+            IBeatmap? playableBeatmap = null;
+
+            if (requirePlayableBeatmap || hitEvents.Count == 0)
+                playableBeatmap = await LoadPlayableBeatmapAsync(score, cancellationToken).ConfigureAwait(false);
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (hitEvents.Count == 0 && playableBeatmap != null)
-                hitEvents = await generateHitEvents(score, playableBeatmap, CancellationToken.None).ConfigureAwait(false) ?? hitEvents;
+                hitEvents = await GenerateHitEventsAsync(score, playableBeatmap, cancellationToken).ConfigureAwait(false) ?? hitEvents;
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             StatisticItem[] statistics = Array.Empty<StatisticItem>();
 
@@ -96,9 +145,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             return clone;
         }
 
-        private async Task<IBeatmap?> loadPlayableBeatmap(ScoreInfo score, CancellationToken cancellationToken)
+        internal virtual async Task<IBeatmap?> LoadPlayableBeatmapAsync(ScoreInfo score, CancellationToken cancellationToken)
         {
-            if (score.BeatmapInfo == null)
+            if (beatmapManager == null || score.BeatmapInfo == null)
                 return null;
 
             try
@@ -117,7 +166,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private async Task<List<HitEvent>?> generateHitEvents(ScoreInfo score, IBeatmap playableBeatmap, CancellationToken cancellationToken)
+        internal virtual async Task<List<HitEvent>?> GenerateHitEventsAsync(ScoreInfo score, IBeatmap playableBeatmap, CancellationToken cancellationToken)
         {
             if (scoreManager == null || replaySession == null)
                 return null;
@@ -141,13 +190,82 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private sealed class ScoreReferenceComparer : IEqualityComparer<ScoreInfo>
+        private static void releaseWaiter(InflightLoad load)
         {
-            public static readonly ScoreReferenceComparer INSTANCE = new ScoreReferenceComparer();
+            bool shouldCancel = false;
 
-            public bool Equals(ScoreInfo? x, ScoreInfo? y) => ReferenceEquals(x, y);
+            lock (load.Sync)
+            {
+                load.Waiters--;
 
-            public int GetHashCode(ScoreInfo obj) => RuntimeHelpers.GetHashCode(obj);
+                if (load.Waiters == 0 && load.Task != null && !load.Task.IsCompleted)
+                    shouldCancel = true;
+            }
+
+            if (!shouldCancel)
+                return;
+
+            try
+            {
+                load.Cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private static void cleanupLoad(LoadKey key, InflightLoad load)
+        {
+            inflight_loads.TryRemove(new KeyValuePair<LoadKey, InflightLoad>(key, load));
+
+            try
+            {
+                load.Cancellation.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private static bool isCancellationRequested(InflightLoad load)
+        {
+            try
+            {
+                return load.Cancellation.IsCancellationRequested;
+            }
+            catch (ObjectDisposedException)
+            {
+                return true;
+            }
+        }
+
+        private readonly record struct LoadKey(ScoreInfo Score, BeatmapManager? BeatmapManager, ScoreManager? ScoreManager, IEzReplaySession? ReplaySession, bool RequirePlayableBeatmap);
+
+        private sealed class InflightLoad
+        {
+            public readonly object Sync = new object();
+            public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
+            public Task<EzResultsV2ScoreSnapshot>? Task;
+            public int Waiters;
+        }
+
+        private sealed class LoadKeyComparer : IEqualityComparer<LoadKey>
+        {
+            public static readonly LoadKeyComparer INSTANCE = new LoadKeyComparer();
+
+            public bool Equals(LoadKey x, LoadKey y) =>
+                ReferenceEquals(x.Score, y.Score)
+                && ReferenceEquals(x.BeatmapManager, y.BeatmapManager)
+                && ReferenceEquals(x.ScoreManager, y.ScoreManager)
+                && ReferenceEquals(x.ReplaySession, y.ReplaySession)
+                && x.RequirePlayableBeatmap == y.RequirePlayableBeatmap;
+
+            public int GetHashCode(LoadKey obj) => HashCode.Combine(
+                RuntimeHelpers.GetHashCode(obj.Score),
+                obj.BeatmapManager == null ? 0 : RuntimeHelpers.GetHashCode(obj.BeatmapManager),
+                obj.ScoreManager == null ? 0 : RuntimeHelpers.GetHashCode(obj.ScoreManager),
+                obj.ReplaySession == null ? 0 : RuntimeHelpers.GetHashCode(obj.ReplaySession),
+                obj.RequirePlayableBeatmap);
         }
     }
 }
