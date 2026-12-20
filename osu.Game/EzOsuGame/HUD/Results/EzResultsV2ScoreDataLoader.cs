@@ -68,7 +68,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 lock (load.Sync)
                 {
-                    if (load.Task != null && (load.Task.IsCompleted || isCancellationRequested(load)))
+                    if (load.CancelRequested || (load.Task != null && (load.Task.IsCompleted || isCancellationRequested(load))))
                     {
                         inflight_loads.TryRemove(new KeyValuePair<LoadKey, InflightLoad>(key, load));
                         continue;
@@ -89,7 +89,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 }
                 finally
                 {
-                    releaseWaiter(load);
+                    releaseWaiter(key, load);
                 }
             }
         }
@@ -190,7 +190,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private static void releaseWaiter(InflightLoad load)
+        private static void releaseWaiter(LoadKey key, InflightLoad load)
         {
             bool shouldCancel = false;
 
@@ -199,7 +199,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 load.Waiters--;
 
                 if (load.Waiters == 0 && load.Task != null && !load.Task.IsCompleted)
+                {
+                    load.CancelRequested = true;
+                    inflight_loads.TryRemove(new KeyValuePair<LoadKey, InflightLoad>(key, load));
                     shouldCancel = true;
+                }
             }
 
             if (!shouldCancel)
@@ -247,6 +251,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
             public Task<EzResultsV2ScoreSnapshot>? Task;
             public int Waiters;
+            public bool CancelRequested;
         }
 
         private sealed class LoadKeyComparer : IEqualityComparer<LoadKey>
