@@ -2,107 +2,57 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using osu.Framework.Allocation;
-using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Statistics;
-using osu.Game.Scoring;
-using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
-    public partial class EzResultsV2OffsetGraph : CompositeDrawable, ISerialisableDrawable
+    public partial class EzResultsV2OffsetGraph : EzResultsV2AnalysisComponent
     {
-        [Resolved]
-        private IBindable<IScoreInfo> score { get; set; } = null!;
+        protected override bool RequiresPlayableBeatmap => true;
 
-        [Resolved]
-        private BeatmapManager beatmapManager { get; set; } = null!;
-
-        [Resolved]
-        private EzResultsV2PreviewState previewState { get; set; } = null!;
-
-        private CancellationTokenSource? loadCancellation;
-
-        public bool UsesFixedAnchor { get; set; }
-
-        protected override void LoadComplete()
+        protected override void ApplySnapshot(EzResultsV2ScoreSnapshot snapshot, int generation)
         {
-            base.LoadComplete();
-            score.BindValueChanged(onScoreChanged, true);
-        }
-
-        private void onScoreChanged(ValueChangedEvent<IScoreInfo> _) => loadGraph();
-
-        private void loadGraph()
-        {
-            loadCancellation?.Cancel();
-            loadCancellation?.Dispose();
-            loadCancellation = null;
-
-            if (score.Value is not ScoreInfo scoreInfo || scoreInfo.HitEvents.Count == 0)
+            if (snapshot.HitEvents.Count == 0 || snapshot.PlayableBeatmap == null)
             {
                 ClearInternal(true);
-
-                if (previewState.IsLayoutEditorPreview && score.Value.Ruleset.ShortName == "mania")
-                    AddInternal(createLayoutPreview());
-
+                ShowUnavailable();
                 return;
             }
 
-            var cancellation = loadCancellation = new CancellationTokenSource();
-            CancellationToken cancellationToken = cancellation.Token;
-            var workingBeatmap = beatmapManager.GetWorkingBeatmap(scoreInfo.BeatmapInfo);
+            var graphItem = snapshot.Statistics.FirstOrDefault(item => item.Name.ToString() == "Space Graph");
+            var graph = graphItem?.CreateContent() as EzScoreGraphBase;
 
-            Task.Run(() => workingBeatmap.GetPlayableBeatmap(scoreInfo.Ruleset, scoreInfo.Mods), cancellationToken)
-                .ContinueWith(task => Schedule(() =>
+            if (graph == null)
+            {
+                ClearInternal(true);
+                ShowUnavailable();
+                return;
+            }
+
+            graph.RelativeSizeAxes = Axes.Both;
+            LoadComponentAsync(graph, loaded =>
+            {
+                if (IsDisposed || !IsCurrentLoad(generation))
                 {
-                    if (cancellationToken.IsCancellationRequested || !task.IsCompletedSuccessfully)
-                        return;
+                    loaded.Dispose();
+                    return;
+                }
 
-                    try
-                    {
-                        var graphItem = scoreInfo.Ruleset.CreateInstance()
-                                                 .CreateStatisticsForScore(scoreInfo, task.GetResultSafely())
-                                                 .FirstOrDefault(item => item.Name.ToString() == "Space Graph");
+                ReplaceContent(loaded);
+            });
+        }
 
-                        var graph = graphItem?.CreateContent() as EzScoreGraphBase;
+        protected override void ShowPreviewFallback()
+        {
+            if (CurrentScore.Value.Ruleset.ShortName != "mania")
+                return;
 
-                        if (cancellationToken.IsCancellationRequested)
-                            return;
-
-                        if (graph == null)
-                        {
-                            if (previewState.IsLayoutEditorPreview && scoreInfo.Ruleset.ShortName == "mania")
-                            {
-                                ClearInternal(true);
-                                AddInternal(createLayoutPreview());
-                            }
-
-                            return;
-                        }
-
-                        ClearInternal(true);
-                        graph.RelativeSizeAxes = Axes.Both;
-                        LoadComponentAsync(graph, loaded =>
-                        {
-                            if (!cancellationToken.IsCancellationRequested)
-                                AddInternal(loaded);
-                        }, cancellationToken);
-                    }
-                    catch
-                    {
-                        ClearInternal(true);
-                    }
-                }), TaskContinuationOptions.OnlyOnRanToCompletion);
+            ReplaceContent(createLayoutPreview());
         }
 
         private static Container createLayoutPreview()
@@ -163,18 +113,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     },
                 ],
             };
-        }
-
-        protected override void Dispose(bool isDisposing)
-        {
-            if (isDisposing)
-            {
-                loadCancellation?.Cancel();
-                loadCancellation?.Dispose();
-                score.ValueChanged -= onScoreChanged;
-            }
-
-            base.Dispose(isDisposing);
         }
     }
 }

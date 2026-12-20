@@ -3,14 +3,17 @@
 
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
-    public partial class EzResultsV2MoreStatisticsView : Container, ISerialisableDrawable
+    public partial class EzResultsV2MoreStatisticsView : Container, ISerialisableDrawable, IEzSceneHudComponent
     {
         public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.Results;
 
         public EzResultsV2MoreStatisticsView()
         {
