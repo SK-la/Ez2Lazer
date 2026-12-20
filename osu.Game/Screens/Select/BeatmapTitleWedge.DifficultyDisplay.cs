@@ -79,6 +79,7 @@ namespace osu.Game.Screens.Select
             private readonly Bindable<StarDifficulty> liveDifficulty = new Bindable<StarDifficulty>();
 
             private readonly Container? difficultyNameLineHost;
+            private readonly BeatmapSetOnlineStatusPill? statusPill;
 
             protected override void Dispose(bool isDisposing)
             {
@@ -88,9 +89,10 @@ namespace osu.Game.Screens.Select
                     liveDifficulty.UnbindAll();
             }
 
-            public DifficultyDisplay(Container? difficultyNameLineHost = null)
+            public DifficultyDisplay(Container? difficultyNameLineHost = null, BeatmapSetOnlineStatusPill? statusPill = null)
             {
                 this.difficultyNameLineHost = difficultyNameLineHost;
+                this.statusPill = statusPill;
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
             }
@@ -171,6 +173,8 @@ namespace osu.Game.Screens.Select
                                 {
                                     new Dimension(GridSizeMode.AutoSize),
                                     new Dimension(GridSizeMode.Absolute, 6),
+                                    new Dimension(GridSizeMode.AutoSize),
+                                    new Dimension(GridSizeMode.Absolute, 6),
                                     new Dimension(),
                                     new Dimension(GridSizeMode.AutoSize),
                                     new Dimension(GridSizeMode.Absolute, 6),
@@ -180,6 +184,8 @@ namespace osu.Game.Screens.Select
                                 {
                                     new[]
                                     {
+                                        statusPill != null ? statusPill : Empty(),
+                                        Empty(),
                                         dualDifficultyDisplay = new EzDualDifficultyDisplay(animated: true)
                                         {
                                             Anchor = Anchor.CentreLeft,

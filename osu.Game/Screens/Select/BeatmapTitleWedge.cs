@@ -113,6 +113,15 @@ namespace osu.Game.Screens.Select
             Masking = true;
             CornerRadius = CORNER_RADIUS;
 
+            statusPill = new BeatmapSetOnlineStatusPill
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                ShowUnknownStatus = true,
+                TextSize = 14.4f,
+                TextPadding = new MarginPadding { Horizontal = 8f, Vertical = 2f },
+            };
+
             InternalChildren = new Drawable[]
             {
                 new EzSongSelectWedgeBackground(),
@@ -129,46 +138,25 @@ namespace osu.Game.Screens.Select
                     Spacing = new Vector2(0f, 4f),
                     Children = new Drawable[]
                     {
-                        new ShearAligningWrapper(new GridContainer
+                        new ShearAligningWrapper(new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                            ColumnDimensions = new[]
+                            Child = artistLink = new OsuHoverContainer
                             {
-                                new Dimension(GridSizeMode.AutoSize),
-                                new Dimension(),
-                            },
-                            Content = new[]
-                            {
-                                new Drawable[]
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Child = artistLabel = new MarqueeContainer
                                 {
-                                    statusPill = new BeatmapSetOnlineStatusPill
+                                    OverflowSpacing = 50,
+                                    CreateContent = () => new OsuSpriteText
                                     {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        ShowUnknownStatus = true,
-                                        TextSize = OsuFont.Style.Caption1.Size,
-                                        TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
-                                    },
-                                    artistLink = new OsuHoverContainer
-                                    {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Margin = new MarginPadding { Left = 8f },
-                                        Child = artistLabel = new MarqueeContainer
-                                        {
-                                            OverflowSpacing = 50,
-                                            CreateContent = () => new OsuSpriteText
-                                            {
-                                                Shadow = true,
-                                                Font = OsuFont.Style.Heading2,
-                                            },
-                                        },
+                                        Shadow = true,
+                                        Font = OsuFont.Style.Heading2,
                                     },
                                 }
-                            },
+                            }
                         }),
                         new ShearAligningWrapper(new Container
                         {
@@ -240,7 +228,7 @@ namespace osu.Game.Screens.Select
                             AutoSizeAxes = Axes.Y,
                             Margin = new MarginPadding { Left = -SongSelect.WEDGE_CONTENT_MARGIN },
                             Padding = new MarginPadding { Right = -SongSelect.WEDGE_CONTENT_MARGIN },
-                            Child = difficultyDisplay = new DifficultyDisplay(difficultyNameLineHost),
+                            Child = difficultyDisplay = new DifficultyDisplay(difficultyNameLineHost, statusPill),
                         }),
                     },
                 }
