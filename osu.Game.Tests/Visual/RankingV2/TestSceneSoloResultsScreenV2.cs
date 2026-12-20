@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -46,6 +47,8 @@ namespace osu.Game.Tests.Visual.RankingV2
         private RulesetStore rulesets { get; set; } = null!;
 
         private int onlineScoreID = 1;
+        private ScreenFooterContent? leasedFooterContent;
+        private ResultsFooterPreviewHost previewHost = null!;
 
         protected override void LoadComplete()
         {
@@ -139,6 +142,23 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("v1 footer buttons restored", () =>
                 ScreenFooter.ChildrenOfType<ReplayDownloadButton>().Any()
                 && !ScreenFooter.ChildrenOfType<ResultsScreenFooterButton>().Any());
+            AddAssert("ez footer buttons stay aligned on screen", () =>
+            {
+                var left = ScreenFooter.ChildrenOfType<ReplayDownloadButton>().FirstOrDefault();
+                if (left?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
+                    return false;
+
+                var leftQuad = left.ScreenSpaceDrawQuad.AABBFloat;
+                var backQuad = ScreenFooter.BackButton.ScreenSpaceDrawQuad.AABBFloat;
+                var viewportQuad = ScalingContainer.ScreenSpaceDrawQuad.AABBFloat;
+                const float tolerance = 0.5f;
+
+                return Math.Abs(leftQuad.Top - backQuad.Top) <= tolerance
+                       && Math.Abs(leftQuad.Bottom - backQuad.Bottom) <= tolerance
+                       && Math.Abs(leftQuad.Height - backQuad.Height) <= tolerance
+                       && leftQuad.Bottom <= viewportQuad.Bottom + tolerance
+                       && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
+            });
             AddAssert("background dim covers results and footer strip", () =>
             {
                 var dim = ezResults.ChildrenOfType<Box>().SingleOrDefault(box => box.Name == "EzResultsV2BackgroundDim");
@@ -170,6 +190,19 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("footer leased", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
             AddStep("open skin editor", () => skinEditor.State.Value = Visibility.Visible);
             AddUntilStep("footer stays visible in editor", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
+            AddUntilStep("editor ready for preview footer", () => skinEditor.ToolboxSkinEditor?.IsLoaded == true);
+            AddStep("load toolbox-style preview footer", () =>
+            {
+                leasedFooterContent = ezResults.FooterContent.Value;
+                previewHost = new ResultsFooterPreviewHost(ezResults, skinEditor.ToolboxSkinEditor!);
+                ((Container)ScalingContainer.Parent!).Add(previewHost);
+            });
+            AddUntilStep("preview footer loaded", () => previewHost.Preview.IsLoaded);
+            AddAssert("preview footer does not steal live lease", () =>
+                ezResults.FooterContent.Disabled
+                && ReferenceEquals(ezResults.FooterContent.Value, leasedFooterContent)
+                && previewHost.Preview.FindClosestParent<EzSoloResultsScreenV2>() == null
+                && ScreenFooter.State.Value == Visibility.Visible);
             AddStep("close skin editor", () => skinEditor.State.Value = Visibility.Hidden);
             AddUntilStep("footer stays visible after exit", () => ezResults.FooterContent.Disabled && ScreenFooter.State.Value == Visibility.Visible);
         }
@@ -194,11 +227,25 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             AddStep("scroll to more statistics", () => soloResults.SetExtendedView(ExtendedResultsView.MoreStatistics));
             AddUntilStep("watch replay button present and enabled", () => this.ChildrenOfType<ShearedButtonWithIcon>().Any(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText && b.Enabled.Value));
-            AddAssert("watch replay matches footer button height", () =>
+            AddUntilStep("watch replay aligns with footer buttons on screen", () =>
             {
-                var button = this.ChildrenOfType<ShearedButtonWithIcon>().Single(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
+                var button = this.ChildrenOfType<ShearedButtonWithIcon>().SingleOrDefault(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
+                if (button?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
+                    return false;
+
+                var watchQuad = button.ScreenSpaceDrawQuad.AABBFloat;
+                var backQuad = ScreenFooter.BackButton.ScreenSpaceDrawQuad.AABBFloat;
+                var viewportQuad = ScalingContainer.ScreenSpaceDrawQuad.AABBFloat;
+                const float tolerance = 0.5f;
+
                 return Precision.AlmostEquals(button.DrawHeight, ScreenFooterButton.HEIGHT)
-                       && button.Shear == Vector2.Zero;
+                       && button.Shear == Vector2.Zero
+                       && Math.Abs(watchQuad.Top - backQuad.Top) <= tolerance
+                       && Math.Abs(watchQuad.Bottom - backQuad.Bottom) <= tolerance
+                       && Math.Abs(watchQuad.Height - backQuad.Height) <= tolerance
+                       && watchQuad.Top + tolerance >= viewportQuad.Top
+                       && watchQuad.Bottom <= viewportQuad.Bottom + tolerance
+                       && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
             });
 
             AddStep("scroll back up", () => soloResults.SetExtendedView(null));
@@ -229,6 +276,35 @@ namespace osu.Game.Tests.Visual.RankingV2
                 score.HealthGraph.Add(new HealthValue(1500 * i, RNG.NextDouble()));
 
             return score;
+        }
+
+        private partial class ResultsFooterPreviewHost : Container
+        {
+            public ArgonResultsFooter Preview { get; } = new ArgonResultsFooter();
+
+            private readonly EzSoloResultsScreenV2 donor;
+            private readonly SkinEditor editor;
+
+            public ResultsFooterPreviewHost(EzSoloResultsScreenV2 donor, SkinEditor editor)
+            {
+                this.donor = donor;
+                this.editor = editor;
+                AutoSizeAxes = Axes.Both;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                LoadComponent(Preview);
+                Child = Preview;
+            }
+
+            protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+            {
+                var dependencies = new DependencyContainer(donor.Dependencies);
+                dependencies.CacheAs(editor);
+                return dependencies;
+            }
         }
     }
 }

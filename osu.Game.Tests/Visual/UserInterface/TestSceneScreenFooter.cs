@@ -69,6 +69,44 @@ namespace osu.Game.Tests.Visual.UserInterface
         }
 
         [Test]
+        public void TestLeftAndRightFooterButtonsAlignOnScreen()
+        {
+            AddStep("push screen", () => LoadScreen(new TestScreen
+            {
+                FooterContent =
+                {
+                    Value = ScreenFooterContent.Argon(
+                        leftButtons: () => new[]
+                        {
+                            new ScreenFooterButton { Text = "Button 1", Action = () => { } },
+                        },
+                        rightButtons: () => new[]
+                        {
+                            new ShearedButton
+                            {
+                                Text = "Main action 1",
+                                Width = 150,
+                                LighterColour = colours.Green1,
+                                DarkerColour = colours.Green3,
+                                Action = () => { }
+                            },
+                        }
+                    ),
+                },
+            }));
+            AddUntilStep("left and right footer buttons align on screen", () =>
+            {
+                var left = ScreenFooter.ChildrenOfType<ScreenFooterButton>().FirstOrDefault(b => b is not ScreenBackButton);
+                var right = ScreenFooter.ChildrenOfType<ShearedButton>().FirstOrDefault();
+
+                if (left?.IsLoaded != true || right?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
+                    return false;
+
+                return footerButtonsAlignOnScreen(left, ScreenFooter.BackButton, right, ScalingContainer);
+            });
+        }
+
+        [Test]
         public void TestButtonsOut()
         {
             AddStep("push empty screen", () => LoadScreen(new TestScreen()));
@@ -550,6 +588,33 @@ namespace osu.Game.Tests.Visual.UserInterface
         private void contentDisplayed()
         {
             AddUntilStep("content displayed in footer", () => ScreenFooter.ChildrenOfType<TestShearedOverlayContainer.TestFooterContent>().Single().IsPresent);
+        }
+
+        private static bool footerButtonsAlignOnScreen(Drawable left, Drawable back, Drawable right, Drawable viewport)
+        {
+            var leftQuad = left.ScreenSpaceDrawQuad.AABBFloat;
+            var backQuad = back.ScreenSpaceDrawQuad.AABBFloat;
+            var rightQuad = right.ScreenSpaceDrawQuad.AABBFloat;
+            var viewportQuad = viewport.ScreenSpaceDrawQuad.AABBFloat;
+
+            const float tolerance = 0.5f;
+
+            bool aligned = Math.Abs(leftQuad.Top - rightQuad.Top) <= tolerance
+                           && Math.Abs(leftQuad.Bottom - rightQuad.Bottom) <= tolerance
+                           && Math.Abs(leftQuad.Height - rightQuad.Height) <= tolerance
+                           && Math.Abs(leftQuad.Top - backQuad.Top) <= tolerance
+                           && Math.Abs(leftQuad.Bottom - backQuad.Bottom) <= tolerance
+                           && Math.Abs(leftQuad.Height - backQuad.Height) <= tolerance
+                           && Math.Abs(leftQuad.Height - ScreenFooterButton.HEIGHT) <= tolerance;
+
+            bool onScreen = leftQuad.Top + tolerance >= viewportQuad.Top
+                            && leftQuad.Bottom <= viewportQuad.Bottom + tolerance
+                            && rightQuad.Top + tolerance >= viewportQuad.Top
+                            && rightQuad.Bottom <= viewportQuad.Bottom + tolerance
+                            && backQuad.Top + tolerance >= viewportQuad.Top
+                            && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
+
+            return aligned && onScreen;
         }
 
         private partial class TestScreen : OsuScreen
