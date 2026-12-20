@@ -4,12 +4,11 @@
 namespace osu.Game.EzOsuGame.Fonts
 {
     /// <summary>
-    /// Resource lookup paths for fonts shipped in <c>osu.Game.Resources/Fonts/</c>.
+    /// Resource lookup paths for TTF shipped in <c>osu.Game.Resources/Fonts/</c> (flat directory).
     /// Must stay in sync with <c>ez2lazer-resources</c> <c>Fonts/SOURCES.md</c>.
     /// </summary>
     internal static class EzBundledFontPaths
     {
-        public const string TORUS_LIGHT_NUMERIC = @"Fonts/Torus/Torus-Light-Numeric";
         public const string HARMONY_SANS_SC = @"Fonts/HarmonyOS_Sans_SC";
         public const string HARMONY_SYMBOL_VF = @"Fonts/HMSymbolVF";
         public const string HMOS_EMOJI_COMPAT = @"Fonts/HMOSColorEmojiCompat";

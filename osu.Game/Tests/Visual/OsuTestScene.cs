@@ -586,8 +586,7 @@ namespace osu.Game.Tests.Visual
 
             protected override void InitialiseFonts()
             {
-                // Full UI fonts are skipped in tests, but Argon total score requires the numeric bitmap face.
-                Fonts.AddStore(new FontStore(Host.Renderer, new TimedExpiryGlyphStore(Resources, @"Fonts/Torus/Torus-Light-Numeric"), scaleAdjust: 600));
+                // skip fonts load as it's not required for testing purposes.
             }
 
             public void RunTestBlocking(TestScene test) => runner.RunTestBlocking(test);
