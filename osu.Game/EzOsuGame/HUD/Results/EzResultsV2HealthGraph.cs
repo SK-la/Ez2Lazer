@@ -34,7 +34,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (!IsCurrentLoad(generation))
                 return;
 
-            var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsV2HealthSeries.Resolve(snapshot.Score);
+            var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsV2HealthSeries.Simulate(snapshot.HitEvents);
 
             if (series.Count == 0)
             {

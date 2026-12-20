@@ -37,7 +37,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (content is CompositeDrawable composite)
             {
-                if (!composite.AutoSizeAxes.HasFlag(Axes.X))
+                if (!composite.AutoSizeAxes.HasFlag(Axes.X) && composite.Width == 0)
                     composite.RelativeSizeAxes |= Axes.X;
 
                 if (!composite.AutoSizeAxes.HasFlag(Axes.Y) && composite.Height == 0)

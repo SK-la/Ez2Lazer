@@ -93,7 +93,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             var currentLoader = loader!;
             bool requireBeatmap = RequiresPlayableBeatmap;
 
-            Task.Run(() => currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken), cancellationToken)
+            Task.Run(() => currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken))
                 .ContinueWith(task => Schedule(() =>
                 {
                     if (!loadGate.IsCurrent(generation) || cancellationToken.IsCancellationRequested)
