@@ -124,7 +124,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                         return true;
                 }
 
-                return false;
+                return base.OnKeyDown(e);
             }
 
             Vector2? screenDelta = e.Key switch

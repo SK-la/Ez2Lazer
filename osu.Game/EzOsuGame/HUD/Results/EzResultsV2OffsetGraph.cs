@@ -46,6 +46,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             loadCancellation?.Cancel();
             loadCancellation?.Dispose();
+            loadCancellation = null;
 
             if (score.Value is not ScoreInfo scoreInfo || scoreInfo.HitEvents.Count == 0)
             {
@@ -58,42 +59,47 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             var cancellation = loadCancellation = new CancellationTokenSource();
+            CancellationToken cancellationToken = cancellation.Token;
             var workingBeatmap = beatmapManager.GetWorkingBeatmap(scoreInfo.BeatmapInfo);
 
-            Task.Run(() => workingBeatmap.GetPlayableBeatmap(scoreInfo.Ruleset, scoreInfo.Mods), cancellation.Token)
+            Task.Run(() => workingBeatmap.GetPlayableBeatmap(scoreInfo.Ruleset, scoreInfo.Mods), cancellationToken)
                 .ContinueWith(task => Schedule(() =>
-            {
-                if (cancellation.IsCancellationRequested || !task.IsCompletedSuccessfully)
-                    return;
-
-                try
                 {
-                    var graphItem = scoreInfo.Ruleset.CreateInstance()
-                                                     .CreateStatisticsForScore(scoreInfo, task.GetResultSafely())
-                                                     .FirstOrDefault(item => item.Name.ToString() == "Space Graph");
+                    if (cancellationToken.IsCancellationRequested || !task.IsCompletedSuccessfully)
+                        return;
 
-                    var graph = graphItem?.CreateContent() as EzScoreGraphBase;
-
-                    if (cancellation.IsCancellationRequested || graph == null)
+                    try
                     {
-                        if (previewState.IsLayoutEditorPreview && scoreInfo.Ruleset.ShortName == "mania")
+                        var graphItem = scoreInfo.Ruleset.CreateInstance()
+                                                 .CreateStatisticsForScore(scoreInfo, task.GetResultSafely())
+                                                 .FirstOrDefault(item => item.Name.ToString() == "Space Graph");
+
+                        var graph = graphItem?.CreateContent() as EzScoreGraphBase;
+
+                        if (cancellationToken.IsCancellationRequested || graph == null)
                         {
-                            ClearInternal(true);
-                            AddInternal(createLayoutPreview());
+                            if (previewState.IsLayoutEditorPreview && scoreInfo.Ruleset.ShortName == "mania")
+                            {
+                                ClearInternal(true);
+                                AddInternal(createLayoutPreview());
+                            }
+
+                            return;
                         }
 
-                        return;
+                        ClearInternal(true);
+                        graph.RelativeSizeAxes = Axes.Both;
+                        LoadComponentAsync(graph, loaded =>
+                        {
+                            if (!cancellationToken.IsCancellationRequested)
+                                AddInternal(loaded);
+                        }, cancellationToken);
                     }
-
-                    ClearInternal(true);
-                    graph.RelativeSizeAxes = Axes.Both;
-                    LoadComponentAsync(graph, AddInternal);
-                }
-                catch
-                {
-                    ClearInternal(true);
-                }
-            }), TaskContinuationOptions.OnlyOnRanToCompletion);
+                    catch
+                    {
+                        ClearInternal(true);
+                    }
+                }), TaskContinuationOptions.OnlyOnRanToCompletion);
         }
 
         private static Container createLayoutPreview()
@@ -133,7 +139,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                         Alpha = 0.12f,
                         Colour = Color4.White,
                     },
-                    ..timingOffsets.Select((y, index) => new Box
+                    .. timingOffsets.Select((y, index) => new Box
                     {
                         RelativeSizeAxes = Axes.X,
                         RelativePositionAxes = Axes.Both,

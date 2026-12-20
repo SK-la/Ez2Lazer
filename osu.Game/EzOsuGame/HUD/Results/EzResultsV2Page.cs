@@ -6,6 +6,7 @@ using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Utils;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics.Containers;
 using osu.Game.Screens.Footer;
@@ -190,7 +191,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             tryScrollToPendingPage();
 
-            if (pageSize > 0)
+            if (pageSize > 0 && pendingPage == null && Precision.AlmostEquals(Current, Target))
             {
                 int currentPage = (int)Math.Round(Current / pageSize);
 

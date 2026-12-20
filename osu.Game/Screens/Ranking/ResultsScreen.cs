@@ -120,7 +120,7 @@ namespace osu.Game.Screens.Ranking
             Score = score;
 
             SelectedScore.Value = score;
-            SelectedScore.BindValueChanged(selected => ezSelectedScore.Value = selected.NewValue);
+            SelectedScore.BindValueChanged(selected => ezSelectedScore.Value = selected.NewValue, true);
 
             FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons);
         }

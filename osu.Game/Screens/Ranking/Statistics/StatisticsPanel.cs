@@ -542,7 +542,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             foreach (var item in items)
                 measurementPage.ItemFlow!.Remove(item, false);
 
-            content.Remove(measurementPage, false);
+            content.Remove(measurementPage, true);
 
             pages = createPages(items, content.ChildSize.Y, score, replayPromptAwaitingPagination);
 

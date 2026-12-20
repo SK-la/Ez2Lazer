@@ -249,9 +249,57 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Horizontal));
                 Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out _), Is.False);
 
+                using var reader = new StreamReader(layoutStorage(storage).GetStream(EzLayoutFiles.RESULTS)!);
+                string json = reader.ReadToEnd();
+
+                var document = JObject.Parse(json);
+                Assert.That(document["Layouts"]!["EzV1"], Is.Null);
+                Assert.That(document["Layouts"]!["EzV2"]!["DrawableInfo"]!["global"]![0]!["Children"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(ArgonScoreStatisticsGrid)));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        [Test]
+        public void TestCaptureUsesRequestedResultsPageType()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+
+                var v2Layout = new SkinLayoutInfo();
+                var v2Page = new EzResultsV2Page();
+                v2Page.Add(new ArgonScoreStatisticsGrid());
+                v2Layout.Update(null, new[] { new SerialisedDrawableInfo(v2Page) });
                 store.Save(EzLayoutFiles.RESULTS, v2Layout, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
-                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var restoredV2), Is.True);
-                Assert.That(restoredV2![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+
+                var v1Layout = new SkinLayoutInfo();
+                v1Layout.Update(null, new[] { new SerialisedDrawableInfo(new BoxElement()) });
+                store.Save(EzLayoutFiles.RESULTS, v1Layout, EzResultsPageType.EzV1, EzResultsPageDirection.Vertical);
+
+                var mania = new RulesetInfo("mania", "osu!mania", string.Empty, 3);
+                store.Capture(EzLayoutFiles.RESULTS, mania, new[] { new SerialisedDrawableInfo(new ArgonTotalScorePanel()) }, EzResultsPageType.EzV2);
+                Assert.That(store.FlushPending(), Is.True);
+
+                using var reader = new StreamReader(layoutStorage(storage).GetStream(EzLayoutFiles.RESULTS)!);
+                var document = JObject.Parse(reader.ReadToEnd());
+
+                Assert.That(document["PageType"]!.Value<string>(), Is.EqualTo("EzV2"));
+                Assert.That(document["Layouts"]!["EzV1"]!["DrawableInfo"]!["global"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(BoxElement)));
+                Assert.That(document["Layouts"]!["EzV2"]!["DrawableInfo"]!["global"]![0]!["Children"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(ArgonScoreStatisticsGrid)));
+                Assert.That(document["Layouts"]!["EzV2"]!["DrawableInfo"]!["mania"]![0]!["Type"]!.Value<string>(), Does.Contain(nameof(ArgonTotalScorePanel)));
             }
             finally
             {

@@ -102,8 +102,15 @@ namespace osu.Game.EzOsuGame.Layout
         }
 
         public SkinLayoutInfo Load(string layoutFile)
+            => load(layoutFile, null);
+
+        private SkinLayoutInfo load(string layoutFile, EzResultsPageType? resultsPageType)
         {
-            if (pendingLayouts.TryGetValue(layoutFile, out var pending))
+            EzResultsPageType? selectedPageType = layoutFile == EzLayoutFiles.RESULTS ? resultsPageType ?? GetResultsPageType() : null;
+
+            if (pendingLayouts.TryGetValue(layoutFile, out var pending)
+                && (layoutFile != EzLayoutFiles.RESULTS
+                    || pendingResultsPageTypes.TryGetValue(layoutFile, out var pendingPageType) && pendingPageType == selectedPageType))
                 return cloneLayout(pending);
 
             string? json = readText(layoutFile);
@@ -118,9 +125,7 @@ namespace osu.Game.EzOsuGame.Layout
                 if (layoutFile == EzLayoutFiles.RESULTS)
                 {
                     var document = readResultsDocument();
-                    var pageType = EzResultsLayoutDocument.TryParsePageType(document.PageType, out var parsedPageType)
-                        ? parsedPageType
-                        : EzResultsPageType.EzV1;
+                    EzResultsPageType pageType = selectedPageType ?? EzResultsPageType.EzV1;
                     var layout = document.GetLayout(pageType) ?? new SkinLayoutInfo();
                     layout.RemoveNullEntries();
                     return layout;
@@ -149,7 +154,7 @@ namespace osu.Game.EzOsuGame.Layout
         {
             EzResultsPageType? capturedPageType = layoutFile == EzLayoutFiles.RESULTS ? resultsPageType ?? GetResultsPageType() : null;
             EzResultsPageDirection? capturedPageDirection = layoutFile == EzLayoutFiles.RESULTS ? resultsPageDirection ?? GetResultsPageDirection() : null;
-            var layout = Load(layoutFile);
+            var layout = load(layoutFile, capturedPageType);
             layout.Update(ruleset, components);
             pendingLayouts[layoutFile] = layout;
 
