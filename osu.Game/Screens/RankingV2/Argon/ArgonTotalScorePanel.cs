@@ -13,7 +13,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
+using osu.Framework.Text;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -404,7 +406,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             public partial class JumpingSpriteText : CompositeDrawable, IHasText
             {
-                private readonly Container<OsuSpriteText> flow;
+                private readonly Container<ScoreSpriteText> flow;
 
                 private LocalisableString text;
                 private ILocalisedBindableString? bindableText;
@@ -413,6 +415,9 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 [Resolved]
                 private LocalisationManager localisationManager { get; set; } = null!;
+
+                [Resolved]
+                private FontStore fonts { get; set; } = null!;
 
                 public LocalisableString Text
                 {
@@ -432,7 +437,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                     InternalChildren = new Drawable[]
                     {
-                        flow = new Container<OsuSpriteText>
+                        flow = new Container<ScoreSpriteText>
                         {
                             AutoSizeAxes = Axes.X,
                             Height = 120,
@@ -459,9 +464,11 @@ namespace osu.Game.Screens.RankingV2.Argon
                     bindableText = localisationManager.GetLocalisedBindableString(text);
                     bindableText.BindValueChanged(t =>
                     {
+                        FontUsage font = scoreFont;
+
                         if (t.NewValue.Length == flow.Count)
                         {
-                            // Optimised replace (avoid sprite text reconstruction).
+                            // Reuse sprites, but recompute X because digit cells and commas use different advances.
                             for (int i = 0; i < t.NewValue.Length; i++)
                                 flow[i].Text = t.NewValue[i].ToString();
                         }
@@ -469,22 +476,71 @@ namespace osu.Game.Screens.RankingV2.Argon
                         {
                             flow.Clear();
 
-                            float xPos = 0;
-
                             foreach (char s in t.NewValue)
                             {
-                                flow.Add(new OsuSpriteText
+                                flow.Add(new ScoreSpriteText
                                 {
                                     Text = s.ToString(),
-                                    X = xPos,
-                                    Font = new FontUsage(@"Torus-Light-Numeric", size: 120, fixedWidth: true),
+                                    Font = font,
                                 });
-
-                                // ballpark visually
-                                xPos += s >= '0' && s <= '9' ? 60 : 16;
                             }
                         }
+
+                        layoutCharacters(t.NewValue, font);
                     }, true);
+                }
+
+                private static FontUsage scoreFont => OsuFont.GetFont(Typeface.Numeric, size: 120, weight: FontWeight.Light, fixedWidth: true);
+
+                private void layoutCharacters(string value, FontUsage font)
+                {
+                    float xPos = 0;
+
+                    for (int i = 0; i < value.Length; i++)
+                    {
+                        flow[i].X = xPos;
+                        xPos += getAdvance(value[i], font);
+                    }
+
+                    // AutoSizeAxes.X follows child extents after X is rewritten.
+                    flow.Invalidate(Invalidation.RequiredParentSizeToFit);
+                }
+
+                private float getAdvance(char character, FontUsage font)
+                {
+                    const float fallback_digit_advance = 68;
+                    const float fallback_comma_advance = 30;
+
+                    if (character >= '0' && character <= '9')
+                    {
+                        // Draw cells stay on '0', but Harmony '4' is wider than '0', so advance uses the widest digit.
+                        return getDigitAdvance(font, fallback_digit_advance);
+                    }
+
+                    ITexturedCharacterGlyph? glyph = lookupGlyph(font, character);
+                    return (glyph?.XAdvance ?? fallback_comma_advance / font.Size) * font.Size;
+                }
+
+                private float getDigitAdvance(FontUsage font, float fallbackAdvance)
+                {
+                    float maxWidth = 0;
+
+                    for (char digit = '0'; digit <= '9'; digit++)
+                    {
+                        ITexturedCharacterGlyph? glyph = lookupGlyph(font, digit);
+                        if (glyph != null)
+                            maxWidth = Math.Max(maxWidth, glyph.Width);
+                    }
+
+                    return (maxWidth > 0 ? maxWidth : fallbackAdvance / font.Size) * font.Size;
+                }
+
+                private ITexturedCharacterGlyph? lookupGlyph(FontUsage font, char character)
+                {
+                    if (fonts == null)
+                        return null;
+
+                    return fonts.Get(font.FontName, character) ?? fonts.Get(font.FontNameNoFamily, character);
                 }
 
                 private void onNewBeat()
@@ -503,6 +559,14 @@ namespace osu.Game.Screens.RankingV2.Argon
                             .Then()
                             .MoveToY(0, 200, Easing.InSine);
                     }
+                }
+
+                private partial class ScoreSpriteText : OsuSpriteText
+                {
+                    public const char FIXED_WIDTH_REFERENCE = '0';
+
+                    // HarmonyOS Sans SC 'm' is much wider than tabular digits, so score cells follow '0'.
+                    protected override char FixedWidthReferenceCharacter => FIXED_WIDTH_REFERENCE;
                 }
             }
 

@@ -8,6 +8,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osu.Framework.Text;
@@ -15,6 +16,9 @@ using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Fonts;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
@@ -51,10 +55,14 @@ namespace osu.Game.Tests.Visual.RankingV2
         private const int local_personal_best_score_id = 6000;
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager configManager)
+        private void load(OsuConfigManager configManager, OsuGameBase game, Ez2ConfigManager ezConfig)
         {
             configManager.BindWith(OsuSetting.ScoreDisplayMode, scoringMode);
             Dependencies.Cache(Realm);
+
+            // Visual tests skip the full font bootstrap; Argon total score needs the numeric Harmony face.
+            EzFontBootstrap.Initialise(game, ezConfig);
+            EzFontBootstrap.ApplySettings(game, ezConfig);
         }
 
         [SetUpSteps]
@@ -142,13 +150,14 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddUntilStep("score digits loaded", () => numericScoreSprites().Length, () => Is.GreaterThan(0));
             AddUntilStep("score finished rolling", () => string.Concat(numericScoreSprites().Select(s => s.Text)), () => Is.EqualTo("750,000"));
-            AddAssert("numeric bitmap glyphs present", () =>
+            AddAssert("numeric glyphs present", () =>
             {
+                var font = numericFont();
                 var fallback = fonts.Get(@"Missing-Font-For-Fallback-Check", '0');
 
                 foreach (char c in "0123456789,")
                 {
-                    var glyph = fonts.Get(@"Torus-Light-Numeric", c);
+                    var glyph = fonts.Get(font.FontName, c);
                     if (glyph?.Texture == null)
                         return false;
 
@@ -158,29 +167,91 @@ namespace osu.Game.Tests.Visual.RankingV2
 
                 return true;
             });
-            AddAssert("score uses numeric font", () => numericScoreSprites().All(s => s.Font.Family == @"Torus-Light-Numeric"));
-            AddAssert("digits and commas do not overlap", () =>
+            AddAssert("score uses numeric font", () =>
+            {
+                string family = OsuFont.GetFamilyString(Typeface.Numeric);
+                return numericScoreSprites().All(s => s.Font.Family == family
+                                                      && s.Font.Weight == FontWeight.Light.ToString()
+                                                      && s.Font.FixedWidth);
+            });
+            AddAssert("digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+        }
+
+        [Test]
+        public void TestSameLengthSeparatorMoveUpdatesPositions()
+        {
+            AddStep("show comma score", () =>
+            {
+                standardisedTotalScore = 750_000L;
+                refreshScore();
+            });
+            AddUntilStep("score digits loaded", () => jumpingText() != null && numericScoreSprites().Length > 0);
+            AddUntilStep("score finished rolling", () => string.Concat(numericScoreSprites().Select(s => s.Text)), () => Is.EqualTo("750,000"));
+
+            float[] firstPositions = [];
+
+            AddStep("set 1,234", () => jumpingText()!.Text = "1,234");
+            AddUntilStep("1,234 laid out", () => scoreTextIsLaidOut("1,234"));
+            AddAssert("1,234 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddStep("record 1,234 positions", () => firstPositions = numericScoreSprites().Select(s => s.X).ToArray());
+
+            AddStep("set 12,34", () => jumpingText()!.Text = "12,34");
+            AddUntilStep("12,34 laid out", () => scoreTextIsLaidOut("12,34"));
+            AddAssert("separator move updates X positions", () =>
             {
                 var sprites = numericScoreSprites();
-                const float font_size = 120;
+                if (sprites.Length != firstPositions.Length || sprites.Length != 5)
+                    return false;
 
-                for (int i = 1; i < sprites.Length; i++)
-                {
-                    if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
-                        || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
-                        return false;
-
-                    if (nextLeft + 0.5f < prevRight)
-                        return false;
-                }
-
-                return sprites.Length > 0;
+                // Index 2 changes from a digit cell to a comma, so its X must follow the new advances.
+                return sprites[2].X > firstPositions[2] + 0.5f
+                       && sprites[1].Text.ToString() == "2"
+                       && sprites[2].Text.ToString() == ",";
             });
+            AddAssert("12,34 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
         }
+
+        private ArgonTotalScorePanel.TotalScoreCounter.JumpingSpriteText? jumpingText() =>
+            panel.ChildrenOfType<ArgonTotalScorePanel.TotalScoreCounter.JumpingSpriteText>().SingleOrDefault();
+
+        private bool scoreTextIsLaidOut(string expected)
+        {
+            var sprites = numericScoreSprites();
+            if (string.Concat(sprites.Select(s => s.Text)) != expected)
+                return false;
+
+            for (int i = 1; i < sprites.Length; i++)
+            {
+                if (sprites[i].X <= sprites[i - 1].X)
+                    return false;
+            }
+
+            return sprites.Length == expected.Length;
+        }
+
+        private bool scoreGlyphsDoNotOverlap()
+        {
+            var sprites = numericScoreSprites();
+            const float font_size = 120;
+
+            for (int i = 1; i < sprites.Length; i++)
+            {
+                if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
+                    || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
+                    return false;
+
+                if (nextLeft + 0.5f < prevRight)
+                    return false;
+            }
+
+            return sprites.Length > 0;
+        }
+
+        private static FontUsage numericFont() => OsuFont.GetFont(Typeface.Numeric, size: 120, weight: FontWeight.Light, fixedWidth: true);
 
         private OsuSpriteText[] numericScoreSprites() =>
             panel.ChildrenOfType<OsuSpriteText>()
-                 .Where(s => s.Font.Family == @"Torus-Light-Numeric")
+                 .Where(s => s.Font.Family == OsuFont.GetFamilyString(Typeface.Numeric))
                  .OrderBy(s => s.ScreenSpaceDrawQuad.Centre.X)
                  .ToArray();
 
@@ -192,10 +263,22 @@ namespace osu.Game.Tests.Visual.RankingV2
             if (text.Length == 0)
                 return false;
 
-            if (fonts.Get(@"Torus-Light-Numeric", text[0]) is not TexturedCharacterGlyph glyph)
+            var font = numericFont();
+            if (fonts.Get(font.FontName, text[0]) is not TexturedCharacterGlyph glyph)
                 return false;
 
-            left = sprite.X + glyph.XOffset * fontSize;
+            float xOffset = glyph.XOffset;
+
+            // Digits are drawn centred in the fixed-width cell; commas keep their natural offset.
+            if (text[0] >= '0' && text[0] <= '9')
+            {
+                if (fonts.Get(font.FontName, '0') is not TexturedCharacterGlyph reference)
+                    return false;
+
+                xOffset = (reference.Width - glyph.Width) / 2;
+            }
+
+            left = sprite.X + xOffset * fontSize;
             right = left + glyph.Width * fontSize;
             return true;
         }

@@ -1,7 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
+// using System;
 using osu.Framework.Extensions.Color4Extensions;
 using osuTK.Graphics;
 
@@ -12,8 +12,10 @@ namespace osu.Game.Seasonal
     /// </summary>
     public static class SeasonalUIConfig
     {
+        // Ez2Lazer: 默认关闭自动圣诞模式。
         // For now we only have christmas to worry about.
-        public static readonly bool ENABLED = DateTime.Now.Month == 12 && DateTime.Now.Day < 27;
+        // public static readonly bool ENABLED = DateTime.Now.Month == 12 && DateTime.Now.Day < 27;
+        public static readonly bool ENABLED = false;
 
         public static readonly Color4 PRIMARY_COLOUR_1 = Color4Extensions.FromHex(@"D32F2F");
 
