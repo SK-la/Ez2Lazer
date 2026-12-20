@@ -10,12 +10,15 @@ using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Screens.Ranking;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Localisation;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
+using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
@@ -130,6 +133,31 @@ namespace osu.Game.Tests.Visual.RankingV2
                 && ((IResultsScreenV2)ezResults).ActiveExtendedView.Value == null);
         }
 
+        [Test]
+        public void TestWatchReplayButtonAvailability()
+        {
+            SoloResultsScreenV2 soloResults = null!;
+
+            AddStep("set legacy skin", () => skins.CurrentSkinInfo.Value = skins.DefaultClassicSkin.SkinInfo);
+            AddStep("create screen", () =>
+            {
+                var score = createTestScore();
+                LoadScreen(soloResults = new SoloResultsScreenV2(score)
+                {
+                    CanRetry = true,
+                    AllowWatchingReplay = true,
+                    IsLocalPlay = true,
+                });
+            });
+            AddUntilStep("legacy watch replay button visible", () => soloResults.ChildrenOfType<LegacyRankingWatchReplayButton>().SingleOrDefault()?.Alpha, () => Is.EqualTo(1));
+
+            AddStep("scroll to more statistics", () => soloResults.SetExtendedView(ExtendedResultsView.MoreStatistics));
+            AddUntilStep("watch replay button present and enabled", () => this.ChildrenOfType<ShearedButtonWithIcon>().Any(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText && b.Enabled.Value));
+
+            AddStep("scroll back up", () => soloResults.SetExtendedView(null));
+            AddAssert("legacy watch replay button visible", () => soloResults.ChildrenOfType<LegacyRankingWatchReplayButton>().Single().Alpha, () => Is.EqualTo(1));
+        }
+
         private IScoreInfo createTestScore()
         {
             var rulesetInfo = rulesets.GetRuleset(RNG.Next(0, 4));
@@ -147,6 +175,8 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             score.BeatmapInfo = Beatmap.Value.BeatmapInfo;
             score.MaxCombo = RNG.NextBool() ? score.GetMaximumAchievableCombo() : 999;
+
+            score.HasOnlineReplay = true;
 
             for (int i = 0; i < 500; ++i)
                 score.HealthGraph.Add(new HealthValue(1500 * i, RNG.NextDouble()));

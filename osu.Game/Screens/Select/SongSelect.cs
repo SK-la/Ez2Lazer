@@ -193,6 +193,8 @@ namespace osu.Game.Screens.Select
 
         private InputManager inputManager = null!;
 
+        private readonly Bindable<IReadOnlyList<Mod>> mods = new Bindable<IReadOnlyList<Mod>>();
+
         private readonly RealmPopulatingOnlineLookupSource onlineLookupSource = new RealmPopulatingOnlineLookupSource();
 
         private Bindable<bool> configBackgroundBlur = null!;
@@ -234,7 +236,6 @@ namespace osu.Game.Screens.Select
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT },
                     Child = new OsuContextMenuContainer
                     {
                         RelativeSizeAxes = Axes.Both,
@@ -333,8 +334,9 @@ namespace osu.Game.Screens.Select
                                                         {
                                                             carousel = new BeatmapCarousel
                                                             {
+                                                                // TODO: Not sure this is actually required. At very least, it doesn't seem to be correct since the new footer was added.
                                                                 BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
+                                                                BleedBottom = 4 * ScreenFooter.HEIGHT + 5,
                                                                 RelativeSizeAxes = Axes.Both,
                                                                 RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
                                                                 RequestSelection = queueBeatmapSelection,
@@ -445,7 +447,7 @@ namespace osu.Game.Screens.Select
             footerButtonMods = new FooterButtonMods(modSelectOverlay)
             {
                 Hotkey = GlobalAction.ToggleModSelection,
-                Mods = Mods,
+                Mods = mods,
                 Ruleset = Ruleset,
                 RequestDeselectAllMods = () => modRestoreController.ClearOrRestore(Mods, modSelectOverlay),
             };
@@ -925,11 +927,13 @@ namespace osu.Game.Screens.Select
         {
             manageCollectionsDialog?.FilteredBeatmapsProvider = getFilteredBeatmaps;
 
+            mods.BindTo(Mods);
+
             modSelectOverlay.Beatmap.BindTo(Beatmap);
             modSelectOverlay.Ruleset.BindTo(Ruleset);
             // required due to https://github.com/ppy/osu-framework/issues/3218
             modSelectOverlay.SelectedMods.Disabled = false;
-            modSelectOverlay.SelectedMods.BindTo(Mods);
+            modSelectOverlay.SelectedMods.BindTo(mods);
 
             carousel.VisuallyFocusSelected = false;
 
@@ -1068,10 +1072,12 @@ namespace osu.Game.Screens.Select
             previewPlayableCancellation?.Dispose();
             previewPlayableCancellation = null;
 
-            modSelectOverlay.SelectedMods.UnbindFrom(Mods);
+            modSelectOverlay.SelectedMods.UnbindFrom(mods);
             modSelectOverlay.Ruleset.UnbindFrom(Ruleset);
             modSelectOverlay.Beatmap.UnbindFrom(Beatmap);
             modSelectOverlay.Hide();
+
+            mods.UnbindBindings();
 
             updateWedgeVisibility();
 
@@ -1619,6 +1625,9 @@ namespace osu.Game.Screens.Select
 
         void ISongSelect.PresentScore(ScoreInfo score, ScorePresentType presentType)
         {
+            // Unbind earlier than `OnSuspending` to avoid footer button state updating on showing a replay.
+            mods.UnbindBindings();
+
             switch (presentType)
             {
                 case ScorePresentType.Results:

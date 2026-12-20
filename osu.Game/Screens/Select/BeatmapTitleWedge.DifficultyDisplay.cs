@@ -294,12 +294,12 @@ namespace osu.Game.Screens.Select
                     settingChangeTracker?.Dispose();
 
                     if (!isInitialBinding)
-                        updateDifficultyStatistics();
+                        Scheduler.AddOnce(updateDisplay);
 
                     if (m.NewValue.Any())
                     {
                         settingChangeTracker = new ModSettingChangeTracker(m.NewValue);
-                        settingChangeTracker.SettingChanged += _ => updateDifficultyStatistics();
+                        settingChangeTracker.SettingChanged += _ => Scheduler.AddOnce(updateDisplay);
                     }
                 }, true);
 
@@ -446,7 +446,7 @@ namespace osu.Game.Screens.Select
                 }, cancellationToken);
             }
 
-            private void updateDifficultyStatistics() => Scheduler.AddOnce(() =>
+            private void updateDifficultyStatistics()
             {
                 if (beatmap.IsDefault || ruleset.Value == null)
                 {
@@ -458,7 +458,7 @@ namespace osu.Game.Screens.Select
 
                 var displayAttributes = rulesetInstance.GetBeatmapAttributesForDisplay(beatmap.Value.BeatmapInfo, mods.Value).ToList();
                 difficultyStatisticsDisplay.Statistics = displayAttributes.Select(a => new StatisticDifficulty.Data(a)).ToList();
-            });
+            }
 
             protected override void Update()
             {

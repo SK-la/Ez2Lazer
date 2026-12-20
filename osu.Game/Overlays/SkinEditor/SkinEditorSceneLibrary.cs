@@ -7,10 +7,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
+using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
@@ -34,6 +36,8 @@ namespace osu.Game.Overlays.SkinEditor
         [Resolved]
         private IPerformFromScreenRunner? performer { get; set; }
 
+        private IBindable<bool> useResultsV2 = null!;
+
         [Resolved]
         private SkinEditorOverlay? skinEditorOverlay { get; set; }
 
@@ -43,8 +47,10 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         [BackgroundDependencyLoader]
-        private void load(OverlayColourProvider overlayColourProvider)
+        private void load(OverlayColourProvider overlayColourProvider, OsuConfigManager config)
         {
+            useResultsV2 = config.GetBindable<bool>(OsuSetting.UseResultsV2);
+
             InternalChildren = new Drawable[]
             {
                 new Box
@@ -101,6 +107,12 @@ namespace osu.Game.Overlays.SkinEditor
                                             {
                                                 Text = SkinEditorStrings.Gameplay,
                                                 Action = () => skinEditorOverlay?.PresentGameplay(),
+                                            },
+                                            new EzSceneBarButton
+                                            {
+                                                Text = SkinEditorStrings.Results,
+                                                Action = () => skinEditorOverlay?.PresentResults(),
+                                                Enabled = { BindTarget = useResultsV2 },
                                             },
                                             new EzSceneBarButton
                                             {

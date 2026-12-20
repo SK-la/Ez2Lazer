@@ -109,7 +109,7 @@ namespace osu.Game
     /// for initial components that are generally retrieved via DI.
     /// </summary>
     [Cached(typeof(OsuGame))]
-    public partial class OsuGame : OsuGameBase, IKeyBindingHandler<GlobalAction>, ILocalUserPlayInfo, IPerformFromScreenRunner, IOverlayManager, ILinkHandler
+    public partial class OsuGame : OsuGameBase, IKeyBindingHandler<GlobalAction>, ILocalUserPlayInfo, IPerformFromScreenRunner, IOverlayManager, ILinkHandler, IScalingContainerDrawSizeSource
     {
         public override bool SubmitErrorsToSentry => true;
 
@@ -119,6 +119,12 @@ namespace osu.Game
 #else
         public const string IPC_PIPE_NAME = "ez2lazer";
 #endif
+
+        /// <summary>
+        /// The basis for sizing of the game. If the window is at this resolution, sprites and sizes will match 1:1.
+        /// Used as default for <see cref="ScalingContainerTargetDrawSize"/>.
+        /// </summary>
+        public static readonly Vector2 DEFAULT_TARGET_DRAW_SIZE = new Vector2(1024, 768);
 
         /// <summary>
         /// The amount of global offset to apply when a left/right anchored overlay is displayed (ie. settings or notifications).
@@ -209,6 +215,7 @@ namespace osu.Game
         public virtual StableStorage GetStorageForStableInstall() => null;
 
         private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
+        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooterButton.HEIGHT));
 
         private IdleTracker idleTracker;
 
@@ -985,7 +992,7 @@ namespace osu.Game
         /// Adjust the globally applied <see cref="DrawSizePreservingFillContainer.TargetDrawSize"/> in every <see cref="ScalingContainer"/>.
         /// Useful for changing how the game handles different aspect ratios.
         /// </summary>
-        public virtual Vector2 ScalingContainerTargetDrawSize { get; } = new Vector2(1024, 768);
+        public virtual Vector2 ScalingContainerTargetDrawSize { get; } = DEFAULT_TARGET_DRAW_SIZE;
 
         protected override Container CreateScalingContainer() => new ScalingContainer(ScalingMode.Everything);
 
@@ -1213,7 +1220,7 @@ namespace osu.Game
                             Children = new Drawable[]
                             {
                                 inputReceptor = new ScreenFooter.InputReceptor(),
-                                // Footer and mod overlays share the capture buffer so acrylic backdrops can sample the song select screen.
+                                // Footer overlays share the capture buffer so acrylic backdrops can sample the song select screen.
                                 materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
@@ -1226,23 +1233,10 @@ namespace osu.Game
                                             Depth = 1,
                                         },
                                         logoContainer = new Container { RelativeSizeAxes = Axes.Both },
-                                        // TODO: what is this? why is this?
-                                        // TODO: this is being screen scaled even though it's probably AN OVERLAY.
                                         footerBasedOverlayContent = new Container
                                         {
                                             Depth = -1,
                                             RelativeSizeAxes = Axes.Both,
-                                        },
-                                        new PopoverContainer
-                                        {
-                                            // Ensure the footer is displayed above any content and/or overlays.
-                                            Depth = -1,
-                                            RelativeSizeAxes = Axes.Both,
-                                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
-                                            {
-                                                RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
-                                                BackButtonPressed = handleBackButton
-                                            },
                                         },
                                     }
                                 }),
@@ -1250,6 +1244,17 @@ namespace osu.Game
                         },
                     }
                 },
+                new PopoverContainer
+                {
+                    // Ensure the footer is displayed above any content and/or overlays.
+                    RelativeSizeAxes = Axes.Both,
+                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
+                    {
+                        RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
+                        BackButtonPressed = handleBackButton
+                    },
+                },
+                logoContainer.CreateProxy(),
                 overlayOffsetContainer = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -1924,7 +1929,11 @@ namespace osu.Game
         {
             base.UpdateAfterChildren();
 
-            ScreenOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
+            ScreenOffsetContainer.Padding = new MarginPadding
+            {
+                Top = toolbarOffset,
+                Bottom = footerOffset,
+            };
             overlayOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
 
             adjustGlobalScreenOffset();

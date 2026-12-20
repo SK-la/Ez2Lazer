@@ -30,6 +30,7 @@ namespace osu.Game.Screens.Select
     public partial class PanelGroup : Panel
     {
         public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT * 1.2f;
+        private const float right_margin = 30f;
 
         private Drawable iconContainer = null!;
         private OsuSpriteText titleText = null!;
@@ -106,20 +107,20 @@ namespace osu.Game.Screens.Select
                         },
                     }
                 },
-                titleText = new OsuSpriteText
+                titleText = new TruncatingSpriteText
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Font = OsuFont.Style.Heading2,
                     UseFullGlyphHeight = false,
-                    X = 10f,
+                    Padding = new MarginPadding { Horizontal = 10f },
                 },
                 countPill = new CircularContainer
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
                     Size = new Vector2(50f, 14f),
-                    Margin = new MarginPadding { Right = 30f },
+                    Margin = new MarginPadding { Right = right_margin },
                     Masking = true,
                     Children = new Drawable[]
                     {
@@ -189,6 +190,8 @@ namespace osu.Game.Screens.Select
 
             // Move the count pill in the opposite direction to keep it pinned to the screen regardless of the X position of TopLevelContent.
             countPill.X = -TopLevelContent.X;
+
+            titleText.Width = Content.DrawWidth - TopLevelContent.X - countPill.DrawWidth - right_margin;
         }
 
         public override MenuItem[] ContextMenuItems

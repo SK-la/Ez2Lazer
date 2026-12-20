@@ -7,15 +7,15 @@ using osu.Game.Input.Bindings;
 
 namespace osu.Game.Overlays.Toolbar
 {
-    public partial class ToolbarSocialButton : ToolbarOverlayToggleButton
+    public partial class ToolbarDashboardButton : ToolbarOverlayToggleButton
     {
         public override string DockId => "social";
 
         protected override Anchor TooltipAnchor => Anchor.TopRight;
 
-        public ToolbarSocialButton()
+        public ToolbarDashboardButton()
         {
-            Hotkey = GlobalAction.ToggleSocial;
+            Hotkey = GlobalAction.ToggleDashboard;
         }
 
         [BackgroundDependencyLoader(true)]
