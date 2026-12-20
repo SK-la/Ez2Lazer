@@ -61,6 +61,7 @@ namespace osu.Game.Screens.Select
         private MarqueeContainer titleLabel = null!;
         private OsuHoverContainer artistLink = null!;
         private MarqueeContainer artistLabel = null!;
+        private Container difficultyNameLineHost = null!;
 
         internal string DisplayedTitle { get; private set; } = string.Empty;
         internal string DisplayedArtist { get; private set; } = string.Empty;
@@ -128,27 +129,45 @@ namespace osu.Game.Screens.Select
                     Spacing = new Vector2(0f, 4f),
                     Children = new Drawable[]
                     {
-                        new ShearAligningWrapper(new Container
+                        new ShearAligningWrapper(new GridContainer
                         {
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Children = new Drawable[]
+                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                            ColumnDimensions = new[]
                             {
-                                statusPill = new BeatmapSetOnlineStatusPill
+                                new Dimension(GridSizeMode.AutoSize),
+                                new Dimension(),
+                            },
+                            Content = new[]
+                            {
+                                new Drawable[]
                                 {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
-                                    ShowUnknownStatus = true,
-                                    TextSize = OsuFont.Style.Caption1.Size,
-                                    TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
-                                },
-                                new EzManiaModeFlow
-                                {
-                                    Anchor = Anchor.CentreRight,
-                                    Origin = Anchor.CentreRight,
-                                    Margin = new MarginPadding { Right = 10f },
-                                },
+                                    statusPill = new BeatmapSetOnlineStatusPill
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        ShowUnknownStatus = true,
+                                        TextSize = OsuFont.Style.Caption1.Size,
+                                        TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
+                                    },
+                                    artistLink = new OsuHoverContainer
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Margin = new MarginPadding { Left = 8f },
+                                        Child = artistLabel = new MarqueeContainer
+                                        {
+                                            OverflowSpacing = 50,
+                                            CreateContent = () => new OsuSpriteText
+                                            {
+                                                Shadow = true,
+                                                Font = OsuFont.Style.Heading2,
+                                            },
+                                        },
+                                    },
+                                }
                             },
                         }),
                         new ShearAligningWrapper(new Container
@@ -173,14 +192,12 @@ namespace osu.Game.Screens.Select
                             RelativeSizeAxes = Axes.X,
                             Height = OsuFont.Style.Heading2.Size,
                             Margin = new MarginPadding { Left = 1f },
-                            Child = artistLink = new OsuHoverContainer
+                            Child = difficultyNameLineHost = new Container
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Child = artistLabel = new MarqueeContainer
-                                {
-                                    OverflowSpacing = 50,
-                                }
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
                             }
                         }),
                         new ShearAligningWrapper(statisticsFlow = new FillFlowContainer
@@ -223,7 +240,7 @@ namespace osu.Game.Screens.Select
                             AutoSizeAxes = Axes.Y,
                             Margin = new MarginPadding { Left = -SongSelect.WEDGE_CONTENT_MARGIN },
                             Padding = new MarginPadding { Right = -SongSelect.WEDGE_CONTENT_MARGIN },
-                            Child = difficultyDisplay = new DifficultyDisplay(),
+                            Child = difficultyDisplay = new DifficultyDisplay(difficultyNameLineHost),
                         }),
                     },
                 }

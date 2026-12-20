@@ -78,6 +78,8 @@ namespace osu.Game.Screens.Select
             // Mirrors the live difficulty; re-binding the cache's shared bindable per update would stack handlers.
             private readonly Bindable<StarDifficulty> liveDifficulty = new Bindable<StarDifficulty>();
 
+            private readonly Container? difficultyNameLineHost;
+
             protected override void Dispose(bool isDisposing)
             {
                 base.Dispose(isDisposing);
@@ -86,8 +88,9 @@ namespace osu.Game.Screens.Select
                     liveDifficulty.UnbindAll();
             }
 
-            public DifficultyDisplay()
+            public DifficultyDisplay(Container? difficultyNameLineHost = null)
             {
+                this.difficultyNameLineHost = difficultyNameLineHost;
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
             }
@@ -98,6 +101,52 @@ namespace osu.Game.Screens.Select
                 Masking = true;
                 CornerRadius = CORNER_RADIUS;
                 Shear = OsuGame.SHEAR;
+
+                nameLine = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Horizontal,
+                    Margin = new MarginPadding { Bottom = 2f },
+                    Children = new Drawable[]
+                    {
+                        difficultyText = new TruncatingSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
+                        },
+                        mappedByText = new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Text = " by ",
+                            Font = OsuFont.Style.Body,
+                        },
+                        mapperLink = new MapperLinkContainer
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Child = mapperText = new TruncatingSpriteText
+                            {
+                                Shadow = true,
+                                Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
+                            },
+                        },
+                    },
+                };
+
+                if (difficultyNameLineHost != null)
+                    difficultyNameLineHost.Child = nameLine;
+
+                Drawable nameOrMode = difficultyNameLineHost == null
+                    ? nameLine
+                    : new EzManiaModeFlow
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                    };
 
                 InternalChildren = new Drawable[]
                 {
@@ -137,42 +186,7 @@ namespace osu.Game.Screens.Select
                                             Origin = Anchor.CentreLeft,
                                         },
                                         Empty(),
-                                        nameLine = new FillFlowContainer
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Direction = FillDirection.Horizontal,
-                                            Margin = new MarginPadding { Bottom = 2f },
-                                            Children = new Drawable[]
-                                            {
-                                                difficultyText = new TruncatingSpriteText
-                                                {
-                                                    Anchor = Anchor.BottomLeft,
-                                                    Origin = Anchor.BottomLeft,
-                                                    Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
-                                                },
-                                                mappedByText = new OsuSpriteText
-                                                {
-                                                    Anchor = Anchor.BottomLeft,
-                                                    Origin = Anchor.BottomLeft,
-                                                    Text = " mapped by ",
-                                                    Font = OsuFont.Style.Body,
-                                                },
-                                                mapperLink = new MapperLinkContainer
-                                                {
-                                                    AutoSizeAxes = Axes.Both,
-                                                    Anchor = Anchor.BottomLeft,
-                                                    Origin = Anchor.BottomLeft,
-                                                    Child = mapperText = new TruncatingSpriteText
-                                                    {
-                                                        Shadow = true,
-                                                        Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
-                                                    },
-                                                },
-                                            },
-                                        },
+                                        nameOrMode,
                                         spreadDisplay = new SpreadDisplay
                                         {
                                             Anchor = Anchor.CentreLeft,
@@ -299,6 +313,7 @@ namespace osu.Game.Screens.Select
                 if (beatmap.IsDefault)
                 {
                     ratingAndNameContainer.FadeOut(300, Easing.OutQuint);
+                    difficultyNameLineHost?.FadeOut(300, Easing.OutQuint);
                     countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
                     spreadDisplay.Beatmap.Value = null;
                     dualDifficultyDisplay.ResetSunnySR();
@@ -307,6 +322,7 @@ namespace osu.Game.Screens.Select
                 else
                 {
                     ratingAndNameContainer.FadeIn(300, Easing.OutQuint);
+                    difficultyNameLineHost?.FadeIn(300, Easing.OutQuint);
                     difficultyText.Text = beatmap.Value.BeatmapInfo.DifficultyName;
                     mapperLink.Action = () => linkHandler?.HandleLink(new LinkDetails(LinkAction.OpenUserProfile, beatmap.Value.Metadata.Author));
                     mapperText.Text = beatmap.Value.Metadata.Author.Username;
