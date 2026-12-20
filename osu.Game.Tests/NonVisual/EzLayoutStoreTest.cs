@@ -160,12 +160,16 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Vertical));
                 Assert.That(components.RelativeSizeAxes, Is.EqualTo(Axes.X));
                 Assert.That(components.AutoSizeAxes, Is.EqualTo(Axes.Y));
+                Assert.That(pages[0].Children.OfType<EzResultsRankHud>().ToArray(), Has.Length.EqualTo(1));
                 Assert.That(pages[0].Children.OfType<ArgonScoreStatisticsGrid>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsOffsetGraph>().Single().Width, Is.EqualTo(0.35f));
-                Assert.That(pages[0].Children.OfType<EzResultsScoreComparison>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsHealthGraph>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.OfType<EzResultsJudgementDistribution>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<ArgonScorePanelList>().ToArray(), Has.Length.EqualTo(1));
                 Assert.That(pages[0].Children.OfType<ArgonTotalScorePanel>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[0].Children.OfType<EzResultsOffsetGraph>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.OfType<EzResultsScoreComparison>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.OfType<EzResultsHealthGraph>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children, Has.Count.EqualTo(5));
                 Assert.That(pages[1].Children.OfType<EzResultsV2MoreStatisticsView>().ToArray(), Has.Length.EqualTo(1));
 
                 using (var writer = new StreamWriter(layoutStorage(storage).CreateFileSafely(EzLayoutFiles.RESULTS)))
