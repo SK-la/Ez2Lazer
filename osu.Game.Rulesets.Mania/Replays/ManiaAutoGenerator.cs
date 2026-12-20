@@ -56,6 +56,10 @@ namespace osu.Game.Rulesets.Mania.Replays
             for (int i = 0; i < Beatmap.HitObjects.Count; i++)
             {
                 var currentObject = Beatmap.HitObjects[i];
+
+                if (!currentObject.IsAutoplayPressable)
+                    continue;
+
                 var nextObjectInColumn = GetNextObject(i); // Get the next object that requires pressing the same button
                 double releaseTime = calculateReleaseTime(currentObject, nextObjectInColumn);
 
@@ -92,7 +96,7 @@ namespace osu.Game.Rulesets.Mania.Replays
 
             for (int i = currentIndex + 1; i < Beatmap.HitObjects.Count; i++)
             {
-                if (Beatmap.HitObjects[i].Column == desiredColumn)
+                if (Beatmap.HitObjects[i].IsAutoplayPressable && Beatmap.HitObjects[i].Column == desiredColumn)
                     return Beatmap.HitObjects[i];
             }
 

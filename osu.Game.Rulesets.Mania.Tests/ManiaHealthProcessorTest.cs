@@ -5,14 +5,16 @@ using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge;
+using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.Mania.Tests
 {
     [TestFixture]
-    public class ManiaHealthProcessorTest
+    public partial class ManiaHealthProcessorTest
     {
         [Test]
         public void TestNoDrain()
@@ -58,6 +60,48 @@ namespace osu.Game.Rulesets.Mania.Tests
             }
         }
 
+        [TestCase(0.8, 0.15, 0.05, -0.15)]
+        [TestCase(0.3, 0.15, 0.05, -0.05)]
+        [TestCase(0.2, 0.15, 0.05, -0.05)]
+        public void TestBombDamageUsesConfiguredHealthZone(double startingHealth, double highDamage, double lowDamage, double expectedChange)
+        {
+            var processor = new TestBombDropHealthProcessor(0);
+            processor.Health.Value = startingHealth;
+            var bomb = new ManiaModBombDrop.BombNote
+            {
+                HighZoneDamage = highDamage,
+                LowZoneDamage = lowDamage
+            };
+            bomb.WasTriggered = true;
+
+            Assert.That(processor.GetHealthChange(bomb, HitResult.Perfect), Is.EqualTo(expectedChange).Within(1e-9));
+        }
+
+        [Test]
+        public void TestBombMissDoesNotApplyBombDamage()
+        {
+            var processor = new TestBombDropHealthProcessor(0);
+            processor.Health.Value = 0.8;
+
+            Assert.That(processor.GetHealthChange(new ManiaModBombDrop.BombNote(), HitResult.Miss), Is.Zero);
+        }
+
+        [Test]
+        public void TestTriggeredBombMissAppliesBombDamage()
+        {
+            var processor = new TestBombDropHealthProcessor(0);
+            processor.Health.Value = 0.8;
+            var bomb = new ManiaModBombDrop.BombNote
+            {
+                HighZoneDamage = 0.15,
+                LowZoneDamage = 0.05,
+                ShouldMissOnPress = true
+            };
+            bomb.WasTriggered = true;
+
+            Assert.That(processor.GetHealthChange(bomb, HitResult.Miss), Is.EqualTo(-0.15).Within(1e-9));
+        }
+
         private static readonly object[][] test_cases =
         [
             // hitobject, starting HP, fail expected after miss
@@ -100,6 +144,26 @@ namespace osu.Game.Rulesets.Mania.Tests
             healthProcessor.ApplyResult(result);
 
             Assert.That(healthProcessor.HasFailed, Is.False);
+        }
+
+        private sealed partial class TestManiaHealthProcessor : ManiaHealthProcessor
+        {
+            public TestManiaHealthProcessor(double drainStartTime)
+                : base(drainStartTime)
+            {
+            }
+
+            public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
+        }
+
+        private sealed partial class TestBombDropHealthProcessor : ManiaModBombDrop.BombDropHealthProcessor
+        {
+            public TestBombDropHealthProcessor(double drainStartTime)
+                : base(drainStartTime)
+            {
+            }
+
+            public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
         }
     }
 }

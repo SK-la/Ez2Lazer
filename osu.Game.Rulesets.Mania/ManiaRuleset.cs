@@ -316,6 +316,7 @@ namespace osu.Game.Rulesets.Mania
                         new ManiaModNiceBPM(),
                         new ManiaModSpaceBody(),
                         new ManiaModPatternShift(),
+                        new ManiaModBombDrop(),
                         new ManiaModPatternShiftBracket(),
                         new ManiaModPatternShiftDelay(),
                         new ManiaModPatternShiftDump(),

@@ -24,6 +24,7 @@ using osu.Game.Rulesets.Mania.EzMania.Audio;
 using osu.Game.Rulesets.Mania.EzMania.Diagnostics;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.Input;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Objects;
@@ -117,6 +118,9 @@ namespace osu.Game.Rulesets.Mania.UI
 
         [Resolved]
         private EzLocalTextureFactory ezFactory { get; set; } = null!;
+
+        [Resolved]
+        private EzResourceStore ezResources { get; set; } = null!;
 
         // 保留备用，以后有精力对比一下全局注入和列级缓存的差异
         // [Cached(Type = typeof(IEzSkinInfo))]
@@ -537,6 +541,14 @@ namespace osu.Game.Rulesets.Mania.UI
 
             if (!result.IsHit || !judgedObject.DisplayResult || !DisplayJudgements.Value)
                 return;
+
+            if (judgedObject.HitObject is ManiaModBombDrop.BombNote bombNote)
+            {
+                var bombExplosion = new BombDropHitExplosion(ezResources, bombNote.Style);
+                bombExplosion.Animate(result);
+                HitObjectArea.Explosions.Add(bombExplosion);
+                return;
+            }
 
             // 不用 setup 委托：`Apply` 只是记录 Result，而 `PrepareForUse`（真正读它的地方）在下一帧 Update 才跑，
             // 所以拿到实例后再赋值等价，且省掉每次判定一个捕获 result 的闭包。

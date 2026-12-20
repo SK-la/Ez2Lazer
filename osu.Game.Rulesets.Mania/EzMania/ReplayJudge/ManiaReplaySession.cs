@@ -10,6 +10,7 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Replays;
 using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mods;
@@ -58,7 +59,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
         /// <summary>
         /// 一遍 Session 判定：同时写回 <see cref="Score"/> 并返回 <see cref="EzScoreTimeline"/>（Service 层多出口）。
         /// </summary>
-        public static (Score Score, EzScoreTimeline Timeline) RunWithTimeline(Score score, IBeatmap beatmap, IGameplayEnvironment environment,
+        public static (Score Score, EzScoreTimeline Timeline) RunWithTimeline(Score score,
+                                                                              IBeatmap beatmap,
+                                                                              IGameplayEnvironment environment,
                                                                               CancellationToken cancellationToken = default)
         {
             var (scoreProcessor, timeline) = run(score, beatmap, environment, recordTimeline: true, cancellationToken);
@@ -244,7 +247,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             var targets = new List<LaneTargetState>();
 
             foreach (var hitObject in beatmap.HitObjects)
+            {
+                if (hitObject is ManiaModBombDrop.BombNote bomb)
+                    bomb.WasTriggered = false;
+
                 collectJudgementTargets(hitObject, targets, judgeMode);
+            }
 
             targets.Sort((a, b) =>
             {

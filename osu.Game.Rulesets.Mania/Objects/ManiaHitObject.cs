@@ -12,6 +12,11 @@ namespace osu.Game.Rulesets.Mania.Objects
 {
     public abstract class ManiaHitObject : HitObject, IHasColumn, IHasXPosition
     {
+        /// <summary>
+        /// Whether autoplay should generate a press for this object.
+        /// </summary>
+        public virtual bool IsAutoplayPressable => false;
+
         private HitObjectProperty<int> column;
 
         public Bindable<int> ColumnBindable => column.Bindable;
