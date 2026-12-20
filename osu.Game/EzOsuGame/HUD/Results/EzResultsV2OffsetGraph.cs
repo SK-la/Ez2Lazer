@@ -76,7 +76,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                         var graph = graphItem?.CreateContent() as EzScoreGraphBase;
 
-                        if (cancellationToken.IsCancellationRequested || graph == null)
+                        if (cancellationToken.IsCancellationRequested)
+                            return;
+
+                        if (graph == null)
                         {
                             if (previewState.IsLayoutEditorPreview && scoreInfo.Ruleset.ShortName == "mania")
                             {
