@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Localization;
@@ -32,6 +34,7 @@ namespace osu.Game.Rulesets.Mania.Edit
     public partial class ManiaEditorPlayfieldContent : CompositeDrawable
     {
         private const float dock_gap = 8;
+        private const float cell_marker_height = 3;
 
         /// <summary>
         /// The columns this content hosts. Their notes are session state, contributing their own block to undo snapshots.
@@ -53,6 +56,14 @@ namespace osu.Game.Rulesets.Mania.Edit
         private readonly DockScrollContainer dockScrollContainer;
         private readonly ExtensionArea extensionArea;
         private readonly ExtensionColumnInsertOverlay insertOverlay;
+        private readonly Box activeCellMarker;
+
+        private Column? selectedPlayfieldColumn;
+        private ExtensionColumn? selectedExtensionColumn;
+
+        internal readonly record struct CellTarget(bool IsExtension, int ColumnIndex, double Time);
+
+        internal CellTarget? SelectedCell { get; private set; }
 
         [Resolved(CanBeNull = true)]
         private IDialogOverlay? dialogOverlay { get; set; }
@@ -74,8 +85,12 @@ namespace osu.Game.Rulesets.Mania.Edit
         /// Whether column-edit mode is on. It gates the columns' insert and remove controls, so they stay hidden until
         /// the editor's column-edit switch is turned on.
         /// </param>
-        public ManiaEditorPlayfieldContent(Drawable playfieldContent, ManiaPlayfield playfield, IScrollingInfo scrollingInfo, float rightReserve,
-                                           Func<ExtensionPlacementMode>? placementMode = null, Func<bool>? columnEditEnabled = null)
+        public ManiaEditorPlayfieldContent(Drawable playfieldContent,
+                                           ManiaPlayfield playfield,
+                                           IScrollingInfo scrollingInfo,
+                                           float rightReserve,
+                                           Func<ExtensionPlacementMode>? placementMode = null,
+                                           Func<bool>? columnEditEnabled = null)
         {
             this.playfield = playfield;
             this.scrollingInfo = scrollingInfo;
@@ -119,7 +134,15 @@ namespace osu.Game.Rulesets.Mania.Edit
                         },
                     },
                 },
+                activeCellMarker = new Box
+                {
+                    Colour = Colour4.Gold.Opacity(0.55f),
+                    Alpha = 0,
+                    AlwaysPresent = true,
+                },
             };
+
+            ExtensionOverlay.CellSelected = setSelectedExtensionCell;
         }
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
@@ -141,6 +164,8 @@ namespace osu.Game.Rulesets.Mania.Edit
 
             dockRegion.X = left;
             dockRegion.Width = Math.Max(0, DrawWidth - rightReserve - left);
+
+            updateActiveCellMarker();
         }
 
         /// <summary>
@@ -163,6 +188,75 @@ namespace osu.Game.Rulesets.Mania.Edit
         /// </summary>
         public bool ContainsExtensionColumns(Vector2 screenSpacePosition) => dockRegion.Contains(screenSpacePosition);
 
+        internal void SetSelectedPlayfieldCell(Column column, double time)
+        {
+            SetSelectedCell(new CellTarget(false, column.Index, time));
+        }
+
+        internal void SetSelectedCell(CellTarget cell)
+        {
+            SelectedCell = cell;
+            selectedPlayfieldColumn = null;
+            selectedExtensionColumn = null;
+
+            if (cell.IsExtension)
+            {
+                if (cell.ColumnIndex >= 0 && cell.ColumnIndex < ColumnSet.Columns.Count)
+                    selectedExtensionColumn = ColumnSet.Columns[cell.ColumnIndex];
+
+                return;
+            }
+
+            foreach (var stage in playfield.Stages)
+            {
+                foreach (var column in stage.Columns)
+                {
+                    if (column.Index == cell.ColumnIndex)
+                    {
+                        selectedPlayfieldColumn = column;
+                        return;
+                    }
+                }
+            }
+        }
+
+        internal bool TryGetHoveredCell(Vector2 screenSpacePosition, out CellTarget cell)
+        {
+            if (dockRegion.Contains(screenSpacePosition))
+            {
+                if (extensionArea.IsOnControl(screenSpacePosition)
+                    || insertOverlay.OwnsInputAt(screenSpacePosition)
+                    || dockScrollContainer.IsOnScrollbar(screenSpacePosition))
+                {
+                    cell = default;
+                    return false;
+                }
+
+                if (extensionArea.TimeAt(screenSpacePosition) is not double time)
+                {
+                    cell = default;
+                    return false;
+                }
+
+                var drawable = extensionArea.DrawableColumnAtOrNearest(screenSpacePosition);
+                int columnIndex = drawable != null ? ColumnSet.Columns.IndexOf(drawable.Column) : ColumnSet.Columns.Count;
+
+                cell = new CellTarget(true, Math.Max(1, columnIndex), time);
+                return true;
+            }
+
+            var playfieldColumn = playfield.GetColumnByPosition(screenSpacePosition);
+
+            if (playfieldColumn == null)
+            {
+                cell = default;
+                return false;
+            }
+
+            cell = new CellTarget(false, playfieldColumn.Index, playfieldColumn.TimeAtScreenSpacePosition(screenSpacePosition));
+            return true;
+        }
+
         /// <summary>
         /// Whether the dock's interaction overlay should claim <paramref name="screenSpacePosition"/>.
         /// </summary>
@@ -182,6 +276,56 @@ namespace osu.Game.Rulesets.Mania.Edit
                 return false;
 
             return !dockScrollContainer.IsOnScrollbar(screenSpacePosition);
+        }
+
+        private void setSelectedExtensionCell(int columnIndex, double time)
+        {
+            SetSelectedCell(new CellTarget(true, columnIndex, time));
+        }
+
+        private void updateActiveCellMarker()
+        {
+            RectangleF bounds;
+            Vector2 point;
+
+            if (SelectedCell is not CellTarget cell)
+            {
+                activeCellMarker.Alpha = 0;
+                return;
+            }
+
+            if (cell.IsExtension)
+            {
+                if (selectedExtensionColumn == null
+                    || !ColumnSet.Columns.Contains(selectedExtensionColumn)
+                    || extensionArea.DrawableOf(selectedExtensionColumn) is not DrawableExtensionColumn drawable
+                    || extensionArea.LaneOf(selectedExtensionColumn) is not ExtensionLane lane)
+                {
+                    activeCellMarker.Alpha = 0;
+                    return;
+                }
+
+                bounds = drawable.ScreenSpaceDrawQuad.AABBFloat;
+                point = lane.ToScreenSpace(new Vector2(0, lane.OffsetAt(cell.Time)));
+            }
+            else
+            {
+                var column = selectedPlayfieldColumn;
+
+                if (column == null || column.HitObjectContainer.DrawHeight <= 0)
+                {
+                    activeCellMarker.Alpha = 0;
+                    return;
+                }
+
+                bounds = column.HitObjectContainer.ScreenSpaceDrawQuad.AABBFloat;
+                point = column.ScreenSpacePositionAtTime(cell.Time);
+            }
+
+            Vector2 markerPosition = ToLocalSpace(new Vector2(bounds.Left, point.Y));
+            activeCellMarker.Position = new Vector2(markerPosition.X, markerPosition.Y - cell_marker_height / 2);
+            activeCellMarker.Size = new Vector2(Math.Max(1, ToLocalSpace(new Vector2(bounds.Right, point.Y)).X - markerPosition.X), cell_marker_height);
+            activeCellMarker.Alpha = 1;
         }
 
         /// <summary>

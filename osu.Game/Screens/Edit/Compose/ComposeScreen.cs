@@ -117,6 +117,7 @@ namespace osu.Game.Screens.Edit.Compose
 
             EditorBeatmap.SelectedHitObjects.BindCollectionChanged((_, _) => updateClipboardActionAvailability());
             clipboard.BindValueChanged(_ => updateClipboardActionAvailability());
+            composer.ClipboardAvailabilityChanged += updateClipboardActionAvailability;
             composer.OnLoadComplete += _ => updateClipboardActionAvailability();
             updateClipboardActionAvailability();
         }
@@ -129,6 +130,10 @@ namespace osu.Game.Screens.Edit.Compose
                 return;
 
             Copy();
+
+            if (composer.CutAdditionalContent())
+                return;
+
             EditorBeatmap.RemoveRange(EditorBeatmap.SelectedHitObjects.ToArray());
         }
 
@@ -143,7 +148,11 @@ namespace osu.Game.Screens.Edit.Compose
             hostClipboard.SetText(getTimestamp());
 
             if (CanCopy.Value)
-                clipboard.Value = new ClipboardContent(EditorBeatmap).Serialize();
+            {
+                var content = new ClipboardContent(EditorBeatmap);
+                composer.CopyAdditionalContent(content);
+                clipboard.Value = content.Serialize();
+            }
         }
 
         public override void Paste()
@@ -151,7 +160,18 @@ namespace osu.Game.Screens.Edit.Compose
             if (!CanPaste.Value)
                 return;
 
-            var objects = clipboard.Value.Deserialize<ClipboardContent>().HitObjects;
+            var content = clipboard.Value.Deserialize<ClipboardContent>();
+
+            if (content == null)
+                return;
+
+            if (composer.PasteAdditionalContent(content))
+                return;
+
+            var objects = content.HitObjects;
+
+            if (objects == null || !objects.Any())
+                return;
 
             Debug.Assert(objects.Any());
 
@@ -172,7 +192,7 @@ namespace osu.Game.Screens.Edit.Compose
 
         private void updateClipboardActionAvailability()
         {
-            CanCut.Value = CanCopy.Value = EditorBeatmap.SelectedHitObjects.Any();
+            CanCut.Value = CanCopy.Value = EditorBeatmap.SelectedHitObjects.Any() || composer?.CanCopyAdditionalContent == true;
             CanPaste.Value = composer.IsLoaded && !string.IsNullOrEmpty(clipboard.Value);
         }
 
@@ -187,6 +207,14 @@ namespace osu.Game.Screens.Edit.Compose
             return !string.IsNullOrEmpty(selectionAsString)
                 ? $"{displayTime.ToEditorFormattedString()} ({selectionAsString}) - "
                 : $"{displayTime.ToEditorFormattedString()} - ";
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && composer != null)
+                composer.ClipboardAvailabilityChanged -= updateClipboardActionAvailability;
+
+            base.Dispose(isDisposing);
         }
 
         #endregion

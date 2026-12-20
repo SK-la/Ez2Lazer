@@ -16,6 +16,9 @@ namespace osu.Game.Screens.Edit
         [JsonConverter(typeof(TypedListConverter<HitObject>))]
         public IList<HitObject> HitObjects;
 
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string RulesetSpecificContent;
+
         public ClipboardContent()
         {
         }
