@@ -72,7 +72,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
         {
             var original = new ExtensionColumnSet();
             original.Append();
-            var note = original.AddNote(original.Columns[0], 1000);
+            var note = original.AddNote(original.Columns[0], 1000, 500);
             note.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo("sample.wav", 65));
             note.Samples.Add(new HitSampleInfo(HitSampleInfo.HIT_FINISH, HitSampleInfo.BANK_DRUM, volume: 80));
 
@@ -81,6 +81,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             new ExtensionColumnSetStateContributor(restored).Restore(state, state);
 
             var samples = restored.Columns.Single().Notes.Single().Samples;
+            Assert.That(restored.Columns.Single().Notes.Single().Duration, Is.EqualTo(500));
             Assert.That(samples.Count, Is.EqualTo(2));
             Assert.That(samples[0], Is.TypeOf<ConvertHitObjectParser.FileHitSampleInfo>());
             Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)samples[0]).Filename, Is.EqualTo("sample.wav"));
@@ -96,7 +97,10 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             var storyboard = new Storyboard();
             storyboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "first.wav", 1000, 75));
             storyboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "second.wav", 1000, 60));
-            storyboard.GetLayer("Foreground").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "earlier.wav", 500, 90));
+            var foregroundSample = new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "foreground.wav", 500, 90);
+            storyboard.GetLayer("Foreground").Add(foregroundSample);
+            var customLayerSample = new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "custom.wav", 250, 85);
+            storyboard.GetLayer("Custom").Add(customLayerSample);
 
             var set = new ExtensionColumnSet();
             var contributor = new ExtensionColumnSetStateContributor(set, storyboard);
@@ -105,10 +109,9 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             Assert.That(set.Columns.Count, Is.EqualTo(3));
             Assert.That(set.Columns[0].Number.Value, Is.EqualTo(1));
             Assert.That(set.Columns[0].Notes, Is.Empty);
-            Assert.That(set.Columns[1].Notes.Select(note => note.Time), Is.EqualTo(new[] { 500, 1000 }));
+            Assert.That(set.Columns[1].Notes.Single().Time, Is.EqualTo(1000));
             Assert.That(set.Columns[2].Notes.Single().Time, Is.EqualTo(1000));
-            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)set.Columns[1].Notes[0].Samples.Single()).Filename, Is.EqualTo("earlier.wav"));
-            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)set.Columns[1].Notes[1].Samples.Single()).Filename, Is.EqualTo("first.wav"));
+            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)set.Columns[1].Notes.Single().Samples.Single()).Filename, Is.EqualTo("first.wav"));
 
             contributor.PrepareForWrite();
 
@@ -116,10 +119,32 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
                                          .Where(sample => sample.Source == StoryboardElementSource.Beatmap)
                                          .ToArray();
 
-            Assert.That(savedSamples.Select(sample => sample.Path), Is.EqualTo(new[] { "earlier.wav", "first.wav", "second.wav" }));
-            Assert.That(savedSamples.Select(sample => sample.StartTime), Is.EqualTo(new[] { 500, 1000, 1000 }));
-            Assert.That(storyboard.GetLayer("Foreground").Elements.OfType<StoryboardSampleInfo>()
-                                  .Any(sample => sample.Source == StoryboardElementSource.Beatmap), Is.False);
+            Assert.That(savedSamples.Select(sample => sample.Path), Is.EqualTo(new[] { "first.wav", "second.wav" }));
+            Assert.That(savedSamples.Select(sample => sample.StartTime), Is.EqualTo(new[] { 1000, 1000 }));
+            Assert.That(storyboard.GetLayer("Foreground").Elements.OfType<StoryboardSampleInfo>().Single(), Is.SameAs(foregroundSample));
+            Assert.That(storyboard.GetLayer("Custom").Elements.OfType<StoryboardSampleInfo>().Single(), Is.SameAs(customLayerSample));
+        }
+
+        [Test]
+        public void TestStoryboardProjectionSkipsSamplelessNotesAndNonFileSamples()
+        {
+            var storyboard = new Storyboard();
+            var set = new ExtensionColumnSet();
+            set.Append();
+            set.AddNote(set.Columns[0], 1000);
+            var noteWithSamples = set.AddNote(set.Columns[0], 2000);
+            noteWithSamples.Samples.Add(new HitSampleInfo(HitSampleInfo.HIT_CLAP, HitSampleInfo.BANK_SOFT, volume: 80));
+            noteWithSamples.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo("sample.wav", 65));
+            noteWithSamples.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo(string.Empty, 100));
+
+            new ExtensionColumnSetStateContributor(set, storyboard).PrepareForWrite();
+
+            var savedSamples = storyboard.GetLayer("Background").Elements.OfType<StoryboardSampleInfo>()
+                                         .Where(sample => sample.Source == StoryboardElementSource.Beatmap)
+                                         .ToArray();
+
+            Assert.That(savedSamples.Select(sample => sample.Path), Is.EqualTo(new[] { "sample.wav", string.Empty }));
+            Assert.That(savedSamples.Select(sample => sample.StartTime), Is.EqualTo(new[] { 2000, 2000 }));
         }
 
         [Test]

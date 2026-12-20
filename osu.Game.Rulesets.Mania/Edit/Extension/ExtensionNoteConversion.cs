@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Linq;
-using osu.Game.Audio;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Storyboards;
@@ -58,6 +56,6 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         /// <summary>
         /// Gets the legacy path used to persist a sample event.
         /// </summary>
-        public static string ToStoryboardPath(HitSampleInfo sample) => sample.LookupNames.FirstOrDefault() ?? string.Empty;
+        public static string ToStoryboardPath(ConvertHitObjectParser.FileHitSampleInfo sample) => sample.Filename;
     }
 }

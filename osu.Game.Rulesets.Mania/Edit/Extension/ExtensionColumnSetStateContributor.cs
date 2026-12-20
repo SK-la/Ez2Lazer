@@ -188,10 +188,8 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
             if (storyboard == null)
                 return;
 
-            foreach (var layer in storyboard.Layers)
-                layer.Elements.RemoveAll(element => element is StoryboardSampleInfo sample && sample.Source == StoryboardElementSource.Beatmap);
-
             var backgroundLayer = storyboard.GetLayer("Background");
+            backgroundLayer.Elements.RemoveAll(element => element is StoryboardSampleInfo sample && sample.Source == StoryboardElementSource.Beatmap);
             var notes = columnSet.Columns.SelectMany((column, columnIndex) =>
                                      column.Notes.Select((note, noteIndex) => (note, columnIndex, noteIndex)))
                                  .OrderBy(entry => entry.note.Time)
@@ -200,17 +198,14 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
 
             foreach (var entry in notes)
             {
-                if (entry.note.Samples.Count == 0)
-                {
-                    backgroundLayer.Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, string.Empty, entry.note.Time, 100));
-                    continue;
-                }
-
                 foreach (var sample in entry.note.Samples)
                 {
+                    if (sample is not ConvertHitObjectParser.FileHitSampleInfo fileSample)
+                        continue;
+
                     backgroundLayer.Add(new StoryboardSampleInfo(
                         StoryboardElementSource.Beatmap,
-                        ExtensionNoteConversion.ToStoryboardPath(sample),
+                        ExtensionNoteConversion.ToStoryboardPath(fileSample),
                         entry.note.Time,
                         sample.Volume));
                 }
@@ -218,18 +213,8 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         }
 
         private static IEnumerable<StoryboardSampleInfo> getBeatmapSamples(Storyboard storyboard)
-        {
-            string[] legacyLayers = { "Background", "Fail", "Pass", "Foreground", "Overlay" };
-
-            foreach (string layerName in legacyLayers)
-            {
-                foreach (var sample in storyboard.GetLayer(layerName).Elements.OfType<StoryboardSampleInfo>())
-                {
-                    if (sample.Source == StoryboardElementSource.Beatmap)
-                        yield return sample;
-                }
-            }
-        }
+            => storyboard.GetLayer("Background").Elements.OfType<StoryboardSampleInfo>()
+                         .Where(sample => sample.Source == StoryboardElementSource.Beatmap);
 
         private static void writeSample(BinaryWriter writer, HitSampleInfo sample)
         {
