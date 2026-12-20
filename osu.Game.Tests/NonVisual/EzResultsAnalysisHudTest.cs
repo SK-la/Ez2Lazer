@@ -18,7 +18,8 @@ namespace osu.Game.Tests.NonVisual
     {
         private static readonly Type[] analysis_components =
         [
-            typeof(EzResultsV2OffsetGraph),
+            typeof(EzResultsOffsetGraph),
+            typeof(EzResultsScoreComparison),
             typeof(EzResultsJudgementDistribution),
             typeof(EzResultsTimingDistribution),
             typeof(EzResultsTimingStatistics),

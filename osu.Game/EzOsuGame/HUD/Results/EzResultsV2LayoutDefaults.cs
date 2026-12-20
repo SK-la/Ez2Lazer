@@ -29,7 +29,13 @@ namespace osu.Game.EzOsuGame.HUD.Results
                                 Origin = Anchor.TopLeft,
                                 Position = new Vector2(40, 40),
                             },
-                            new EzResultsV2OffsetGraph
+                            new EzResultsScoreComparison
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                Position = new Vector2(40, -390),
+                            },
+                            new EzResultsOffsetGraph
                             {
                                 RelativeSizeAxes = Axes.X,
                                 Width = 0.35f,
@@ -37,6 +43,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
                                 Anchor = Anchor.BottomLeft,
                                 Origin = Anchor.BottomLeft,
                                 Position = new Vector2(40, -150),
+                            },
+                            new EzResultsHealthGraph
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                Position = new Vector2(330, -150),
+                                Width = 280,
+                                Height = 100,
                             },
                             new ArgonTotalScorePanel
                             {
