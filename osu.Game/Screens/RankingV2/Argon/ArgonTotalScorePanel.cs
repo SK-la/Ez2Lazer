@@ -464,9 +464,11 @@ namespace osu.Game.Screens.RankingV2.Argon
                     bindableText = localisationManager.GetLocalisedBindableString(text);
                     bindableText.BindValueChanged(t =>
                     {
+                        FontUsage font = scoreFont;
+
                         if (t.NewValue.Length == flow.Count)
                         {
-                            // Optimised replace (avoid sprite text reconstruction).
+                            // Reuse sprites, but recompute X because digit cells and commas use different advances.
                             for (int i = 0; i < t.NewValue.Length; i++)
                                 flow[i].Text = t.NewValue[i].ToString();
                         }
@@ -474,25 +476,35 @@ namespace osu.Game.Screens.RankingV2.Argon
                         {
                             flow.Clear();
 
-                            float xPos = 0;
-                            FontUsage font = scoreFont;
-
                             foreach (char s in t.NewValue)
                             {
                                 flow.Add(new ScoreSpriteText
                                 {
                                     Text = s.ToString(),
-                                    X = xPos,
                                     Font = font,
                                 });
-
-                                xPos += getAdvance(s, font);
                             }
                         }
+
+                        layoutCharacters(t.NewValue, font);
                     }, true);
                 }
 
                 private static FontUsage scoreFont => OsuFont.GetFont(Typeface.Numeric, size: 120, weight: FontWeight.Light, fixedWidth: true);
+
+                private void layoutCharacters(string value, FontUsage font)
+                {
+                    float xPos = 0;
+
+                    for (int i = 0; i < value.Length; i++)
+                    {
+                        flow[i].X = xPos;
+                        xPos += getAdvance(value[i], font);
+                    }
+
+                    // AutoSizeAxes.X follows child extents after X is rewritten.
+                    flow.Invalidate(Invalidation.RequiredParentSizeToFit);
+                }
 
                 private float getAdvance(char character, FontUsage font)
                 {
@@ -501,13 +513,26 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                     if (character >= '0' && character <= '9')
                     {
-                        // fixedWidth cells follow the reference glyph Width, not the raw digit XAdvance.
-                        ITexturedCharacterGlyph? reference = lookupGlyph(font, ScoreSpriteText.FIXED_WIDTH_REFERENCE);
-                        return (reference?.Width ?? fallback_digit_advance / font.Size) * font.Size;
+                        // Draw cells stay on '0', but Harmony '4' is wider than '0', so advance uses the widest digit.
+                        return getDigitAdvance(font, fallback_digit_advance);
                     }
 
                     ITexturedCharacterGlyph? glyph = lookupGlyph(font, character);
                     return (glyph?.XAdvance ?? fallback_comma_advance / font.Size) * font.Size;
+                }
+
+                private float getDigitAdvance(FontUsage font, float fallbackAdvance)
+                {
+                    float maxWidth = 0;
+
+                    for (char digit = '0'; digit <= '9'; digit++)
+                    {
+                        ITexturedCharacterGlyph? glyph = lookupGlyph(font, digit);
+                        if (glyph != null)
+                            maxWidth = Math.Max(maxWidth, glyph.Width);
+                    }
+
+                    return (maxWidth > 0 ? maxWidth : fallbackAdvance / font.Size) * font.Size;
                 }
 
                 private ITexturedCharacterGlyph? lookupGlyph(FontUsage font, char character)

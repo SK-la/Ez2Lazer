@@ -174,23 +174,77 @@ namespace osu.Game.Tests.Visual.RankingV2
                                                       && s.Font.Weight == FontWeight.Light.ToString()
                                                       && s.Font.FixedWidth);
             });
-            AddAssert("digits and commas do not overlap", () =>
+            AddAssert("digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+        }
+
+        [Test]
+        public void TestSameLengthSeparatorMoveUpdatesPositions()
+        {
+            AddStep("show comma score", () =>
+            {
+                standardisedTotalScore = 750_000L;
+                refreshScore();
+            });
+            AddUntilStep("score digits loaded", () => jumpingText() != null && numericScoreSprites().Length > 0);
+            AddUntilStep("score finished rolling", () => string.Concat(numericScoreSprites().Select(s => s.Text)), () => Is.EqualTo("750,000"));
+
+            float[] firstPositions = [];
+
+            AddStep("set 1,234", () => jumpingText()!.Text = "1,234");
+            AddUntilStep("1,234 laid out", () => scoreTextIsLaidOut("1,234"));
+            AddAssert("1,234 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddStep("record 1,234 positions", () => firstPositions = numericScoreSprites().Select(s => s.X).ToArray());
+
+            AddStep("set 12,34", () => jumpingText()!.Text = "12,34");
+            AddUntilStep("12,34 laid out", () => scoreTextIsLaidOut("12,34"));
+            AddAssert("separator move updates X positions", () =>
             {
                 var sprites = numericScoreSprites();
-                const float font_size = 120;
+                if (sprites.Length != firstPositions.Length || sprites.Length != 5)
+                    return false;
 
-                for (int i = 1; i < sprites.Length; i++)
-                {
-                    if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
-                        || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
-                        return false;
-
-                    if (nextLeft + 0.5f < prevRight)
-                        return false;
-                }
-
-                return sprites.Length > 0;
+                // Index 2 changes from a digit cell to a comma, so its X must follow the new advances.
+                return sprites[2].X > firstPositions[2] + 0.5f
+                       && sprites[1].Text.ToString() == "2"
+                       && sprites[2].Text.ToString() == ",";
             });
+            AddAssert("12,34 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+        }
+
+        private ArgonTotalScorePanel.TotalScoreCounter.JumpingSpriteText? jumpingText() =>
+            panel.ChildrenOfType<ArgonTotalScorePanel.TotalScoreCounter.JumpingSpriteText>().SingleOrDefault();
+
+        private bool scoreTextIsLaidOut(string expected)
+        {
+            var sprites = numericScoreSprites();
+            if (string.Concat(sprites.Select(s => s.Text)) != expected)
+                return false;
+
+            for (int i = 1; i < sprites.Length; i++)
+            {
+                if (sprites[i].X <= sprites[i - 1].X)
+                    return false;
+            }
+
+            return sprites.Length == expected.Length;
+        }
+
+        private bool scoreGlyphsDoNotOverlap()
+        {
+            var sprites = numericScoreSprites();
+            const float font_size = 120;
+
+            for (int i = 1; i < sprites.Length; i++)
+            {
+                if (!tryGetInkBounds(sprites[i - 1], font_size, out float _, out float prevRight)
+                    || !tryGetInkBounds(sprites[i], font_size, out float nextLeft, out float _))
+                    return false;
+
+                if (nextLeft + 0.5f < prevRight)
+                    return false;
+            }
+
+            return sprites.Length > 0;
         }
 
         private static FontUsage numericFont() => OsuFont.GetFont(Typeface.Numeric, size: 120, weight: FontWeight.Light, fixedWidth: true);
