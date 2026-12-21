@@ -20,6 +20,7 @@ namespace osu.Game.Tests.Visual.Edit
             Type[] components =
             [
                 typeof(EzResultsScorePanelList),
+                typeof(ArgonScorePanelList),
                 typeof(ArgonBeatmapInfoPanel),
                 typeof(ArgonPlayerInfoPanel),
                 typeof(ArgonResultsFooter),

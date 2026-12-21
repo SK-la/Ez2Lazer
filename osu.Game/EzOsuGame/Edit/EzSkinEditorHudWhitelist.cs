@@ -20,6 +20,7 @@ namespace osu.Game.EzOsuGame.Edit
         private static readonly HashSet<Type> results = new HashSet<Type>
         {
             typeof(EzResultsScorePanelList),
+            typeof(ArgonScorePanelList),
             typeof(ArgonBeatmapInfoPanel),
             typeof(ArgonPlayerInfoPanel),
             typeof(ArgonResultsFooter),
