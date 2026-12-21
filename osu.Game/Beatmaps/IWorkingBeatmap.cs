@@ -126,9 +126,11 @@ namespace osu.Game.Beatmaps
         /// Returns a playable beatmap owned by <paramref name="bindingScope"/> and bound once before any other caller can observe it.
         /// Scope 0 is reserved for the shared read-only cache.
         /// </summary>
-        IBeatmap GetBoundPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, int bindingScope, Action<IBeatmap> bind, CancellationToken cancellationToken = default)
+        IBeatmap GetBoundPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, int bindingScope, Action<IBeatmap> bind, CancellationToken? cancellationToken = null)
         {
-            IBeatmap converted = GetPlayableBeatmap(ruleset, mods, cancellationToken);
+            IBeatmap converted = cancellationToken is CancellationToken token
+                ? GetPlayableBeatmap(ruleset, mods, token)
+                : GetPlayableBeatmap(ruleset, mods);
             bind(converted);
             return converted;
         }

@@ -60,12 +60,12 @@ namespace osu.Game.Beatmaps
         }
 
         public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods = null)
-            => GetSharedPlayableBeatmap(ruleset, mods, CancellationToken.None);
+            => getCachedPlayableBeatmap(ruleset, mods, SHARED_PLAYABLE_SCOPE, null, null);
 
         public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, CancellationToken cancellationToken)
             => getCachedPlayableBeatmap(ruleset, mods, SHARED_PLAYABLE_SCOPE, null, cancellationToken);
 
-        public IBeatmap GetBoundPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, int bindingScope, Action<IBeatmap> bind, CancellationToken cancellationToken = default)
+        public IBeatmap GetBoundPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, int bindingScope, Action<IBeatmap> bind, CancellationToken? cancellationToken = null)
         {
             ArgumentNullException.ThrowIfNull(bind);
             ArgumentOutOfRangeException.ThrowIfLessThan(bindingScope, 1);
@@ -73,11 +73,11 @@ namespace osu.Game.Beatmaps
             return getCachedPlayableBeatmap(ruleset, mods, bindingScope, bind, cancellationToken);
         }
 
-        private IBeatmap getCachedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, int scope, Action<IBeatmap>? bind, CancellationToken token)
+        private IBeatmap getCachedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, int scope, Action<IBeatmap>? bind, CancellationToken? token)
         {
             ArgumentNullException.ThrowIfNull(ruleset);
 
-            token.ThrowIfCancellationRequested();
+            token?.ThrowIfCancellationRequested();
 
             if (!CanCachePlayableBeatmap)
             {
@@ -115,12 +115,15 @@ namespace osu.Game.Beatmaps
             }
         }
 
-        private IBeatmap convertPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, CancellationToken token)
+        private IBeatmap convertPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod>? mods, CancellationToken? token)
         {
             long start = EzModConversionPerf.Enabled ? Stopwatch.GetTimestamp() : 0;
             long allocatedBefore = EzModConversionPerf.Enabled ? EzModConversionPerf.CurrentThreadAllocatedBytes : 0;
 
-            IBeatmap converted = GetPlayableBeatmap(ruleset, mods, token);
+            // 未提供 token 时走上游无 token 重载，保留默认 10 秒有界等待。
+            IBeatmap converted = token is CancellationToken cancellation
+                ? GetPlayableBeatmap(ruleset, mods, cancellation)
+                : GetPlayableBeatmap(ruleset, mods);
 
             if (EzModConversionPerf.Enabled)
             {

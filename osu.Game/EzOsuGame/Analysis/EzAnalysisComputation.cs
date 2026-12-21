@@ -735,7 +735,7 @@ namespace osu.Game.EzOsuGame.Analysis
             ScoreProcessor scoreProcessor = ruleset.CreateScoreProcessor();
             scoreProcessor.Mods.Value = lookup.OrderedMods;
             IBeatmap scoringBeatmap = WorkingBeatmap.IsSharedPlayableInstance(analysisBeatmap)
-                ? playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken)
+                ? playable.GetUnseededPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken)
                 : analysisBeatmap;
             scoreProcessor.ApplyBeatmap(scoringBeatmap);
             cancellationToken.ThrowIfCancellationRequested();
@@ -1069,6 +1069,9 @@ namespace osu.Game.EzOsuGame.Analysis
 
             public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) =>
                 playable ?? working.GetSharedPlayableBeatmap(ruleset, mods, cancellationToken);
+
+            public IBeatmap GetUnseededPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) =>
+                working.GetPlayableBeatmap(ruleset, mods, cancellationToken);
 
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;

@@ -42,6 +42,7 @@ IBeatmap bound = working.GetBoundPlayableBeatmap(ruleset, mods, scope, beatmap =
 
 实现在 [`WorkingBeatmap.PlayableCache.cs`](../osu.Game/Beatmaps/WorkingBeatmap.PlayableCache.cs)。`IWorkingBeatmap` 上有默认接口方法：非 `WorkingBeatmap` 的替身回退到 `GetPlayableBeatmap`，因此测试替身不必实现缓存。
 
+- 无 token 的重载走上游 `GetPlayableBeatmap` 的默认 10 秒有界等待；显式传入 token 时按该 token 取消。
 - 作用域固定为 `WorkingBeatmap.SHARED_PLAYABLE_SCOPE`（`0`）。
 - 同一 `WorkingBeatmap` 上，键为谱面 hash、ruleset short name、mod 指纹、有序 mod 列表、scope。
 - 返回实例会被 `WorkingBeatmap.IsSharedPlayableInstance` 标记。调用方不得改 HitObject、不得 `ApplyDefaults`、不得绑定判定窗或 classic 语义。
@@ -96,6 +97,8 @@ IBeatmap bound = working.GetBoundPlayableBeatmap(ruleset, mods, scope, beatmap =
 新代码直接调 `IWorkingBeatmap` / `WorkingBeatmap` 上的方法。不要再给这个类型加字典、弱引用桶或第二套失效逻辑。
 
 分析计算里仍留有 `EzAnalysisComputation.PlayableCachedWorkingBeatmap`：它只是把调用方已经拿到的谱面交给 `DifficultyCalculator`，自己不再做跨调用缓存。不要把它扩成第二套全局缓存。
+
+若分析谱面是 shared 实例，`computeOfficial` 必须经底层 `WorkingBeatmap.GetPlayableBeatmap` 另转一份可写谱面再 `ApplyBeatmap`。不能走包装器上可能被 seed 住的 `GetPlayableBeatmap`，否则会把同一份 shared 实例交回去。
 
 ## 双轨状态与所有权
 

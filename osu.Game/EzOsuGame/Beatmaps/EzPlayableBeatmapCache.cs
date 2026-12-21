@@ -38,7 +38,7 @@ namespace osu.Game.EzOsuGame.Beatmaps
             ArgumentNullException.ThrowIfNull(ruleset);
             ArgumentNullException.ThrowIfNull(bind);
 
-            return working.GetBoundPlayableBeatmap(ruleset, mods, bindingScope, bind, token ?? CancellationToken.None);
+            return working.GetBoundPlayableBeatmap(ruleset, mods, bindingScope, bind, token);
         }
 
         public static bool IsSharedInstance(IBeatmap beatmap)

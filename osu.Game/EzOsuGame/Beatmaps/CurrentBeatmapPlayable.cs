@@ -63,6 +63,8 @@ namespace osu.Game.EzOsuGame.Beatmaps
         public IWorkingBeatmap Working => beatmap.Value;
 
         public IBeatmap GetReadOnly(CancellationToken cancellationToken = default)
-            => beatmap.Value.GetSharedPlayableBeatmap(ruleset.Value, mods.Value, cancellationToken);
+            => cancellationToken.CanBeCanceled
+                ? beatmap.Value.GetSharedPlayableBeatmap(ruleset.Value, mods.Value, cancellationToken)
+                : beatmap.Value.GetSharedPlayableBeatmap(ruleset.Value, mods.Value);
     }
 }
