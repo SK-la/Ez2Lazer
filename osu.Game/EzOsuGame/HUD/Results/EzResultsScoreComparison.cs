@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Rulesets;
@@ -94,8 +95,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             var score = snapshot.Score;
             var beatmap = snapshot.PlayableBeatmap!;
             var ruleset = score.Ruleset.CreateInstance();
-            var now = simulate(ruleset, beatmap, score, snapshot.HitEvents, legacy: false);
-            var v1 = simulate(ruleset, beatmap, score, snapshot.HitEvents, legacy: true);
+            var hitEvents = snapshot.HitEvents;
+            var now = simulate(ruleset, beatmap, score, hitEvents, legacy: false, snapshot.JudgeMode);
+            var v1 = simulate(ruleset, beatmap, score, hitEvents, legacy: true, null);
             DisplayedNowScore = now.Score;
             DisplayedV1Score = v1.Score;
             var judgements = new List<JudgementRow>();
@@ -108,27 +110,38 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (nowCount == 0 && v1Count == 0)
                     continue;
 
+                string name = snapshot.JudgeMode is { } judgeMode
+                    ? result.GetJudgeModeDisplayName(judgeMode).ToString()
+                    : result.GetJudgeModeDisplayName().ToString();
+
                 judgements.Add(new JudgementRow(
-                    result.GetJudgeModeDisplayName().ToString(),
+                    name,
                     $"{nowCount} | {v1Count}",
                     colours.ForHitResult(result)));
             }
 
+            double originalAccuracy = snapshot.IsHypothetical ? snapshot.Accuracy : snapshot.StoredScore.Accuracy;
+            long originalScore = snapshot.IsHypothetical ? snapshot.TotalScore : snapshot.StoredScore.TotalScore;
+
             return new ComparisonSnapshot(
-                formatAccuracy(score.Accuracy),
+                formatAccuracy(originalAccuracy),
                 formatAccuracy(now.Accuracy),
                 formatAccuracy(v1.Accuracy),
-                formatScore(score.TotalScore),
+                formatScore(originalScore),
                 formatScore(now.Score),
                 formatScore(v1.Score),
-                score.Pauses.Count.ToString(),
+                snapshot.StoredScore.Pauses.Count.ToString(),
                 judgements);
         }
 
-        private static SimulatedScore simulate(Ruleset ruleset, IBeatmap beatmap, ScoreInfo score, IReadOnlyList<HitEvent> hitEvents, bool legacy)
+        private static SimulatedScore simulate(Ruleset ruleset, IBeatmap beatmap, ScoreInfo score, IReadOnlyList<HitEvent> hitEvents, bool legacy, EzEnumJudgeMode? judgeMode)
         {
             var processor = ruleset.CreateScoreProcessor();
             processor.IsLegacyScore = legacy;
+
+            if (!legacy)
+                processor.ApplyJudgeModeOverride(judgeMode);
+
             processor.Mods.Value = score.Mods;
             processor.ApplyBeatmap(beatmap);
 

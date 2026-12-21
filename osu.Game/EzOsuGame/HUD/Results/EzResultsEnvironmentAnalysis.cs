@@ -105,6 +105,25 @@ namespace osu.Game.EzOsuGame.HUD.Results
         }
 
         /// <summary>
+        /// Recomputes the current score after hit events or health data were backfilled in place.
+        /// </summary>
+        public void NotifyScoreDataChanged()
+        {
+            lock (sync)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+
+                if (!attached || currentScore == null)
+                    return;
+
+                cache.Clear();
+                lastRequestedEnvironment = null;
+            }
+
+            requestAnalysis(debounceOffset: false);
+        }
+
+        /// <summary>
         /// Whether the live environment or OffsetPlus requires a hypothetical replay rerun.
         /// </summary>
         public static bool IsHypothetical(ScoreInfo score, GameplayEnvironment live)

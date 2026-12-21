@@ -62,6 +62,11 @@ namespace osu.Game.EzOsuGame.Statistics
         public bool AllowStoredHitEventsFallback { get; set; }
 
         /// <summary>
+        /// When true, the graph draws <see cref="Score"/> hit events and does not start an independent replay session.
+        /// </summary>
+        public bool UseProvidedHitEventsOnly { get; set; }
+
+        /// <summary>
         /// Drops the v1 right-side inset so a results HUD host can align this plot with other graphs.
         /// </summary>
         public void UseHudPlotMargins()
@@ -575,6 +580,9 @@ namespace osu.Game.EzOsuGame.Statistics
         /// </summary>
         protected async Task RefreshFromService()
         {
+            if (UseProvidedHitEventsOnly)
+                return;
+
             var inputScore = ResolveInputScore();
 
             if (inputScore == null)
@@ -635,6 +643,12 @@ namespace osu.Game.EzOsuGame.Statistics
         /// <param name="newOffset">新的 offset 值</param>
         protected void OnOffsetChanged(double newOffset)
         {
+            if (UseProvidedHitEventsOnly)
+            {
+                Refresh();
+                return;
+            }
+
             debounceCancellation?.Cancel();
             debounceCancellation = new CancellationTokenSource();
 

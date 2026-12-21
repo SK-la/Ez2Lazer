@@ -26,6 +26,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// </summary>
     public partial class EzResultsHealthGraph : EzResultsGraphComponent
     {
+        internal IReadOnlyList<HealthValue> DisplayedSeries { get; private set; } = Array.Empty<HealthValue>();
+
         protected override bool RequiresPlayableBeatmap => false;
 
         protected override bool CanLoadFromScore(ScoreInfo scoreInfo)
@@ -36,15 +38,19 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (!IsCurrentLoad(generation))
                 return;
 
-            var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+            var series = snapshot.IsHypothetical
+                ? snapshot.HealthGraph
+                : snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
             var cleaned = HealthCurve.Sanitise(series);
 
             if (cleaned.Count == 0)
             {
+                DisplayedSeries = Array.Empty<HealthValue>();
                 ShowDataUnavailable();
                 return;
             }
 
+            DisplayedSeries = cleaned;
             ReplaceContent(new HealthCurve(cleaned)
             {
                 RelativeSizeAxes = Axes.Both,

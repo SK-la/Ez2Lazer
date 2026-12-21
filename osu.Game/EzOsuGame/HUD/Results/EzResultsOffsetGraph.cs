@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -25,6 +27,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
             Masking = true;
         }
 
+        internal IReadOnlyList<HitEvent> DisplayedHitEvents { get; private set; } = Array.Empty<HitEvent>();
+
         protected override bool RequiresPlayableBeatmap => true;
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
@@ -44,7 +48,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             graph.ShowHealthGraph = false;
             graph.ShowBoundaryLabels = true;
             graph.AllowStoredHitEventsFallback = true;
+            graph.UseProvidedHitEventsOnly = snapshot.FromEnvironmentAnalysis;
             graph.UseHudPlotMargins();
+            DisplayedHitEvents = snapshot.HitEvents;
             LoadComponentAsync(graph, loaded =>
             {
                 if (IsDisposed || !IsCurrentLoad(generation))
@@ -71,7 +77,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private static ScoreInfo scoreForGraph(EzResultsScoreSnapshot snapshot)
         {
-            if (snapshot.Score.HitEvents.Count > 0)
+            if (snapshot.Score.HitEvents.Count > 0
+                && (!snapshot.FromEnvironmentAnalysis || snapshot.Score.HitEvents.Count == snapshot.HitEvents.Count))
                 return snapshot.Score;
 
             var clone = snapshot.Score.DeepClone();

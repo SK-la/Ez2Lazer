@@ -30,7 +30,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (!IsCurrentLoad(generation))
                 return;
 
-            var bars = collectBars(snapshot.Score, snapshot.HitEvents);
+            var bars = snapshot.IsHypothetical
+                ? collectHypotheticalBars(snapshot)
+                : collectBars(snapshot.Score, snapshot.HitEvents);
 
             if (bars.Count == 0 || bars.All(bar => bar.Count == 0))
             {
@@ -68,12 +70,29 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (displayed.Any(item => item.Count > 0) || hitEvents.Count == 0)
                 return displayed;
 
-            return hitEvents.GroupBy(e => e.Result)
-                            .Where(g => g.Key.IsBasic() || g.Key.IsHit())
-                            .OrderBy(g => g.Key)
-                            .Select(g => (g.Key, g.Count()))
-                            .ToList();
+            return barsFromHitEvents(hitEvents);
         }
+
+        private static List<(HitResult Result, int Count)> collectHypotheticalBars(EzResultsScoreSnapshot snapshot)
+        {
+            var displayed = snapshot.HitStatistics
+                                    .Where(pair => pair.Key.IsBasic() || pair.Value > 0)
+                                    .OrderBy(pair => pair.Key)
+                                    .Select(pair => (Result: pair.Key, Count: pair.Value))
+                                    .ToList();
+
+            if (displayed.Any(item => item.Count > 0) || snapshot.HitEvents.Count == 0)
+                return displayed;
+
+            return barsFromHitEvents(snapshot.HitEvents);
+        }
+
+        private static List<(HitResult Result, int Count)> barsFromHitEvents(IReadOnlyList<HitEvent> hitEvents)
+            => hitEvents.GroupBy(e => e.Result)
+                        .Where(g => g.Key.IsBasic() || g.Key.IsHit())
+                        .OrderBy(g => g.Key)
+                        .Select(g => (g.Key, g.Count()))
+                        .ToList();
 
         private static Drawable createPanel(IReadOnlyList<(HitResult Result, int Count)> bars)
         {

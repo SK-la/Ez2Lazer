@@ -122,6 +122,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
 
         protected override IReadOnlyList<HitEvent> FilterHitEvents()
         {
+            if (UseProvidedHitEventsOnly)
+                return filterProvidedHitEvents(getEffectiveOriginalHitEvents());
+
             if (ReplaySessionScore?.ScoreInfo.HitEvents is { } sessionEvents)
                 return filterForCurrentJudgeMode(sessionEvents);
 
@@ -138,6 +141,14 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
                                              && (validResults.Contains(e.Result) || e.Result is HitResult.Miss or HitResult.Poor));
 
             return applyFakeOffsetToEvents(filtered);
+        }
+
+        private IReadOnlyList<HitEvent> filterProvidedHitEvents(IEnumerable<HitEvent> events)
+        {
+            var validResults = JudgeModeHelper.GetJudgeModeValidHitResults(currentJudgeMode).ToHashSet();
+            return events.Where(e => isTimingScatterEvent(e)
+                                     && (validResults.Contains(e.Result) || e.Result is HitResult.Miss or HitResult.Poor))
+                         .ToList();
         }
 
         /// <summary>
@@ -302,8 +313,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             O2JudgeModeExtension.SetOriginalBPM(Beatmap.BeatmapInfo.BPM);
 
             // 初始加载时设置当前值，不触发 Session 重放。
-            currentJudgeMode = ezConfig.Get<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode);
-            currentHealthMode = ezConfig.Get<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode);
+            currentJudgeMode = UseProvidedHitEventsOnly
+                ? EzScoreInfoExtensions.ResolveDisplayJudgeMode(Score)
+                : ezConfig.Get<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode);
+            currentHealthMode = UseProvidedHitEventsOnly && Score.TryGetManiaGameplayModes(out _, out int storedHealthMode)
+                ? (EzEnumHealthMode)storedHealthMode
+                : ezConfig.Get<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode);
             hitWindowsNow.SetJudgeMode(currentJudgeMode);
 
             // 非 offset 配置变更：清除 Session 缓存并使用 hitWindowsNow 对
@@ -317,6 +332,13 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            if (UseProvidedHitEventsOnly)
+            {
+                AllowStoredHitEventsFallback = true;
+                Refresh();
+                return;
+            }
 
             judgeModeBindable.BindValueChanged(v =>
             {
@@ -417,7 +439,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         /// </summary>
         protected override HitResult GetDisplayResult(HitEvent hitEvent)
         {
-            if (offsetPlusMania.Value == LastApplyOffset)
+            if (UseProvidedHitEventsOnly || offsetPlusMania.Value == LastApplyOffset)
                 return hitEvent.Result;
 
             if (currentJudgeMode == EzEnumJudgeMode.O2Jam)

@@ -228,6 +228,14 @@ namespace osu.Game.Rulesets.Scoring
         {
         }
 
+        /// <summary>
+        /// Injects a ruleset-specific judge mode for score simulation outside gameplay.
+        /// Must be called before <see cref="ApplyBeatmap"/>.
+        /// </summary>
+        public virtual void ApplyJudgeModeOverride(EzEnumJudgeMode? judgeMode)
+        {
+        }
+
         private static double accS = accuracy_cutoff_s;
 
         private static double accA = accuracy_cutoff_a;

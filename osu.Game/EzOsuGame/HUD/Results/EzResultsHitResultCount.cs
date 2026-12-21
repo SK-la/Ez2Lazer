@@ -9,6 +9,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -46,7 +47,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            ReplaceContent(new HitResultCountTable(snapshot.Score, snapshot.HitEvents)
+            ReplaceContent(new HitResultCountTable(snapshot.Score, snapshot.HitEvents, snapshot.JudgeMode)
             {
                 RelativeSizeAxes = Axes.Both,
             });
@@ -71,6 +72,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             private readonly ScoreInfo score;
             private readonly IReadOnlyList<HitEvent> hitEvents;
+            private readonly EzEnumJudgeMode? judgeMode;
             private readonly int columnCount;
             private readonly Ruleset ruleset;
             private Color4 totalColour = Color4Extensions.FromHex(@"ff8c00");
@@ -78,10 +80,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
             [Resolved]
             private OsuColour colours { get; set; } = null!;
 
-            public HitResultCountTable(ScoreInfo score, IReadOnlyList<HitEvent> hitEvents)
+            public HitResultCountTable(ScoreInfo score, IReadOnlyList<HitEvent> hitEvents, EzEnumJudgeMode? judgeMode = null)
             {
                 this.score = score;
                 this.hitEvents = hitEvents;
+                this.judgeMode = judgeMode;
                 columnCount = hitEvents.Where(e => e.HitObject is IHasColumn).Select(e => ((IHasColumn)e.HitObject).Column).DefaultIfEmpty(-1).Max() + 1;
                 ruleset = score.Ruleset.CreateInstance();
             }
@@ -229,7 +232,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 foreach (HitResult result in results)
                 {
-                    string name = result.GetJudgeModeDisplayName().ToString();
+                    string name = (judgeMode is { } mode ? result.GetJudgeModeDisplayName(mode) : result.GetJudgeModeDisplayName()).ToString();
 
                     stats.Total.TryGetValue(result, out int total);
                     stats.Early.TryGetValue(result, out int early);
