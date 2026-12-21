@@ -327,8 +327,9 @@ namespace osu.Game.Beatmaps
                 var ruleset = rulesetInfo.CreateInstance();
                 Debug.Assert(ruleset != null);
 
-                PlayableCachedWorkingBeatmap workingBeatmap = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(key.BeatmapInfo));
-                IBeatmap playableBeatmap = workingBeatmap.GetPlayableBeatmap(ruleset.RulesetInfo, key.OrderedMods, cancellationToken);
+                IWorkingBeatmap sourceWorkingBeatmap = beatmapManager.GetWorkingBeatmap(key.BeatmapInfo);
+                IBeatmap playableBeatmap = sourceWorkingBeatmap.GetPlayableBeatmap(ruleset.RulesetInfo, key.OrderedMods, cancellationToken);
+                IWorkingBeatmap workingBeatmap = new ConvertedWorkingBeatmap(sourceWorkingBeatmap, playableBeatmap);
 
                 var difficulty = ruleset.CreateDifficultyCalculator(workingBeatmap).Calculate(key.OrderedMods, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -461,25 +462,24 @@ namespace osu.Game.Beatmaps
             }
         }
 
-        /// <summary>
-        /// A working beatmap that caches its playable representation.
-        /// This is intended as single-use for when it is guaranteed that the playable beatmap can be reused.
-        /// </summary>
-        private class PlayableCachedWorkingBeatmap : IWorkingBeatmap
+        private sealed class ConvertedWorkingBeatmap : IWorkingBeatmap
         {
             private readonly IWorkingBeatmap working;
-            private IBeatmap? playable;
+            private readonly IBeatmap playable;
 
-            public PlayableCachedWorkingBeatmap(IWorkingBeatmap working)
+            public ConvertedWorkingBeatmap(IWorkingBeatmap working, IBeatmap playable)
             {
                 this.working = working;
+                this.playable = playable;
             }
 
-            public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods)
-                => playable ??= working.GetPlayableBeatmap(ruleset, mods);
+            public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods) => playable;
 
-            public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
-                => playable ??= working.GetPlayableBeatmap(ruleset, mods, cancellationToken);
+            public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) => playable;
+
+            public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods) => playable;
+
+            public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) => playable;
 
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;

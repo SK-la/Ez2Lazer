@@ -199,7 +199,7 @@ namespace osu.Game.Tests.EzOsuGame.Beatmaps
             var ruleset = working.BeatmapInfo.Ruleset;
 
             EzPlayableBeatmapCache.GetShared(working, ruleset);
-            EzPlayableBeatmapCache.Reset();
+            working.InvalidatePlayableCache();
             EzPlayableBeatmapCache.GetShared(working, ruleset);
 
             Assert.That(working.Conversions, Is.EqualTo(2));

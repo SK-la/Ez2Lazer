@@ -469,6 +469,8 @@ namespace osu.Game.Rulesets.BMS
 
         protected override IBeatmap GetBeatmap() => maniaBeatmap;
 
+        protected override bool CanCachePlayableBeatmap => false;
+
         public override IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken token) => maniaBeatmap;
 
         public override Texture? GetBackground() => source.GetBackground();

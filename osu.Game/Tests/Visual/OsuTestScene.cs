@@ -26,6 +26,7 @@ using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Online.API;
@@ -138,6 +139,7 @@ namespace osu.Game.Tests.Visual
             // cache a test implementation of the ruleset config cache over the "real" one.
             var isolatedBaseDependencies = new DependencyContainer(baseDependencies);
             isolatedBaseDependencies.CacheAs(RulesetConfigs = new TestRulesetConfigCache());
+            isolatedBaseDependencies.CacheAs<ICurrentBeatmapPlayable>(new CurrentBeatmapPlayable(Beatmap, Ruleset, SelectedMods));
             baseDependencies = isolatedBaseDependencies;
 
             var providedRuleset = CreateRuleset();

@@ -27,7 +27,6 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
-using osu.Game.Tests;
 using osu.Game.Tests.Visual;
 
 namespace osu.Game.Tests.Beatmaps

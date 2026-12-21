@@ -127,18 +127,16 @@ namespace osu.Game.Beatmaps
         protected virtual Beatmap<T> CreateBeatmap() => new Beatmap<T>();
 
         /// <summary>
-        /// Handles a source hit object that is already of the target type <typeparamref name="T"/>, which
-        /// <c>convertHitObjects</c> would otherwise put into the converted beatmap as-is.
+        /// Handles a source hit object that is already of the target type <typeparamref name="T"/>.
         /// </summary>
         /// <remarks>
-        /// The default reuse makes the converted beatmap share hit object instances with its source, so every
-        /// in-place write the pipeline performs on a converted object (post-conversion mods, judgement and hit
-        /// window binding, <see cref="HitObject.ApplyDefaults"/>) also lands on the source — and, since the same
-        /// source object is handed out again by the next conversion, on every other converted beatmap as well.
-        /// Override this to return <see cref="HitObject.Clone"/> when the resulting beatmap must own its hit
-        /// objects; see <c>ManiaBeatmapConverter</c>.
+        /// The converted beatmap must own its hit objects. Reusing the source instance would let post-conversion
+        /// mods, judgement binding and <see cref="HitObject.ApplyDefaults"/> write back into
+        /// <see cref="BeatmapConverter{T}.Beatmap"/> and into every later conversion of the same working beatmap.
+        /// Subclasses that hold bindables or nested collections must override <see cref="HitObject.Clone"/> so the
+        /// copy does not share that state.
         /// </remarks>
-        protected virtual T ConvertCompatibleHitObject(T obj) => obj;
+        protected virtual T ConvertCompatibleHitObject(T obj) => (T)obj.Clone();
 
         /// <summary>
         /// Performs the conversion of a hit object.

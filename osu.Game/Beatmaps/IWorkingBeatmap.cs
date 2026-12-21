@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -106,6 +107,33 @@ namespace osu.Game.Beatmaps
         /// <returns>The converted <see cref="IBeatmap"/>.</returns>
         /// <exception cref="BeatmapInvalidForRulesetException">If <see cref="Beatmap"/> could not be converted to <paramref name="ruleset"/>.</exception>
         IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Returns a shared read-only playable beatmap for the given ruleset and mods.
+        /// Callers must not mutate the result. Implementations that cannot share an instance fall back to
+        /// <see cref="GetPlayableBeatmap(IRulesetInfo, IReadOnlyList{Mod})"/>.
+        /// </summary>
+        IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods = null)
+            => GetPlayableBeatmap(ruleset, mods);
+
+        /// <summary>
+        /// Returns a shared read-only playable beatmap for the given ruleset and mods.
+        /// </summary>
+        IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
+            => GetPlayableBeatmap(ruleset, mods, cancellationToken);
+
+        /// <summary>
+        /// Returns a playable beatmap owned by <paramref name="bindingScope"/> and bound once before any other caller can observe it.
+        /// Scope 0 is reserved for the shared read-only cache.
+        /// </summary>
+        IBeatmap GetBoundPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, int bindingScope, Action<IBeatmap> bind, CancellationToken? cancellationToken = null)
+        {
+            IBeatmap converted = cancellationToken is CancellationToken token
+                ? GetPlayableBeatmap(ruleset, mods, token)
+                : GetPlayableBeatmap(ruleset, mods);
+            bind(converted);
+            return converted;
+        }
 
         /// <summary>
         /// Load a new audio track instance for this beatmap. This should be called once before accessing <see cref="Track"/>.

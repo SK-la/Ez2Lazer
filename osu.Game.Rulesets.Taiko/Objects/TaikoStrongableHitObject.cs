@@ -24,7 +24,7 @@ namespace osu.Game.Rulesets.Taiko.Objects
         /// </summary>
         public const float DEFAULT_STRONG_SIZE = DEFAULT_SIZE * STRONG_SCALE;
 
-        public readonly Bindable<bool> IsStrongBindable = new BindableBool();
+        public Bindable<bool> IsStrongBindable { get; private set; } = new BindableBool();
 
         /// <summary>
         /// Whether this HitObject is a "strong" type.
@@ -79,5 +79,16 @@ namespace osu.Game.Rulesets.Taiko.Objects
         /// </summary>
         /// <param name="startTime">The start time of the nested hit.</param>
         protected abstract StrongNestedHitObject CreateStrongNestedHit(double startTime);
+
+        public override HitObject Clone()
+        {
+            var clone = (TaikoStrongableHitObject)base.Clone();
+
+            clone.IsStrongBindable = new BindableBool(IsStrong);
+            clone.IsStrongBindable.BindValueChanged(_ => clone.updateSamplesFromType());
+            clone.SamplesBindable.BindCollectionChanged((_, _) => clone.updateTypeFromSamples());
+
+            return clone;
+        }
     }
 }

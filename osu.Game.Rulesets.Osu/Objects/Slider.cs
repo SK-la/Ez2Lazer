@@ -85,7 +85,7 @@ namespace osu.Game.Rulesets.Osu.Objects
             return Path.PositionAt(Math.Clamp(declared * spanProgress / drawn, 0, 1));
         }
 
-        private readonly SliderPath path = new SliderPath { OptimiseCatmull = true };
+        private SliderPath path = new SliderPath { OptimiseCatmull = true };
 
         public SliderPath Path
         {
@@ -106,6 +106,22 @@ namespace osu.Game.Rulesets.Osu.Objects
         }
 
         public IList<IList<HitSampleInfo>> NodeSamples { get; set; } = new List<IList<HitSampleInfo>>();
+
+        public override HitObject Clone()
+        {
+            var clone = (Slider)base.Clone();
+
+            clone.path = new SliderPath { OptimiseCatmull = path.OptimiseCatmull };
+            clone.path.CopyFrom(path);
+            clone.NodeSamples = NodeSamples?.Select(static node => (IList<HitSampleInfo>)node.ToList()).ToList()
+                                ?? new List<IList<HitSampleInfo>>();
+            clone.TailSamples = null;
+            clone.LastScoredNested = null;
+            clone.SamplesBindable.CollectionChanged += (_, _) => clone.UpdateNestedSamples();
+            clone.Path.Version.ValueChanged += _ => clone.updateNestedPositions();
+
+            return clone;
+        }
 
         [JsonIgnore]
         public IList<HitSampleInfo> TailSamples { get; private set; }

@@ -69,6 +69,7 @@ Push / PR 只走 `SK-la` fork，禁止推 `ppy` / `upstream`。
 | `osu.Game/Overlays/SkinEditor/*` | Ez 菜单 partial | 优先 `*.Ez.cs` | 皮肤编辑 |
 | `osu.Game/Overlays/FirstRunSetup/ScreenBehaviour.cs` | 与 Settings 段列表同步 | 跟 SettingsOverlay | 首次引导 |
 | Mania 判定/计分链路 | 见 scoring/mania.md | 按该文档 | parity 测试 |
+| Playable 缓存与 HitObject 所有权 | 见 [playable-beatmap-api.md](playable-beatmap-api.md) | 守住 `GetPlayableBeatmap` 可写契约；保留共享/绑定入口与 `Invalidate` 清理 | 所有权测试、parity、Mirror |
 | `osu.Game/Configuration/OsuConfigManager.cs` | 上游新 Setting + Ez | 保留双方 setting | 配置读写 |
 
 ## 2026.819 清查记录
