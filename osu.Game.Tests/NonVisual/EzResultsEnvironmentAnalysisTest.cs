@@ -155,6 +155,30 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public async Task TestFailedHypotheticalFallbackIsNotCached()
+        {
+            var score = createManiaScore(EzEnumJudgeMode.Lazer, EzEnumHealthMode.Lazer);
+            var session = new FakeReplaySession { FailNextRun = true };
+            using var analysis = createAnalysis(session, score);
+            await waitForSnapshot(analysis);
+
+            config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic);
+            var fallback = await waitForSnapshot(analysis, s => s.JudgeMode == EzEnumJudgeMode.StableClassic);
+            Assert.That(fallback.IsHypothetical, Is.False);
+            Assert.That(session.RunCount, Is.EqualTo(1));
+
+            config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.Lazer);
+            await waitForSnapshot(analysis, s => s.JudgeMode == EzEnumJudgeMode.Lazer && !s.IsHypothetical);
+
+            session.FailNextRun = false;
+            config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic);
+            var recovered = await waitForSnapshot(analysis, s => s.IsHypothetical && s.JudgeMode == EzEnumJudgeMode.StableClassic);
+
+            Assert.That(session.RunCount, Is.EqualTo(2));
+            Assert.That(recovered.Accuracy, Is.EqualTo(0.5));
+        }
+
+        [Test]
         public async Task TestOffsetPlusIsDebouncedBy300Ms()
         {
             var score = createManiaScore(EzEnumJudgeMode.Lazer, EzEnumHealthMode.Lazer);
@@ -240,9 +264,8 @@ namespace osu.Game.Tests.NonVisual
             config.SetValue(Ez2Setting.ManiaHealthMode, EzEnumHealthMode.IIDX_HD);
             var snapshot = await waitForSnapshot(analysis, s => s.IsHypothetical && s.HealthMode == EzEnumHealthMode.IIDX_HD);
 
-            var processor = new ManiaHealthProcessor(1000);
+            var processor = new ManiaRuleset().CreateHealthProcessor(1000);
             processor.ApplyHealthMode(EzEnumHealthMode.IIDX_HD);
-
             Assert.That(processor, Is.TypeOf<ManiaHealthProcessor>());
             Assert.That(snapshot.HealthGraph, Is.Not.Empty);
             Assert.That(snapshot.HealthGraph.Select(v => v.Health), Is.Not.EqualTo(storedGraph.Select(v => v.Health)));
@@ -358,6 +381,7 @@ namespace osu.Game.Tests.NonVisual
             public ReplayRunRequest? LastRequest;
             public List<HitEvent> LastHitEvents { get; } = new List<HitEvent>();
             public bool HoldNextRun;
+            public bool FailNextRun;
             public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             public readonly TaskCompletionSource Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -383,6 +407,9 @@ namespace osu.Game.Tests.NonVisual
                     Started.TrySetResult();
                     await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
+
+                if (FailNextRun)
+                    return ReplayRunResult.InvalidReplay(request.Score);
 
                 var notes = request.Beatmap.HitObjects.Cast<HitObject>().ToList();
                 var info = request.Score.ScoreInfo.DeepClone();

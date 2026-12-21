@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Bindables;
 using osu.Framework.Logging;
+using osu.Framework.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
@@ -37,6 +38,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private BeatmapManager? beatmapManager;
         private ScoreManager? scoreManager;
         private IEzReplaySession? replaySession;
+        private Scheduler? scheduler;
         private ScoreInfo? currentScore;
         private GameplayEnvironment? lastRequestedEnvironment;
         private CancellationTokenSource? runCancellation;
@@ -65,7 +67,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         /// </summary>
         public IBindable<int> AnalysisVersion => analysisVersion;
 
-        public void Attach(Ez2ConfigManager ezConfig, BeatmapManager? beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession)
+        public void Attach(Ez2ConfigManager ezConfig, BeatmapManager? beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession, Scheduler? scheduler = null)
         {
             lock (sync)
             {
@@ -78,6 +80,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 this.beatmapManager = beatmapManager;
                 this.scoreManager = scoreManager;
                 this.replaySession = replaySession;
+                this.scheduler = scheduler;
                 attached = true;
             }
 
@@ -209,16 +212,24 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            cancelDebounce();
+            lock (sync)
+                cancelDebounceLocked();
+
             startRun(score, live);
         }
 
         private void debounce(ScoreInfo score, GameplayEnvironment live)
         {
-            cancelDebounce();
-            var cancellation = debounceCancellation = new CancellationTokenSource();
-            var token = cancellation.Token;
-            int debounceMs = OffsetDebounceMilliseconds;
+            CancellationToken token;
+            int debounceMs;
+
+            lock (sync)
+            {
+                cancelDebounceLocked();
+                debounceCancellation = new CancellationTokenSource();
+                token = debounceCancellation.Token;
+                debounceMs = OffsetDebounceMilliseconds;
+            }
 
             _ = Task.Run(async () =>
             {
@@ -232,6 +243,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 catch (OperationCanceledException)
                 {
                 }
+                catch (ObjectDisposedException)
+                {
+                }
             }, token);
         }
 
@@ -240,23 +254,27 @@ namespace osu.Game.EzOsuGame.HUD.Results
             int runGeneration;
             CancellationToken token = default;
             EzResultsEnvironmentKey key = EzResultsEnvironmentKey.From(score, live);
+            EzResultsEnvironmentSnapshot? cached = null;
 
             lock (sync)
             {
-                if (disposed || !ReferenceEquals(currentScore, score))
+                if (disposed || !ReferenceEquals(currentScore, score) || lastRequestedEnvironment != live)
                     return;
 
                 cancelRunLocked();
                 runGeneration = ++generation;
 
-                if (cache.TryGetValue(key, out var cached))
+                if (!cache.TryGetValue(key, out cached))
                 {
-                    publishLocked(cached);
-                    return;
+                    runCancellation = new CancellationTokenSource();
+                    token = runCancellation.Token;
                 }
+            }
 
-                runCancellation = new CancellationTokenSource();
-                token = runCancellation.Token;
+            if (cached != null)
+            {
+                publish(cached);
+                return;
             }
 
             _ = runAsync(score, live, key, runGeneration, token);
@@ -266,16 +284,22 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             try
             {
-                var snapshot = await computeAsync(score, live, cancellationToken).ConfigureAwait(false);
+                var (snapshot, cacheable) = await computeAsync(score, live, cancellationToken).ConfigureAwait(false);
+                EzResultsEnvironmentSnapshot? toPublish = null;
 
                 lock (sync)
                 {
                     if (disposed || runGeneration != generation || cancellationToken.IsCancellationRequested || !ReferenceEquals(currentScore, score))
                         return;
 
-                    cache[key] = snapshot;
-                    publishLocked(snapshot);
+                    if (cacheable)
+                        cache[key] = snapshot;
+
+                    toPublish = snapshot;
                 }
+
+                if (toPublish != null)
+                    publish(toPublish);
             }
             catch (OperationCanceledException)
             {
@@ -286,18 +310,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private async Task<EzResultsEnvironmentSnapshot> computeAsync(ScoreInfo score, GameplayEnvironment live, CancellationToken cancellationToken)
+        private async Task<(EzResultsEnvironmentSnapshot Snapshot, bool Cacheable)> computeAsync(ScoreInfo score, GameplayEnvironment live, CancellationToken cancellationToken)
         {
             bool hypothetical = IsHypothetical(score, live);
             IBeatmap? playableBeatmap = await loadBeatmapAsync(score, cancellationToken).ConfigureAwait(false);
 
             if (!hypothetical)
-                return createStoredSnapshot(score, live, playableBeatmap);
+                return (createStoredSnapshot(score, live, playableBeatmap), true);
 
             var replayScore = resolveReplayScore(score);
 
             if (replayScore == null || playableBeatmap == null || replaySession == null)
-                return createStoredSnapshot(score, live, playableBeatmap);
+                return (createStoredSnapshot(score, live, playableBeatmap), false);
 
             Interlocked.Increment(ref replayRunCount);
 
@@ -310,9 +334,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             cancellationToken.ThrowIfCancellationRequested();
 
             if (!result.IsValidReplay)
-                return createStoredSnapshot(score, live, playableBeatmap);
+                return (createStoredSnapshot(score, live, playableBeatmap), false);
 
-            return createHypotheticalSnapshot(score, live, playableBeatmap, result.Score.ScoreInfo);
+            return (createHypotheticalSnapshot(score, live, playableBeatmap, result.Score.ScoreInfo), true);
         }
 
         private EzResultsEnvironmentSnapshot createStoredSnapshot(ScoreInfo score, GameplayEnvironment live, IBeatmap? playableBeatmap)
@@ -420,15 +444,23 @@ namespace osu.Game.EzOsuGame.HUD.Results
             return scoreManager?.GetScore(score);
         }
 
-        private void publishLocked(EzResultsEnvironmentSnapshot snapshot)
+        private void publish(EzResultsEnvironmentSnapshot snapshot)
         {
-            currentSnapshot.Value = snapshot;
-            analysisVersion.Value++;
+            void apply()
+            {
+                currentSnapshot.Value = snapshot;
+                analysisVersion.Value++;
+            }
+
+            if (scheduler != null)
+                scheduler.Add(apply);
+            else
+                apply();
         }
 
         private void cancelLocked()
         {
-            cancelDebounce();
+            cancelDebounceLocked();
             cancelRunLocked();
         }
 
@@ -449,7 +481,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             runCancellation = null;
         }
 
-        private void cancelDebounce()
+        private void cancelDebounceLocked()
         {
             if (debounceCancellation == null)
                 return;

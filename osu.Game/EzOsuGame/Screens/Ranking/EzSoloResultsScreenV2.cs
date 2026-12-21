@@ -74,7 +74,7 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         private void load(Ez2ConfigManager ezConfig, BeatmapManager beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession)
         {
             environmentControls = new ResultsEnvironmentControls(ezConfig, (scoreInfo as ScoreInfo)?.Ruleset ?? scoreInfo.Ruleset as RulesetInfo);
-            environmentAnalysis.Attach(ezConfig, beatmapManager, scoreManager, replaySession);
+            environmentAnalysis.Attach(ezConfig, beatmapManager, scoreManager, replaySession, Scheduler);
 
             if (scoreInfo is ScoreInfo score)
                 environmentAnalysis.SetScore(score);
