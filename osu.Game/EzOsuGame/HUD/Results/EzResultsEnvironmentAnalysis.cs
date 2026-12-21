@@ -165,18 +165,20 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private void bindConfig(Ez2ConfigManager config)
         {
-            bind(config.GetBindable<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode), offsetOnly: false);
-            bind(config.GetBindable<EzEnumJudgeMode>(Ez2Setting.StdJudgeMode), offsetOnly: false);
-            bind(config.GetBindable<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode), offsetOnly: false);
-            bind(config.GetBindable<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence), offsetOnly: false);
-            bind(config.GetBindable<bool>(Ez2Setting.BmsPoorHitResultEnable), offsetOnly: false);
-            bind(config.GetBindable<double>(Ez2Setting.OffsetPlusMania), offsetOnly: true);
-            bind(config.GetBindable<double>(Ez2Setting.OffsetPlusNonMania), offsetOnly: true);
+            bind<EzEnumJudgeMode>(config, Ez2Setting.ManiaJudgeMode, offsetOnly: false);
+            bind<EzEnumJudgeMode>(config, Ez2Setting.StdJudgeMode, offsetOnly: false);
+            bind<EzEnumHealthMode>(config, Ez2Setting.ManiaHealthMode, offsetOnly: false);
+            bind<EzEnumJudgePrecedence>(config, Ez2Setting.JudgePrecedence, offsetOnly: false);
+            bind<bool>(config, Ez2Setting.BmsPoorHitResultEnable, offsetOnly: false);
+            bind<double>(config, Ez2Setting.OffsetPlusMania, offsetOnly: true);
+            bind<double>(config, Ez2Setting.OffsetPlusNonMania, offsetOnly: true);
         }
 
-        private void bind<T>(Bindable<T> bindable, bool offsetOnly)
+        private void bind<T>(Ez2ConfigManager config, Ez2Setting setting, bool offsetOnly)
         {
-            // ConfigManager.GetBindable returns a weakly bound copy; this instance must stay rooted.
+            // BindWith attaches this owned instance to the config original. Dispose can UnbindAll it alone.
+            var bindable = new Bindable<T>();
+            config.BindWith(setting, bindable);
             bindable.BindValueChanged(_ => requestAnalysis(offsetOnly));
             configBindables.Add(bindable);
         }

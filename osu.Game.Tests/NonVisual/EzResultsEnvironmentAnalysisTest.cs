@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Bindables;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
@@ -207,6 +208,28 @@ namespace osu.Game.Tests.NonVisual
             config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic);
             var judgeChanged = await waitForSnapshot(analysis, s => s.JudgeMode == EzEnumJudgeMode.StableClassic);
             Assert.That(judgeChanged.JudgeMode, Is.EqualTo(EzEnumJudgeMode.StableClassic));
+        }
+
+        [Test]
+        public async Task TestDisposeDoesNotDetachOtherConfigConsumers()
+        {
+            var score = createManiaScore(EzEnumJudgeMode.Lazer, EzEnumHealthMode.Lazer);
+            var session = new FakeReplaySession();
+            var analysis = createAnalysis(session, score);
+            await waitForSnapshot(analysis);
+
+            var otherOffset = new BindableDouble();
+            config.BindWith(Ez2Setting.OffsetPlusMania, otherOffset);
+            int otherChanges = 0;
+            otherOffset.BindValueChanged(_ => otherChanges++);
+
+            analysis.Dispose();
+
+            config.SetValue(Ez2Setting.OffsetPlusMania, 18.0);
+
+            Assert.That(otherOffset.Value, Is.EqualTo(18.0));
+            Assert.That(otherChanges, Is.EqualTo(1));
+            Assert.That(config.GetBindable<double>(Ez2Setting.OffsetPlusMania).Value, Is.EqualTo(18.0));
         }
 
         [Test]
