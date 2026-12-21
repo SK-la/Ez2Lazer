@@ -57,7 +57,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             appliedSnapshot = snapshot;
             appliedGeneration = generation;
             bindOffsetPreview();
-            showSnapshotOrPreview();
+
+            if (offsetPreview == null)
+                showSnapshotOrPreview();
         }
 
         protected override void Dispose(bool isDisposing)
@@ -95,7 +97,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     return;
 
                 showSnapshotOrPreview();
-            }, true);
+            });
+
+            showSnapshotOrPreview();
         }
 
         private void unbindOffsetPreview()

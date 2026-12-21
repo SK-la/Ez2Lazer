@@ -221,9 +221,23 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 offsetBindable = ezConfig.GetBindable<double>(setting).GetBoundCopy();
                 offsetBindable.BindValueChanged(change =>
                 {
+                    if (IsDisposed)
+                        return;
+
                     previewDelta = change.NewValue - SnapshotOffset;
                     RefreshDisplayOnly(change.NewValue);
                 }, true);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (isDisposing)
+                {
+                    offsetBindable?.UnbindAll();
+                    offsetBindable = null;
+                }
+
+                base.Dispose(isDisposing);
             }
 
             protected override IReadOnlyList<HitEvent> FilterHitEvents()
