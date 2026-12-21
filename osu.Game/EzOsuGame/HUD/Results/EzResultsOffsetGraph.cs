@@ -4,11 +4,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -28,6 +32,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
         }
 
         internal IReadOnlyList<HitEvent> DisplayedHitEvents { get; private set; } = Array.Empty<HitEvent>();
+
+        internal IReadOnlyList<double> DisplayedPreviewOffsets
+            => this.ChildrenOfType<EzScoreGraphBase>().FirstOrDefault()?.DisplayedEventsForTesting.Select(e => e.TimeOffset).ToArray()
+               ?? Array.Empty<double>();
 
         protected override bool RequiresPlayableBeatmap => true;
 
@@ -49,6 +57,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             graph.ShowBoundaryLabels = true;
             graph.AllowStoredHitEventsFallback = true;
             graph.UseProvidedHitEventsOnly = snapshot.FromEnvironmentAnalysis;
+            graph.SnapshotOffset = snapshot.FromEnvironmentAnalysis ? snapshot.OffsetPlus : 0;
             graph.UseHudPlotMargins();
             DisplayedHitEvents = snapshot.HitEvents;
             LoadComponentAsync(graph, loaded =>
@@ -186,6 +195,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private partial class EzResultsHitEventOffsetGraph : EzScoreGraphBase
         {
+            [Resolved(CanBeNull = true)]
+            private Ez2ConfigManager? ezConfig { get; set; }
+
+            private IBindable<double>? offsetBindable;
+            private double previewDelta;
+
             public EzResultsHitEventOffsetGraph(ScoreInfo score, IBeatmap beatmap, HitWindows hitWindows)
                 : base(score, beatmap, hitWindows)
             {
@@ -193,6 +208,49 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 ShowHealthGraph = false;
                 ShowBoundaryLabels = true;
                 UseHudPlotMargins();
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                if (!UseProvidedHitEventsOnly || ezConfig == null)
+                    return;
+
+                var setting = Score.Ruleset.OnlineID == 3 ? Ez2Setting.OffsetPlusMania : Ez2Setting.OffsetPlusNonMania;
+                offsetBindable = ezConfig.GetBindable<double>(setting).GetBoundCopy();
+                offsetBindable.BindValueChanged(change =>
+                {
+                    previewDelta = change.NewValue - SnapshotOffset;
+                    RefreshDisplayOnly(change.NewValue);
+                }, true);
+            }
+
+            protected override IReadOnlyList<HitEvent> FilterHitEvents()
+            {
+                var events = base.FilterHitEvents();
+
+                if (previewDelta == 0)
+                    return events;
+
+                return events.Select(e => new HitEvent(
+                    e.TimeOffset + previewDelta,
+                    e.GameplayRate,
+                    rejudge(e, e.TimeOffset + previewDelta),
+                    e.HitObject,
+                    e.LastHitObject,
+                    e.Position)).ToList();
+            }
+
+            private static HitResult rejudge(HitEvent hitEvent, double shiftedOffset)
+            {
+                var windows = hitEvent.HitObject.HitWindows;
+
+                if (windows == null || windows == HitWindows.Empty)
+                    return hitEvent.Result;
+
+                var result = windows.ResultFor(shiftedOffset);
+                return result == HitResult.None ? HitResult.Miss : result;
             }
         }
     }

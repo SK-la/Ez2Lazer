@@ -67,6 +67,13 @@ namespace osu.Game.EzOsuGame.Statistics
         public bool UseProvidedHitEventsOnly { get; set; }
 
         /// <summary>
+        /// Offset already applied to the provided hit events. Coarse drag preview is relative to this value.
+        /// </summary>
+        public double SnapshotOffset { get; set; }
+
+        internal IReadOnlyList<HitEvent> DisplayedEventsForTesting => GetDisplayHitEvents();
+
+        /// <summary>
         /// Drops the v1 right-side inset so a results HUD host can align this plot with other graphs.
         /// </summary>
         public void UseHudPlotMargins()
@@ -645,7 +652,8 @@ namespace osu.Game.EzOsuGame.Statistics
         {
             if (UseProvidedHitEventsOnly)
             {
-                Refresh();
+                LastApplyOffset = SnapshotOffset;
+                RefreshDisplayOnly(newOffset);
                 return;
             }
 

@@ -16,6 +16,7 @@ using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Replays;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
@@ -40,6 +41,9 @@ namespace osu.Game.Tests.Visual.RankingV2
         [Cached]
         private readonly EzResultsEnvironmentAnalysis environmentAnalysis = new EzResultsEnvironmentAnalysis();
 
+        [Cached]
+        private readonly EzResultsScoreDataCache scoreDataCache = new EzResultsScoreDataCache();
+
         [Resolved]
         private Ez2ConfigManager ezConfig { get; set; } = null!;
 
@@ -56,12 +60,17 @@ namespace osu.Game.Tests.Visual.RankingV2
             environmentAnalysis.ScoreResolver = info => new Score { ScoreInfo = info, Replay = new Replay() };
             environmentAnalysis.OffsetDebounceMilliseconds = 0;
             environmentAnalysis.Attach(ezConfig, null, null, replaySession, Scheduler);
+            environmentAnalysis.ObserveBackfill(scoreDataCache.BackfillVersion);
         }
 
         [SetUpSteps]
         public void SetUpSteps()
         {
-            AddStep("reset environment", resetEnvironment);
+            AddStep("reset environment", () =>
+            {
+                resetEnvironment();
+                environmentAnalysis.OffsetDebounceMilliseconds = 0;
+            });
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
@@ -129,6 +138,8 @@ namespace osu.Game.Tests.Visual.RankingV2
                                                          && timing.DisplayedHitEvents.Any(e => e.TimeOffset == 40)
                                                          && offset.DisplayedHitEvents.Any(e => e.TimeOffset == 40)
                                                          && comparison.DisplayedNowScore > 0);
+            AddAssert("original column stays stored", () => comparison.ChildrenOfType<SimpleStatisticItem<string>>().Single(item => item.Name == "Acc Original").Value == "95.0%"
+                                                            && comparison.ChildrenOfType<SimpleStatisticItem<string>>().Single(item => item.Name == "Score Original").Value == "950k");
             AddAssert("hit result names follow ez2ac", () => hitCount.ChildrenOfType<SimpleStatisticItem<string>>().Any(item => item.Name == "Kool" || item.Name == "Cool"));
             AddAssert("named timing distribution still present", () => timingDistribution.ChildrenOfType<HitEventTimingDistributionGraph>().Any());
             AddAssert("stored score remains unmodified", () => storedScoreUnchanged(storedAccuracy, storedTotal, storedHitEvents, storedHealth, storedJudge));
@@ -224,15 +235,75 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
+        public void TestOffsetDragShowsCoarsePreviewBeforeFineSnapshot()
+        {
+            EzResultsOffsetGraph offset = null!;
+            EzResultsHealthGraph health = null!;
+            double storedAccuracy = 0;
+            long storedTotal = 0;
+            int storedHitEvents = 0;
+            int storedHealth = 0;
+            int storedJudge = 0;
+            double storedLastHealth = 0;
+
+            AddStep("hold fine analysis", () => environmentAnalysis.OffsetDebounceMilliseconds = 60_000);
+            AddStep("set stored mania score", () =>
+            {
+                currentScore = createManiaScore();
+                storedAccuracy = currentScore.Accuracy;
+                storedTotal = currentScore.TotalScore;
+                storedHitEvents = currentScore.HitEvents.Count;
+                storedHealth = currentScore.HealthGraph.Count;
+                storedJudge = currentScore.JudgeMode;
+                score.Value = currentScore;
+                environmentAnalysis.SetScore(currentScore);
+            });
+            AddStep("show offset and health", () => Child = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    offset = new EzResultsOffsetGraph { Size = new Vector2(360, 140) },
+                    health = new EzResultsHealthGraph { Size = new Vector2(360, 140) },
+                },
+            });
+            AddUntilStep("stored graphs loaded", () => offset.ChildrenOfType<EzScoreGraphBase>().Any()
+                                                       && offset.DisplayedPreviewOffsets.Count == 2
+                                                       && offset.DisplayedPreviewOffsets.All(value => value == 0)
+                                                       && health.DisplayedSeries.Count > 0);
+            AddStep("capture stored health", () => storedLastHealth = health.DisplayedSeries[^1].Health);
+            AddStep("drag offset plus", () => ezConfig.SetValue(Ez2Setting.OffsetPlusMania, 180.0));
+            AddUntilStep("coarse preview follows drag", () => environmentAnalysis.CurrentSnapshot.Value is not { IsHypothetical: true, OffsetPlus: 180 }
+                                                             && offset.DisplayedPreviewOffsets.Count == 2
+                                                             && offset.DisplayedPreviewOffsets.All(value => Math.Abs(value - 180) < 0.001)
+                                                             && health.DisplayedSeries.Count > 0
+                                                             && Math.Abs(health.DisplayedSeries[^1].Health - storedLastHealth) > 0.0001);
+            AddAssert("stored score remains unmodified during preview", () => storedScoreUnchanged(storedAccuracy, storedTotal, storedHitEvents, storedHealth, storedJudge));
+            AddStep("publish fine snapshot", () =>
+            {
+                environmentAnalysis.OffsetDebounceMilliseconds = 0;
+                environmentAnalysis.NotifyScoreDataChanged();
+            });
+            AddUntilStep("fine snapshot replaces preview", () => environmentAnalysis.CurrentSnapshot.Value is { IsHypothetical: true, OffsetPlus: 180 }
+                                                                && offset.DisplayedHitEvents.Any(e => e.TimeOffset == 40)
+                                                                && offset.DisplayedPreviewOffsets.Any(value => value == 40)
+                                                                && health.DisplayedSeries.Select(v => v.Health).SequenceEqual(
+                                                                    EzResultsHealthGraph.HealthCurve.Sanitise(environmentAnalysis.CurrentSnapshot.Value!.HealthGraph).Select(v => v.Health)));
+            AddAssert("stored score remains unmodified", () => storedScoreUnchanged(storedAccuracy, storedTotal, storedHitEvents, storedHealth, storedJudge));
+            AddStep("restore debounce", () => environmentAnalysis.OffsetDebounceMilliseconds = 0);
+        }
+
+        [Test]
         public void TestHudFallsBackWhenEnvironmentAnalysisIsUnused()
         {
             EzResultsJudgementDistribution judgement = null!;
 
-            AddStep("set score without analysis attach wait", () =>
+            AddStep("isolate unused analysis", () =>
             {
                 previewState.IsLayoutEditorPreview = true;
                 var created = createManiaScore();
                 created.Statistics[HitResult.Perfect] = 4;
+                created.Statistics[HitResult.Great] = 0;
                 score.Value = created;
             });
             AddStep("create judgement distribution", () => Child = judgement = new EzResultsJudgementDistribution
@@ -240,7 +311,8 @@ namespace osu.Game.Tests.Visual.RankingV2
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
             });
-            AddUntilStep("preview or stored bars loaded", () => judgement.ChildrenOfType<Drawable>().Any());
+            AddUntilStep("stored perfect count loaded", () => judgement.GetDisplayedCount(HitResult.Perfect) == 4
+                                                             && judgement.GetDisplayedCount(HitResult.Great) == 0);
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 

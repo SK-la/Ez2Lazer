@@ -146,9 +146,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         private IReadOnlyList<HitEvent> filterProvidedHitEvents(IEnumerable<HitEvent> events)
         {
             var validResults = JudgeModeHelper.GetJudgeModeValidHitResults(currentJudgeMode).ToHashSet();
-            return events.Where(e => isTimingScatterEvent(e)
-                                     && (validResults.Contains(e.Result) || e.Result is HitResult.Miss or HitResult.Poor))
-                         .ToList();
+            var filtered = events.Where(e => isTimingScatterEvent(e)
+                                             && (validResults.Contains(e.Result) || e.Result is HitResult.Miss or HitResult.Poor));
+
+            return applyFakeOffsetToEvents(filtered);
         }
 
         /// <summary>
@@ -336,7 +337,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             if (UseProvidedHitEventsOnly)
             {
                 AllowStoredHitEventsFallback = true;
-                Refresh();
+                LastApplyOffset = SnapshotOffset;
+                offsetPlusMania.BindValueChanged(v => OnOffsetChanged(v.NewValue), true);
                 return;
             }
 
@@ -439,7 +441,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         /// </summary>
         protected override HitResult GetDisplayResult(HitEvent hitEvent)
         {
-            if (UseProvidedHitEventsOnly || offsetPlusMania.Value == LastApplyOffset)
+            if (offsetPlusMania.Value == LastApplyOffset)
                 return hitEvent.Result;
 
             if (currentJudgeMode == EzEnumJudgeMode.O2Jam)
@@ -519,6 +521,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         /// </summary>
         protected override IReadOnlyList<HitEvent> GetHealthHitEvents()
         {
+            if (UseProvidedHitEventsOnly)
+                return applyFakeOffsetToEvents(getEffectiveOriginalHitEvents().Where(e => e.Result.IsBasic()));
+
             if (ReplaySessionScore?.ScoreInfo.HitEvents is not { } sessionEvents)
                 return Array.Empty<HitEvent>();
 

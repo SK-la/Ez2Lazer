@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -13,6 +14,8 @@ using osu.Framework.Graphics.Lines;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
+using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
@@ -28,19 +31,97 @@ namespace osu.Game.EzOsuGame.HUD.Results
     {
         internal IReadOnlyList<HealthValue> DisplayedSeries { get; private set; } = Array.Empty<HealthValue>();
 
+        [Resolved(CanBeNull = true)]
+        private Ez2ConfigManager? ezConfig { get; set; }
+
+        private EzResultsScoreSnapshot? appliedSnapshot;
+        private IBindable<double>? offsetPreview;
+        private int appliedGeneration;
+
         protected override bool RequiresPlayableBeatmap => false;
 
         protected override bool CanLoadFromScore(ScoreInfo scoreInfo)
             => scoreInfo.HitEvents.Count > 0 || scoreInfo.HealthGraph.Count > 0;
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            bindOffsetPreview();
+        }
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;
 
-            var series = snapshot.IsHypothetical
-                ? snapshot.HealthGraph
-                : snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+            appliedSnapshot = snapshot;
+            appliedGeneration = generation;
+            bindOffsetPreview();
+            showSnapshotOrPreview();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+                unbindOffsetPreview();
+
+            base.Dispose(isDisposing);
+        }
+
+        internal static IReadOnlyList<HitEvent> CreateOffsetPreviewEvents(IReadOnlyList<HitEvent> hitEvents, double delta)
+        {
+            if (delta == 0)
+                return hitEvents;
+
+            return hitEvents.Select(e =>
+            {
+                double shifted = e.TimeOffset + delta;
+                return new HitEvent(shifted, e.GameplayRate, rejudge(e, shifted), e.HitObject, e.LastHitObject, e.Position);
+            }).ToList();
+        }
+
+        private void bindOffsetPreview()
+        {
+            unbindOffsetPreview();
+
+            if (ezConfig == null || appliedSnapshot is not { FromEnvironmentAnalysis: true })
+                return;
+
+            var setting = appliedSnapshot.Score.Ruleset.OnlineID == 3 ? Ez2Setting.OffsetPlusMania : Ez2Setting.OffsetPlusNonMania;
+            offsetPreview = ezConfig.GetBindable<double>(setting).GetBoundCopy();
+            offsetPreview.BindValueChanged(_ =>
+            {
+                if (appliedSnapshot == null || !IsCurrentLoad(appliedGeneration))
+                    return;
+
+                showSnapshotOrPreview();
+            }, true);
+        }
+
+        private void unbindOffsetPreview()
+        {
+            offsetPreview?.UnbindAll();
+            offsetPreview = null;
+        }
+
+        private void showSnapshotOrPreview()
+        {
+            if (appliedSnapshot == null)
+                return;
+
+            var snapshot = appliedSnapshot;
+            double liveOffset = offsetPreview?.Value ?? snapshot.OffsetPlus;
+            double delta = snapshot.FromEnvironmentAnalysis ? liveOffset - snapshot.OffsetPlus : 0;
+
+            IReadOnlyList<HealthValue> series;
+
+            if (delta != 0 && snapshot.HitEvents.Count > 0)
+                series = previewHealth(snapshot, delta);
+            else if (snapshot.IsHypothetical)
+                series = snapshot.HealthGraph;
+            else
+                series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+
             var cleaned = HealthCurve.Sanitise(series);
 
             if (cleaned.Count == 0)
@@ -55,6 +136,33 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 RelativeSizeAxes = Axes.Both,
             });
+        }
+
+        private static IReadOnlyList<HealthValue> previewHealth(EzResultsScoreSnapshot snapshot, double delta)
+        {
+            var previewEvents = CreateOffsetPreviewEvents(snapshot.HitEvents, delta);
+
+            if (snapshot.PlayableBeatmap != null)
+            {
+                return EzResultsHealthSimulator.Simulate(
+                    snapshot.Score,
+                    snapshot.PlayableBeatmap,
+                    previewEvents,
+                    snapshot.HealthMode ?? EzEnumHealthMode.Lazer);
+            }
+
+            return EzResultsHealthSeries.Simulate(previewEvents);
+        }
+
+        private static HitResult rejudge(HitEvent hitEvent, double shiftedOffset)
+        {
+            HitWindows? windows = hitEvent.HitObject.HitWindows;
+
+            if (windows == null || windows == HitWindows.Empty)
+                return hitEvent.Result;
+
+            var result = windows.ResultFor(shiftedOffset);
+            return result == HitResult.None ? HitResult.Miss : result;
         }
 
         protected override void ShowPreviewFallback()

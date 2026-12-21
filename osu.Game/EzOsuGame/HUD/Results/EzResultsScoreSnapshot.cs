@@ -36,12 +36,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public EzEnumJudgeMode? JudgeMode { get; }
 
+        public EzEnumHealthMode? HealthMode { get; }
+
+        public double OffsetPlus { get; }
+
         public double Accuracy { get; }
 
         public long TotalScore { get; }
 
         public EzResultsScoreSnapshot(ScoreInfo score, IBeatmap? playableBeatmap, IReadOnlyList<HitEvent> hitEvents, IReadOnlyList<HealthValue> healthGraph, StatisticItem[] statistics)
-            : this(score, score, playableBeatmap, hitEvents, healthGraph, statistics, false, false, null)
+            : this(score, score, playableBeatmap, hitEvents, healthGraph, statistics, false, false, null, null, 0)
         {
         }
 
@@ -54,7 +58,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             StatisticItem[] statistics,
             bool isHypothetical,
             bool fromEnvironmentAnalysis,
-            EzEnumJudgeMode? judgeMode)
+            EzEnumJudgeMode? judgeMode,
+            EzEnumHealthMode? healthMode,
+            double offsetPlus)
         {
             Score = score;
             StoredScore = storedScore;
@@ -66,6 +72,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
             IsHypothetical = isHypothetical;
             FromEnvironmentAnalysis = fromEnvironmentAnalysis;
             JudgeMode = judgeMode;
+            HealthMode = healthMode;
+            OffsetPlus = offsetPlus;
             Accuracy = score.Accuracy;
             TotalScore = score.TotalScore;
         }
@@ -80,6 +88,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 environment.Statistics,
                 environment.IsHypothetical,
                 true,
-                environment.JudgeMode);
+                environment.JudgeMode,
+                environment.HealthMode,
+                environment.OffsetPlus);
     }
 }

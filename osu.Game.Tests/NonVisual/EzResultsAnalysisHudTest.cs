@@ -197,6 +197,8 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(snapshot.HitEvents[0].TimeOffset, Is.EqualTo(40));
             Assert.That(snapshot.HealthGraph[0].Health, Is.EqualTo(0.4));
             Assert.That(snapshot.JudgeMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumJudgeMode.EZ2AC));
+            Assert.That(snapshot.OffsetPlus, Is.EqualTo(0));
+            Assert.That(snapshot.HealthMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumHealthMode.Lazer));
             Assert.That(stored.Accuracy, Is.EqualTo(0.91));
             Assert.That(stored.TotalScore, Is.EqualTo(910000));
             Assert.That(stored.HitEvents[0].TimeOffset, Is.EqualTo(0));
