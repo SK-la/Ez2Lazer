@@ -21,6 +21,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
     {
         public EzResultsOffsetGraph()
         {
+            Width = 480;
+            Height = 220;
             Masking = true;
         }
 

@@ -384,14 +384,16 @@ namespace osu.Game.EzOsuGame.Edit
         private ScoreInfo createEditorPreviewScore()
         {
             var selectedMods = mods.Value.ToArray();
-            var playableBeatmap = beatmap.Value.GetPlayableBeatmap(ruleset.Value, selectedMods);
-            var scoreProcessor = ruleset.Value.CreateInstance().CreateScoreProcessor();
+            WorkingBeatmap workingBeatmap = resolveEditorPreviewBeatmap();
+            RulesetInfo previewRuleset = Workspace?.PreviewState.Ruleset.Value ?? ruleset.Value;
+            var playableBeatmap = workingBeatmap.GetPlayableBeatmap(previewRuleset, selectedMods);
+            var scoreProcessor = previewRuleset.CreateInstance().CreateScoreProcessor();
 
             scoreProcessor.Mods.Value = selectedMods;
             scoreProcessor.ApplyBeatmap(playableBeatmap);
 
             var maximumStatistics = new Dictionary<HitResult, int>(scoreProcessor.MaximumStatistics);
-            var score = new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
+            var score = new ScoreInfo(workingBeatmap.BeatmapInfo, previewRuleset)
             {
                 User = api.LocalUser.Value,
                 TotalScore = scoreProcessor.MaximumTotalScore,
@@ -408,6 +410,17 @@ namespace osu.Game.EzOsuGame.Edit
             };
 
             return score;
+        }
+
+        private WorkingBeatmap resolveEditorPreviewBeatmap()
+        {
+            IWorkingBeatmap candidate = Workspace?.PreviewState.PreviewBeatmap.Value ?? beatmap.Value;
+            WorkingBeatmap workingBeatmap = candidate as WorkingBeatmap ?? beatmaps.GetWorkingBeatmap(candidate.BeatmapInfo as BeatmapInfo);
+
+            if (workingBeatmap.Beatmap.HitObjects.Count == 0)
+                workingBeatmap = beatmaps.GetWorkingBeatmap(workingBeatmap.BeatmapInfo, true);
+
+            return workingBeatmap;
         }
 
         private static List<HitEvent> createPerfectHitEvents(IBeatmap beatmap)
