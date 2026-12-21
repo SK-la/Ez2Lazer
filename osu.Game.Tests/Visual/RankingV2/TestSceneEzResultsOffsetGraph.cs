@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -86,6 +85,26 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
+        public void TestUnsizedOffsetGraphKeepsDefaultHostSize()
+        {
+            EzResultsOffsetGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set osu score", () => score.Value = createOsuScore());
+            AddStep("create unsized offset graph", () => Child = graph = new EzResultsOffsetGraph
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+            });
+            AddUntilStep("unsized graph loaded", () => graph.IsLoaded && graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("default host size is usable", () => graph.DrawSize.X >= 200 && graph.DrawSize.Y >= 100);
+            AddAssert("unsized inner graph fills host", () => innerGraphFillsHost(graph));
+            AddAssert("unsized judgement lines stay inside host", () => judgementLinesInside(graph));
+            AddAssert("unsized boundary labels stay inside host", () => boundaryLabelsInside(graph));
+            AddAssert("unsized scatter stays inside host", () => scatterVisibleInside(graph));
+        }
+
+        [Test]
         public void TestBackfilledHitEventsShowOffsetGraph()
         {
             EzResultsOffsetGraph graph = null!;
@@ -126,7 +145,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 score.Value = empty;
             });
             AddStep("create offset graph", () => Child = graph = createGraph());
-            AddUntilStep("preview scatter loaded", () => graph.ChildrenOfType<osu.Framework.Graphics.Shapes.Box>().Count() >= 5);
+            AddUntilStep("preview scatter loaded", () => graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() >= 5);
             AddAssert("no mixed statistics table", () => !graph.ChildrenOfType<SimpleStatisticTable>().Any());
             AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);

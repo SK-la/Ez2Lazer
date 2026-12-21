@@ -11,12 +11,12 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Statistics;
-using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
 using osuTK;
@@ -141,7 +141,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             {
                 var offsetGraphs = this.ChildrenOfType<EzResultsOffsetGraph>().ToArray();
                 return offsetGraphs.Length == 1
-                       && offsetGraphs[0].ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && !g.ShowBoundaryLabels)
+                       && offsetGraphs[0].ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && g.ShowBoundaryLabels)
                        && !offsetGraphs[0].ChildrenOfType<EzScoreGraphBase.HealthLine>().Any();
             });
             AddAssert("health graph stays curve only", () =>
