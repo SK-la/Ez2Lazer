@@ -17,7 +17,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using FilterControl = osu.Game.Screens.Select.FilterControl;
 
@@ -170,10 +169,10 @@ namespace osu.Game.Tests.Visual.Navigation
             // in which cases the hash will generally not be available.
             AddStep("present score", () => Game.PresentScore(new ScoreInfo { OnlineID = 3, Hash = string.Empty }));
 
-            AddUntilStep("wait for results", () => lastWaitedScreen != Game.ScreenStack.CurrentScreen && Game.ScreenStack.CurrentScreen is ResultsScreen);
+            AddUntilStep("wait for results", () => lastWaitedScreen != Game.ScreenStack.CurrentScreen && ResultsScreenTestHelper.IsResultsScreen(Game.ScreenStack.CurrentScreen));
             AddUntilStep("correct score displayed", () =>
             {
-                var score = ((ResultsScreen)Game.ScreenStack.CurrentScreen).Score!;
+                var score = ResultsScreenTestHelper.GetScore(Game.ScreenStack.CurrentScreen)!;
                 return score.OnlineID == 3 && score.Hash == "deadbeef";
             });
         }
@@ -224,9 +223,9 @@ namespace osu.Game.Tests.Visual.Navigation
             switch (type)
             {
                 case ScorePresentType.Results:
-                    AddUntilStep("wait for results", () => lastWaitedScreen != Game.ScreenStack.CurrentScreen && Game.ScreenStack.CurrentScreen is ResultsScreen);
+                    AddUntilStep("wait for results", () => lastWaitedScreen != Game.ScreenStack.CurrentScreen && ResultsScreenTestHelper.IsResultsScreen(Game.ScreenStack.CurrentScreen));
                     AddStep("store last waited screen", () => lastWaitedScreen = Game.ScreenStack.CurrentScreen);
-                    AddUntilStep("correct score displayed", () => ((ResultsScreen)Game.ScreenStack.CurrentScreen).Score!.Equals(getImport()));
+                    AddUntilStep("correct score displayed", () => ResultsScreenTestHelper.GetScore(Game.ScreenStack.CurrentScreen)!.Equals(getImport()));
                     AddAssert("correct ruleset selected", () => Game.Ruleset.Value.Equals(getImport().Ruleset));
                     break;
 

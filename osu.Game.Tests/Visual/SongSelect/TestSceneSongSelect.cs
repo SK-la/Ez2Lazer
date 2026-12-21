@@ -22,7 +22,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
 using osu.Game.Tests.Resources;
@@ -81,7 +80,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 InputManager.MoveMouseTo(SongSelect.ChildrenOfType<BeatmapLeaderboardScore>().Single());
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("wait for results screen", () => Stack.CurrentScreen is ResultsScreen);
+            AddUntilStep("wait for results screen", () => ResultsScreenTestHelper.IsResultsScreen(Stack.CurrentScreen));
         }
 
         [Test]

@@ -25,9 +25,9 @@ using osu.Game.IO;
 using osu.Game.Models;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Objects;
-using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
+using osu.Game.Tests;
 using osu.Game.Tests.Visual;
 
 namespace osu.Game.Tests.Beatmaps
@@ -93,7 +93,7 @@ namespace osu.Game.Tests.Beatmaps
             });
 
             AddStep("seek to completion", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
-            AddUntilStep("results displayed", () => Stack.CurrentScreen is ResultsScreen);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreen(Stack.CurrentScreen));
         }
 
         protected void SetupSkins(string beatmapFile, string userFile)

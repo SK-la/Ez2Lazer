@@ -42,7 +42,6 @@ using osu.Game.Screens.OnlinePlay.Multiplayer.Match;
 using osu.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
 using osu.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Spectate;
 using osu.Game.Tests.Resources;
 using osuTK.Input;
@@ -722,11 +721,11 @@ namespace osu.Game.Tests.Visual.Multiplayer
                 AddUntilStep($"wait for time > {i}", () => this.ChildrenOfType<GameplayClockContainer>().SingleOrDefault()?.CurrentTime > time);
             }
 
-            AddUntilStep("wait for results", () => Stack.CurrentScreen is ResultsScreen);
+            AddUntilStep("wait for results", () => ResultsScreenTestHelper.IsResultsScreen(Stack.CurrentScreen));
 
             AddAssert("check is fail", () =>
             {
-                var scoreInfo = ((ResultsScreen)Stack.CurrentScreen).Score;
+                var scoreInfo = ResultsScreenTestHelper.GetScore(Stack.CurrentScreen);
 
                 return scoreInfo?.Passed == false && scoreInfo.Rank == ScoreRank.F;
             });
@@ -1109,7 +1108,7 @@ namespace osu.Game.Tests.Visual.Multiplayer
                 AddUntilStep($"wait for time > {i}", () => this.ChildrenOfType<GameplayClockContainer>().SingleOrDefault()?.CurrentTime > time);
             }
 
-            AddUntilStep("wait for results", () => Stack.CurrentScreen is ResultsScreen);
+            AddUntilStep("wait for results", () => ResultsScreenTestHelper.IsResultsScreen(Stack.CurrentScreen));
 
             AddAssert("global beatmap still matches first playlist item", () => Beatmap.Value.BeatmapInfo.OnlineID, () => Is.EqualTo(MultiplayerClient.ClientRoom!.Playlist[0].BeatmapID));
             AddStep("return to match", () => Stack.Exit());

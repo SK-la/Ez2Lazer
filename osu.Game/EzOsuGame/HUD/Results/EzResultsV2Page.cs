@@ -16,13 +16,15 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Top-level drawable representing one page in the Ez V2 results layout.
     /// </summary>
-    public partial class EzResultsV2Page : Container, ISerialisableDrawable, ISerialisableDrawableContainer
+    public partial class EzResultsV2Page : Container, ISerialisableDrawable, ISerialisableDrawableContainer, IEzSceneHudComponent
     {
         private readonly BindableList<ISerialisableDrawable> components = new BindableList<ISerialisableDrawable>();
 
         public IBindableList<ISerialisableDrawable> Components => components;
 
         public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.Results;
 
         public EzResultsV2Page()
         {

@@ -18,7 +18,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
-using osuTK;
 
 namespace osu.Game.Tests.Visual.RankingV2
 {

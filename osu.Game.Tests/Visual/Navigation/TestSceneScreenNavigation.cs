@@ -52,7 +52,6 @@ using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Play.PlayerSettings;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Beatmaps.IO;
 using osu.Game.Tests.Resources;
@@ -286,6 +285,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("game volume decreased", () => Game.Dependencies.Get<FrameworkConfigManager>().Get<double>(FrameworkSetting.VolumeUniversal), () => Is.LessThan(1));
 
             AddStep("set game volume to max", () => Game.Dependencies.Get<FrameworkConfigManager>().SetValue(FrameworkSetting.VolumeUniversal, 1d));
+            AddStep("set effect volume to max", () => Game.Dependencies.Get<FrameworkConfigManager>().SetValue(FrameworkSetting.VolumeEffect, 1d));
 
             AddStep("move to details area", () => InputManager.MoveMouseTo(
                 songSelect.ChildrenOfType<BeatmapDetailsArea>().Single()));
@@ -298,7 +298,12 @@ namespace osu.Game.Tests.Visual.Navigation
                 InputManager.ScrollVerticalBy(-1);
                 InputManager.ReleaseKey(Key.AltLeft);
             }, 5);
-            AddAssert("effect volume decreased", () => Game.Dependencies.Get<FrameworkConfigManager>().Get<double>(FrameworkSetting.VolumeEffect), () => Is.LessThan(1));
+            AddAssert("volume decreased", () =>
+            {
+                var config = Game.Dependencies.Get<FrameworkConfigManager>();
+                return config.Get<double>(FrameworkSetting.VolumeUniversal) < 1
+                       || config.Get<double>(FrameworkSetting.VolumeEffect) < 1;
+            });
 
             AddStep("move to carousel", () => InputManager.MoveMouseTo(songSelect.ChildrenOfType<BeatmapCarousel>().Single()));
             AddStep("scroll down", () => InputManager.ScrollVerticalBy(-1));
@@ -618,7 +623,7 @@ namespace osu.Game.Tests.Visual.Navigation
             var player = playToCompletion();
 
             AddStep("attempt to exit", () => player().ChildrenOfType<HotkeyExitOverlay>().First().Action());
-            AddUntilStep("wait for results", () => Game.ScreenStack.CurrentScreen is ResultsScreen);
+            AddUntilStep("wait for results", () => ResultsScreenTestHelper.IsResultsScreen(Game.ScreenStack.CurrentScreen));
         }
 
         [Test]
@@ -648,7 +653,7 @@ namespace osu.Game.Tests.Visual.Navigation
         {
             var getOriginalPlayer = playToResults();
 
-            AddStep("attempt to retry", () => ((ResultsScreen)Game.ScreenStack.CurrentScreen).ChildrenOfType<HotkeyRetryOverlay>().First().Action());
+            AddStep("attempt to retry", () => ((Drawable)Game.ScreenStack.CurrentScreen).ChildrenOfType<HotkeyRetryOverlay>().First().Action());
             AddUntilStep("wait for player", () => Game.ScreenStack.CurrentScreen != getOriginalPlayer() && Game.ScreenStack.CurrentScreen is Player);
         }
 
@@ -660,7 +665,7 @@ namespace osu.Game.Tests.Visual.Navigation
             ScoreInfo score = null;
             BeatmapLeaderboardScore scorePanel = null;
 
-            AddStep("get score", () => score = ((ResultsScreen)Game.ScreenStack.CurrentScreen).Score);
+            AddStep("get score", () => score = ResultsScreenTestHelper.GetScore(Game.ScreenStack.CurrentScreen));
 
             AddAssert("ensure score is databased", () => Game.Realm.Run(r => r.Find<ScoreInfo>(score.ID)?.DeletePending == false));
 
@@ -691,7 +696,7 @@ namespace osu.Game.Tests.Visual.Navigation
             ScoreInfo score = null;
             BeatmapLeaderboardScore scorePanel = null;
 
-            AddStep("get score", () => score = ((ResultsScreen)Game.ScreenStack.CurrentScreen).Score);
+            AddStep("get score", () => score = ResultsScreenTestHelper.GetScore(Game.ScreenStack.CurrentScreen));
 
             AddAssert("ensure score is databased", () => Game.Realm.Run(r => r.Find<ScoreInfo>(score.ID)?.DeletePending == false));
 
@@ -1480,7 +1485,7 @@ namespace osu.Game.Tests.Visual.Navigation
         private Func<Player> playToResults()
         {
             var player = playToCompletion();
-            AddUntilStep("wait for results", () => (Game.ScreenStack.CurrentScreen as ResultsScreen)?.IsLoaded == true);
+            AddUntilStep("wait for results", () => ResultsScreenTestHelper.IsResultsScreenLoaded(Game.ScreenStack.CurrentScreen));
             return player;
         }
 

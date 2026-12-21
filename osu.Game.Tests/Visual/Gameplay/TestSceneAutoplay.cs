@@ -5,6 +5,7 @@
 
 using System.ComponentModel;
 using System.Linq;
+using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Containers;
 using osu.Game.Rulesets;
@@ -13,7 +14,6 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Break;
-using osu.Game.Screens.Ranking;
 using osu.Game.Users.Drawables;
 
 namespace osu.Game.Tests.Visual.Gameplay
@@ -45,18 +45,16 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddUntilStep("key counter reset", () => Player.HUDOverlay.InputCountController.Triggers.All(kc => kc.ActivationCount.Value == 0));
 
             seekTo(referenceBeatmap.HitObjects[^1].GetEndTime());
-            AddUntilStep("results displayed", () => getResultsScreen()?.IsLoaded == true);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreenLoaded(Stack.CurrentScreen));
 
-            AddAssert("score has combo", () => getResultsScreen().Score!.Combo > 100);
-            AddAssert("score has no misses", () => getResultsScreen().Score!.Statistics[HitResult.Miss] == 0);
+            AddAssert("score has combo", () => ResultsScreenTestHelper.GetScore(Stack.CurrentScreen)!.Combo > 100);
+            AddAssert("score has no misses", () => ResultsScreenTestHelper.GetScore(Stack.CurrentScreen)!.Statistics[HitResult.Miss] == 0);
 
             AddUntilStep("avatar displayed", () => getAvatar() != null);
             AddAssert("avatar not clickable", () => getAvatar().ChildrenOfType<OsuClickableContainer>().First().Action == null);
 
-            ClickableAvatar getAvatar() => getResultsScreen()
+            ClickableAvatar getAvatar() => (Stack.CurrentScreen as Drawable)?
                                            .ChildrenOfType<ClickableAvatar>().FirstOrDefault();
-
-            ResultsScreen getResultsScreen() => Stack.CurrentScreen as ResultsScreen;
         }
 
         private void seekTo(double time)

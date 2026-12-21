@@ -101,6 +101,8 @@ namespace osu.Game.Screens.RankingV2
 
         private double? animationEndTime;
 
+        public ScoreInfo? Score => score.Value as ScoreInfo;
+
         public SoloResultsScreenV2(IScoreInfo score)
         {
             this.score.Value = score;

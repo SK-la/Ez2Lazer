@@ -140,7 +140,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 loadGate.Invalidate();
                 loadCancellation?.Cancel();
                 loadCancellation?.Dispose();
-                score.ValueChanged -= reloadOnScoreChanged;
+
+                if (score != null)
+                    score.ValueChanged -= reloadOnScoreChanged;
             }
 
             base.Dispose(isDisposing);

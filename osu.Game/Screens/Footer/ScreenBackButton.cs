@@ -27,8 +27,8 @@ namespace osu.Game.Screens.Footer
             // Need to apply more than 1x inflation due to shear.
             var inputRectangle = DrawRectangle.Inflate(new MarginPadding
             {
-                Left = OsuGame.SCREEN_EDGE_MARGIN,
-                // Bottom = OsuGame.SCREEN_EDGE_MARGIN * 2,
+                Left = OsuGame.SCREEN_EDGE_MARGIN * 2,
+                Bottom = OsuGame.SCREEN_EDGE_MARGIN * 2,
             });
 
             return inputRectangle.Contains(ToLocalSpace(screenSpacePos));

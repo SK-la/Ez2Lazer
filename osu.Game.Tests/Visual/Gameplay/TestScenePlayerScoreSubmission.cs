@@ -27,7 +27,6 @@ using osu.Game.Rulesets.Taiko;
 using osu.Game.Rulesets.Taiko.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
 using osu.Game.Tests.Beatmaps;
 using osuTK.Input;
 
@@ -85,7 +84,7 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             AddStep("seek to completion", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
 
-            AddUntilStep("results displayed", () => Player.GetChildScreen() is ResultsScreen);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreen(Player.GetChildScreen()));
 
             AddAssert("ensure no submission", () => Player.SubmittedScore == null);
         }
@@ -105,7 +104,7 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             AddStep("seek to completion", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
 
-            AddUntilStep("results displayed", () => Player.GetChildScreen() is ResultsScreen);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreen(Player.GetChildScreen()));
             AddAssert("ensure passing submission", () => Player.SubmittedScore?.ScoreInfo.Passed == true);
         }
 
@@ -124,7 +123,7 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             AddStep("seek to completion", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
 
-            AddUntilStep("results displayed", () => Player.GetChildScreen() is ResultsScreen);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreen(Player.GetChildScreen()));
             AddAssert("ensure passing submission", () => Player.SubmittedScore?.ScoreInfo.Passed == true);
             AddAssert("submitted score has correct ruleset ID", () => Player.SubmittedScore?.ScoreInfo.Ruleset.ShortName == new TaikoRuleset().RulesetInfo.ShortName);
         }
@@ -144,7 +143,7 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             AddStep("seek to completion", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
 
-            AddUntilStep("results displayed", () => Player.GetChildScreen() is ResultsScreen);
+            AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreen(Player.GetChildScreen()));
             AddAssert("ensure passing submission", () => Player.SubmittedScore?.ScoreInfo.Passed == true);
             AddAssert("submitted score has correct ruleset ID", () => Player.SubmittedScore?.ScoreInfo.Ruleset.ShortName == new ManiaRuleset().RulesetInfo.ShortName);
         }
@@ -442,6 +441,7 @@ namespace osu.Game.Tests.Visual.Gameplay
                 Player.ScoreProcessor.ApplyResult(new JudgementResult(firstResult.HitObject, firstResult.Judgement)
                 {
                     Type = HitResult.Great,
+                    GameplayRate = firstResult.GameplayRate ?? 1,
                 });
             });
         }
