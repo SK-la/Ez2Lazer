@@ -55,6 +55,11 @@ namespace osu.Game.EzOsuGame.Statistics
         /// </summary>
         public bool ShowBoundaryLabels { get; set; } = true;
 
+        /// <summary>
+        /// When true, derived graphs may draw stored score HitEvents before a live replay session is ready.
+        /// </summary>
+        public bool AllowStoredHitEventsFallback { get; set; }
+
         private const float compact_left_margin = 8;
         private const int time_bins = 50;
 

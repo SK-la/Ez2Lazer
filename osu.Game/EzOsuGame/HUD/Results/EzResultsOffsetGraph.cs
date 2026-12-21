@@ -15,7 +15,7 @@ using osuTK.Graphics;
 namespace osu.Game.EzOsuGame.HUD.Results
 {
     /// <summary>
-    /// Pure judgement-offset scatter for Ez results HUD layouts.
+    /// Judgement-offset scatter for Ez results HUD layouts, including window lines, labels and points.
     /// </summary>
     public partial class EzResultsOffsetGraph : EzResultsAnalysisComponent
     {
@@ -36,30 +36,15 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             var graphItem = snapshot.Statistics.FirstOrDefault(item => item.Name.ToString() == "Space Graph");
-            var graph = graphItem?.CreateContent() as EzScoreGraphBase;
+            var graph = graphItem?.CreateContent() as EzScoreGraphBase
+                        ?? new EzResultsHitEventOffsetGraph(scoreForGraph(snapshot), beatmapForGraph(snapshot), hitWindowsForGraph(snapshot));
 
-            if (graph != null)
-            {
-                fillHost(graph);
-                graph.ShowText = false;
-                graph.ShowHealthGraph = false;
-                graph.ShowBoundaryLabels = false;
-                LoadComponentAsync(graph, loaded =>
-                {
-                    if (IsDisposed || !IsCurrentLoad(generation))
-                    {
-                        loaded.Dispose();
-                        return;
-                    }
-
-                    ReplaceContent(loaded);
-                });
-                return;
-            }
-
-            var fallback = new EzResultsHitEventOffsetGraph(scoreForGraph(snapshot), beatmapForGraph(snapshot), hitWindowsForGraph(snapshot));
-            fillHost(fallback);
-            LoadComponentAsync(fallback, loaded =>
+            fillHost(graph);
+            graph.ShowText = false;
+            graph.ShowHealthGraph = false;
+            graph.ShowBoundaryLabels = true;
+            graph.AllowStoredHitEventsFallback = true;
+            LoadComponentAsync(graph, loaded =>
             {
                 if (IsDisposed || !IsCurrentLoad(generation))
                 {
@@ -183,7 +168,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 ShowText = false;
                 ShowHealthGraph = false;
-                ShowBoundaryLabels = false;
+                ShowBoundaryLabels = true;
             }
         }
     }
