@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -108,6 +109,29 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public async Task TestInPlaceScoreFillReloadsStaleSnapshot()
+        {
+            var loader = new EmptyBackfillLoader();
+            var cache = new EzResultsScoreDataCache();
+            cache.Attach(loader);
+
+            var score = createEmptyScore();
+            var emptySnapshot = await cache.EnsureAsync(score, CancellationToken.None);
+
+            Assert.That(loader.HitEventGenerations, Is.EqualTo(1));
+            Assert.That(emptySnapshot.HitEvents, Is.Empty);
+
+            score.HitEvents = createHitEvents();
+            score.HealthGraph.Add(new HealthValue(0, 1));
+
+            var reloaded = await cache.EnsureAsync(score, CancellationToken.None);
+
+            Assert.That(reloaded.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
+            Assert.That(reloaded.HealthGraph, Is.Not.Empty);
+            Assert.That(cache.CurrentSnapshot?.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
+        }
+
+        [Test]
         public async Task TestCancelledWaiterDoesNotThrowOnCache()
         {
             var loader = new GatedBackfillLoader();
@@ -178,6 +202,16 @@ namespace osu.Game.Tests.NonVisual
                 Interlocked.Increment(ref HitEventGenerations);
                 cancellationToken.ThrowIfCancellationRequested();
                 return Task.FromResult<List<HitEvent>?>(createHitEvents());
+            }
+        }
+
+        private class EmptyBackfillLoader : CountingBackfillLoader
+        {
+            internal override Task<List<HitEvent>?> GenerateHitEventsAsync(ScoreInfo score, IBeatmap playableBeatmap, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref HitEventGenerations);
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.FromResult<List<HitEvent>?>(score.HitEvents.Count > 0 ? score.HitEvents.ToList() : []);
             }
         }
 
