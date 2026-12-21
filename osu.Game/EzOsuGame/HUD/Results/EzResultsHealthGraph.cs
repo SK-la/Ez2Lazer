@@ -14,7 +14,7 @@ using osu.Framework.Graphics.Lines;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
-using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -25,11 +25,21 @@ using osuTK;
 namespace osu.Game.EzOsuGame.HUD.Results
 {
     /// <summary>
-    /// Health curve for the current Ez V2 results score.
+    /// Health and accuracy curves for the current Ez V2 results score.
     /// </summary>
     public partial class EzResultsHealthGraph : EzResultsGraphComponent
     {
+        internal const string EMPTY_HINT = HealthCurve.HINT_TEXT;
+
         internal IReadOnlyList<HealthValue> DisplayedSeries { get; private set; } = Array.Empty<HealthValue>();
+
+        internal IReadOnlyList<AccuracyValue> DisplayedAccuracySeries { get; private set; } = Array.Empty<AccuracyValue>();
+
+        [SettingSource("Show Health")]
+        public BindableBool ShowHealth { get; } = new BindableBool(true);
+
+        [SettingSource("Show Accuracy")]
+        public BindableBool ShowAccuracy { get; } = new BindableBool(false);
 
         [Resolved(CanBeNull = true)]
         private Ez2ConfigManager? ezConfig { get; set; }
@@ -37,6 +47,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private EzResultsScoreSnapshot? appliedSnapshot;
         private IBindable<double>? offsetPreview;
         private int appliedGeneration;
+
+        public EzResultsHealthGraph()
+        {
+            ShowHealth.BindValueChanged(_ => refreshVisibleCurves());
+            ShowAccuracy.BindValueChanged(_ => refreshVisibleCurves());
+        }
 
         protected override bool RequiresPlayableBeatmap => false;
 
@@ -108,6 +124,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
             offsetPreview = null;
         }
 
+        private void refreshVisibleCurves()
+        {
+            if (appliedSnapshot != null && IsCurrentLoad(appliedGeneration))
+            {
+                showSnapshotOrPreview();
+                return;
+            }
+
+            if (IsLayoutEditorPreview)
+                ShowPreviewFallback();
+        }
+
         private void showSnapshotOrPreview()
         {
             if (appliedSnapshot == null)
@@ -117,35 +145,30 @@ namespace osu.Game.EzOsuGame.HUD.Results
             double liveOffset = offsetPreview?.Value ?? snapshot.OffsetPlus;
             double delta = snapshot.FromEnvironmentAnalysis ? liveOffset - snapshot.OffsetPlus : 0;
 
+            IReadOnlyList<HitEvent> hitEvents = snapshot.HitEvents;
             IReadOnlyList<HealthValue> series;
 
             if (delta != 0 && snapshot.HitEvents.Count > 0)
-                series = previewHealth(snapshot, delta);
+            {
+                hitEvents = CreateOffsetPreviewEvents(snapshot.HitEvents, delta);
+                series = previewHealth(snapshot, hitEvents);
+            }
             else if (snapshot.IsHypothetical)
                 series = snapshot.HealthGraph;
             else
                 series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
 
-            var cleaned = HealthCurve.Sanitise(series);
+            var cleanedHealth = HealthCurve.Sanitise(series);
+            var cleanedAccuracy = EzResultsAccuracySeries.Sanitise(
+                EzResultsAccuracySeries.Compute(hitEvents, snapshot.Score, snapshot.JudgeMode));
 
-            if (cleaned.Count == 0)
-            {
-                DisplayedSeries = Array.Empty<HealthValue>();
-                ShowDataUnavailable();
-                return;
-            }
-
-            DisplayedSeries = cleaned;
-            ReplaceContent(new HealthCurve(cleaned)
-            {
-                RelativeSizeAxes = Axes.Both,
-            });
+            DisplayedSeries = cleanedHealth;
+            DisplayedAccuracySeries = cleanedAccuracy;
+            showCurvesOrHint(cleanedHealth, cleanedAccuracy);
         }
 
-        private static IReadOnlyList<HealthValue> previewHealth(EzResultsScoreSnapshot snapshot, double delta)
+        private static IReadOnlyList<HealthValue> previewHealth(EzResultsScoreSnapshot snapshot, IReadOnlyList<HitEvent> previewEvents)
         {
-            var previewEvents = CreateOffsetPreviewEvents(snapshot.HitEvents, delta);
-
             if (snapshot.PlayableBeatmap != null)
             {
                 return EzResultsHealthSimulator.Simulate(
@@ -171,7 +194,58 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(new HealthCurve(HealthCurve.Sanitise(EzResultsHealthSeries.CreatePreview()))
+            var health = ShowHealth.Value ? HealthCurve.Sanitise(EzResultsHealthSeries.CreatePreview()) : Array.Empty<HealthValue>();
+            var accuracy = ShowAccuracy.Value ? EzResultsAccuracySeries.Sanitise(EzResultsAccuracySeries.CreatePreview()) : Array.Empty<AccuracyValue>();
+            DisplayedSeries = health;
+            DisplayedAccuracySeries = accuracy;
+            showCurvesOrHint(health, accuracy);
+        }
+
+        protected override void ShowDataUnavailable()
+        {
+            if (!ShowHealth.Value && !ShowAccuracy.Value)
+            {
+                DisplayedSeries = Array.Empty<HealthValue>();
+                DisplayedAccuracySeries = Array.Empty<AccuracyValue>();
+                showHint();
+                return;
+            }
+
+            base.ShowDataUnavailable();
+        }
+
+        private void showCurvesOrHint(IReadOnlyList<HealthValue> health, IReadOnlyList<AccuracyValue> accuracy)
+        {
+            if (!ShowHealth.Value && !ShowAccuracy.Value)
+            {
+                showHint();
+                return;
+            }
+
+            bool drawHealth = ShowHealth.Value && health.Count > 0;
+            bool drawAccuracy = ShowAccuracy.Value && accuracy.Count > 0;
+
+            if (!drawHealth && !drawAccuracy)
+            {
+                if (IsLayoutEditorPreview)
+                {
+                    ShowPreviewFallback();
+                    return;
+                }
+
+                ShowDataUnavailable();
+                return;
+            }
+
+            ReplaceContent(new HealthCurve(health, accuracy, drawHealth, drawAccuracy)
+            {
+                RelativeSizeAxes = Axes.Both,
+            });
+        }
+
+        private void showHint()
+        {
+            ReplaceContent(new HealthCurve(Array.Empty<HealthValue>(), Array.Empty<AccuracyValue>(), false, false)
             {
                 RelativeSizeAxes = Axes.Both,
             });
@@ -179,9 +253,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         internal partial class HealthCurve : CompositeDrawable
         {
+            public const string HINT_TEXT = "Enable Health or Accuracy";
+            public const string HEALTH_PATH_NAME = "Health";
+            public const string ACCURACY_PATH_NAME = "Accuracy";
+
             private readonly IReadOnlyList<HealthValue> series;
+            private readonly IReadOnlyList<AccuracyValue> accuracySeries;
+            private readonly bool showHealth;
+            private readonly bool showAccuracy;
             private readonly List<Vector2> vertices = [];
-            private SmoothPath path = null!;
+            private readonly List<Vector2> accuracyVertices = [];
+            private SmoothPath? path;
+            private SmoothPath? accuracyPath;
             private Container graphContainer = null!;
             private Vector2 lastAppliedSize;
 
@@ -199,8 +282,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             public HealthCurve(IReadOnlyList<HealthValue> series)
+                : this(series, Array.Empty<AccuracyValue>(), true, false)
+            {
+            }
+
+            public HealthCurve(IReadOnlyList<HealthValue> series, IReadOnlyList<AccuracyValue> accuracySeries, bool showHealth, bool showAccuracy)
             {
                 this.series = series;
+                this.accuracySeries = accuracySeries;
+                this.showHealth = showHealth;
+                this.showAccuracy = showAccuracy;
             }
 
             public static IReadOnlyList<HealthValue> Sanitise(IReadOnlyList<HealthValue> source)
@@ -282,55 +373,161 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     });
                 }
 
-                if (series.Count == 0)
+                if (!showHealth && !showAccuracy)
+                {
+                    graphContainer.Add(new OsuSpriteText
+                    {
+                        Text = HINT_TEXT,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Font = OsuFont.Style.Caption1,
+                    });
+                    return;
+                }
+
+                addLegend(colours);
+
+                bool hasHealth = showHealth && series.Count > 0;
+                bool hasAccuracy = showAccuracy && accuracySeries.Count > 0;
+
+                if (!hasHealth && !hasAccuracy)
                     return;
 
-                double minTime = series.Min(v => v.Time);
-                double maxTime = series.Max(v => v.Time);
-                double timeRange = Math.Max(maxTime - minTime, 1);
-                double minHealth = series.Min(v => v.Health);
-                double maxHealth = series.Max(v => v.Health);
+                double minTime = double.PositiveInfinity;
+                double maxTime = double.NegativeInfinity;
 
-                Colour4 minHealthColour = Interpolation.ValueAt(minHealth, colours.Red, colours.Yellow, 0, 1);
-                Colour4 maxHealthColour = Interpolation.ValueAt(maxHealth, colours.Red, colours.Yellow, 0, 1);
-
-                graphContainer.Add(path = new SmoothPath
+                if (hasHealth)
                 {
-                    Colour = ColourInfo.GradientVertical(maxHealthColour, minHealthColour),
-                    PathRadius = 1.5f,
-                });
-
-                foreach (var point in series)
-                {
-                    float x = (float)((point.Time - minTime) / timeRange);
-                    vertices.Add(new Vector2(x, 1 - (float)point.Health));
+                    minTime = Math.Min(minTime, series.Min(v => v.Time));
+                    maxTime = Math.Max(maxTime, series.Max(v => v.Time));
                 }
+
+                if (hasAccuracy)
+                {
+                    minTime = Math.Min(minTime, accuracySeries.Min(v => v.Time));
+                    maxTime = Math.Max(maxTime, accuracySeries.Max(v => v.Time));
+                }
+
+                double timeRange = Math.Max(maxTime - minTime, 1);
+
+                if (hasHealth)
+                {
+                    double minHealth = series.Min(v => v.Health);
+                    double maxHealth = series.Max(v => v.Health);
+
+                    Colour4 minHealthColour = Interpolation.ValueAt(minHealth, colours.Red, colours.Yellow, 0, 1);
+                    Colour4 maxHealthColour = Interpolation.ValueAt(maxHealth, colours.Red, colours.Yellow, 0, 1);
+
+                    graphContainer.Add(path = new SmoothPath
+                    {
+                        Name = HEALTH_PATH_NAME,
+                        Colour = ColourInfo.GradientVertical(maxHealthColour, minHealthColour),
+                        PathRadius = 1.5f,
+                    });
+
+                    foreach (var point in series)
+                    {
+                        float x = (float)((point.Time - minTime) / timeRange);
+                        vertices.Add(new Vector2(x, 1 - (float)point.Health));
+                    }
+                }
+
+                if (hasAccuracy)
+                {
+                    graphContainer.Add(accuracyPath = new SmoothPath
+                    {
+                        Name = ACCURACY_PATH_NAME,
+                        Colour = colours.Cyan,
+                        PathRadius = 1.75f,
+                    });
+
+                    foreach (var point in accuracySeries)
+                    {
+                        float x = (float)((point.Time - minTime) / timeRange);
+                        accuracyVertices.Add(new Vector2(x, 1 - (float)point.Accuracy));
+                    }
+                }
+            }
+
+            private void addLegend(OsuColour colours)
+            {
+                var legend = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(8, 0),
+                    Margin = new MarginPadding { Right = 2, Top = 1 },
+                };
+
+                if (showHealth)
+                    legend.Add(createLegendItem("Health", colours.Yellow));
+
+                if (showAccuracy)
+                    legend.Add(createLegendItem("Accuracy", colours.Cyan));
+
+                graphContainer.Add(legend);
+            }
+
+            private static Drawable createLegendItem(string label, Colour4 colour)
+            {
+                return new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4, 0),
+                    Children = new Drawable[]
+                    {
+                        new Circle
+                        {
+                            Size = new Vector2(7),
+                            Colour = colour,
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                        },
+                        new OsuSpriteText
+                        {
+                            Text = label,
+                            Font = OsuFont.Style.Caption2,
+                            Colour = colour,
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                        },
+                    },
+                };
             }
 
             protected override void Update()
             {
                 base.Update();
 
-                if (path == null)
-                    return;
-
                 Vector2 size = graphContainer.ChildSize;
 
                 if (size.X <= 0 || size.Y <= 0 || size == lastAppliedSize)
                     return;
 
-                path.ClearVertices();
+                applyPath(path, vertices, size);
+                applyPath(accuracyPath, accuracyVertices, size);
+                lastAppliedSize = size;
+            }
 
-                foreach (var vertex in vertices)
-                    path.AddVertex(vertex * size);
+            private static void applyPath(SmoothPath? target, List<Vector2> points, Vector2 size)
+            {
+                if (target == null)
+                    return;
 
-                Vector2 origin = path.PositionInBoundingBox(new Vector2());
+                target.ClearVertices();
+
+                foreach (var vertex in points)
+                    target.AddVertex(vertex * size);
+
+                Vector2 origin = target.PositionInBoundingBox(new Vector2());
 
                 if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
                     return;
 
-                path.OriginPosition = origin;
-                lastAppliedSize = size;
+                target.OriginPosition = origin;
             }
         }
     }
