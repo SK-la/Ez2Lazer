@@ -100,7 +100,6 @@ namespace osu.Game.EzOsuGame.HUD
 
         private double chartPlayableEndTime;
         private double kpsAnalysisSourceEndTime;
-        private double liveNpsSourceLengthMs;
         private double currentProgress;
         private double lastDisplayDurationMs = -1;
         private double[] npsValues = Array.Empty<double>();
@@ -435,28 +434,23 @@ namespace osu.Game.EzOsuGame.HUD
 
             computationCancellationSource = new CancellationTokenSource();
             var token = computationCancellationSource.Token;
-            liveNpsSourceLengthMs = 0;
-            var lookup = new EzAnalysisLookupCache(working.BeatmapInfo, selectedRuleset, selectedMods);
-            Task<EzAnalysisResult> liveAnalysisTask = Task.Run(() => EzAnalysisComputation.Compute(working, lookup, token), token);
-
-            _ = computeChartAsync(working, selectedRuleset, selectedMods, token, generation, liveAnalysisTask);
+            _ = computeChartAsync(working, selectedRuleset, selectedMods, token, generation);
         }
 
         private async Task computeChartAsync(WorkingBeatmap working,
                                              RulesetInfo selectedRuleset,
                                              IReadOnlyList<Mod> selectedMods,
                                              CancellationToken token,
-                                             int generation,
-                                             Task<EzAnalysisResult> liveAnalysisTask)
+                                             int generation)
         {
-            (IReadOnlyList<EzScrollVelocitySegment> ScrollVelocity, double DomainLength, double PressSourceLength, KpsSeriesData KpsSeries) chartData;
+            (IReadOnlyList<EzScrollVelocitySegment> ScrollVelocity, double DomainLength, double PressSourceLength, IReadOnlyList<double> NpsValues, KpsSeriesData KpsSeries) chartData;
 
             try
             {
                 chartData = await Task.Run(() =>
                 {
                     token.ThrowIfCancellationRequested();
-                    IBeatmap map = EzPlayableBeatmapCache.GetShared(working, selectedRuleset, selectedMods, token);
+                    IBeatmap map = working.GetSharedPlayableBeatmap(selectedRuleset, selectedMods, token);
                     token.ThrowIfCancellationRequested();
 
                     double rate = ModUtils.CalculateRateWithMods(selectedMods);
@@ -482,10 +476,19 @@ namespace osu.Game.EzOsuGame.HUD
                     double domainLength = Math.Max(0, maxEnd) / rate;
                     var scrollVelocity = EzScrollVelocitySeries.Build(map, domainLength, rate, token);
                     token.ThrowIfCancellationRequested();
+                    var pressValues = OptimizedBeatmapCalculator.GetAllDataOptimized(map, onlyKps: true).kpsList;
+
+                    if (Math.Abs(rate - 1.0) > 1e-9)
+                    {
+                        for (int i = 0; i < pressValues.Count; i++)
+                            pressValues[i] *= rate;
+                    }
+
+                    token.ThrowIfCancellationRequested();
                     KpsSeriesData kps = BuildKpsSeries(map, maxEnd, rate, token, includePress: false);
                     token.ThrowIfCancellationRequested();
 
-                    return (scrollVelocity, domainLength, maxStart / rate, kps);
+                    return (scrollVelocity, domainLength, maxStart / rate, pressValues, kps);
                 }, token).ConfigureAwait(false);
 
                 Schedule(() =>
@@ -495,19 +498,22 @@ namespace osu.Game.EzOsuGame.HUD
 
                     KpsCoverageLengthMs = chartData.DomainLength;
                     chartPlayableEndTime = chartData.DomainLength;
-                    liveNpsSourceLengthMs = chartData.PressSourceLength;
                     SetScrollVelocity(chartData.ScrollVelocity, chartData.DomainLength);
-                    setKps(null, 0, 0, chartData.KpsSeries.Release, chartData.KpsSeries.BucketWidthMs,
+                    double pressBucketWidth = chartData.NpsValues.Count > 0 ? chartData.PressSourceLength / chartData.NpsValues.Count : 0;
+                    setKps(chartData.NpsValues, pressBucketWidth, chartData.PressSourceLength,
+                        chartData.KpsSeries.Release, chartData.KpsSeries.BucketWidthMs,
                         chartData.KpsSeries.DurationMs > 0 ? chartData.KpsSeries.DurationMs : chartData.DomainLength, chartData.DomainLength);
+                    npsValues = chartData.NpsValues.ToArray();
+                    kpsAnalysisSourceEndTime = chartData.PressSourceLength;
+                    updateLineGraph();
+                    updateNpsText(getNpsAtProgress(currentProgress));
                 });
             }
             catch (OperationCanceledException)
             {
-                return;
             }
             catch
             {
-                _ = liveAnalysisTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 Schedule(() =>
                 {
                     if (generation != computationGeneration || token.IsCancellationRequested)
@@ -516,27 +522,6 @@ namespace osu.Game.EzOsuGame.HUD
                     KpsCoverageLengthMs = 0;
                     Clear();
                 });
-                return;
-            }
-
-            try
-            {
-                EzAnalysisResult liveAnalysis = await liveAnalysisTask.ConfigureAwait(false);
-                if (token.IsCancellationRequested)
-                    return;
-
-                Schedule(() =>
-                {
-                    if (generation == computationGeneration && !token.IsCancellationRequested)
-                        applyAnalysis(liveAnalysis);
-                });
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch
-            {
-                _ = liveAnalysisTask.Exception;
             }
         }
 
@@ -659,7 +644,6 @@ namespace osu.Game.EzOsuGame.HUD
             svLengthMs = 0;
             updateScrollVelocityVisibility();
             chartPlayableEndTime = 0;
-            liveNpsSourceLengthMs = 0;
             npsValues = Array.Empty<double>();
             kpsAnalysisSourceEndTime = 0;
             lineGraph.SetPoints(Array.Empty<double>());
@@ -738,19 +722,6 @@ namespace osu.Game.EzOsuGame.HUD
 
             displayedNps = rounded;
             npsText.Text = EzHUDStrings.NPS_READOUT.Format(rounded.ToString("#,##0", CultureInfo.InvariantCulture));
-        }
-
-        private void applyAnalysis(EzAnalysisResult result)
-        {
-            npsValues = result.KpsList.ToArray();
-            kpsAnalysisSourceEndTime = liveNpsSourceLengthMs;
-            kpsPressValues = copyKpsValues(npsValues);
-            kpsPressSourceLengthMs = liveNpsSourceLengthMs;
-            kpsPressBucketWidthMs = npsValues.Length > 0 ? liveNpsSourceLengthMs / npsValues.Length : 0;
-            kpsSourceLengthMs = Math.Max(kpsPressSourceLengthMs, kpsReleaseSourceLengthMs);
-            updateLineGraph();
-            updateNpsText(getNpsAtProgress(currentProgress));
-            geometryDirty = true;
         }
 
         private void updateLineGraph()
