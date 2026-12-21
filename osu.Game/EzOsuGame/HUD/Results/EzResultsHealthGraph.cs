@@ -507,15 +507,17 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (size.X <= 0 || size.Y <= 0 || size == lastAppliedSize)
                     return;
 
-                applyPath(path, vertices, size);
-                applyPath(accuracyPath, accuracyVertices, size);
-                lastAppliedSize = size;
+                bool healthApplied = applyPath(path, vertices, size);
+                bool accuracyApplied = applyPath(accuracyPath, accuracyVertices, size);
+
+                if (healthApplied && accuracyApplied)
+                    lastAppliedSize = size;
             }
 
-            private static void applyPath(SmoothPath? target, List<Vector2> points, Vector2 size)
+            private static bool applyPath(SmoothPath? target, List<Vector2> points, Vector2 size)
             {
                 if (target == null)
-                    return;
+                    return true;
 
                 target.ClearVertices();
 
@@ -525,9 +527,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 Vector2 origin = target.PositionInBoundingBox(new Vector2());
 
                 if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
-                    return;
+                    return false;
 
                 target.OriginPosition = origin;
+                return true;
             }
         }
     }
