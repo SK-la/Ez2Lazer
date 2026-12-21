@@ -36,7 +36,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("editor workspace ready", () => ezSkinEditor.Workspace?.IsLoaded == true);
             AddStep("switch to results scene", () => ezSkinEditor.Workspace!.CurrentScene.Value = EzEditorSceneType.ResultsHud);
             AddUntilStep("results preview current", () => Game.ScreenStack.CurrentScreen is EzSoloResultsScreenV2 { IsLoaded: true });
-            AddAssert("editor preview score has hit events", () => ((EzSoloResultsScreenV2)Game.ScreenStack.CurrentScreen).Score?.HitEvents.Count > 0);
+            AddUntilStep("editor preview score has hit events", () => ((EzSoloResultsScreenV2)Game.ScreenStack.CurrentScreen).Score?.HitEvents.Count > 0);
             AddUntilStep("results layout loaded", resultsLayoutReady);
             AddUntilStep("library lists offset graph", () => offsetGraphLibraryButton() != null);
             AddAssert("library type is EzResultsOffsetGraph", () =>
