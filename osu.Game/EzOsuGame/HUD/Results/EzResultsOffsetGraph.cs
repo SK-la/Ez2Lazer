@@ -24,6 +24,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
             Width = 480;
             Height = 220;
             Masking = true;
+            Width = 480;
+            Height = 200;
         }
 
         protected override bool RequiresPlayableBeatmap => true;
@@ -60,9 +62,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override void ShowPreviewFallback()
         {
-            if (CurrentScore.Value.Ruleset.ShortName != "mania")
-                return;
-
             ReplaceContent(createLayoutPreview());
         }
 
