@@ -45,18 +45,21 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         internal void Attach(EzResultsScoreDataLoader loader)
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            this.loader = loader;
+            lock (sync)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                this.loader = loader;
+            }
         }
 
         public Task<EzResultsScoreSnapshot> EnsureAsync(ScoreInfo score, CancellationToken cancellationToken)
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-
             Task<EzResultsScoreSnapshot> task;
 
             lock (sync)
             {
+                ObjectDisposedException.ThrowIf(disposed, this);
+
                 if (loader == null)
                     throw new InvalidOperationException($"{nameof(EzResultsScoreDataCache)} has not been attached.");
 
@@ -105,11 +108,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public void Dispose()
         {
-            if (disposed)
-                return;
+            lock (sync)
+            {
+                if (disposed)
+                    return;
 
-            disposed = true;
-            Cancel();
+                disposed = true;
+                cancelLocked();
+            }
         }
 
         private async Task<EzResultsScoreSnapshot> loadAndStoreAsync(ScoreInfo score, int loadGeneration, CancellationToken cancellationToken)

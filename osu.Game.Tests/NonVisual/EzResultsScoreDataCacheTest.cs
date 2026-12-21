@@ -92,7 +92,7 @@ namespace osu.Game.Tests.NonVisual
             {
             }
 
-            await loader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await waitUntil(() => Volatile.Read(ref loader.HitEventGenerations) >= 2);
             loader.Release.TrySetResult();
 
             var snapshot = await secondLoad.WaitAsync(TimeSpan.FromSeconds(5));
@@ -135,6 +135,19 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(snapshot.HitEvents, Is.Not.Empty);
             Assert.That(cache.CurrentSnapshot, Is.Not.Null);
+        }
+
+        private static async Task waitUntil(Func<bool> condition)
+        {
+            var timeout = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+
+            while (!condition())
+            {
+                if (DateTime.UtcNow > timeout)
+                    Assert.Fail("Timed out waiting for backfill state.");
+
+                await Task.Delay(10);
+            }
         }
 
         private static ScoreInfo createEmptyScore()

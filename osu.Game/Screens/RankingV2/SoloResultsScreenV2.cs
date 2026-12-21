@@ -570,7 +570,7 @@ namespace osu.Game.Screens.RankingV2
 
                     if (!task.IsCompletedSuccessfully)
                     {
-                        if (task.Exception?.GetBaseException() is not OperationCanceledException)
+                        if (!task.IsCanceled && task.Exception?.GetBaseException() is not OperationCanceledException)
                             Logger.Error(task.Exception?.GetBaseException() ?? new InvalidOperationException("Results score backfill failed."), "Failed to backfill results score data.");
 
                         return;

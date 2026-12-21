@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -26,6 +25,7 @@ using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
@@ -347,52 +347,77 @@ namespace osu.Game.Screens.RankingV2.Extended
             var currentScore = score.Value;
             var currentCache = scoreDataCache;
 
-            Task.Run(() => beatmap.Value.GetPlayableBeatmap(currentScore.Ruleset, mods), cancellationToken).ContinueWith(async task =>
-            {
-                var playableBeatmap = task.GetResultSafely();
-
-                if (currentCache != null && currentScore is ScoreInfo scoreInfo && EzResultsScoreDataCache.NeedsBackfill(scoreInfo))
-                {
-                    try
-                    {
-                        var snapshot = await currentCache.EnsureAsync(scoreInfo, cancellationToken).ConfigureAwait(false);
-
-                        Schedule(() =>
-                        {
-                            if (cancellationToken.IsCancellationRequested)
-                                return;
-
-                            EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
-                            presentStatistics(rulesetInstance, score.Value, playableBeatmap);
-                        });
-                    }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Error(ex, "Failed to backfill results score data for ScoreInfoPanel.");
-                        Schedule(() =>
-                        {
-                            if (!cancellationToken.IsCancellationRequested)
-                                presentStatistics(rulesetInstance, score.Value, playableBeatmap);
-                        });
-                    }
-
-                    return;
-                }
-
-                Schedule(() =>
-                {
-                    if (!cancellationToken.IsCancellationRequested)
-                        presentStatistics(rulesetInstance, score.Value, playableBeatmap);
-                });
-            }, cancellationToken, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+            _ = loadStatisticsAsync(rulesetInstance, currentScore, mods, currentCache, cancellationToken);
 
             ScheduleAfterChildren(() =>
             {
                 unifyWidths(basicHitStatisticsFlow);
                 unifyWidths(nonBasicHitStatisticsFlow);
+            });
+        }
+
+        private async Task loadStatisticsAsync(Ruleset rulesetInstance, IScoreInfo currentScore, Mod[] mods, EzResultsScoreDataCache? currentCache, CancellationToken cancellationToken)
+        {
+            IBeatmap playableBeatmap;
+
+            try
+            {
+                playableBeatmap = await Task.Run(() => beatmap.Value.GetPlayableBeatmap(currentScore.Ruleset, mods), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                scheduleStatisticsFallback(rulesetInstance, currentScore, null, cancellationToken);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to load playable beatmap for ScoreInfoPanel.");
+                scheduleStatisticsFallback(rulesetInstance, currentScore, null, cancellationToken);
+                return;
+            }
+
+            if (currentCache != null && currentScore is ScoreInfo scoreInfo && EzResultsScoreDataCache.NeedsBackfill(scoreInfo))
+            {
+                try
+                {
+                    var snapshot = await currentCache.EnsureAsync(scoreInfo, cancellationToken).ConfigureAwait(false);
+
+                    Schedule(() =>
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                            return;
+
+                        EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
+                        presentStatistics(rulesetInstance, score.Value, playableBeatmap);
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "Failed to backfill results score data for ScoreInfoPanel.");
+                    scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+                }
+
+                return;
+            }
+
+            scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+        }
+
+        private void scheduleStatisticsFallback(Ruleset rulesetInstance, IScoreInfo currentScore, IBeatmap? playableBeatmap, CancellationToken cancellationToken)
+        {
+            Schedule(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                if (playableBeatmap != null)
+                    presentStatistics(rulesetInstance, currentScore, playableBeatmap);
+                else
+                    loadingLayer.Hide();
             });
         }
 
