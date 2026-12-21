@@ -5,22 +5,32 @@ using System.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Statistics;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
     /// <summary>
-    /// Pure judgement-offset scatter for Ez results HUD layouts.
+    /// Judgement-offset scatter for Ez results HUD layouts, including window lines, labels and points.
     /// </summary>
     public partial class EzResultsOffsetGraph : EzResultsAnalysisComponent
     {
+        public EzResultsOffsetGraph()
+        {
+            Width = 480;
+            Height = 220;
+            Masking = true;
+        }
+
         protected override bool RequiresPlayableBeatmap => true;
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
-            if (snapshot.HitEvents.Count == 0 || snapshot.PlayableBeatmap == null)
+            if (snapshot.HitEvents.Count == 0)
             {
                 ClearInternal(true);
                 ShowUnavailable();
@@ -28,19 +38,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             var graphItem = snapshot.Statistics.FirstOrDefault(item => item.Name.ToString() == "Space Graph");
-            var graph = graphItem?.CreateContent() as EzScoreGraphBase;
+            var graph = graphItem?.CreateContent() as EzScoreGraphBase
+                        ?? new EzResultsHitEventOffsetGraph(scoreForGraph(snapshot), beatmapForGraph(snapshot), hitWindowsForGraph(snapshot));
 
-            if (graph == null)
-            {
-                ClearInternal(true);
-                ShowUnavailable();
-                return;
-            }
-
-            graph.RelativeSizeAxes = Axes.Both;
+            fillHost(graph);
             graph.ShowText = false;
             graph.ShowHealthGraph = false;
-            graph.ShowBoundaryLabels = false;
+            graph.ShowBoundaryLabels = true;
+            graph.AllowStoredHitEventsFallback = true;
             LoadComponentAsync(graph, loaded =>
             {
                 if (IsDisposed || !IsCurrentLoad(generation))
@@ -59,6 +64,53 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
 
             ReplaceContent(createLayoutPreview());
+        }
+
+        private static void fillHost(Drawable graph)
+        {
+            graph.RelativeSizeAxes = Axes.Both;
+            graph.Width = 1;
+            graph.Height = 1;
+        }
+
+        private static ScoreInfo scoreForGraph(EzResultsScoreSnapshot snapshot)
+        {
+            if (snapshot.Score.HitEvents.Count > 0)
+                return snapshot.Score;
+
+            var clone = snapshot.Score.DeepClone();
+            clone.HitEvents = snapshot.HitEvents.ToList();
+            return clone;
+        }
+
+        private static IBeatmap beatmapForGraph(EzResultsScoreSnapshot snapshot)
+        {
+            if (snapshot.PlayableBeatmap != null)
+                return snapshot.PlayableBeatmap;
+
+            return new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    Difficulty = snapshot.Score.BeatmapInfo?.Difficulty?.Clone() ?? new BeatmapDifficulty(),
+                    Ruleset = snapshot.Score.Ruleset,
+                },
+            };
+        }
+
+        private static HitWindows hitWindowsForGraph(EzResultsScoreSnapshot snapshot)
+        {
+            var windows = snapshot.HitEvents.Select(hitEvent => hitEvent.HitObject.HitWindows)
+                                  .FirstOrDefault(candidate => candidate != null && candidate != HitWindows.Empty && candidate.WindowFor(HitResult.Miss) > 0);
+
+            if (windows != null)
+                return windows;
+
+            var fallback = new DefaultHitWindows();
+            fallback.SetDifficulty(snapshot.PlayableBeatmap?.Difficulty.OverallDifficulty
+                                   ?? snapshot.Score.BeatmapInfo?.Difficulty?.OverallDifficulty
+                                   ?? 5);
+            return fallback;
         }
 
         private static Container createLayoutPreview()
@@ -109,6 +161,17 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     }),
                 ],
             };
+        }
+
+        private partial class EzResultsHitEventOffsetGraph : EzScoreGraphBase
+        {
+            public EzResultsHitEventOffsetGraph(ScoreInfo score, IBeatmap beatmap, HitWindows hitWindows)
+                : base(score, beatmap, hitWindows)
+            {
+                ShowText = false;
+                ShowHealthGraph = false;
+                ShowBoundaryLabels = true;
+            }
         }
     }
 }

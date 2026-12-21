@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -8,10 +9,10 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
-using osu.Framework.Layout;
 using osu.Framework.Utils;
 using osu.Game.Graphics;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 using osuTK;
 
 namespace osu.Game.EzOsuGame.HUD.Results
@@ -29,21 +30,25 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override bool RequiresPlayableBeatmap => false;
 
+        protected override bool CanLoadFromScore(ScoreInfo scoreInfo)
+            => scoreInfo.HitEvents.Count > 0 || scoreInfo.HealthGraph.Count > 0;
+
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {
             if (!IsCurrentLoad(generation))
                 return;
 
             var series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+            var cleaned = HealthCurve.Sanitise(series);
 
-            if (series.Count == 0)
+            if (cleaned.Count == 0)
             {
                 ClearInternal(true);
                 ShowUnavailable();
                 return;
             }
 
-            ReplaceContent(new HealthCurve(series)
+            ReplaceContent(new HealthCurve(cleaned)
             {
                 RelativeSizeAxes = Axes.Both,
             });
@@ -51,7 +56,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(new HealthCurve(EzResultsHealthSeries.CreatePreview())
+            ReplaceContent(new HealthCurve(HealthCurve.Sanitise(EzResultsHealthSeries.CreatePreview()))
             {
                 RelativeSizeAxes = Axes.Both,
             });
@@ -61,14 +66,31 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             private readonly IReadOnlyList<HealthValue> series;
             private readonly List<Vector2> vertices = [];
-            private readonly LayoutValue pathCached = new LayoutValue(Invalidation.DrawSize);
             private SmoothPath path = null!;
             private Container graphContainer = null!;
+            private Vector2 lastAppliedSize;
 
             public HealthCurve(IReadOnlyList<HealthValue> series)
             {
                 this.series = series;
-                AddLayout(pathCached);
+            }
+
+            public static IReadOnlyList<HealthValue> Sanitise(IReadOnlyList<HealthValue> source)
+            {
+                if (source.Count == 0)
+                    return Array.Empty<HealthValue>();
+
+                var cleaned = new List<HealthValue>(source.Count);
+
+                foreach (var point in source)
+                {
+                    if (!double.IsFinite(point.Time) || !double.IsFinite(point.Health))
+                        continue;
+
+                    cleaned.Add(new HealthValue(point.Time, Math.Clamp(point.Health, 0, 1)));
+                }
+
+                return cleaned;
             }
 
             [BackgroundDependencyLoader]
@@ -77,6 +99,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 InternalChild = graphContainer = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Vertical = 5 },
                 };
 
                 if (series.Count == 0)
@@ -84,7 +107,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 double minTime = series.Min(v => v.Time);
                 double maxTime = series.Max(v => v.Time);
-                double timeRange = maxTime - minTime;
+                double timeRange = Math.Max(maxTime - minTime, 1);
                 double minHealth = series.Min(v => v.Health);
                 double maxHealth = series.Max(v => v.Health);
 
@@ -99,7 +122,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 foreach (var point in series)
                 {
-                    float x = timeRange > 0 ? (float)((point.Time - minTime) / timeRange) : 0;
+                    float x = (float)((point.Time - minTime) / timeRange);
                     vertices.Add(new Vector2(x, 1 - (float)point.Health));
                 }
             }
@@ -108,16 +131,26 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 base.Update();
 
-                if (path == null || pathCached.IsValid)
+                if (path == null)
+                    return;
+
+                Vector2 size = graphContainer.ChildSize;
+
+                if (size.X <= 0 || size.Y <= 0 || size == lastAppliedSize)
                     return;
 
                 path.ClearVertices();
 
                 foreach (var vertex in vertices)
-                    path.AddVertex(vertex * graphContainer.ChildSize);
+                    path.AddVertex(vertex * size);
 
-                path.OriginPosition = path.PositionInBoundingBox(new Vector2());
-                pathCached.Validate();
+                Vector2 origin = path.PositionInBoundingBox(new Vector2());
+
+                if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+                    return;
+
+                path.OriginPosition = origin;
+                lastAppliedSize = size;
             }
         }
     }

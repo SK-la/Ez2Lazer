@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Mods;
@@ -160,8 +161,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Error(ex, $"Failed to load playable beatmap for results score {score.ID}.");
                 return null;
             }
         }
@@ -184,8 +186,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Error(ex, $"Failed to generate hit events for results score {score.ID}.");
                 return null;
             }
         }

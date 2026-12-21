@@ -383,15 +383,17 @@ namespace osu.Game.EzOsuGame.Edit
 
         private ScoreInfo createEditorPreviewScore()
         {
-            var selectedMods = mods.Value.ToArray();
-            var playableBeatmap = beatmap.Value.GetPlayableBeatmap(ruleset.Value, selectedMods);
-            var scoreProcessor = ruleset.Value.CreateInstance().CreateScoreProcessor();
+            WorkingBeatmap workingBeatmap = resolveEditorPreviewBeatmap();
+            RulesetInfo previewRuleset = Workspace?.PreviewState.Ruleset.Value ?? ruleset.Value;
+            var selectedMods = filterModsForRuleset(previewRuleset, mods.Value);
+            var playableBeatmap = workingBeatmap.GetPlayableBeatmap(previewRuleset, selectedMods);
+            var scoreProcessor = previewRuleset.CreateInstance().CreateScoreProcessor();
 
             scoreProcessor.Mods.Value = selectedMods;
             scoreProcessor.ApplyBeatmap(playableBeatmap);
 
             var maximumStatistics = new Dictionary<HitResult, int>(scoreProcessor.MaximumStatistics);
-            var score = new ScoreInfo(beatmap.Value.BeatmapInfo, ruleset.Value)
+            var score = new ScoreInfo(workingBeatmap.BeatmapInfo, previewRuleset)
             {
                 User = api.LocalUser.Value,
                 TotalScore = scoreProcessor.MaximumTotalScore,
@@ -408,6 +410,86 @@ namespace osu.Game.EzOsuGame.Edit
             };
 
             return score;
+        }
+
+        private WorkingBeatmap resolveEditorPreviewBeatmap()
+        {
+            WorkingBeatmap workingBeatmap = resolveWorkingBeatmap(Workspace?.PreviewState.PreviewBeatmap.Value)
+                                            ?? resolveWorkingBeatmap(beatmap.Value)
+                                            ?? resolveDefaultWorkingBeatmap();
+
+            if (workingBeatmap.Beatmap.HitObjects.Count > 0)
+                return workingBeatmap;
+
+            if (!isDummyBeatmap(workingBeatmap))
+            {
+                WorkingBeatmap reloaded = beatmaps.GetWorkingBeatmap(workingBeatmap.BeatmapInfo, true);
+
+                if (reloaded.Beatmap.HitObjects.Count > 0)
+                    return reloaded;
+            }
+
+            WorkingBeatmap? fallback = resolveWorkingBeatmap(beatmap.Value);
+
+            if (fallback != null && fallback.Beatmap.HitObjects.Count > 0)
+                return fallback;
+
+            fallback = resolveWorkingBeatmap(Workspace?.PreviewState.PreviewBeatmap.Value);
+
+            if (fallback != null && fallback.Beatmap.HitObjects.Count > 0)
+                return fallback;
+
+            return workingBeatmap;
+        }
+
+        private WorkingBeatmap? resolveWorkingBeatmap(IWorkingBeatmap? candidate)
+        {
+            if (candidate == null)
+                return null;
+
+            if (candidate is WorkingBeatmap workingBeatmap)
+                return workingBeatmap;
+
+            if (candidate.BeatmapInfo is BeatmapInfo concreteInfo)
+                return beatmaps.GetWorkingBeatmap(concreteInfo);
+
+            return null;
+        }
+
+        private WorkingBeatmap resolveDefaultWorkingBeatmap()
+        {
+            if (beatmaps.DefaultBeatmap is WorkingBeatmap defaultBeatmap)
+                return defaultBeatmap;
+
+            if (beatmaps.DefaultBeatmap.BeatmapInfo is BeatmapInfo concreteInfo)
+                return beatmaps.GetWorkingBeatmap(concreteInfo);
+
+            if (beatmap.Value.BeatmapInfo is BeatmapInfo globalInfo)
+                return beatmaps.GetWorkingBeatmap(globalInfo);
+
+            throw new InvalidOperationException("No concrete preview beatmap available.");
+        }
+
+        private bool isDummyBeatmap(WorkingBeatmap workingBeatmap)
+            => beatmaps.DefaultBeatmap.BeatmapInfo is BeatmapInfo defaultInfo
+               && workingBeatmap.BeatmapInfo.Equals(defaultInfo);
+
+        private static Mod[] filterModsForRuleset(RulesetInfo previewRuleset, IReadOnlyList<Mod> sourceMods)
+        {
+            var rulesetInstance = previewRuleset.CreateInstance();
+            var converted = sourceMods.Select(mod =>
+                                      {
+                                          var convertedMod = rulesetInstance.CreateModFromAcronym(mod.Acronym);
+                                          convertedMod?.CopyCommonSettingsFrom(mod);
+                                          return convertedMod;
+                                      })
+                                      .OfType<Mod>()
+                                      .ToList();
+
+            if (!ModUtils.CheckValidForGameplay(converted, out var invalid))
+                converted.RemoveAll(invalid.Contains);
+
+            return converted.ToArray();
         }
 
         private static List<HitEvent> createPerfectHitEvents(IBeatmap beatmap)

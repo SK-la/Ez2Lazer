@@ -2,23 +2,25 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Lines;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.HUD.Results;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
 using osuTK;
-using osuTK.Graphics;
 
 namespace osu.Game.Tests.Visual.RankingV2
 {
@@ -30,6 +32,24 @@ namespace osu.Game.Tests.Visual.RankingV2
         [Cached]
         private readonly EzResultsV2PreviewState previewState = new EzResultsV2PreviewState();
 
+        [Cached]
+        private readonly EzResultsScoreDataCache scoreDataCache = new EzResultsScoreDataCache();
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private ScoreManager scoreManager { get; set; } = null!;
+
+        [Resolved]
+        private IEzReplaySession replaySession { get; set; } = null!;
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            scoreDataCache.Attach(beatmaps, scoreManager, replaySession);
+        }
+
         [Test]
         public void TestRealScoreShowsOffsetGraphOnly()
         {
@@ -37,18 +57,77 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
             AddStep("set mania score", () => score.Value = createManiaScore());
-            AddStep("create offset graph", () => Child = graph = new EzResultsOffsetGraph
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("offset graph loaded", () => graph.ChildrenOfType<EzScoreGraphBase>().Any());
+            AddUntilStep("mania scatter ready", () => graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("graph keeps labels without mixed table or health", () => graph.ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && g.ShowBoundaryLabels));
+            AddAssert("no mixed statistics table", () => !graph.ChildrenOfType<SimpleStatisticTable>().Any());
+            AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
+            AddAssert("inner graph fills host", () => innerGraphFillsHost(graph));
+            AddAssert("mania judgement lines stay inside host", () => judgementLinesInside(graph));
+            AddAssert("mania boundary labels stay inside host", () => boundaryLabelsInside(graph));
+            AddAssert("mania scatter stays inside host", () => scatterVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestOsuScoreShowsFallbackScatterInsideHost()
+        {
+            EzResultsOffsetGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set osu score", () => score.Value = createOsuScore());
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("osu fallback drawn", () => graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("osu inner graph fills host", () => innerGraphFillsHost(graph));
+            AddAssert("osu judgement lines stay inside host", () => judgementLinesInside(graph));
+            AddAssert("osu boundary labels stay inside host", () => boundaryLabelsInside(graph));
+            AddAssert("osu scatter stays inside host", () => scatterVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestUnsizedOffsetGraphKeepsDefaultHostSize()
+        {
+            EzResultsOffsetGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set osu score", () => score.Value = createOsuScore());
+            AddStep("create unsized offset graph", () => Child = graph = new EzResultsOffsetGraph
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                Size = new Vector2(480, 220),
             });
-            AddUntilStep("offset graph loaded", () => graph.ChildrenOfType<EzScoreGraphBase>().Any());
-            AddUntilStep("offset graph drawn", () => graph.ChildrenOfType<Path>().Any());
-            AddAssert("graph only flags", () => graph.ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && !g.ShowBoundaryLabels));
-            AddAssert("no mixed text", () => !hasMixedText(graph));
-            AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
-            AddAssert("no red path", () => !graph.ChildrenOfType<Path>().Any(isRedPath));
+            AddUntilStep("unsized graph loaded", () => graph.IsLoaded && graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("default host size is usable", () => graph.DrawSize.X >= 200 && graph.DrawSize.Y >= 100);
+            AddAssert("unsized inner graph fills host", () => innerGraphFillsHost(graph));
+            AddAssert("unsized judgement lines stay inside host", () => judgementLinesInside(graph));
+            AddAssert("unsized boundary labels stay inside host", () => boundaryLabelsInside(graph));
+            AddAssert("unsized scatter stays inside host", () => scatterVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestBackfilledHitEventsShowOffsetGraph()
+        {
+            EzResultsOffsetGraph graph = null!;
+            ScoreInfo liveScore = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set empty mania score", () =>
+            {
+                liveScore = createManiaScore();
+                liveScore.HitEvents.Clear();
+                score.Value = liveScore;
+            });
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("empty score leaves offset graph unloaded", () => graph.IsLoaded && !graph.ChildrenOfType<EzScoreGraphBase>().Any());
+            AddStep("backfill live score in place", () =>
+            {
+                liveScore.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
+                scoreDataCache.NotifyBackfilled();
+            });
+            AddUntilStep("backfilled scatter ready", () => graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("backfilled judgement lines stay inside host", () => judgementLinesInside(graph));
+            AddAssert("backfilled boundary labels stay inside host", () => boundaryLabelsInside(graph));
+            AddAssert("backfilled scatter stays inside host", () => scatterVisibleInside(graph));
         }
 
         [Test]
@@ -65,16 +144,10 @@ namespace osu.Game.Tests.Visual.RankingV2
                 empty.HitEvents.Clear();
                 score.Value = empty;
             });
-            AddStep("create offset graph", () => Child = graph = new EzResultsOffsetGraph
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Size = new Vector2(480, 220),
-            });
-            AddUntilStep("preview scatter loaded", () => graph.ChildrenOfType<Box>().Count() >= 5);
-            AddAssert("no mixed text", () => !hasMixedText(graph));
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("preview scatter loaded", () => graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() >= 5);
+            AddAssert("no mixed statistics table", () => !graph.ChildrenOfType<SimpleStatisticTable>().Any());
             AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
-            AddAssert("no red preview line", () => !graph.ChildrenOfType<Box>().Any(isRedBox) && !graph.ChildrenOfType<Path>().Any(isRedPath));
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
@@ -94,29 +167,123 @@ namespace osu.Game.Tests.Visual.RankingV2
                 spaceGraph.Size = new Vector2(640, 280);
             });
             AddUntilStep("v1 graph drawn", () => spaceGraph.ChildrenOfType<Path>().Any());
-            AddAssert("v1 keeps mixed defaults", () => spaceGraph.ShowText && spaceGraph.ShowHealthGraph && spaceGraph.ShowBoundaryLabels);
-            AddUntilStep("v1 still shows text", () => hasMixedText(spaceGraph));
+            AddAssert("v1 keeps mixed defaults", () => spaceGraph.ShowText && spaceGraph.ShowHealthGraph && spaceGraph.ShowBoundaryLabels && !spaceGraph.AllowStoredHitEventsFallback);
+            AddUntilStep("v1 still shows text", () => spaceGraph.ChildrenOfType<SpriteText>().Any() || spaceGraph.ChildrenOfType<SimpleStatisticTable>().Any());
         }
+
+        private static EzResultsOffsetGraph createGraph() => new EzResultsOffsetGraph
+        {
+            Anchor = Anchor.Centre,
+            Origin = Anchor.Centre,
+            Size = new Vector2(480, 220),
+        };
 
         private ScoreInfo createManiaScore()
         {
-            var created = TestResources.CreateTestScoreInfo(new ManiaRuleset().RulesetInfo);
+            var ruleset = new ManiaRuleset();
+            var created = TestResources.CreateTestScoreInfo(ruleset.RulesetInfo);
             created.BeatmapInfo = Beatmap.Value.BeatmapInfo;
-            created.Ruleset = created.BeatmapInfo.Ruleset.OnlineID == 3 ? created.BeatmapInfo.Ruleset : new ManiaRuleset().RulesetInfo;
+            created.Ruleset = ruleset.RulesetInfo;
             created.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
             return created;
         }
 
-        private static bool hasMixedText(Drawable drawable)
-            => drawable.ChildrenOfType<SpriteText>().Any() || drawable.ChildrenOfType<SimpleStatisticTable>().Any();
+        private ScoreInfo createOsuScore()
+        {
+            var created = TestResources.CreateTestScoreInfo(new OsuRuleset().RulesetInfo);
+            created.BeatmapInfo = Beatmap.Value.BeatmapInfo;
+            created.Ruleset = created.BeatmapInfo.Ruleset;
+            created.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
+            return created;
+        }
 
-        private static bool isRedPath(Path path)
-            => isRedDominant(path.Colour.AverageColour);
+        internal static bool innerGraphFillsHost(EzResultsOffsetGraph graph)
+        {
+            var inner = graph.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
+            return inner != null
+                   && inner.DrawWidth > 0
+                   && inner.DrawHeight > 0
+                   && inner.DrawHeight <= graph.DrawHeight + 1
+                   && inner.DrawWidth <= graph.DrawWidth + 1;
+        }
 
-        private static bool isRedBox(Box box)
-            => isRedDominant(box.Colour.AverageColour);
+        internal static bool judgementLinesInside(EzResultsOffsetGraph graph)
+        {
+            var host = graph.ScreenSpaceDrawQuad.AABBFloat;
+            var paths = graph.ChildrenOfType<Path>().Where(path => path.Vertices.Count > 0).ToArray();
 
-        private static bool isRedDominant(Color4 colour)
-            => colour.R > 0.6f && colour.G < 0.4f && colour.B < 0.4f;
+            if (paths.Length == 0)
+                return false;
+
+            return paths.All(path => quadInside(host, path.ScreenSpaceDrawQuad.AABBFloat) && pathVerticesInside(host, path));
+        }
+
+        internal static bool boundaryLabelsInside(EzResultsOffsetGraph graph)
+        {
+            var host = graph.ScreenSpaceDrawQuad.AABBFloat;
+            var labels = graph.ChildrenOfType<SpriteText>()
+                              .Where(text => text.Text.ToString().Contains('+', System.StringComparison.Ordinal)
+                                             || text.Text.ToString().Contains('-', System.StringComparison.Ordinal))
+                              .ToArray();
+
+            if (labels.Length == 0)
+                return false;
+
+            return labels.All(label => label.Alpha > 0 && quadInside(host, label.ScreenSpaceDrawQuad.AABBFloat));
+        }
+
+        internal static bool scatterVisibleInside(EzResultsOffsetGraph graph)
+        {
+            var host = graph.ScreenSpaceDrawQuad.AABBFloat;
+            var points = graph.ChildrenOfType<GirdPoints>().ToArray();
+
+            if (points.Length == 0)
+                return false;
+
+            return points.All(point => scatterVerticesInside(host, point));
+        }
+
+        private static bool pathVerticesInside(Framework.Graphics.Primitives.RectangleF host, Path path)
+        {
+            foreach (var vertex in path.Vertices)
+            {
+                var screen = path.ToScreenSpace(vertex);
+
+                if (screen.X < host.Left - 2 || screen.X > host.Right + 2 || screen.Y < host.Top - 2 || screen.Y > host.Bottom + 2)
+                    return false;
+            }
+
+            return path.Vertices.Count > 0;
+        }
+
+        private static bool scatterVerticesInside(Framework.Graphics.Primitives.RectangleF host, GirdPoints gird)
+        {
+            var field = typeof(GirdPoints).GetField("points", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            if (field?.GetValue(gird) is not System.Collections.IList list || list.Count == 0)
+                return false;
+
+            foreach (object? item in list)
+            {
+                if (item == null)
+                    return false;
+
+                var pos = (Vector2)item.GetType().GetField("Item1")!.GetValue(item)!;
+                var screen = gird.ToScreenSpace(pos);
+
+                if (screen.X < host.Left - 2 || screen.X > host.Right + 2 || screen.Y < host.Top - 2 || screen.Y > host.Bottom + 2)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool quadInside(Framework.Graphics.Primitives.RectangleF host, Framework.Graphics.Primitives.RectangleF drawn)
+            => drawn.Width > 0
+               && drawn.Height > 0
+               && drawn.Left >= host.Left - 2
+               && drawn.Right <= host.Right + 2
+               && drawn.Top >= host.Top - 2
+               && drawn.Bottom <= host.Bottom + 2;
     }
 }

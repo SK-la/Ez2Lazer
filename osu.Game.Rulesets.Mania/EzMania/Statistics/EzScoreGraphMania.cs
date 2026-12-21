@@ -125,6 +125,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             if (ReplaySessionScore?.ScoreInfo.HitEvents is { } sessionEvents)
                 return filterForCurrentJudgeMode(sessionEvents);
 
+            if (AllowStoredHitEventsFallback)
+                return filterForCurrentJudgeMode(getEffectiveOriginalHitEvents());
+
             return Array.Empty<HitEvent>();
         }
 

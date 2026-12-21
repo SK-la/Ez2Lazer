@@ -1,20 +1,22 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Game.Configuration;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -22,6 +24,8 @@ using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
@@ -59,6 +63,9 @@ namespace osu.Game.Screens.RankingV2.Extended
 
         [Resolved]
         private IBindable<IScoreInfo> score { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsScoreDataCache? scoreDataCache { get; set; }
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -336,59 +343,130 @@ namespace osu.Game.Screens.RankingV2.Extended
 
             loadCancellation?.Cancel();
             loadCancellation = new CancellationTokenSource();
-            Task.Run(() => beatmap.Value.GetPlayableBeatmap(score.Value.Ruleset, mods), loadCancellation.Token).ContinueWith(task => Schedule(() =>
-            {
-                var playableBeatmap = task.GetResultSafely();
-                var rulesetContent = rulesetInstance.CreateStatisticsForResults(score.Value, playableBeatmap);
+            var cancellationToken = loadCancellation.Token;
+            var currentScore = score.Value;
+            var currentCache = scoreDataCache;
 
-                int loadsCompleted = 0;
-
-                var leftStatistics = rulesetContent.LeftColumn.Invoke().ToArray();
-                var rightStatistics = rulesetContent.RightColumn.Invoke().ToArray();
-
-                if (leftStatistics.Length > 0)
-                {
-                    LoadComponentsAsync(leftStatistics, loaded =>
-                    {
-                        leftStatisticsColumn.RemoveAll(r => r is not GlobalStatisticsUpdatePanel, true);
-                        leftStatisticsColumn.AddRange(loaded);
-                        completeLoad();
-                    });
-                }
-                else
-                {
-                    leftStatisticsColumn.RemoveAll(r => r is not GlobalStatisticsUpdatePanel, true);
-                    completeLoad();
-                }
-
-                if (rightStatistics.Length > 0)
-                {
-                    LoadComponentsAsync(rightStatistics, loaded =>
-                    {
-                        rightStatisticsColumn.Clear();
-                        rightStatisticsColumn.AddRange(loaded);
-                        completeLoad();
-                    });
-                }
-                else
-                {
-                    rightStatisticsColumn.Clear();
-                    completeLoad();
-                }
-
-                void completeLoad()
-                {
-                    // ReSharper disable once AccessToModifiedClosure
-                    if (Interlocked.Increment(ref loadsCompleted) == 2)
-                        loadingLayer.Hide();
-                }
-            }), TaskContinuationOptions.OnlyOnRanToCompletion);
+            _ = loadStatisticsAsync(rulesetInstance, currentScore, mods, currentCache, cancellationToken);
 
             ScheduleAfterChildren(() =>
             {
                 unifyWidths(basicHitStatisticsFlow);
                 unifyWidths(nonBasicHitStatisticsFlow);
             });
+        }
+
+        private async Task loadStatisticsAsync(Ruleset rulesetInstance, IScoreInfo currentScore, Mod[] mods, EzResultsScoreDataCache? currentCache, CancellationToken cancellationToken)
+        {
+            IBeatmap playableBeatmap;
+
+            try
+            {
+                playableBeatmap = await Task.Run(() => beatmap.Value.GetPlayableBeatmap(currentScore.Ruleset, mods), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                scheduleStatisticsFallback(rulesetInstance, currentScore, null, cancellationToken);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to load playable beatmap for ScoreInfoPanel.");
+                scheduleStatisticsFallback(rulesetInstance, currentScore, null, cancellationToken);
+                return;
+            }
+
+            if (currentCache != null && currentScore is ScoreInfo scoreInfo && EzResultsScoreDataCache.NeedsBackfill(scoreInfo))
+            {
+                try
+                {
+                    var snapshot = await currentCache.EnsureAsync(scoreInfo, cancellationToken).ConfigureAwait(false);
+
+                    Schedule(() =>
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                            return;
+
+                        EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
+                        currentCache.NotifyBackfilled();
+                        presentStatistics(rulesetInstance, score.Value, playableBeatmap);
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "Failed to backfill results score data for ScoreInfoPanel.");
+                    scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+                }
+
+                return;
+            }
+
+            scheduleStatisticsFallback(rulesetInstance, currentScore, playableBeatmap, cancellationToken);
+        }
+
+        private void scheduleStatisticsFallback(Ruleset rulesetInstance, IScoreInfo currentScore, IBeatmap? playableBeatmap, CancellationToken cancellationToken)
+        {
+            Schedule(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                if (playableBeatmap != null)
+                    presentStatistics(rulesetInstance, currentScore, playableBeatmap);
+                else
+                    loadingLayer.Hide();
+            });
+        }
+
+        private void presentStatistics(Ruleset rulesetInstance, IScoreInfo currentScore, IBeatmap playableBeatmap)
+        {
+            var rulesetContent = rulesetInstance.CreateStatisticsForResults(currentScore, playableBeatmap);
+
+            int loadsCompleted = 0;
+
+            var leftStatistics = rulesetContent.LeftColumn.Invoke().ToArray();
+            var rightStatistics = rulesetContent.RightColumn.Invoke().ToArray();
+
+            if (leftStatistics.Length > 0)
+            {
+                LoadComponentsAsync(leftStatistics, loaded =>
+                {
+                    leftStatisticsColumn.RemoveAll(r => r is not GlobalStatisticsUpdatePanel, true);
+                    leftStatisticsColumn.AddRange(loaded);
+                    completeLoad();
+                });
+            }
+            else
+            {
+                leftStatisticsColumn.RemoveAll(r => r is not GlobalStatisticsUpdatePanel, true);
+                completeLoad();
+            }
+
+            if (rightStatistics.Length > 0)
+            {
+                LoadComponentsAsync(rightStatistics, loaded =>
+                {
+                    rightStatisticsColumn.Clear();
+                    rightStatisticsColumn.AddRange(loaded);
+                    completeLoad();
+                });
+            }
+            else
+            {
+                rightStatisticsColumn.Clear();
+                completeLoad();
+            }
+
+            void completeLoad()
+            {
+                // ReSharper disable once AccessToModifiedClosure
+                if (Interlocked.Increment(ref loadsCompleted) == 2)
+                    loadingLayer.Hide();
+            }
         }
 
         private void unifyWidths(FillFlowContainer<StatisticValue> flow)
