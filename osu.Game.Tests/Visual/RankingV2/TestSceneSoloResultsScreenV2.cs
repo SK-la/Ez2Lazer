@@ -153,11 +153,23 @@ namespace osu.Game.Tests.Visual.RankingV2
                 var viewportQuad = ScalingContainer.ScreenSpaceDrawQuad.AABBFloat;
                 const float tolerance = 0.5f;
 
+                var footerQuad = ScreenFooter.ScreenSpaceDrawQuad.AABBFloat;
+
                 return Math.Abs(leftQuad.Top - backQuad.Top) <= tolerance
                        && Math.Abs(leftQuad.Bottom - backQuad.Bottom) <= tolerance
                        && Math.Abs(leftQuad.Height - backQuad.Height) <= tolerance
+                       && Math.Abs(leftQuad.Top - footerQuad.Top) <= tolerance
+                       && Math.Abs(leftQuad.Bottom - footerQuad.Bottom) <= tolerance
+                       && Math.Abs(backQuad.Top - footerQuad.Top) <= tolerance
+                       && Math.Abs(backQuad.Bottom - footerQuad.Bottom) <= tolerance
                        && leftQuad.Bottom <= viewportQuad.Bottom + tolerance
                        && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
+            });
+            AddAssert("argon results footer matches footer bar height", () =>
+            {
+                var argonFooter = ezResults.ChildrenOfType<ArgonResultsFooter>().FirstOrDefault(footer => footer.Parent == ezResults);
+                return argonFooter?.IsLoaded == true
+                       && Precision.AlmostEquals(argonFooter.DrawHeight, ScreenFooter.HEIGHT);
             });
             AddAssert("background dim covers results and footer strip", () =>
             {
@@ -238,11 +250,15 @@ namespace osu.Game.Tests.Visual.RankingV2
                 var viewportQuad = ScalingContainer.ScreenSpaceDrawQuad.AABBFloat;
                 const float tolerance = 0.5f;
 
-                return Precision.AlmostEquals(button.DrawHeight, ScreenFooterButton.HEIGHT)
+                var footerQuad = ScreenFooter.ScreenSpaceDrawQuad.AABBFloat;
+
+                return Precision.AlmostEquals(button.DrawHeight, ScreenFooter.HEIGHT)
                        && button.Shear == Vector2.Zero
                        && Math.Abs(watchQuad.Top - backQuad.Top) <= tolerance
                        && Math.Abs(watchQuad.Bottom - backQuad.Bottom) <= tolerance
                        && Math.Abs(watchQuad.Height - backQuad.Height) <= tolerance
+                       && Math.Abs(watchQuad.Top - footerQuad.Top) <= tolerance
+                       && Math.Abs(watchQuad.Bottom - footerQuad.Bottom) <= tolerance
                        && watchQuad.Top + tolerance >= viewportQuad.Top
                        && watchQuad.Bottom <= viewportQuad.Bottom + tolerance
                        && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
