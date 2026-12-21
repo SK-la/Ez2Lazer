@@ -177,8 +177,10 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("page 2 can scroll to its bottom", () =>
             {
                 var scroll = resultsScroll()!;
-                return scroll.IsScrolledToEnd()
-                       || System.Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2;
+                return scroll.Current > 0
+                       && scroll.ScrollContent.DrawHeight > scroll.DrawHeight + tolerance
+                       && (scroll.IsScrolledToEnd()
+                           || System.Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2);
             });
         }
 
