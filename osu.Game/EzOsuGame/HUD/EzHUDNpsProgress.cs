@@ -62,7 +62,7 @@ namespace osu.Game.EzOsuGame.HUD
         private const float sv_gutter = 14f;
         private const float plot_inset = 1f;
         private const float sv_line_thickness = 1.5f;
-        private const float sv_vertical_alpha = 0.35f;
+        private const float sv_vertical_opacity = 0.20f;
         private const int bar_gap_pixels = 1;
         private const int target_bar_pitch = 4;
         private const int max_bar_count = 256;
@@ -109,6 +109,9 @@ namespace osu.Game.EzOsuGame.HUD
 
         private readonly PlotLayer plot;
         private readonly EzDisplayKpsGraph lineGraph;
+        private readonly ScrollVelocityLayer svLayer;
+        private readonly BufferedContainer svVerticalBuffer;
+        private readonly VerticalScrollVelocityLayer svVerticalLines;
         private readonly SeekLayer seekLayer;
         private readonly Box progressFill;
         private readonly Box playhead;
@@ -156,7 +159,8 @@ namespace osu.Game.EzOsuGame.HUD
 
         private bool geometryDirty = true;
 
-        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_GRAPH_TYPE_LABEL), nameof(EzHUDStrings.NPS_GRAPH_TYPE_DESCRIPTION), SettingControlType = typeof(SettingsEnumDropdown<EzNpsGraphType>))]
+        [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_GRAPH_TYPE_LABEL), nameof(EzHUDStrings.NPS_GRAPH_TYPE_DESCRIPTION),
+            SettingControlType = typeof(SettingsEnumDropdown<EzNpsGraphType>))]
         public Bindable<EzNpsGraphType> GraphType { get; } = new Bindable<EzNpsGraphType>(EzNpsGraphType.Bars);
 
         [SettingSource(typeof(EzHUDStrings), nameof(EzHUDStrings.NPS_SHOW_LABELS_LABEL), nameof(EzHUDStrings.NPS_SHOW_LABELS_DESCRIPTION))]
@@ -250,6 +254,36 @@ namespace osu.Game.EzOsuGame.HUD
                 Position = new Vector2(kps_gutter, plot_top),
             };
 
+            svLayer = new ScrollVelocityLayer
+            {
+                Name = "SV overlay",
+                Position = new Vector2(kps_gutter, plot_top),
+                Depth = -0.5f,
+            };
+
+            svVerticalLines = new VerticalScrollVelocityLayer
+            {
+                Name = "SV vertical lines",
+                RelativeSizeAxes = Axes.Both,
+                Blending = new BlendingParameters
+                {
+                    Source = BlendingType.One,
+                    Destination = BlendingType.One,
+                    SourceAlpha = BlendingType.One,
+                    DestinationAlpha = BlendingType.One,
+                    RGBEquation = BlendingEquation.Max,
+                    AlphaEquation = BlendingEquation.Max,
+                },
+            };
+
+            svVerticalBuffer = new BufferedContainer(cachedFrameBuffer: true)
+            {
+                Name = "SV vertical line buffer",
+                Position = new Vector2(kps_gutter, plot_top),
+                Depth = -0.6f,
+                Child = svVerticalLines,
+            };
+
             seekLayer = new SeekLayer
             {
                 Depth = -4,
@@ -266,6 +300,8 @@ namespace osu.Game.EzOsuGame.HUD
 
             AddInternal(plot);
             AddInternal(lineGraph);
+            AddInternal(svLayer);
+            AddInternal(svVerticalBuffer);
             progressFill.Depth = -1;
             AddInternal(progressFill);
             AddInternal(playhead);
@@ -406,7 +442,12 @@ namespace osu.Game.EzOsuGame.HUD
             _ = computeChartAsync(working, selectedRuleset, selectedMods, token, generation, liveAnalysisTask);
         }
 
-        private async Task computeChartAsync(WorkingBeatmap working, RulesetInfo selectedRuleset, IReadOnlyList<Mod> selectedMods, CancellationToken token, int generation, Task<EzAnalysisResult> liveAnalysisTask)
+        private async Task computeChartAsync(WorkingBeatmap working,
+                                             RulesetInfo selectedRuleset,
+                                             IReadOnlyList<Mod> selectedMods,
+                                             CancellationToken token,
+                                             int generation,
+                                             Task<EzAnalysisResult> liveAnalysisTask)
         {
             (IReadOnlyList<EzScrollVelocitySegment> ScrollVelocity, double DomainLength, double PressSourceLength, KpsSeriesData KpsSeries) chartData;
 
@@ -562,8 +603,13 @@ namespace osu.Game.EzOsuGame.HUD
         public void SetKps(IReadOnlyList<double>? pressValues, IReadOnlyList<double>? releaseValues, double bucketWidthMs, double sourceLengthMs, double baselineLengthMs)
             => setKps(pressValues, bucketWidthMs, sourceLengthMs, releaseValues, bucketWidthMs, sourceLengthMs, baselineLengthMs);
 
-        private void setKps(IReadOnlyList<double>? pressValues, double pressBucketWidthMs, double pressSourceLengthMs,
-                            IReadOnlyList<double>? releaseValues, double releaseBucketWidthMs, double releaseSourceLengthMs, double baselineLengthMs)
+        private void setKps(IReadOnlyList<double>? pressValues,
+                            double pressBucketWidthMs,
+                            double pressSourceLengthMs,
+                            IReadOnlyList<double>? releaseValues,
+                            double releaseBucketWidthMs,
+                            double releaseSourceLengthMs,
+                            double baselineLengthMs)
         {
             kpsPressValues = copyKpsValues(pressValues);
             kpsReleaseValues = copyKpsValues(releaseValues);
@@ -820,6 +866,8 @@ namespace osu.Game.EzOsuGame.HUD
             if (plot.Size != expectedSize)
             {
                 plot.Size = expectedSize;
+                svLayer.Size = expectedSize;
+                svVerticalBuffer.Size = expectedSize;
                 plotWidth = expectedWidth;
                 plotHeight = expectedHeight;
                 updateLineGraph();
@@ -870,7 +918,12 @@ namespace osu.Game.EzOsuGame.HUD
 
             buildScrollVelocityQuads(svPointCount);
             updateAxisLabels();
-            plot.SetGeometry(pressBars, releaseBars, gridLines, svHorizontalQuads, svVerticalQuads, PressColour.Value, ReleaseColour.Value, grid_colour, SVColour.Value);
+            plot.SetGeometry(pressBars, releaseBars, gridLines, PressColour.Value, ReleaseColour.Value, grid_colour);
+            Color4 svColour = SVColour.Value;
+            svLayer.SetGeometry(svHorizontalQuads, svColour);
+            svVerticalLines.SetGeometry(svVerticalQuads, new Color4(svColour.R, svColour.G, svColour.B, 1));
+            svVerticalBuffer.Alpha = sv_vertical_opacity * svColour.A;
+            svVerticalBuffer.ForceRedraw();
         }
 
         private void updateAxisLabels()
@@ -1397,19 +1450,18 @@ namespace osu.Game.EzOsuGame.HUD
             private int releaseBarCount;
             private Quad[] gridQuads = Array.Empty<Quad>();
             private int gridCount;
-            private Quad[] svHorizontalQuads = Array.Empty<Quad>();
-            private int svHorizontalQuadCount;
-            private Quad[] svVerticalQuads = Array.Empty<Quad>();
-            private int svVerticalQuadCount;
 
             private Color4 pressBarColour;
             private Color4 releaseBarColour;
             private Color4 gridColour;
-            private Color4 svColour;
             private ulong geometryVersion;
 
-            public void SetGeometry(List<Quad> pressBars, List<Quad> releaseBars, List<Quad> gridLines, List<Quad> svHorizontal, List<Quad> svVertical,
-                                    Color4 pressBarColour, Color4 releaseBarColour, Color4 gridColour, Color4 svColour)
+            public void SetGeometry(List<Quad> pressBars,
+                                    List<Quad> releaseBars,
+                                    List<Quad> gridLines,
+                                    Color4 pressBarColour,
+                                    Color4 releaseBarColour,
+                                    Color4 gridColour)
             {
                 if (pressBarQuads.Length < pressBars.Count)
                     Array.Resize(ref pressBarQuads, pressBars.Count);
@@ -1429,22 +1481,9 @@ namespace osu.Game.EzOsuGame.HUD
                 gridLines.CopyTo(gridQuads);
                 gridCount = gridLines.Count;
 
-                if (svHorizontalQuads.Length < svHorizontal.Count)
-                    Array.Resize(ref svHorizontalQuads, svHorizontal.Count);
-
-                svHorizontal.CopyTo(svHorizontalQuads);
-                svHorizontalQuadCount = svHorizontal.Count;
-
-                if (svVerticalQuads.Length < svVertical.Count)
-                    Array.Resize(ref svVerticalQuads, svVertical.Count);
-
-                svVertical.CopyTo(svVerticalQuads);
-                svVerticalQuadCount = svVertical.Count;
-
                 this.pressBarColour = pressBarColour;
                 this.releaseBarColour = releaseBarColour;
                 this.gridColour = gridColour;
-                this.svColour = svColour;
 
                 geometryVersion++;
                 Invalidate(Invalidation.DrawNode);
@@ -1461,15 +1500,10 @@ namespace osu.Game.EzOsuGame.HUD
                 private int releaseBarCount;
                 private Quad[] gridQuads = Array.Empty<Quad>();
                 private int gridCount;
-                private Quad[] svHorizontalQuads = Array.Empty<Quad>();
-                private int svHorizontalQuadCount;
-                private Quad[] svVerticalQuads = Array.Empty<Quad>();
-                private int svVerticalQuadCount;
 
                 private Color4 pressBarColour;
                 private Color4 releaseBarColour;
                 private Color4 gridColour;
-                private Color4 svColour;
                 private ulong geometryVersion;
 
                 public PlotDrawNode(PlotLayer source)
@@ -1496,16 +1530,9 @@ namespace osu.Game.EzOsuGame.HUD
                     gridCount = source.gridCount;
                     copy(source.gridQuads, ref gridQuads, gridCount);
 
-                    svHorizontalQuadCount = source.svHorizontalQuadCount;
-                    copy(source.svHorizontalQuads, ref svHorizontalQuads, svHorizontalQuadCount);
-
-                    svVerticalQuadCount = source.svVerticalQuadCount;
-                    copy(source.svVerticalQuads, ref svVerticalQuads, svVerticalQuadCount);
-
                     pressBarColour = source.pressBarColour;
                     releaseBarColour = source.releaseBarColour;
                     gridColour = source.gridColour;
-                    svColour = source.svColour;
                 }
 
                 private static void copy(Quad[] source, ref Quad[] destination, int count)
@@ -1520,7 +1547,7 @@ namespace osu.Game.EzOsuGame.HUD
                 {
                     base.Draw(renderer);
 
-                    if (pressBarCount == 0 && releaseBarCount == 0 && gridCount == 0 && svHorizontalQuadCount == 0 && svVerticalQuadCount == 0)
+                    if (pressBarCount == 0 && releaseBarCount == 0 && gridCount == 0)
                         return;
 
                     float inheritedAlpha = DrawColourInfo.Colour.MaxAlpha;
@@ -1529,15 +1556,6 @@ namespace osu.Game.EzOsuGame.HUD
                         return;
 
                     renderer.PushLocalMatrix(DrawInfo.Matrix);
-
-                    if (svVerticalQuadCount > 0)
-                    {
-                        EzSoftStroke.Draw(renderer, renderer.WhitePixel, svVerticalQuads.AsSpan(0, svVerticalQuadCount),
-                            applyAlpha(svColour, inheritedAlpha * sv_vertical_alpha));
-                    }
-
-                    if (svHorizontalQuadCount > 0)
-                        EzSoftStroke.Draw(renderer, renderer.WhitePixel, svHorizontalQuads.AsSpan(0, svHorizontalQuadCount), applyAlpha(svColour, inheritedAlpha));
 
                     drawSolidQuads(renderer, pressBarQuads, pressBarCount, applyAlpha(pressBarColour, inheritedAlpha));
                     drawSolidQuads(renderer, releaseBarQuads, releaseBarCount, applyAlpha(releaseBarColour, inheritedAlpha));
@@ -1556,6 +1574,159 @@ namespace osu.Game.EzOsuGame.HUD
 
                 private static Color4 applyAlpha(Color4 colour, float alpha)
                     => new Color4(colour.R, colour.G, colour.B, colour.A * alpha);
+            }
+        }
+
+        private partial class ScrollVelocityLayer : Drawable
+        {
+            private Quad[] horizontalQuads = Array.Empty<Quad>();
+            private int horizontalQuadCount;
+            private Color4 svColour;
+            private ulong geometryVersion;
+
+            public void SetGeometry(List<Quad> horizontal, Color4 colour)
+            {
+                copy(horizontal, ref horizontalQuads);
+                horizontalQuadCount = horizontal.Count;
+                svColour = colour;
+
+                geometryVersion++;
+                Invalidate(Invalidation.DrawNode);
+            }
+
+            protected override DrawNode CreateDrawNode() => new ScrollVelocityDrawNode(this);
+
+            private static void copy(List<Quad> source, ref Quad[] destination)
+            {
+                if (destination.Length < source.Count)
+                    Array.Resize(ref destination, source.Count);
+
+                source.CopyTo(destination);
+            }
+
+            private class ScrollVelocityDrawNode : DrawNode
+            {
+                private readonly ScrollVelocityLayer source;
+                private Quad[] horizontalQuads = Array.Empty<Quad>();
+                private int horizontalQuadCount;
+                private Color4 svColour;
+                private ulong geometryVersion;
+
+                public ScrollVelocityDrawNode(ScrollVelocityLayer source)
+                    : base(source)
+                {
+                    this.source = source;
+                }
+
+                public override void ApplyState()
+                {
+                    base.ApplyState();
+
+                    if (geometryVersion == source.geometryVersion)
+                        return;
+
+                    geometryVersion = source.geometryVersion;
+                    horizontalQuadCount = source.horizontalQuadCount;
+                    copy(source.horizontalQuads, ref horizontalQuads, horizontalQuadCount);
+                    svColour = source.svColour;
+                }
+
+                private static void copy(Quad[] source, ref Quad[] destination, int count)
+                {
+                    if (destination.Length < count)
+                        Array.Resize(ref destination, count);
+
+                    Array.Copy(source, destination, count);
+                }
+
+                protected override void Draw(IRenderer renderer)
+                {
+                    base.Draw(renderer);
+
+                    if (horizontalQuadCount == 0)
+                        return;
+
+                    float inheritedAlpha = DrawColourInfo.Colour.MaxAlpha;
+
+                    if (inheritedAlpha <= 0.001f)
+                        return;
+
+                    renderer.PushLocalMatrix(DrawInfo.Matrix);
+
+                    EzSoftStroke.Draw(renderer, renderer.WhitePixel, horizontalQuads.AsSpan(0, horizontalQuadCount), applyAlpha(svColour, inheritedAlpha));
+
+                    renderer.PopLocalMatrix();
+                }
+
+                private static Color4 applyAlpha(Color4 colour, float alpha)
+                    => new Color4(colour.R, colour.G, colour.B, colour.A * alpha);
+            }
+        }
+
+        private partial class VerticalScrollVelocityLayer : Drawable
+        {
+            private Quad[] quads = Array.Empty<Quad>();
+            private int quadCount;
+            private Color4 colour;
+            private ulong geometryVersion;
+
+            public void SetGeometry(List<Quad> quads, Color4 colour)
+            {
+                if (this.quads.Length < quads.Count)
+                    Array.Resize(ref this.quads, quads.Count);
+
+                quads.CopyTo(this.quads);
+                quadCount = quads.Count;
+                this.colour = colour;
+
+                geometryVersion++;
+                Invalidate(Invalidation.DrawNode);
+            }
+
+            protected override DrawNode CreateDrawNode() => new VerticalScrollVelocityDrawNode(this);
+
+            private class VerticalScrollVelocityDrawNode : DrawNode
+            {
+                private readonly VerticalScrollVelocityLayer source;
+                private Quad[] quads = Array.Empty<Quad>();
+                private int quadCount;
+                private Color4 colour;
+                private ulong geometryVersion;
+
+                public VerticalScrollVelocityDrawNode(VerticalScrollVelocityLayer source)
+                    : base(source)
+                {
+                    this.source = source;
+                }
+
+                public override void ApplyState()
+                {
+                    base.ApplyState();
+
+                    if (geometryVersion == source.geometryVersion)
+                        return;
+
+                    geometryVersion = source.geometryVersion;
+                    quadCount = source.quadCount;
+
+                    if (quads.Length < quadCount)
+                        Array.Resize(ref quads, quadCount);
+
+                    Array.Copy(source.quads, quads, quadCount);
+                    colour = source.colour;
+                }
+
+                protected override void Draw(IRenderer renderer)
+                {
+                    base.Draw(renderer);
+
+                    if (quadCount == 0)
+                        return;
+
+                    renderer.PushLocalMatrix(DrawInfo.Matrix);
+                    EzSoftStroke.Draw(renderer, renderer.WhitePixel, quads.AsSpan(0, quadCount), colour);
+                    renderer.PopLocalMatrix();
+                }
             }
         }
 
