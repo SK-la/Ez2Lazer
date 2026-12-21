@@ -37,6 +37,7 @@ namespace osu.Game.Graphics.Containers
         private Bindable<MarginPadding> safeAreaPadding = null!;
 
         private readonly ScalingMode? targetMode;
+        private readonly bool preserveDrawSize;
 
         private Bindable<ScalingMode> scalingMode = null!;
 
@@ -75,9 +76,11 @@ namespace osu.Game.Graphics.Containers
         /// Create a new instance.
         /// </summary>
         /// <param name="targetMode">The mode which this container should be handling. Handles all modes if null.</param>
-        public ScalingContainer(ScalingMode? targetMode = null)
+        /// <param name="preserveDrawSize">Whether nested content should keep the platform draw-size and UI scale. Disable when this container only applies a custom scene rect.</param>
+        public ScalingContainer(ScalingMode? targetMode = null, bool preserveDrawSize = true)
         {
             this.targetMode = targetMode;
+            this.preserveDrawSize = preserveDrawSize;
             RelativeSizeAxes = Axes.Both;
 
             InternalChild = sizableContainer = new SizeableAlwaysInputContainer(targetMode == ScalingMode.Everything)
@@ -85,7 +88,9 @@ namespace osu.Game.Graphics.Containers
                 RelativeSizeAxes = Axes.Both,
                 RelativePositionAxes = Axes.Both,
                 CornerRadius = corner_radius,
-                Child = content = new ScalingDrawSizePreservingFillContainer(targetMode != ScalingMode.Gameplay)
+                Child = content = preserveDrawSize
+                    ? new ScalingDrawSizePreservingFillContainer(targetMode != ScalingMode.Gameplay)
+                    : new Container { RelativeSizeAxes = Axes.Both }
             };
         }
 
@@ -214,7 +219,7 @@ namespace osu.Game.Graphics.Containers
 
                 targetRect = customRect.Value;
             }
-            else if (targetMode == null || scalingMode.Value == targetMode)
+            else if (preserveDrawSize && (targetMode == null || scalingMode.Value == targetMode))
             {
                 if (targetMode == ScalingMode.Gameplay)
                 {

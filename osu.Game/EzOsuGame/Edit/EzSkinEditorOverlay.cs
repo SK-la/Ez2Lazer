@@ -219,6 +219,7 @@ namespace osu.Game.EzOsuGame.Edit
             restoreSkinEditorRelevantSettings();
             sceneCoordinator?.Close();
             sceneCoordinator = null;
+            scalingContainer.SetCustomRect(null);
 
             if (reservedWidthBound != null)
             {
