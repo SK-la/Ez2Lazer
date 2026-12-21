@@ -53,6 +53,18 @@ namespace osu.Game.Tests.Visual.RankingV2
             scoreDataCache.Attach(beatmaps, scoreManager, replaySession);
         }
 
+        [SetUpSteps]
+        public void SetUpSteps()
+        {
+            AddStep("reset preview", () => previewState.IsLayoutEditorPreview = false);
+        }
+
+        [TearDownSteps]
+        public void TearDownSteps()
+        {
+            AddStep("reset preview", () => previewState.IsLayoutEditorPreview = false);
+        }
+
         [Test]
         public void TestRealScoreShowsOffsetGraphOnly()
         {
@@ -183,7 +195,6 @@ namespace osu.Game.Tests.Visual.RankingV2
                                                            && health.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH
                                                            && health.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
             AddAssert("preview plot rectangles align", () => previewPlotRectsAlign(health, offset));
-            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
         [Test]
@@ -275,7 +286,6 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("preview scatter loaded", () => graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() >= 5);
             AddAssert("no mixed statistics table", () => !graph.ChildrenOfType<SimpleStatisticTable>().Any());
             AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
-            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
         [Test]
@@ -338,19 +348,12 @@ namespace osu.Game.Tests.Visual.RankingV2
         internal static bool previewPlotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
         {
             var curve = health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().SingleOrDefault();
-            var preview = offset.ChildrenOfType<Container>().SingleOrDefault(container => container.Padding.Left == EzResultsGraphPanel.LABEL_GUTTER);
+            var preview = offset.ChildrenOfType<EzResultsOffsetGraph.LayoutPreviewPlot>().SingleOrDefault();
 
             if (curve == null || preview == null)
                 return false;
 
-            return rectsAlign(curve.PlotScreenRect, contentScreenRect(preview));
-        }
-
-        private static RectangleF contentScreenRect(Container container)
-        {
-            Vector2 topLeft = container.ToScreenSpace(new Vector2(container.Padding.Left, container.Padding.Top));
-            Vector2 bottomRight = container.ToScreenSpace(container.DrawSize - new Vector2(container.Padding.Right, container.Padding.Bottom));
-            return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+            return rectsAlign(curve.PlotScreenRect, preview.PlotScreenRect);
         }
 
         private static bool rectsAlign(RectangleF first, RectangleF second)
