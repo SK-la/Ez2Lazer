@@ -149,7 +149,6 @@ namespace osu.Game.Screens.Footer
                                 Name = @"Left footer buttons",
                                 Anchor = Anchor.BottomLeft,
                                 Origin = Anchor.BottomLeft,
-                                Y = ScreenFooterButton.CORNER_RADIUS,
                                 Direction = FillDirection.Horizontal,
                                 Spacing = Vector2.Zero,
                                 AutoSizeAxes = Axes.Both,
@@ -168,7 +167,6 @@ namespace osu.Game.Screens.Footer
                     Name = @"Right footer buttons",
                     Anchor = Anchor.BottomRight,
                     Origin = Anchor.BottomRight,
-                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
                     Direction = FillDirection.Horizontal,
                     Spacing = rightButtonSpacing,
                     AutoSizeAxes = Axes.Both,
@@ -179,15 +177,12 @@ namespace osu.Game.Screens.Footer
                     Margin = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN },
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
-                    // footer buttons are taller than the footer, match the flow's offset so all of them sit at the same height.
-                    Y = ScreenFooterButton.CORNER_RADIUS,
                     Action = onBackPressed,
                 },
                 hiddenLeftButtonsContainer = new FillFlowContainer<ScreenFooterButton>
                 {
                     Name = "Hidden left footer buttons",
                     Margin = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding },
-                    Y = ScreenFooterButton.CORNER_RADIUS,
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     Direction = FillDirection.Horizontal,
@@ -197,7 +192,7 @@ namespace osu.Game.Screens.Footer
                 hiddenRightButtonsContainer = new FillFlowContainer<ShearedButton>
                 {
                     Name = "Hidden right footer buttons",
-                    Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Right = OsuGame.SCREEN_EDGE_MARGIN },
+                    Margin = new MarginPadding { Right = OsuGame.SCREEN_EDGE_MARGIN },
                     Anchor = Anchor.BottomRight,
                     Origin = Anchor.BottomRight,
                     Direction = FillDirection.Horizontal,
@@ -330,6 +325,7 @@ namespace osu.Game.Screens.Footer
                 var newButton = rightButtons[i];
 
                 Debug.Assert(!newButton.IsLoaded);
+                newButton.Height = ScreenFooterButton.HEIGHT;
                 rightButtonsFlow.Add(newButton);
 
                 int index = i;

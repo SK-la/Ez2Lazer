@@ -1,22 +1,37 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Screens.Rotation;
+using osu.Game.EzOsuGame.Statistics;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
+using osu.Game.Screens.Footer;
+using osu.Game.Screens.Play;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
+using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.Screens.Ranking
 {
     public partial class EzSoloResultsScreenV2 : SoloResultsScreenV2, IResultsScreenV2
     {
+        public const float BACKGROUND_DIM_ALPHA = 0.5f;
+
         [Cached(typeof(IBindable<int>))]
         private readonly Bindable<int> selectedEzPage = new Bindable<int>();
 
@@ -27,9 +42,14 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         private readonly EzResultsV2PreviewState previewState = new EzResultsV2PreviewState();
 
         private readonly Bindable<ExtendedResultsView?> activeEzView = new Bindable<ExtendedResultsView?>();
+        private readonly IScoreInfo scoreInfo;
 
         private EzHudSkinnableContainer? upstreamResultsContainer;
-        private bool footerAdded;
+        private ResultsEnvironmentControls? environmentControls;
+        private Box backgroundDim = null!;
+
+        [Resolved]
+        private Player? player { get; set; }
 
         public Bindable<int> SelectedEzPage => selectedEzPage;
         public IBindable<bool> EzPagesVisible => ezPagesVisible;
@@ -43,7 +63,22 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         public EzSoloResultsScreenV2(IScoreInfo score, bool isLayoutEditorPreview = false)
             : base(score)
         {
+            scoreInfo = score;
             IsLayoutEditorPreview = isLayoutEditorPreview;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(Ez2ConfigManager ezConfig)
+        {
+            environmentControls = new ResultsEnvironmentControls(ezConfig, (scoreInfo as ScoreInfo)?.Ruleset ?? scoreInfo.Ruleset as RulesetInfo);
+
+            AddInternal(backgroundDim = new Box
+            {
+                Name = "EzResultsV2BackgroundDim",
+                Colour = Color4.Black,
+                Alpha = BACKGROUND_DIM_ALPHA,
+                Depth = float.MaxValue,
+            });
         }
 
         IBindable<ExtendedResultsView?> IResultsScreenV2.ActiveExtendedView => activeEzView;
@@ -67,6 +102,9 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
             base.SetExtendedView(view);
         }
 
+        public override ScreenFooterContent CreateFooterContent()
+            => ScreenFooterContent.Argon(leftButtons: createFooterButtons);
+
         public override bool OnBackButton()
         {
             if (activeEzView.Value != null)
@@ -76,6 +114,18 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
             }
 
             return base.OnBackButton();
+        }
+
+        public override void OnEntering(ScreenTransitionEvent e)
+        {
+            base.OnEntering(e);
+            dimBackground();
+        }
+
+        public override void OnResuming(ScreenTransitionEvent e)
+        {
+            base.OnResuming(e);
+            dimBackground();
         }
 
         protected override void LoadComplete()
@@ -95,12 +145,9 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
             {
                 upstreamResultsContainer.Alpha = 0;
                 upstreamResultsContainer.OnComponentsLoaded += ensureFooter;
-
-                if (upstreamResultsContainer.ComponentsLoaded)
-                    ensureFooter(null);
             }
-            else
-                ensureFooter(null);
+
+            ensureFooter(null);
         }
 
         protected override void Update()
@@ -109,23 +156,65 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
 
             if (upstreamResultsContainer != null)
                 upstreamResultsContainer.Alpha = 0;
+
+            backgroundDim.Width = DrawWidth;
+            backgroundDim.Height = DrawHeight + ScreenFooter.HEIGHT;
+        }
+
+        private void dimBackground()
+        {
+            ApplyToBackground(b =>
+            {
+                b.BlurAmount.Value = 10;
+                b.FadeColour(Colour4.White.Opacity(1f - BACKGROUND_DIM_ALPHA), 250);
+            });
+        }
+
+        private IEnumerable<ScreenFooterButton> createFooterButtons()
+        {
+            var buttons = new List<ScreenFooterButton>();
+            var score = scoreInfo as ScoreInfo;
+
+            if (AllowWatchingReplay && score != null)
+            {
+                buttons.Add(new ReplayDownloadButton(score)
+                {
+                    Score = { Value = score },
+                });
+            }
+
+            if (player != null && CanRetry)
+                buttons.Add(new RetryButton());
+
+            EzQuickRotationResults.TryAddContinueButton(buttons, this);
+
+            if (score?.BeatmapInfo != null)
+                buttons.Add(new CollectionButton(score.BeatmapInfo));
+
+            if (score?.BeatmapInfo != null)
+                buttons.Add(new ExportButton(score.BeatmapInfo, score.Mods, score));
+
+            if (score?.BeatmapInfo?.BeatmapSet != null && score.BeatmapInfo.BeatmapSet.OnlineID > 0)
+                buttons.Add(new FavouriteButton(score.BeatmapInfo.BeatmapSet));
+
+            if (environmentControls != null)
+                buttons.AddRange(environmentControls.CreateFooterButtons());
+
+            return buttons;
         }
 
         private void ensureFooter(Drawable? _)
         {
             if (upstreamResultsContainer != null)
             {
-                upstreamResultsContainer.OnComponentsLoaded -= ensureFooter;
-
                 foreach (var footer in upstreamResultsContainer.ChildrenOfType<ArgonResultsFooter>().ToArray())
                     upstreamResultsContainer.Remove(footer, true);
             }
 
-            if (footerAdded)
+            if (this.ChildrenOfType<ArgonResultsFooter>().Any(footer => footer.Parent == this))
                 return;
 
             AddInternal(new ArgonResultsFooter());
-            footerAdded = true;
         }
 
         protected override void Dispose(bool isDisposing)

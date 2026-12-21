@@ -9,6 +9,9 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Edit;
+using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.Graphics;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Footer;
@@ -31,6 +34,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         private IResultsScreenV2? results;
         private ResultsScreen? v1Results;
+        private SkinEditor? skinEditor;
         private Bindable<ScreenFooterContent?>? leasedTarget;
         private LeasedBindable<ScreenFooterContent?>? leasedFooterContent;
         private bool disposed;
@@ -51,14 +55,27 @@ namespace osu.Game.Screens.RankingV2.Argon
             Origin = Anchor.BottomCentre;
             Y = 0;
 
-            if (skinEditor == null)
+            this.results = results;
+            this.v1Results = v1Results;
+            this.skinEditor = skinEditor;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (isLiveResultsFooter())
             {
-                this.results = results;
-                this.v1Results = v1Results;
+                if (results != null)
+                    acquireLease(results.FooterContent, results.CreateFooterContent());
+                else if (v1Results != null)
+                    acquireLease(v1Results.FooterContent, ScreenFooterContent.Argon(leftButtons: v1Results.CreateFooterButtons));
+
+                return;
             }
-            else
+
+            if (skinEditor != null)
             {
-                // for toolbox preview purposes
                 InternalChild = new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
@@ -71,15 +88,18 @@ namespace osu.Game.Screens.RankingV2.Argon
             }
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
+        private bool isLiveResultsFooter()
+            => !isSkinEditorPreviewInstance() && isAttachedToResultsScreen();
 
-            if (results != null)
-                acquireLease(results.FooterContent, results.CreateFooterContent());
-            else if (v1Results != null)
-                acquireLease(v1Results.FooterContent, ScreenFooterContent.Argon(leftButtons: v1Results.CreateFooterButtons));
-        }
+        private bool isAttachedToResultsScreen()
+            => this.FindClosestParent<SoloResultsScreenV2>() != null
+               || this.FindClosestParent<ResultsScreen>() != null;
+
+        private bool isSkinEditorPreviewInstance()
+            => this.FindClosestParent<SkinEditor>() != null
+               || this.FindClosestParent<SkinComponentToolbox>() != null
+               || this.FindClosestParent<EzSkinEditorScreen>() != null
+               || this.FindClosestParent<EzSkinEditorComponentLibrarySection>() != null;
 
         private void acquireLease(Bindable<ScreenFooterContent?> footerContent, ScreenFooterContent content)
         {
