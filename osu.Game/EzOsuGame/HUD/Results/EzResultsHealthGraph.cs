@@ -23,15 +23,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Health curve for the current Ez V2 results score.
     /// </summary>
-    public partial class EzResultsHealthGraph : EzResultsAnalysisComponent
+    public partial class EzResultsHealthGraph : EzResultsGraphComponent
     {
-        public EzResultsHealthGraph()
-        {
-            Width = 420;
-            Height = 200;
-            Masking = true;
-        }
-
         protected override bool RequiresPlayableBeatmap => false;
 
         protected override bool CanLoadFromScore(ScoreInfo scoreInfo)
@@ -105,55 +98,40 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 InternalChild = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Masking = true,
-                    CornerRadius = 5,
-                    Children = new Drawable[]
+                    Padding = new MarginPadding(EzResultsGraphPanel.PLOT_PADDING),
+                    Child = new Container
                     {
-                        new Box
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Vertical = EzResultsGraphPanel.PLOT_VERTICAL_PADDING },
+                        Children = new Drawable[]
                         {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Colour4.Black,
-                            Alpha = 0.6f,
-                        },
-                        new Container
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding(10),
-                            Child = new Container
+                            graphContainer = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Padding = new MarginPadding { Vertical = 5 },
-                                Children = new Drawable[]
-                                {
-                                    graphContainer = new Container
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Padding = new MarginPadding { Left = 40 },
-                                    },
-                                    new OsuSpriteText
-                                    {
-                                        Text = 1.ToLocalisableString(@"P0"),
-                                        Colour = colours.Yellow,
-                                        Origin = Anchor.TopLeft,
-                                        RelativePositionAxes = Axes.Both,
-                                    },
-                                    new OsuSpriteText
-                                    {
-                                        Text = 0.5.ToLocalisableString(@"P0"),
-                                        Colour = Interpolation.ValueAt(0.5, colours.Yellow, colours.Red, 0, 1),
-                                        Origin = Anchor.CentreLeft,
-                                        RelativePositionAxes = Axes.Both,
-                                        Y = 0.5f,
-                                    },
-                                    new OsuSpriteText
-                                    {
-                                        Text = 0.ToLocalisableString(@"P0"),
-                                        Colour = colours.Red,
-                                        Origin = Anchor.BottomLeft,
-                                        RelativePositionAxes = Axes.Both,
-                                        Y = 1,
-                                    },
-                                },
+                                Padding = new MarginPadding { Left = EzResultsGraphPanel.LABEL_GUTTER },
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 1.ToLocalisableString(@"P0"),
+                                Colour = colours.Yellow,
+                                Origin = Anchor.TopLeft,
+                                RelativePositionAxes = Axes.Both,
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 0.5.ToLocalisableString(@"P0"),
+                                Colour = Interpolation.ValueAt(0.5, colours.Yellow, colours.Red, 0, 1),
+                                Origin = Anchor.CentreLeft,
+                                RelativePositionAxes = Axes.Both,
+                                Y = 0.5f,
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 0.ToLocalisableString(@"P0"),
+                                Colour = colours.Red,
+                                Origin = Anchor.BottomLeft,
+                                RelativePositionAxes = Axes.Both,
+                                Y = 1,
                             },
                         },
                     },

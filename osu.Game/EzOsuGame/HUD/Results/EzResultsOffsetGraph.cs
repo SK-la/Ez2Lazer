@@ -17,12 +17,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Judgement-offset scatter for Ez results HUD layouts, including window lines, labels and points.
     /// </summary>
-    public partial class EzResultsOffsetGraph : EzResultsAnalysisComponent
+    public partial class EzResultsOffsetGraph : EzResultsGraphComponent
     {
         public EzResultsOffsetGraph()
         {
-            Width = 480;
-            Height = 220;
             Masking = true;
         }
 
@@ -53,13 +51,13 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     return;
                 }
 
-                ReplaceContent(loaded);
+                ReplaceContent(WrapPlot(loaded));
             });
         }
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(createLayoutPreview());
+            ReplaceContent(WrapPlot(createLayoutPreview()));
         }
 
         private static void fillHost(Drawable graph)

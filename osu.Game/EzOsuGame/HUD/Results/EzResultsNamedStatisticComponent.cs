@@ -12,15 +12,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Ez V2 HUD wrapper around one named <see cref="osu.Game.Screens.Ranking.Statistics.StatisticItem"/> from the current ruleset.
     /// </summary>
-    public abstract partial class EzResultsNamedStatisticComponent : EzResultsAnalysisComponent
+    public abstract partial class EzResultsNamedStatisticComponent : EzResultsGraphComponent
     {
         protected abstract string StatisticName { get; }
-
-        protected EzResultsNamedStatisticComponent()
-        {
-            Width = 480;
-            Height = 220;
-        }
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
         {

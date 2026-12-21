@@ -61,9 +61,14 @@ namespace osu.Game.EzOsuGame.Statistics
         public bool AllowStoredHitEventsFallback { get; set; }
 
         private const float compact_left_margin = 8;
+        private const float boundary_label_margin = 40;
         private const int time_bins = 50;
 
-        private float graphLeftMargin => ShowText || ShowBoundaryLabels ? LeftMarginConst : compact_left_margin;
+        private float graphLeftMargin => ShowText
+            ? LeftMarginConst
+            : ShowBoundaryLabels
+                ? boundary_label_margin
+                : compact_left_margin;
 
         private double binSize;
         private double maxTime;
@@ -370,6 +375,7 @@ namespace osu.Game.EzOsuGame.Statistics
             }
 
             ClearInternal();
+            LeftLabelContainer = null;
             textInitialized = false; // 全量刷新后标记文本未初始化，下次 UpdateText 会重建 UI
 
             CalculateV1Accuracy();
@@ -755,10 +761,10 @@ namespace osu.Game.EzOsuGame.Statistics
             }
             else
             {
-                // 没有预留标签区域则回退：在左侧统计区附近绘制，文字垂直居中对齐
+                // 没有预留标签区域则回退：贴在绘图区左侧，文字右对齐以免画出宿主
                 label.Anchor = Anchor.TopLeft;
-                label.Origin = Anchor.CentreLeft;
-                label.X = graphLeftMargin - 25;
+                label.Origin = Anchor.CentreRight;
+                label.X = graphLeftMargin - 4;
                 AddInternal(label);
             }
         }
