@@ -60,6 +60,7 @@ namespace osu.Game.Screens.Select
         private IBindable<StarDifficulty>? starDifficultyBindable;
         private CancellationTokenSource? starDifficultyCancellationSource;
         private StarDifficulty lastStarDifficulty;
+        private double? selectedReadoutStar;
 
         private Box backgroundBorder = null!;
         private Box backgroundDifficultyTint = null!;
@@ -92,6 +93,9 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private EzAnalysisCache ezAnalysisCache { get; set; } = null!;
+
+        [Resolved]
+        private OsuColour colours { get; set; } = null!;
 
         [Resolved]
         private IRulesetStore rulesets { get; set; } = null!;
@@ -499,6 +503,7 @@ namespace osu.Game.Screens.Select
             }
 
             displaySR.Current.Value = values.SkillStar;
+            selectedReadoutStar = values.Star;
 
             if (values.SkillStar is null)
                 displaySR.Hide();
@@ -818,8 +823,13 @@ namespace osu.Game.Screens.Select
                     triangles.Colour = triangleTint;
             }
 
-            var difficultyColour = starRatingDisplay.DisplayedDifficultyColour;
-            var difficultyTextColour = starRatingDisplay.DisplayedDifficultyTextColour;
+            double? difficultyStar = Item != null ? selectedReadoutStar : null;
+            var difficultyColour = difficultyStar is { } star
+                ? colours.ForStarDifficulty(star)
+                : starRatingDisplay.DisplayedDifficultyColour;
+            var difficultyTextColour = difficultyStar is { } textStar
+                ? colours.ForStarDifficultyText(textStar)
+                : starRatingDisplay.DisplayedDifficultyTextColour;
             if (difficultyIcon.Colour != difficultyColour)
                 difficultyIcon.Colour = difficultyColour;
             if (difficultyIconBacking.Colour != difficultyTextColour)

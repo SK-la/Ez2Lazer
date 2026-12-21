@@ -48,6 +48,9 @@ namespace osu.Game.Screens.Select
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
         [Resolved]
+        private OsuColour colours { get; set; } = null!;
+
+        [Resolved]
         private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
 
         [Resolved]
@@ -109,6 +112,7 @@ namespace osu.Game.Screens.Select
         private IBindable<StarDifficulty>? starDifficultyBindable;
         private CancellationTokenSource? starDifficultyCancellationSource;
         private StarDifficulty lastStarDifficulty;
+        private double? selectedReadoutStar;
 
         private PanelSetBackground beatmapBackground = null!;
         private ScheduledDelegate? scheduledBackgroundRetrieval;
@@ -511,6 +515,7 @@ namespace osu.Game.Screens.Select
             }
 
             displaySR.Current.Value = values.SkillStar;
+            selectedReadoutStar = values.Star;
 
             if (values.SkillStar is null)
                 displaySR.Hide();
@@ -810,8 +815,13 @@ namespace osu.Game.Screens.Select
             // spreadDisplay.Current.Colour = starColour;
 
             ApplyAcrylicIconStripBackground(backgroundBorder, EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value), diffColour);
-            var difficultyColour = starRatingDisplay.DisplayedDifficultyColour;
-            var difficultyTextColour = starRatingDisplay.DisplayedDifficultyTextColour;
+            double? difficultyStar = Item != null ? selectedReadoutStar : null;
+            var difficultyColour = difficultyStar is { } star
+                ? colours.ForStarDifficulty(star)
+                : starRatingDisplay.DisplayedDifficultyColour;
+            var difficultyTextColour = difficultyStar is { } textStar
+                ? colours.ForStarDifficultyText(textStar)
+                : starRatingDisplay.DisplayedDifficultyTextColour;
             if (difficultyIcon.Colour != difficultyColour)
                 difficultyIcon.Colour = difficultyColour;
             if (difficultyIconBacking.Colour != difficultyTextColour)
