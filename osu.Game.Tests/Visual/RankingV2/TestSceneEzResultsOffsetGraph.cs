@@ -407,8 +407,8 @@ namespace osu.Game.Tests.Visual.RankingV2
         {
             var host = graph.ScreenSpaceDrawQuad.AABBFloat;
             var labels = graph.ChildrenOfType<SpriteText>()
-                              .Where(text => text.Text.ToString().Contains('+', System.StringComparison.Ordinal)
-                                             || text.Text.ToString().Contains('-', System.StringComparison.Ordinal))
+                              .Where(text => text.Text.ToString().Contains('+', StringComparison.Ordinal)
+                                             || text.Text.ToString().Contains('-', StringComparison.Ordinal))
                               .ToArray();
 
             if (labels.Length == 0)
@@ -428,7 +428,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return points.All(point => scatterVerticesInside(host, point));
         }
 
-        private static bool pathVerticesInside(Framework.Graphics.Primitives.RectangleF host, Path path)
+        private static bool pathVerticesInside(RectangleF host, Path path)
         {
             foreach (var vertex in path.Vertices)
             {
@@ -441,7 +441,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return path.Vertices.Count > 0;
         }
 
-        private static bool scatterVerticesInside(Framework.Graphics.Primitives.RectangleF host, GirdPoints gird)
+        private static bool scatterVerticesInside(RectangleF host, GirdPoints gird)
         {
             var field = typeof(GirdPoints).GetField("points", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -463,7 +463,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return true;
         }
 
-        private static bool quadInside(Framework.Graphics.Primitives.RectangleF host, Framework.Graphics.Primitives.RectangleF drawn)
+        private static bool quadInside(RectangleF host, RectangleF drawn)
             => drawn.Width > 0
                && drawn.Height > 0
                && drawn.Left >= host.Left - 2

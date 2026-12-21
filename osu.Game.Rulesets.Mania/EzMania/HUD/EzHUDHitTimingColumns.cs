@@ -286,7 +286,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
                 {
                     // 在途的缓动会每帧把 Y 写回它自己的插值（目标还是按旧高度算的），必须先清掉，
                     // 否则下面这次按比例赋值会被覆盖，拖动滑块时标记会卡在旧范围里。
-                    marker.ClearTransforms(false, nameof(Drawable.Y));
+                    marker.ClearTransforms(false, nameof(Y));
 
                     // 按比例调整marker的Y位置
                     marker.Y = marker.Y * (height.NewValue / height.OldValue);
@@ -309,7 +309,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.HUD
                     // 收尾到目标而不是停在半途：开启前标记本来就停在最近一次判定的位置（那时缓动是空变换），
                     // 保持这个观感，否则会在「停止移动」时停在一个中间插值上。
                     foreach (var marker in judgementMarkers)
-                        marker.FinishTransforms(false, nameof(Drawable.Y));
+                        marker.FinishTransforms(false, nameof(Y));
                 }
                 else
                     updateAllMarkerPositions();

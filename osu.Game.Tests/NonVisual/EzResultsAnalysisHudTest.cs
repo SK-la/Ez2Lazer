@@ -4,7 +4,6 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;

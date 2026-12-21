@@ -214,7 +214,7 @@ namespace osu.Game.Overlays.Toolbar
                 this.id = id;
                 this.button = button;
                 this.dockedButtons = dockedButtons;
-                Width = Toolbar.HEIGHT;
+                Width = HEIGHT;
                 RelativeSizeAxes = Axes.Y;
                 Child = button;
 
@@ -224,7 +224,7 @@ namespace osu.Game.Overlays.Toolbar
             private void update()
             {
                 bool docked = ToolbarButtonDocking.Contains(dockedButtons.Value, id);
-                Width = docked ? 0 : Toolbar.HEIGHT;
+                Width = docked ? 0 : HEIGHT;
                 button.Alpha = docked ? 0 : 1;
                 button.AlwaysPresent = docked;
             }

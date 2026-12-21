@@ -316,7 +316,7 @@ namespace osu.Game.EzOsuGame.Wiki
 
         public override void ShowPage(string pagePath = INDEX_PATH)
         {
-            if (string.IsNullOrWhiteSpace(pagePath) || pagePath == INDEX_PATH || pagePath == WikiOverlay.INDEX_PATH)
+            if (string.IsNullOrWhiteSpace(pagePath) || pagePath == INDEX_PATH || pagePath == INDEX_PATH)
             {
                 base.ShowPage(EzWikiPaths.INDEX_PATH);
                 return;

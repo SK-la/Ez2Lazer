@@ -31,7 +31,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Skinning
         [Test]
         public void TestWarmUpDrawableLoadsForEverySkin()
         {
-            AddStep("create warm-up drawables", () => SetContents(skin => createWarmUpDrawable(skin) ?? Drawable.Empty()));
+            AddStep("create warm-up drawables", () => SetContents(skin => createWarmUpDrawable(skin) ?? Empty()));
 
             AddUntilStep("all loaded", () => CreatedDrawables.All(d => d.LoadState >= LoadState.Ready));
 
