@@ -94,6 +94,16 @@ namespace osu.Game.Tests.Visual.UserInterface
                     ),
                 },
             }));
+            AddUntilStep("footer buttons sit flush with the footer bar", () =>
+            {
+                var left = ScreenFooter.ChildrenOfType<ScreenFooterButton>().FirstOrDefault(b => b is not ScreenBackButton);
+                var right = ScreenFooter.ChildrenOfType<ShearedButton>().FirstOrDefault();
+
+                if (left?.IsLoaded != true || right?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
+                    return false;
+
+                return footerButtonsFlushWithFooterBar(ScreenFooter, left, ScreenFooter.BackButton, right);
+            });
             AddUntilStep("left and right footer buttons align on screen", () =>
             {
                 var left = ScreenFooter.ChildrenOfType<ScreenFooterButton>().FirstOrDefault(b => b is not ScreenBackButton);
@@ -102,7 +112,8 @@ namespace osu.Game.Tests.Visual.UserInterface
                 if (left?.IsLoaded != true || right?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
                     return false;
 
-                return footerButtonsAlignOnScreen(left, ScreenFooter.BackButton, right, ScalingContainer);
+                return footerButtonsAlignOnScreen(left, ScreenFooter.BackButton, right, ScalingContainer)
+                       && footerButtonsFlushWithFooterBar(ScreenFooter, left, ScreenFooter.BackButton, right);
             });
         }
 
@@ -605,7 +616,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                            && Math.Abs(leftQuad.Top - backQuad.Top) <= tolerance
                            && Math.Abs(leftQuad.Bottom - backQuad.Bottom) <= tolerance
                            && Math.Abs(leftQuad.Height - backQuad.Height) <= tolerance
-                           && Math.Abs(leftQuad.Height - ScreenFooterButton.HEIGHT) <= tolerance;
+                           && Math.Abs(leftQuad.Height - ScreenFooter.HEIGHT) <= tolerance;
 
             bool onScreen = leftQuad.Top + tolerance >= viewportQuad.Top
                             && leftQuad.Bottom <= viewportQuad.Bottom + tolerance
@@ -615,6 +626,27 @@ namespace osu.Game.Tests.Visual.UserInterface
                             && backQuad.Bottom <= viewportQuad.Bottom + tolerance;
 
             return aligned && onScreen;
+        }
+
+        private static bool footerButtonsFlushWithFooterBar(ScreenFooter footer, params Drawable[] buttons)
+        {
+            var footerQuad = footer.ScreenSpaceDrawQuad.AABBFloat;
+            const float tolerance = 0.5f;
+
+            if (Math.Abs(footerQuad.Height - ScreenFooter.HEIGHT) > tolerance)
+                return false;
+
+            foreach (var button in buttons)
+            {
+                var buttonQuad = button.ScreenSpaceDrawQuad.AABBFloat;
+
+                if (Math.Abs(buttonQuad.Top - footerQuad.Top) > tolerance
+                    || Math.Abs(buttonQuad.Bottom - footerQuad.Bottom) > tolerance
+                    || Math.Abs(buttonQuad.Height - ScreenFooter.HEIGHT) > tolerance)
+                    return false;
+            }
+
+            return true;
         }
 
         private partial class TestScreen : OsuScreen
