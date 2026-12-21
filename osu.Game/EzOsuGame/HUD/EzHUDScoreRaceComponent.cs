@@ -35,6 +35,14 @@ namespace osu.Game.EzOsuGame.HUD
         [Resolved(canBeNull: true)]
         protected EzScoreRaceService? ScoreRaceService { get; private set; }
 
+        /// <summary>
+        /// 由 DI 注入的游戏时钟容器。
+        /// Ez 布局层的 HUD 挂在 <see cref="Layout.EzLayoutLayer"/>（OsuGame 层级）而非 Player 子树内，
+        /// 仅通过 dependency donor 继承 Player 的 DI，因此 <c>FindClosestParent</c> 找不到它。
+        /// </summary>
+        [Resolved(canBeNull: true)]
+        private GameplayClockContainer? injectedGameplayClockContainer { get; set; }
+
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
@@ -60,7 +68,14 @@ namespace osu.Game.EzOsuGame.HUD
         {
             base.LoadComplete();
 
-            // 延迟查找父时钟：HUD 可能先于 GameplayClockContainer 完成加载。
+            // 优先使用 DI 注入的时钟：Ez 布局层挂载的 HUD 不在 GameplayClockContainer 子树内，
+            // 只能通过 dependency donor 解析到 Player 的时钟容器。
+            GameplayClockContainer ??= injectedGameplayClockContainer;
+
+            if (GameplayClockContainer != null)
+                OnGameplayClockResolved(GameplayClockContainer);
+
+            // 延迟查找父时钟：HUD 可能先于 GameplayClockContainer 完成加载，或仅通过父链可见。
             Schedule(() =>
             {
                 if (GameplayClockContainer == null)
