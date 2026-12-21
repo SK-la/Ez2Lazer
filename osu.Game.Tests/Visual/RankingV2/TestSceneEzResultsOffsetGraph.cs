@@ -67,6 +67,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("mania judgement lines stay inside host", () => judgementLinesInside(graph));
             AddAssert("mania boundary labels stay inside host", () => boundaryLabelsInside(graph));
             AddAssert("mania scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("mania plot starts near host left", () => plotStartsNearLeft(graph));
         }
 
         [Test]
@@ -97,11 +98,29 @@ namespace osu.Game.Tests.Visual.RankingV2
                 Origin = Anchor.Centre,
             });
             AddUntilStep("unsized graph loaded", () => graph.IsLoaded && graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
-            AddAssert("default host size is usable", () => graph.DrawSize.X >= 200 && graph.DrawSize.Y >= 100);
+            AddAssert("default host size matches health graph", () => graph.DrawSize.X == EzResultsGraphComponent.DEFAULT_WIDTH && graph.DrawSize.Y == EzResultsGraphComponent.DEFAULT_HEIGHT);
             AddAssert("unsized inner graph fills host", () => innerGraphFillsHost(graph));
             AddAssert("unsized judgement lines stay inside host", () => judgementLinesInside(graph));
             AddAssert("unsized boundary labels stay inside host", () => boundaryLabelsInside(graph));
             AddAssert("unsized scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("unsized plot starts near host left", () => plotStartsNearLeft(graph));
+        }
+
+        [Test]
+        public void TestBackgroundToggleHidesPanel()
+        {
+            EzResultsOffsetGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set osu score", () => score.Value = createOsuScore());
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("osu fallback drawn", () => graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("background visible by default", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddStep("hide background", () => graph.ShowBackground.Value = false);
+            AddAssert("background hidden", () => !TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("scatter remains inside host", () => scatterVisibleInside(graph));
+            AddStep("show background", () => graph.ShowBackground.Value = true);
+            AddAssert("background visible again", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
         }
 
         [Test]
@@ -195,6 +214,24 @@ namespace osu.Game.Tests.Visual.RankingV2
             created.Ruleset = created.BeatmapInfo.Ruleset;
             created.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
             return created;
+        }
+
+        internal static bool plotStartsNearLeft(EzResultsOffsetGraph graph)
+        {
+            var inner = graph.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
+            var path = graph.ChildrenOfType<Path>().FirstOrDefault(candidate => candidate.Vertices.Count > 0);
+
+            if (inner == null || path == null)
+                return false;
+
+            var host = graph.ScreenSpaceDrawQuad.AABBFloat;
+            float innerLeft = inner.ScreenSpaceDrawQuad.AABBFloat.Left - host.Left;
+            float pathLeft = path.ScreenSpaceDrawQuad.AABBFloat.Left - host.Left;
+
+            return innerLeft >= -2
+                   && innerLeft <= 20
+                   && pathLeft >= 0
+                   && pathLeft <= 70;
         }
 
         internal static bool innerGraphFillsHost(EzResultsOffsetGraph graph)

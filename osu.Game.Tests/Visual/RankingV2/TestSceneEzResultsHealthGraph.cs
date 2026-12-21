@@ -178,10 +178,27 @@ namespace osu.Game.Tests.Visual.RankingV2
                 Origin = Anchor.Centre,
             });
             AddUntilStep("preview curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("preview graph keeps default size", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
+            AddAssert("preview graph keeps default size", () => graph.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH && graph.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
             AddAssert("preview uses percentage panel style", () => panelStyleVisible(graph));
             AddAssert("preview curve visible inside graph", () => curveVisibleInside(graph));
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+        }
+
+        [Test]
+        public void TestBackgroundToggleHidesPanel()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set fluctuating score", () => score.Value = createScore(fullHealth: false));
+            AddStep("create health graph", () => Child = graph = createGraph());
+            AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddAssert("background visible by default", () => backgroundVisible(graph));
+            AddStep("hide background", () => graph.ShowBackground.Value = false);
+            AddAssert("background hidden", () => !backgroundVisible(graph));
+            AddAssert("curve remains visible", () => curveVisibleInside(graph));
+            AddStep("show background", () => graph.ShowBackground.Value = true);
+            AddAssert("background visible again", () => backgroundVisible(graph));
         }
 
         [Test]
@@ -315,6 +332,13 @@ namespace osu.Game.Tests.Visual.RankingV2
                 return false;
 
             return drawableInside(graph, path) && labelsInside(graph);
+        }
+
+        internal static bool backgroundVisible(EzResultsGraphComponent graph)
+        {
+            var panel = graph.ChildrenOfType<EzResultsGraphPanel>().SingleOrDefault();
+            var background = panel?.ChildrenOfType<Box>().SingleOrDefault();
+            return background != null && background.Alpha > 0;
         }
 
         internal static bool panelStyleVisible(EzResultsHealthGraph graph)

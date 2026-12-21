@@ -10,6 +10,7 @@ using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
+using osuTK;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -99,6 +100,47 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(info.Type, Is.EqualTo(typeof(EzResultsHitResultCount)));
             Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsHitResultCount>());
+        }
+
+        [Test]
+        public void TestHealthAndOffsetGraphsShareDefaultSize()
+        {
+            var health = new EzResultsHealthGraph();
+            var offset = new EzResultsOffsetGraph();
+            var judgement = new EzResultsJudgementDistribution();
+
+            Assert.That(health.Width, Is.EqualTo(EzResultsGraphComponent.DEFAULT_WIDTH));
+            Assert.That(health.Height, Is.EqualTo(EzResultsGraphComponent.DEFAULT_HEIGHT));
+            Assert.That(offset.Width, Is.EqualTo(health.Width));
+            Assert.That(offset.Height, Is.EqualTo(health.Height));
+            Assert.That(judgement.Width, Is.EqualTo(health.Width));
+            Assert.That(judgement.Height, Is.EqualTo(health.Height));
+            Assert.That(health.Size, Is.EqualTo(new Vector2(480, 220)));
+        }
+
+        [Test]
+        public void TestGraphBackgroundSettingSerialises()
+        {
+            var health = new EzResultsHealthGraph();
+            var offset = new EzResultsOffsetGraph();
+
+            Assert.That(health.ShowBackground.Value, Is.True);
+            Assert.That(offset.ShowBackground.Value, Is.True);
+
+            health.ShowBackground.Value = false;
+            offset.ShowBackground.Value = false;
+
+            var healthInfo = new SerialisedDrawableInfo(health);
+            var offsetInfo = new SerialisedDrawableInfo(offset);
+
+            Assert.That(healthInfo.Settings.ContainsKey("show_background"), Is.True);
+            Assert.That(offsetInfo.Settings.ContainsKey("show_background"), Is.True);
+
+            var restoredHealth = (EzResultsHealthGraph)healthInfo.CreateInstance();
+            var restoredOffset = (EzResultsOffsetGraph)offsetInfo.CreateInstance();
+
+            Assert.That(restoredHealth.ShowBackground.Value, Is.False);
+            Assert.That(restoredOffset.ShowBackground.Value, Is.False);
         }
 
         [Test]
