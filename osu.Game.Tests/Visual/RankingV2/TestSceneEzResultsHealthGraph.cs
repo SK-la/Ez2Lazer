@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
@@ -321,9 +322,9 @@ namespace osu.Game.Tests.Visual.RankingV2
             var labels = graph.ChildrenOfType<SpriteText>().Select(text => text.Text.ToString()).ToArray();
             var grid = graph.ChildrenOfType<Circle>().ToArray();
 
-            return labels.Any(text => text.Contains("100"))
-                   && labels.Any(text => text.Contains("50"))
-                   && labels.Any(text => text.Contains('0'))
+            return labels.Any(text => text.Trim() == 1.ToLocalisableString(@"P0").ToString())
+                   && labels.Any(text => text.Trim() == 0.5.ToLocalisableString(@"P0").ToString())
+                   && labels.Any(text => text.Trim() == 0.ToLocalisableString(@"P0").ToString())
                    && grid.Length >= 5
                    && graph.ChildrenOfType<Box>().Any()
                    && curveVisibleInside(graph);
