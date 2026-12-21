@@ -191,6 +191,8 @@ namespace osu.Game
 
         protected ScalingContainer ScreenContainer { get; private set; }
 
+        protected ScalingContainer ScreenChromeContainer { get; private set; }
+
         protected Container ScreenOffsetContainer { get; private set; }
 
         private Container overlayOffsetContainer;
@@ -215,7 +217,7 @@ namespace osu.Game
         public virtual StableStorage GetStorageForStableInstall() => null;
 
         private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
-        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooterButton.HEIGHT));
+        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooter.HEIGHT));
 
         private IdleTracker idleTracker;
 
@@ -1207,52 +1209,59 @@ namespace osu.Game
 
             AddRange(new Drawable[]
             {
-                ScreenOffsetContainer = new Container
+                ScreenChromeContainer = new ScalingContainer(preserveDrawSize: false)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        ScreenContainer = new ScalingContainer(ScalingMode.ExcludeOverlays)
+                        ScreenOffsetContainer = new Container
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
                             Children = new Drawable[]
                             {
-                                inputReceptor = new ScreenFooter.InputReceptor(),
-                                // Footer overlays share the capture buffer so acrylic backdrops can sample the song select screen.
-                                materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
+                                ScreenContainer = new ScalingContainer(ScalingMode.ExcludeOverlays)
                                 {
                                     RelativeSizeAxes = Axes.Both,
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
                                     Children = new Drawable[]
                                     {
-                                        ScreenStack = new OsuScreenStack
+                                        inputReceptor = new ScreenFooter.InputReceptor(),
+                                        // Footer overlays share the capture buffer so acrylic backdrops can sample the song select screen.
+                                        materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            // Behind logo / footer overlays inside the capture buffer.
-                                            Depth = 1,
-                                        },
-                                        logoContainer = new Container { RelativeSizeAxes = Axes.Both },
-                                        footerBasedOverlayContent = new Container
-                                        {
-                                            Depth = -1,
-                                            RelativeSizeAxes = Axes.Both,
-                                        },
+                                            Children = new Drawable[]
+                                            {
+                                                ScreenStack = new OsuScreenStack
+                                                {
+                                                    RelativeSizeAxes = Axes.Both,
+                                                    // Behind logo / footer overlays inside the capture buffer.
+                                                    Depth = 1,
+                                                },
+                                                logoContainer = new Container { RelativeSizeAxes = Axes.Both },
+                                                footerBasedOverlayContent = new Container
+                                                {
+                                                    Depth = -1,
+                                                    RelativeSizeAxes = Axes.Both,
+                                                },
+                                            }
+                                        }),
                                     }
-                                }),
+                                },
                             }
                         },
+                        new PopoverContainer
+                        {
+                            // Ensure the footer is displayed above any content and/or overlays.
+                            RelativeSizeAxes = Axes.Both,
+                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
+                            {
+                                RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
+                                BackButtonPressed = handleBackButton
+                            },
+                        },
                     }
-                },
-                new PopoverContainer
-                {
-                    // Ensure the footer is displayed above any content and/or overlays.
-                    RelativeSizeAxes = Axes.Both,
-                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
-                    {
-                        RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
-                        BackButtonPressed = handleBackButton
-                    },
                 },
                 logoContainer.CreateProxy(),
                 overlayOffsetContainer = new Container
@@ -1361,8 +1370,8 @@ namespace osu.Game
             // Above screens, below logo / footer / sheared overlays (higher Depth = further back).
             loadComponentSingleFile(new EzLayoutLayer { Depth = 0.5f }, screenCaptureContent.Add, true);
             // Ez 编辑器须先于官方 SkinEditor 入树，供 SkinEditorOverlay [Resolved] 注入。
-            loadComponentSingleFile(ezSkinEditor = new EzSkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
-            loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
+            loadComponentSingleFile(ezSkinEditor = new EzSkinEditorOverlay(ScreenChromeContainer), overlayContent.Add, true);
+            loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenChromeContainer), overlayContent.Add, true);
 
             // 官方与 Ez 互斥显示；切换前须先结束对端会话（保存确认见 SkinEditorOverlay.Show / ToggleEzSkinEditor）。
 
