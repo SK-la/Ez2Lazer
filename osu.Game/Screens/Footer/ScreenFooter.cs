@@ -252,7 +252,7 @@ namespace osu.Game.Screens.Footer
             // (see FooterButtonMods).
             leftButtonsFlow.FadeOut(transition_duration, Easing.OutQuint);
 
-            this.MoveToY(ScreenFooterButton.HEIGHT, transition_duration, Easing.OutQuint)
+            this.MoveToY(HEIGHT, transition_duration, Easing.OutQuint)
                 .Then()
                 .FadeOut();
         }
@@ -325,7 +325,7 @@ namespace osu.Game.Screens.Footer
                 var newButton = rightButtons[i];
 
                 Debug.Assert(!newButton.IsLoaded);
-                newButton.Height = ScreenFooterButton.HEIGHT;
+                newButton.Height = HEIGHT;
                 rightButtonsFlow.Add(newButton);
 
                 int index = i;

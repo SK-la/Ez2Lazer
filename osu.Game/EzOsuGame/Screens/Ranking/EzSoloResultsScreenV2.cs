@@ -165,7 +165,18 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
                 upstreamResultsContainer.Alpha = 0;
 
             backgroundDim.Width = DrawWidth;
-            backgroundDim.Height = DrawHeight + ScreenFooter.HEIGHT;
+            backgroundDim.Height = DrawHeight + footerCoverHeight();
+        }
+
+        private float footerCoverHeight()
+        {
+            float screenSpaceHeight = ScreenSpaceDrawQuad.Height;
+
+            if (screenSpaceHeight <= 0 || DrawHeight <= 0)
+                return ScreenFooter.HEIGHT;
+
+            // Footer sits outside the scaled screen stack, so convert its window height into local units.
+            return ScreenFooter.HEIGHT * DrawHeight / screenSpaceHeight;
         }
 
         private void dimBackground()

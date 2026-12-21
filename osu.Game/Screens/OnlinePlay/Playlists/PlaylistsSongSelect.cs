@@ -74,7 +74,6 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
                 Origin = Anchor.BottomRight,
                 Margin = new MarginPadding
                 {
-                    Bottom = ScreenFooterButton.HEIGHT,
                     Right = OsuGame.SCREEN_EDGE_MARGIN
                 }
             });

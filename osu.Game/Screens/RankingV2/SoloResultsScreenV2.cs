@@ -146,10 +146,6 @@ namespace osu.Game.Screens.RankingV2
                                     AutoSizeAxes = Axes.Y,
                                     AutoSizeEasing = Easing.OutQuint,
                                     AutoSizeDuration = 300,
-                                    Padding = new MarginPadding
-                                    {
-                                        Bottom = ScreenFooter.HEIGHT,
-                                    },
                                     Children =
                                     [
                                         new Box
@@ -280,7 +276,7 @@ namespace osu.Game.Screens.RankingV2
             // This creates a problem as the naive solution of specifying relative sizing along Y axis will result in zero height.
             // This does the height transfer manually instead to make work.
             mainScreen.Height = scaleContainer.DrawHeight;
-            extendedScreenHeightEnforcer.Height = scaleContainer.DrawHeight - ScreenFooter.HEIGHT;
+            extendedScreenHeightEnforcer.Height = scaleContainer.DrawHeight;
         }
 
         private void updateScore()
@@ -458,7 +454,7 @@ namespace osu.Game.Screens.RankingV2
             public FooterButtonWatchReplay()
             {
                 Width = 150;
-                Height = ScreenFooterButton.HEIGHT;
+                Height = ScreenFooter.HEIGHT;
                 Text = ResultsScreenStrings.WatchReplayFooterButtonText;
                 Icon = OsuIcon.Reel;
                 Shear = Vector2.Zero;
