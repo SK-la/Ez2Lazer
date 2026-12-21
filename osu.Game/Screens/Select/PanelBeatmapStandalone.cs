@@ -119,6 +119,7 @@ namespace osu.Game.Screens.Select
         private BeatmapSetOnlineStatusPill statusPill = null!;
 
         private ConstrainedIconContainer difficultyIcon = null!;
+        private Circle difficultyIconBacking = null!;
         private StarRatingDisplay starRatingDisplay = null!;
 
         private PanelLocalRankDisplay localRank = null!;
@@ -144,11 +145,27 @@ namespace osu.Game.Screens.Select
 
             materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
 
-            Icon = difficultyIcon = new ConstrainedIconContainer
+            Icon = new Container
             {
-                Size = new Vector2(12),
+                Size = new Vector2(14),
                 Margin = new MarginPadding { Left = 4f, Right = 3f },
-                Colour = colourProvider.Background5,
+                Children = new Drawable[]
+                {
+                    difficultyIconBacking = new Circle
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(14),
+                        Colour = colourProvider.Background5,
+                    },
+                    difficultyIcon = new ConstrainedIconContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(12),
+                        Colour = colourProvider.Background5,
+                    },
+                },
             };
 
             Background = backgroundBorder = new Box
@@ -780,23 +797,25 @@ namespace osu.Game.Screens.Select
             if (mainFill.Margin.Left != mainFillLeftMargin)
                 mainFill.Margin = new MarginPadding { Left = mainFillLeftMargin };
 
-            // Ruleset-supplied accent (e.g. BMS lamp colour) wins; otherwise fall back to the
-            // standard star-rating colour. spread display keeps the star-rating gradient so the
-            // difficulty spread bar still maps to star colours visually.
+            // A local grade colours the panel accent. A neutral grey makes panels without a local grade distinct.
             // `beatmap` resolves through Item!.Model, so guard the pool-recycled state where
             // Item is null (FreeAfterUse) to avoid NRE.
             var starColour = starRatingDisplay.DisplayedDifficultyColour;
-            var diffColour = Item != null
-                ? accentColourProvider?.GetAccentColourFor(beatmap) ?? starColour
-                : starColour;
+            var diffColour = Item == null
+                ? starColour
+                : localRank.Rank is { } rank ? OsuColour.ForRank(rank) : OsuColour.Gray(0.5f);
 
             if (AccentColour != diffColour)
                 AccentColour = diffColour;
             // spreadDisplay.Current.Colour = starColour;
 
             ApplyAcrylicIconStripBackground(backgroundBorder, EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value), diffColour);
-            if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
-                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
+            var difficultyColour = starRatingDisplay.DisplayedDifficultyColour;
+            var difficultyTextColour = starRatingDisplay.DisplayedDifficultyTextColour;
+            if (difficultyIcon.Colour != difficultyColour)
+                difficultyIcon.Colour = difficultyColour;
+            if (difficultyIconBacking.Colour != difficultyTextColour)
+                difficultyIconBacking.Colour = difficultyTextColour;
         }
 
         private void updateKeyCount()

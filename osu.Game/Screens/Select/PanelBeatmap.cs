@@ -48,6 +48,7 @@ namespace osu.Game.Screens.Select
 
         private StarCounter starCounter = null!;
         private ConstrainedIconContainer difficultyIcon = null!;
+        private Circle difficultyIconBacking = null!;
         private OsuSpriteText variantText = null!;
         private StarRatingDisplay starRatingDisplay = null!;
         private PanelLocalRankDisplay localRank = null!;
@@ -136,11 +137,27 @@ namespace osu.Game.Screens.Select
         {
             Height = HEIGHT;
 
-            Icon = difficultyIcon = new ConstrainedIconContainer
+            Icon = new Container
             {
-                Size = new Vector2(9f),
+                Size = new Vector2(11f),
                 Margin = new MarginPadding { Left = 2.5f, Right = 1.5f },
-                Colour = colourProvider.Background5,
+                Children = new Drawable[]
+                {
+                    difficultyIconBacking = new Circle
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(11f),
+                        Colour = colourProvider.Background5,
+                    },
+                    difficultyIcon = new ConstrainedIconContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(9f),
+                        Colour = colourProvider.Background5,
+                    },
+                },
             };
 
             Background = backgroundBorder = new Box
@@ -774,15 +791,13 @@ namespace osu.Game.Screens.Select
             if (mainFill.Margin.Left != mainFillLeftMargin)
                 mainFill.Margin = new MarginPadding { Left = mainFillLeftMargin };
 
-            // Ruleset-supplied accent (e.g. BMS lamp colour) wins; otherwise fall back to the
-            // standard star-rating colour. The numeric star-counter always tracks the star spectrum
-            // so the "stars" graphic itself reads as difficulty regardless of what tinted the panel.
+            // A local grade colours the panel accent. A neutral grey makes panels without a local grade distinct.
             // `beatmap` resolves through Item!.Model, so guard against the pool-recycled state where
             // Item is null (FreeAfterUse) — accessing `beatmap` there throws NRE.
             var starColour = starRatingDisplay.DisplayedDifficultyColour;
-            var diffColour = Item != null
-                ? accentColourProvider?.GetAccentColourFor(beatmap) ?? starColour
-                : starColour;
+            var diffColour = Item == null
+                ? starColour
+                : localRank.Rank is { } rank ? OsuColour.ForRank(rank) : OsuColour.Gray(0.5f);
 
             if (starCounter.Colour != starColour)
                 starCounter.Colour = starColour;
@@ -803,10 +818,12 @@ namespace osu.Game.Screens.Select
                     triangles.Colour = triangleTint;
             }
 
-            if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
-            {
-                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
-            }
+            var difficultyColour = starRatingDisplay.DisplayedDifficultyColour;
+            var difficultyTextColour = starRatingDisplay.DisplayedDifficultyTextColour;
+            if (difficultyIcon.Colour != difficultyColour)
+                difficultyIcon.Colour = difficultyColour;
+            if (difficultyIconBacking.Colour != difficultyTextColour)
+                difficultyIconBacking.Colour = difficultyTextColour;
         }
 
         private void updateKeyCount()
