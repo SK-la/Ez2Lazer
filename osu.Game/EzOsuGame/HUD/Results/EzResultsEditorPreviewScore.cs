@@ -58,10 +58,20 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public static Beatmap CreateSyntheticBeatmap(BeatmapInfo beatmapInfo)
         {
-            var info = new BeatmapInfo
+            var info = new BeatmapInfo(
+                beatmapInfo.Ruleset?.Clone(),
+                beatmapInfo.Difficulty?.Clone() ?? new BeatmapDifficulty(),
+                beatmapInfo.Metadata?.DeepClone() ?? new BeatmapMetadata())
             {
-                Difficulty = beatmapInfo.Difficulty?.Clone() ?? new BeatmapDifficulty(),
-                Metadata = beatmapInfo.Metadata?.DeepClone() ?? new BeatmapMetadata(),
+                DifficultyName = beatmapInfo.DifficultyName,
+                Hash = beatmapInfo.Hash,
+                MD5Hash = beatmapInfo.MD5Hash,
+                OnlineMD5Hash = beatmapInfo.OnlineMD5Hash,
+                OnlineID = beatmapInfo.OnlineID,
+                Length = beatmapInfo.Length,
+                BPM = beatmapInfo.BPM,
+                StarRating = beatmapInfo.StarRating,
+                StatusInt = beatmapInfo.StatusInt,
             };
 
             var beatmap = new Beatmap { BeatmapInfo = info };

@@ -131,6 +131,8 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(missing.Difficulty, Is.Null);
             Assert.That(missing.Metadata, Is.Null);
             Assert.That(missing.Ruleset, Is.SameAs(missingRuleset));
+            Assert.That(detached.BeatmapInfo.Ruleset, Is.Not.SameAs(missingRuleset));
+            Assert.That(detached.BeatmapInfo.Ruleset.Equals(missingRuleset), Is.True);
             Assert.That(detached.BeatmapInfo, Is.Not.SameAs(missing));
             Assert.That(detached.HitObjects, Is.Not.Empty);
             Assert.That(detached.BeatmapInfo.Difficulty, Is.Not.Null);
@@ -159,7 +161,33 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(missing.Difficulty, Is.Null);
             Assert.That(missing.Metadata, Is.Null);
+            Assert.That(missing.Ruleset, Is.SameAs(missingRuleset));
             assertPreviewScore(score);
+
+            var maniaRuleset = new ManiaRuleset().RulesetInfo;
+            var maniaSource = new BeatmapInfo
+            {
+                Ruleset = maniaRuleset,
+                Difficulty = new BeatmapDifficulty(),
+                Metadata = new BeatmapMetadata { Title = "mania chart" },
+                Hash = "mania-hash",
+                Length = 12345,
+                BPM = 180,
+            };
+
+            var maniaBeatmap = EzResultsEditorPreviewScore.CreateSyntheticBeatmap(maniaSource);
+
+            Assert.That(maniaSource.Ruleset, Is.SameAs(maniaRuleset));
+            Assert.That(maniaSource.Hash, Is.EqualTo("mania-hash"));
+            Assert.That(maniaSource.Length, Is.EqualTo(12345));
+            Assert.That(maniaSource.BPM, Is.EqualTo(180));
+            Assert.That(maniaBeatmap.BeatmapInfo.Ruleset, Is.Not.SameAs(maniaRuleset));
+            Assert.That(maniaBeatmap.BeatmapInfo.Ruleset.Equals(maniaRuleset), Is.True);
+            Assert.That(maniaBeatmap.BeatmapInfo.Ruleset.ShortName, Is.EqualTo("mania"));
+            Assert.That(maniaBeatmap.BeatmapInfo.Ruleset.InstantiationInfo, Is.EqualTo(maniaRuleset.InstantiationInfo));
+            Assert.That(maniaBeatmap.BeatmapInfo.Hash, Is.EqualTo("mania-hash"));
+            Assert.That(maniaBeatmap.BeatmapInfo.Length, Is.EqualTo(12345));
+            Assert.That(maniaBeatmap.BeatmapInfo.BPM, Is.EqualTo(180));
         }
 
         [Test]
