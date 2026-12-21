@@ -125,7 +125,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("show score summary hud", () => Child = createHud(out rank, out grid, out total, out panel));
             AddUntilStep("stored values remain visible", () => storedHudVisible(rank, grid, total, panel));
             AddStep("switch judge mode", () => ezConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.EZ2AC));
-            AddWaitStep("allow hypothetical analysis", 5);
+            AddUntilStep("hypothetical snapshot published", () => environmentAnalysis.CurrentSnapshot.Value?.IsHypothetical == true);
             AddAssert("preview keeps stored summary", () => storedHudVisible(rank, grid, total, panel)
                                                             && currentScore.Rank == ScoreRank.S
                                                             && currentScore.Accuracy == 0.95);
