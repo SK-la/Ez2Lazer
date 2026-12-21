@@ -104,6 +104,7 @@ namespace osu.Game.Screens.Select
         private string? scratchText;
 
         private Bindable<EzMaterialUiMode> materialUiMode = null!;
+        private Bindable<bool> useEzPanelColours = null!;
 
         private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
 
@@ -124,6 +125,7 @@ namespace osu.Game.Screens.Select
 
         private ConstrainedIconContainer difficultyIcon = null!;
         private Circle difficultyIconBacking = null!;
+        private Container difficultyIconContainer = null!;
         private StarRatingDisplay starRatingDisplay = null!;
 
         private PanelLocalRankDisplay localRank = null!;
@@ -148,8 +150,9 @@ namespace osu.Game.Screens.Select
             Height = HEIGHT;
 
             materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+            useEzPanelColours = ezConfig.GetBindable<bool>(Ez2Setting.SongSelectUseEzPanelColours);
 
-            Icon = new Container
+            Icon = difficultyIconContainer = new Container
             {
                 Size = new Vector2(14),
                 Margin = new MarginPadding { Left = 4f, Right = 3f },
@@ -806,26 +809,49 @@ namespace osu.Game.Screens.Select
             // `beatmap` resolves through Item!.Model, so guard the pool-recycled state where
             // Item is null (FreeAfterUse) to avoid NRE.
             var starColour = starRatingDisplay.DisplayedDifficultyColour;
-            var diffColour = Item == null
-                ? starColour
-                : localRank.Rank is { } rank ? OsuColour.ForRank(rank) : OsuColour.Gray(0.5f);
+            bool useEzColours = useEzPanelColours.Value;
+            Vector2 iconContainerSize = new Vector2(useEzColours ? 14f : 12f);
+            if (difficultyIconContainer.Size != iconContainerSize)
+                difficultyIconContainer.Size = iconContainerSize;
+
+            var diffColour = starColour;
+
+            if (Item != null)
+            {
+                if (useEzColours)
+                    diffColour = localRank.Rank is { } rank ? OsuColour.ForRank(rank) : OsuColour.Gray(0.5f);
+                else
+                    diffColour = accentColourProvider?.GetAccentColourFor(beatmap) ?? starColour;
+            }
 
             if (AccentColour != diffColour)
                 AccentColour = diffColour;
             // spreadDisplay.Current.Colour = starColour;
 
             ApplyAcrylicIconStripBackground(backgroundBorder, EzMaterialOverlayAlpha.IsEnabled(materialUiMode.Value), diffColour);
-            double? difficultyStar = Item != null ? selectedReadoutStar : null;
-            var difficultyColour = difficultyStar is { } star
-                ? colours.ForStarDifficulty(star)
-                : starRatingDisplay.DisplayedDifficultyColour;
-            var difficultyTextColour = difficultyStar is { } textStar
-                ? colours.ForStarDifficultyText(textStar)
-                : starRatingDisplay.DisplayedDifficultyTextColour;
-            if (difficultyIcon.Colour != difficultyColour)
-                difficultyIcon.Colour = difficultyColour;
-            if (difficultyIconBacking.Colour != difficultyTextColour)
-                difficultyIconBacking.Colour = difficultyTextColour;
+            float backingAlpha = useEzColours ? 1 : 0;
+            if (difficultyIconBacking.Alpha != backingAlpha)
+                difficultyIconBacking.Alpha = backingAlpha;
+
+            if (useEzColours)
+            {
+                double? difficultyStar = Item != null ? selectedReadoutStar : null;
+                var difficultyColour = difficultyStar is { } star
+                    ? colours.ForStarDifficulty(star)
+                    : starRatingDisplay.DisplayedDifficultyColour;
+                var difficultyTextColour = difficultyStar is { } textStar
+                    ? colours.ForStarDifficultyText(textStar)
+                    : starRatingDisplay.DisplayedDifficultyTextColour;
+
+                if (difficultyIcon.Colour != difficultyColour)
+                    difficultyIcon.Colour = difficultyColour;
+                if (difficultyIconBacking.Colour != difficultyTextColour)
+                    difficultyIconBacking.Colour = difficultyTextColour;
+            }
+            else if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
+            {
+                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
+            }
         }
 
         private void updateKeyCount()

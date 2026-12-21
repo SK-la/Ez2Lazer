@@ -122,6 +122,7 @@ namespace osu.Game.EzOsuGame.Configuration
             SetDefault(Ez2Setting.MenuLogoBackdropBlur, 10.0, 0.0, 40.0, 1.0);
             SetDefault(Ez2Setting.MenuLogoBackdropOpacity, 1.0, 0.0, 1.0, 0.01);
             SetDefault(Ez2Setting.SongSelectUseEzBackground, false);
+            SetDefault(Ez2Setting.SongSelectUseEzPanelColours, true);
             SetDefault(Ez2Setting.NotificationBehaviour, EzNotificationBehaviour.InGameFocus);
             SetDefault(Ez2Setting.ScreenshotAction, EzScreenshotAction.SaveAndCopy);
             SetDefault(Ez2Setting.HitObjectLifetimeUsesOwnTime, !DebugUtils.IsNUnitRunning);
@@ -1151,6 +1152,9 @@ namespace osu.Game.EzOsuGame.Configuration
         /// 开启后选歌界面沿用主页背景，不单独加载当前谱面背景。
         /// </summary>
         SongSelectUseEzBackground,
+
+        /// <summary>选歌面板是否使用 Ez2Lazer 专属强调色和难度配色。</summary>
+        SongSelectUseEzPanelColours,
         NotificationBehaviour,
         ScreenshotAction,
         ManiaSkipEmptyEdgeColumns,
