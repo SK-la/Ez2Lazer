@@ -125,6 +125,9 @@ namespace osu.Game.EzOsuGame.Localization
             "开启后，选歌界面沿用主页背景，不再单独铺当前谱面的背景。主页来源是图片、视频或 Pixiv 时，选歌看到的是同一套。",
             "When enabled, song select keeps the main menu background instead of loading the current beatmap background. Picture, video and Pixiv sources match the menu.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString SONG_SELECT_USE_EZ_PANEL_COLOURS =
+            new EzLocalizationManager.EzLocalisableString("使用Ez2Lazer风格配色", "Use Ez2Lazer-style colours");
+
         public static readonly EzLocalizationManager.EzLocalisableString BACKGROUND_ATMOSPHERE_EFFECT =
             new EzLocalizationManager.EzLocalisableString("背景氛围效果", "Background atmosphere effect");
 

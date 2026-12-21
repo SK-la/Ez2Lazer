@@ -81,7 +81,9 @@ namespace osu.Game.Screens.Select
         /// </summary>
         private readonly List<LocalScoreEntry> localScores = new List<LocalScoreEntry>();
 
-        public bool HasRank => updateable.Rank != null;
+        public ScoreRank? Rank => updateable.Rank;
+
+        public bool HasRank => Rank != null;
 
         public PanelLocalRankDisplay(BeatmapInfo? beatmap = null)
         {
