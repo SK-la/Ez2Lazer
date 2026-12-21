@@ -544,6 +544,7 @@ namespace osu.Game.Screens.Select
             localRank.Beatmap = null;
             clearStarDifficultyBinding();
             lastStarDifficulty = default;
+            selectedReadoutStar = null;
             storedOfficialOverride = null;
             storedReloadGeneration++;
 
