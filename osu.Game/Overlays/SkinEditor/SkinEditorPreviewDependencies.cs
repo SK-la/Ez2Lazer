@@ -6,7 +6,9 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Models;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
 
@@ -20,6 +22,9 @@ namespace osu.Game.Overlays.SkinEditor
     {
         public static void ApplyFallbacks(DependencyContainer dependencies, IReadOnlyDependencyContainer source)
         {
+            if (!dependencies.TryGet<EzResultsV2PreviewState>(out _))
+                dependencies.Cache(new EzResultsV2PreviewState { IsLayoutEditorPreview = true });
+
             if (!dependencies.TryGet<IBindable<IScoreInfo>>(out _))
                 dependencies.CacheAs<IBindable<IScoreInfo>>(createPreviewScore(dependencies));
 
@@ -66,14 +71,13 @@ namespace osu.Game.Overlays.SkinEditor
                 StarRating = 2,
             };
 
-            return new Bindable<IScoreInfo>(new ScoreInfo(beatmap, rulesetInfo, new RealmUser { Username = @"preview" })
+            var user = new RealmUser { Username = @"preview" };
+            var score = EzResultsEditorPreviewScore.CreateSynthetic(rulesetInfo, beatmap, new APIUser
             {
-                Rank = ScoreRank.S,
-                Accuracy = 0.95,
-                MaxCombo = 100,
-                TotalScore = 1_000_000,
-                Date = DateTimeOffset.Now,
+                Username = user.Username,
             });
+
+            return new Bindable<IScoreInfo>(score);
         }
 
         /// <summary>

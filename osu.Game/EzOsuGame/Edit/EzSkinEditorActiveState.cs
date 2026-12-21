@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Game.Screens;
 using osu.Game.Screens.Backgrounds;
 
@@ -19,7 +20,16 @@ namespace osu.Game.EzOsuGame.Edit
 
         public static bool Active => active;
 
-        internal static void SetActive(bool active) => EzSkinEditorActiveState.active = active;
+        public static event Action? ActiveChanged;
+
+        internal static void SetActive(bool active)
+        {
+            if (EzSkinEditorActiveState.active == active)
+                return;
+
+            EzSkinEditorActiveState.active = active;
+            ActiveChanged?.Invoke();
+        }
 
         // Opening from the menu already exited this background. Opening from song select resumes it,
         // and that full-screen draw stays inside the scaled scene.
