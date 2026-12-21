@@ -39,6 +39,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [Resolved(CanBeNull = true)]
         private EzResultsV2PreviewState? previewState { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private EzResultsScoreDataCache? scoreDataCache { get; set; }
+
         private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
         private CancellationTokenSource? loadCancellation;
         private EzResultsScoreDataLoader? loader;
@@ -59,7 +62,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            loader = new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
+            loader = scoreDataCache?.Loader ?? new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
             score.BindValueChanged(reloadOnScoreChanged, true);
         }
 
@@ -91,9 +94,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
             var cancellation = loadCancellation = new CancellationTokenSource();
             CancellationToken cancellationToken = cancellation.Token;
             var currentLoader = loader!;
+            var currentCache = scoreDataCache;
             bool requireBeatmap = RequiresPlayableBeatmap;
 
-            Task.Run(() => currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken))
+            Task.Run(() => currentCache != null
+                    ? currentCache.EnsureAsync(scoreInfo, cancellationToken)
+                    : currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken))
                 .ContinueWith(task => Schedule(() =>
                 {
                     if (!loadGate.IsCurrent(generation) || cancellationToken.IsCancellationRequested)

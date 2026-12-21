@@ -18,7 +18,9 @@ using osu.Framework.Threading;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -76,6 +78,9 @@ namespace osu.Game.Screens.RankingV2
         [Cached(typeof(IBindable<PerformanceBreakdown?>))]
         private readonly Bindable<PerformanceBreakdown?> performanceBreakdown = new Bindable<PerformanceBreakdown?>();
 
+        [Cached]
+        private readonly EzResultsScoreDataCache scoreDataCache = new EzResultsScoreDataCache();
+
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
@@ -96,6 +101,7 @@ namespace osu.Game.Screens.RankingV2
         private Drawable catalogue = null!;
 
         private CancellationTokenSource? difficultyCancellation;
+        private CancellationTokenSource? scoreDataCancellation;
 
         private ResultsReplayHandler? replayHandler;
 
@@ -109,8 +115,10 @@ namespace osu.Game.Screens.RankingV2
         }
 
         [BackgroundDependencyLoader]
-        private void load(UserStatisticsWatcher? userStatisticsWatcher)
+        private void load(UserStatisticsWatcher? userStatisticsWatcher, BeatmapManager beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession)
         {
+            scoreDataCache.Attach(beatmapManager, scoreManager, replaySession);
+
             InternalChildren =
             [
                 scaleContainer = new ScaleRestrainingContainer
@@ -286,6 +294,8 @@ namespace osu.Game.Screens.RankingV2
             difficultyCancellation?.Cancel();
             difficultyCancellation = new CancellationTokenSource();
 
+            startScoreDataBackfill(currentScore);
+
             Task.Run(() => computeDifficultyAndPerformance(currentScore, ruleset, mods, difficultyCancellation.Token))
                 .ContinueWith(t => Schedule(() =>
                 {
@@ -354,6 +364,7 @@ namespace osu.Game.Screens.RankingV2
             this.FadeOut(300, Easing.OutQuint);
 
             samplePlaybackDisabled.Value = true;
+            cancelScoreDataBackfill();
             return base.OnExiting(e);
         }
 
@@ -529,10 +540,57 @@ namespace osu.Game.Screens.RankingV2
 
         protected override void Dispose(bool isDisposing)
         {
+            if (isDisposing)
+            {
+                cancelScoreDataBackfill();
+                scoreDataCache.Dispose();
+            }
+
             base.Dispose(isDisposing);
 
             if (mainScreen.IsNotNull())
                 mainScreen.OnComponentsLoaded -= updateFooterContent;
+        }
+
+        private void startScoreDataBackfill(IScoreInfo currentScore)
+        {
+            cancelScoreDataWaiter();
+
+            if (currentScore is not ScoreInfo scoreInfo)
+                return;
+
+            var cancellation = scoreDataCancellation = new CancellationTokenSource();
+            CancellationToken cancellationToken = cancellation.Token;
+
+            Task.Run(() => scoreDataCache.EnsureAsync(scoreInfo, cancellationToken), cancellationToken)
+                .ContinueWith(task => Schedule(() =>
+                {
+                    if (cancellationToken.IsCancellationRequested || !ReferenceEquals(score.Value, scoreInfo))
+                        return;
+
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        if (task.Exception?.GetBaseException() is not OperationCanceledException)
+                            Logger.Error(task.Exception?.GetBaseException() ?? new InvalidOperationException("Results score backfill failed."), "Failed to backfill results score data.");
+
+                        return;
+                    }
+
+                    EzResultsScoreDataCache.ApplyToScore(scoreInfo, task.GetResultSafely());
+                }), TaskContinuationOptions.None);
+        }
+
+        private void cancelScoreDataWaiter()
+        {
+            scoreDataCancellation?.Cancel();
+            scoreDataCancellation?.Dispose();
+            scoreDataCancellation = null;
+        }
+
+        private void cancelScoreDataBackfill()
+        {
+            cancelScoreDataWaiter();
+            scoreDataCache.Cancel();
         }
     }
 }
