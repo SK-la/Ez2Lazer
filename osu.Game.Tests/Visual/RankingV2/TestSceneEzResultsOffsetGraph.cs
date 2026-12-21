@@ -124,6 +124,34 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
+        public void TestUnavailableThenValidScoreKeepsPanelAndBackgroundToggle()
+        {
+            EzResultsOffsetGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set empty mania score", () =>
+            {
+                var empty = createManiaScore();
+                empty.HitEvents.Clear();
+                score.Value = empty;
+            });
+            AddStep("create offset graph", () => Child = graph = createGraph());
+            AddUntilStep("empty score leaves offset graph unavailable", () => graph.IsLoaded
+                                                                              && !graph.ChildrenOfType<EzScoreGraphBase>().Any()
+                                                                              && graph.ChildrenOfType<EzResultsGraphPanel>().Any());
+            AddStep("load valid osu score", () => score.Value = createOsuScore());
+            AddUntilStep("scatter reloads after unavailable", () => graph.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("reloaded scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("panel remains after reload", () => graph.ChildrenOfType<EzResultsGraphPanel>().Any());
+            AddAssert("background visible after reload", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddStep("hide background after reload", () => graph.ShowBackground.Value = false);
+            AddAssert("background toggle still hides panel", () => !TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("scatter remains visible with background hidden", () => scatterVisibleInside(graph));
+            AddStep("show background after reload", () => graph.ShowBackground.Value = true);
+            AddAssert("background toggle still shows panel", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+        }
+
+        [Test]
         public void TestBackfilledHitEventsShowOffsetGraph()
         {
             EzResultsOffsetGraph graph = null!;

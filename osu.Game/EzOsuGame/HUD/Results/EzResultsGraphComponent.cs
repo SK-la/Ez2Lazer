@@ -48,13 +48,24 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            contentHost.Clear(true);
+            ClearContent();
             ShowUnavailable();
+        }
+
+        protected override void ShowUnavailable()
+        {
+            if (IsLayoutEditorPreview)
+                ShowPreviewFallback();
+        }
+
+        protected override void ClearContent()
+        {
+            contentHost.Clear(true);
         }
 
         protected override void ReplaceContent(Drawable content)
         {
-            contentHost.Clear(true);
+            ClearContent();
             contentHost.Add(content);
         }
 

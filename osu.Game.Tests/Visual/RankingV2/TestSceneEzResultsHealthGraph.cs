@@ -202,6 +202,35 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
+        public void TestUnavailableThenValidScoreKeepsPanelAndBackgroundToggle()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set empty score", () =>
+            {
+                var empty = createScore(fullHealth: false);
+                empty.HitEvents.Clear();
+                empty.HealthGraph.Clear();
+                score.Value = empty;
+            });
+            AddStep("create health graph", () => Child = graph = createGraph());
+            AddUntilStep("empty score leaves graph unavailable", () => graph.IsLoaded
+                                                                      && !graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                                                                      && graph.ChildrenOfType<EzResultsGraphPanel>().Any());
+            AddStep("load valid score", () => score.Value = createScore(fullHealth: false));
+            AddUntilStep("curve reloads after unavailable", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddAssert("reloaded curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("panel remains after reload", () => graph.ChildrenOfType<EzResultsGraphPanel>().Any());
+            AddAssert("background visible after reload", () => backgroundVisible(graph));
+            AddStep("hide background after reload", () => graph.ShowBackground.Value = false);
+            AddAssert("background toggle still hides panel", () => !backgroundVisible(graph));
+            AddAssert("curve remains visible with background hidden", () => curveVisibleInside(graph));
+            AddStep("show background after reload", () => graph.ShowBackground.Value = true);
+            AddAssert("background toggle still shows panel", () => backgroundVisible(graph));
+        }
+
+        [Test]
         public void TestInPlaceBackfillReloadsCurveAfterTriggerChange()
         {
             EzResultsHealthGraph graph = null!;
