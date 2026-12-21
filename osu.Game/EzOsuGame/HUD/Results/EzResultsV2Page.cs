@@ -71,7 +71,22 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
     public sealed class EzResultsV2PreviewState
     {
-        public bool IsLayoutEditorPreview { get; set; }
+        private bool isLayoutEditorPreview;
+
+        public event Action? Changed;
+
+        public bool IsLayoutEditorPreview
+        {
+            get => isLayoutEditorPreview;
+            set
+            {
+                if (isLayoutEditorPreview == value)
+                    return;
+
+                isLayoutEditorPreview = value;
+                Changed?.Invoke();
+            }
+        }
     }
 
     /// <summary>

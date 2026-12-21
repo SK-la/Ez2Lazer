@@ -9,12 +9,16 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Skinning;
+using osuTK.Graphics;
+using SkinEditorComponent = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
@@ -42,6 +46,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [Resolved(CanBeNull = true)]
         private EzResultsScoreDataCache? scoreDataCache { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private SkinEditorComponent? skinEditor { get; set; }
+
         private IBindable<int>? backfillVersion;
         private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
         private CancellationTokenSource? loadCancellation;
@@ -51,7 +58,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.Results;
 
-        protected bool IsLayoutEditorPreview => previewState?.IsLayoutEditorPreview == true;
+        protected bool IsLayoutEditorPreview =>
+            previewState?.IsLayoutEditorPreview == true
+            || EzSkinEditorActiveState.Active
+            || skinEditor != null;
+
+        protected EzResultsAnalysisComponent()
+        {
+            Width = 480;
+            Height = 220;
+        }
 
         protected IBindable<IScoreInfo> CurrentScore => score;
 
@@ -77,6 +93,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 backfillVersion = scoreDataCache.BackfillVersion.GetBoundCopy();
                 backfillVersion.BindValueChanged(reloadOnBackfill, false);
             }
+
+            if (previewState != null)
+                previewState.Changed += reloadOnPreviewContextChanged;
+
+            EzSkinEditorActiveState.ActiveChanged += reloadOnPreviewContextChanged;
         }
 
         private void reload()
@@ -88,8 +109,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (score.Value is not ScoreInfo scoreInfo)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 
@@ -103,6 +123,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     Array.Empty<StatisticItem>()), generation);
                 return;
             }
+
+            if (IsLayoutEditorPreview)
+                ShowPreviewFallback();
 
             var cancellation = loadCancellation = new CancellationTokenSource();
             CancellationToken cancellationToken = cancellation.Token;
@@ -120,8 +143,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                     if (!task.IsCompletedSuccessfully)
                     {
-                        ClearInternal(true);
-                        ShowUnavailable();
+                        ShowDataUnavailable();
                         return;
                     }
 
@@ -140,8 +162,30 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 ShowPreviewFallback();
         }
 
+        protected void ShowDataUnavailable()
+        {
+            if (IsLayoutEditorPreview)
+            {
+                ShowPreviewFallback();
+                return;
+            }
+
+            ClearInternal(true);
+            ShowUnavailable();
+        }
+
         protected virtual void ShowPreviewFallback()
         {
+            ReplaceContent(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Child = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = Color4.White,
+                    Alpha = 0.08f,
+                },
+            });
         }
 
         protected bool IsCurrentLoad(int generation) => loadGate.IsCurrent(generation);
@@ -165,6 +209,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 if (backfillVersion != null)
                     backfillVersion.ValueChanged -= reloadOnBackfill;
+
+                if (previewState != null)
+                    previewState.Changed -= reloadOnPreviewContextChanged;
+
+                EzSkinEditorActiveState.ActiveChanged -= reloadOnPreviewContextChanged;
             }
 
             base.Dispose(isDisposing);
@@ -173,5 +222,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private void reloadOnScoreChanged(ValueChangedEvent<IScoreInfo> _) => reload();
 
         private void reloadOnBackfill(ValueChangedEvent<int> _) => reload();
+
+        private void reloadOnPreviewContextChanged() => Schedule(reload);
     }
 }

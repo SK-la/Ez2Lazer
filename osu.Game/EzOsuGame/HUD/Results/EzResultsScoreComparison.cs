@@ -45,8 +45,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (snapshot.HitEvents.Count == 0 || snapshot.PlayableBeatmap == null)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 

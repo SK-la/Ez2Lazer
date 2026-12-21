@@ -1,13 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Specialized;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Game.EzOsuGame.Layout;
-using osu.Game.Screens.Ranking;
 using osu.Game.Scoring;
+using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
 
 namespace osu.Game.EzOsuGame.HUD.Results
@@ -21,6 +21,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         [Resolved(CanBeNull = true)]
         private IBindable<IScoreInfo>? v2Score { get; set; }
+
+        public EzResultsScorePanelList()
+        {
+            Width = 1;
+            Height = 1;
+        }
 
         public bool UsesFixedAnchor { get; set; }
 

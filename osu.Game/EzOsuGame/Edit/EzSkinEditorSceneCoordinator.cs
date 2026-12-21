@@ -42,7 +42,18 @@ namespace osu.Game.EzOsuGame.Edit
         private SongSelect? boundSongSelect;
         private EzSkinEditorPreviewManiaScreen? boundFullMapPreview;
         private EzSkinEditorBeatmapComposePreviewScreen? boundBeatmapCompose;
-        private OsuScreen? boundResults;
+        private readonly EzResultsEditorPreviewBinding resultsPreview = new EzResultsEditorPreviewBinding();
+        private OsuScreen? boundResultsScreen;
+
+        private OsuScreen? boundResults
+        {
+            get => boundResultsScreen;
+            set
+            {
+                boundResultsScreen = value;
+                resultsPreview.Bind(value);
+            }
+        }
         private EzVisualizerScreen? boundMusicPlayer;
 
         private Drawable? hiddenStoryboard;

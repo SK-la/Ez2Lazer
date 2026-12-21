@@ -43,8 +43,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (cleaned.Count == 0)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 

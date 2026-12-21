@@ -42,8 +42,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (bars.Count == 0 || bars.All(bar => bar.Count == 0))
             {
                 displayedBars = Array.Empty<(HitResult Result, int Count)>();
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 

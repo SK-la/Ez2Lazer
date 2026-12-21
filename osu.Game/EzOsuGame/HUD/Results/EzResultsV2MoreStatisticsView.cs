@@ -18,7 +18,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public EzResultsV2MoreStatisticsView()
         {
             RelativeSizeAxes = Axes.X;
-            AutoSizeAxes = Axes.Y;
+            Width = 1;
+            Height = 640;
             Child = new MoreStatisticsView();
         }
     }

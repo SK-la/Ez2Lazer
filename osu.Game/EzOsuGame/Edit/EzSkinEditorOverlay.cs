@@ -17,9 +17,10 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Edit.Screens;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
-using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.EzOsuGame.Screens.Ranking;
+using osu.Game.EzOsuGame.Screens.Visualizer;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Online.API;
@@ -27,8 +28,6 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Objects;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
@@ -386,30 +385,7 @@ namespace osu.Game.EzOsuGame.Edit
             WorkingBeatmap workingBeatmap = resolveEditorPreviewBeatmap();
             RulesetInfo previewRuleset = Workspace?.PreviewState.Ruleset.Value ?? ruleset.Value;
             var selectedMods = filterModsForRuleset(previewRuleset, mods.Value);
-            var playableBeatmap = workingBeatmap.GetPlayableBeatmap(previewRuleset, selectedMods);
-            var scoreProcessor = previewRuleset.CreateInstance().CreateScoreProcessor();
-
-            scoreProcessor.Mods.Value = selectedMods;
-            scoreProcessor.ApplyBeatmap(playableBeatmap);
-
-            var maximumStatistics = new Dictionary<HitResult, int>(scoreProcessor.MaximumStatistics);
-            var score = new ScoreInfo(workingBeatmap.BeatmapInfo, previewRuleset)
-            {
-                User = api.LocalUser.Value,
-                TotalScore = scoreProcessor.MaximumTotalScore,
-                Accuracy = 1,
-                Combo = scoreProcessor.MaximumCombo,
-                MaxCombo = scoreProcessor.MaximumCombo,
-                Rank = scoreProcessor.Rank.Value,
-                Date = DateTimeOffset.Now,
-                Position = 1,
-                Mods = selectedMods,
-                Statistics = new Dictionary<HitResult, int>(maximumStatistics),
-                MaximumStatistics = maximumStatistics,
-                HitEvents = createPerfectHitEvents(playableBeatmap),
-            };
-
-            return score;
+            return EzResultsEditorPreviewScore.Create(workingBeatmap, previewRuleset, selectedMods, api.LocalUser.Value);
         }
 
         private WorkingBeatmap resolveEditorPreviewBeatmap()
@@ -490,31 +466,6 @@ namespace osu.Game.EzOsuGame.Edit
                 converted.RemoveAll(invalid.Contains);
 
             return converted.ToArray();
-        }
-
-        private static List<HitEvent> createPerfectHitEvents(IBeatmap beatmap)
-        {
-            var hitEvents = new List<HitEvent>();
-            HitObject? lastHitObject = null;
-
-            foreach (var hitObject in enumerateHitObjects(beatmap.HitObjects))
-            {
-                hitEvents.Add(new HitEvent(0, 1, hitObject.Judgement.MaxResult, hitObject, lastHitObject, null));
-                lastHitObject = hitObject;
-            }
-
-            return hitEvents;
-        }
-
-        private static IEnumerable<HitObject> enumerateHitObjects(IEnumerable<HitObject> hitObjects)
-        {
-            foreach (var hitObject in hitObjects)
-            {
-                foreach (var nested in enumerateHitObjects(hitObject.NestedHitObjects))
-                    yield return nested;
-
-                yield return hitObject;
-            }
         }
 
         private void enterBeatmapCompose()

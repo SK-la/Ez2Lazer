@@ -32,8 +32,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             if (snapshot.HitEvents.Count == 0)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 
@@ -60,9 +59,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected override void ShowPreviewFallback()
         {
-            if (CurrentScore.Value.Ruleset.ShortName != "mania")
-                return;
-
             ReplaceContent(createLayoutPreview());
         }
 
