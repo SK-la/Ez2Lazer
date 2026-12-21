@@ -34,6 +34,7 @@ using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
+using SkinEditorComponent = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.Screens.RankingV2.Extended
 {
@@ -66,6 +67,17 @@ namespace osu.Game.Screens.RankingV2.Extended
 
         [Resolved(CanBeNull = true)]
         private EzResultsScoreDataCache? scoreDataCache { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsEnvironmentAnalysis? environmentAnalysis { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsV2PreviewState? previewState { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private SkinEditorComponent? skinEditor { get; set; }
+
+        private EzResultsDisplayScoreBinder? displayScoreBinder;
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -295,19 +307,38 @@ namespace osu.Game.Screens.RankingV2.Extended
         {
             base.LoadComplete();
 
+            displayScoreBinder = new EzResultsDisplayScoreBinder(environmentAnalysis, previewState, () => Schedule(updateScore));
+
             scoringMode.BindValueChanged(_ => updateTotalScore());
             score.BindValueChanged(_ => updateScore(), true);
             ShowGlobalStatistics.BindValueChanged(val => globalStatistics.Alpha = val.NewValue ? 1 : 0, true);
         }
 
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+            {
+                displayScoreBinder?.Dispose();
+                loadCancellation?.Cancel();
+                loadCancellation?.Dispose();
+            }
+
+            base.Dispose(isDisposing);
+        }
+
+        private IScoreInfo displayedScore()
+            => EzResultsDisplayScore.Resolve(score.Value, environmentAnalysis, previewState, skinEditor);
+
         private void updateScore()
         {
-            rankSprite.Texture = skins.DefaultClassicSkin.GetTexture(DrawableRank.GetLegacyRankTextureName(score.Value.Rank));
+            var current = displayedScore();
+
+            rankSprite.Texture = skins.DefaultClassicSkin.GetTexture(DrawableRank.GetLegacyRankTextureName(current.Rank));
             updateTotalScore();
 
-            var rulesetInstance = score.Value.Ruleset.CreateInstance();
-            var scoreMultiplierCalculator = rulesetInstance.CreateScoreMultiplierCalculator(new ScoreMultiplierContext(score.Value.Beatmap!.Difficulty));
-            var mods = score.Value.Mods.ToMods(rulesetInstance);
+            var rulesetInstance = current.Ruleset.CreateInstance();
+            var scoreMultiplierCalculator = rulesetInstance.CreateScoreMultiplierCalculator(new ScoreMultiplierContext(current.Beatmap!.Difficulty));
+            var mods = current.Mods.ToMods(rulesetInstance);
 
             modsFlow.Alpha = modMultiplierFlow.Alpha = mods.Length > 0 ? 1 : 0;
 
@@ -324,7 +355,7 @@ namespace osu.Game.Screens.RankingV2.Extended
             basicHitStatisticsFlow.Clear();
             nonBasicHitStatisticsFlow.Clear();
 
-            var statistics = score.Value.GetStatisticsForDisplay();
+            var statistics = current.GetStatisticsForDisplay();
 
             foreach (var statistic in statistics.Reverse())
             {
@@ -344,10 +375,10 @@ namespace osu.Game.Screens.RankingV2.Extended
             loadCancellation?.Cancel();
             loadCancellation = new CancellationTokenSource();
             var cancellationToken = loadCancellation.Token;
-            var currentScore = score.Value;
             var currentCache = scoreDataCache;
+            bool allowBackfill = !EzResultsDisplayScore.IsHypotheticalDisplay(score.Value, current);
 
-            _ = loadStatisticsAsync(rulesetInstance, currentScore, mods, currentCache, cancellationToken);
+            _ = loadStatisticsAsync(rulesetInstance, current, mods, currentCache, allowBackfill, cancellationToken);
 
             ScheduleAfterChildren(() =>
             {
@@ -356,7 +387,7 @@ namespace osu.Game.Screens.RankingV2.Extended
             });
         }
 
-        private async Task loadStatisticsAsync(Ruleset rulesetInstance, IScoreInfo currentScore, Mod[] mods, EzResultsScoreDataCache? currentCache, CancellationToken cancellationToken)
+        private async Task loadStatisticsAsync(Ruleset rulesetInstance, IScoreInfo currentScore, Mod[] mods, EzResultsScoreDataCache? currentCache, bool allowBackfill, CancellationToken cancellationToken)
         {
             IBeatmap playableBeatmap;
 
@@ -376,7 +407,7 @@ namespace osu.Game.Screens.RankingV2.Extended
                 return;
             }
 
-            if (currentCache != null && currentScore is ScoreInfo scoreInfo && EzResultsScoreDataCache.NeedsBackfill(scoreInfo))
+            if (allowBackfill && currentCache != null && currentScore is ScoreInfo scoreInfo && EzResultsScoreDataCache.NeedsBackfill(scoreInfo))
             {
                 try
                 {
@@ -389,7 +420,7 @@ namespace osu.Game.Screens.RankingV2.Extended
 
                         EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
                         currentCache.NotifyBackfilled();
-                        presentStatistics(rulesetInstance, score.Value, playableBeatmap);
+                        presentStatistics(rulesetInstance, displayedScore(), playableBeatmap);
                     });
                 }
                 catch (OperationCanceledException)
@@ -485,7 +516,7 @@ namespace osu.Game.Screens.RankingV2.Extended
 
         private void updateTotalScore()
         {
-            totalScoreText.Text = score.Value.GetDisplayScore(scoringMode.Value).ToLocalisableString(@"N0");
+            totalScoreText.Text = displayedScore().GetDisplayScore(scoringMode.Value).ToLocalisableString(@"N0");
         }
     }
 }

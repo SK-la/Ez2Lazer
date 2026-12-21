@@ -24,6 +24,7 @@ using osu.Game.Scoring;
 using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using SkinEditorComponent = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
@@ -99,6 +100,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [Resolved(CanBeNull = true)]
         private IBindable<IScoreInfo>? score { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private EzResultsEnvironmentAnalysis? environmentAnalysis { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsV2PreviewState? previewState { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private SkinEditorComponent? skinEditor { get; set; }
+
+        private EzResultsDisplayScoreBinder? displayScoreBinder;
         private readonly Dictionary<ScoreRank, PlanetBadge> planets = [];
         private readonly Dictionary<ScoreRank, int> planetOrbitIndices = [];
         private readonly PlanetBadge[] planetList = new PlanetBadge[ALL_PLANET_RANKS.Length];
@@ -162,12 +173,22 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             base.LoadComplete();
 
+            displayScoreBinder = new EzResultsDisplayScoreBinder(environmentAnalysis, previewState, () => Schedule(applyScore));
+
             if (score != null)
                 score.BindValueChanged(_ => applyScore(), true);
             else
                 applyRank(ScoreRank.S, silver: false, animated: false);
 
             layoutReady = true;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+                displayScoreBinder?.Dispose();
+
+            base.Dispose(isDisposing);
         }
 
         protected override void Update()
@@ -190,7 +211,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private void applyScore()
         {
-            var current = score?.Value;
+            var stored = score?.Value;
+            var current = stored == null
+                ? null
+                : EzResultsDisplayScore.Resolve(stored, environmentAnalysis, previewState, skinEditor);
             applyRank(current?.Rank ?? ScoreRank.S, UsesSilverRanks(current), animated: layoutReady);
         }
 

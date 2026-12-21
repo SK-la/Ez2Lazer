@@ -19,6 +19,7 @@ using osu.Framework.Text;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -34,6 +35,7 @@ using osu.Game.Scoring.Legacy;
 using osu.Game.Skinning;
 using osuTK;
 using Realms;
+using SkinEditorComponent = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.Screens.RankingV2.Argon
 {
@@ -63,6 +65,17 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsEnvironmentAnalysis? environmentAnalysis { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsV2PreviewState? previewState { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private SkinEditorComponent? skinEditor { get; set; }
+
+        private EzResultsDisplayScoreBinder? displayScoreBinder;
 
         private Bindable<ScoringMode> scoringMode { get; } = new Bindable<ScoringMode>();
 
@@ -175,20 +188,35 @@ namespace osu.Game.Screens.RankingV2.Argon
         {
             base.LoadComplete();
 
+            displayScoreBinder = new EzResultsDisplayScoreBinder(environmentAnalysis, previewState, () => Schedule(updateState));
+
             score.BindValueChanged(_ => updateState());
             scoringMode.BindValueChanged(_ => updateState(), true);
         }
 
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+                displayScoreBinder?.Dispose();
+
+            base.Dispose(isDisposing);
+        }
+
+        private IScoreInfo displayedScore()
+            => EzResultsDisplayScore.Resolve(score.Value, environmentAnalysis, previewState, skinEditor);
+
         private void updateState()
         {
+            var current = displayedScore();
+
             // keep the size of the total score text manageable when classic scoring mode is enabled
             // 7 digits is the assumed maximum for standardised - scale any longer score totals proportionally
-            long displayScore = score.Value.GetDisplayScore(scoringMode.Value);
+            long displayScore = current.GetDisplayScore(scoringMode.Value);
             int scoreDigits = (int)Math.Ceiling(Math.Log10(displayScore));
             totalScoreText.SetCountWithoutRolling(displayScore);
             totalScoreText.Scale = new Vector2(7f / Math.Max(7, scoreDigits));
 
-            perfectIndicator.Alpha = score.Value.IsPerfect() ? 1 : 0;
+            perfectIndicator.Alpha = current.IsPerfect() ? 1 : 0;
             personalBestIndicator.Alpha = isScorePersonalBest(score.Value) ? 1 : 0;
         }
 
@@ -245,11 +273,13 @@ namespace osu.Game.Screens.RankingV2.Argon
                               .MoveToOffset(new Vector2(50, 0), transition_duration, Easing.OutQuint);
                 totalScoreText.ResetCount();
 
-                totalScoreText.Current.Value = score.Value.GetDisplayScore(scoringMode.Value);
+                totalScoreText.Current.Value = displayedScore().GetDisplayScore(scoringMode.Value);
                 latestTransformEndTime = totalScoreText.LatestTransformEndTime;
             }
 
-            if (score.Value.MaxCombo == score.Value.GetMaximumAchievableCombo())
+            var current = displayedScore();
+
+            if (current.MaxCombo == current.GetMaximumAchievableCombo())
             {
                 perfectIndicator.FadeOut()
                                 .ScaleTo(new Vector2(0.7f));

@@ -18,6 +18,7 @@ using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -34,6 +35,7 @@ using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
+using SkinEditorComponent = osu.Game.Overlays.SkinEditor.SkinEditor;
 
 namespace osu.Game.Screens.RankingV2.Argon
 {
@@ -56,8 +58,19 @@ namespace osu.Game.Screens.RankingV2.Argon
         [Resolved]
         private IBindable<PerformanceBreakdown?>? performance { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private EzResultsEnvironmentAnalysis? environmentAnalysis { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EzResultsV2PreviewState? previewState { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private SkinEditorComponent? skinEditor { get; set; }
+
         [Resolved]
         private OsuColour colours { get; set; } = null!;
+
+        private EzResultsDisplayScoreBinder? displayScoreBinder;
 
         public ArgonScoreStatisticsGrid()
         {
@@ -136,9 +149,22 @@ namespace osu.Game.Screens.RankingV2.Argon
         {
             base.LoadComplete();
 
+            displayScoreBinder = new EzResultsDisplayScoreBinder(environmentAnalysis, previewState, () => Schedule(updateScore));
+
             score.BindValueChanged(_ => updateScore(), true);
-            performance?.BindValueChanged(_ => setPerformanceValue(score.Value, performance.Value), true);
+            performance?.BindValueChanged(_ => setPerformanceValue(displayedScore(), performance.Value), true);
         }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+                displayScoreBinder?.Dispose();
+
+            base.Dispose(isDisposing);
+        }
+
+        private IScoreInfo displayedScore()
+            => EzResultsDisplayScore.Resolve(score.Value, environmentAnalysis, previewState, skinEditor);
 
         protected override void Update()
         {
@@ -149,7 +175,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         private void updateScore()
         {
-            var newScore = score.Value;
+            var newScore = displayedScore();
 
             var ruleset = newScore.Ruleset.CreateInstance();
             var mods = newScore.Mods.ToMods(ruleset);
@@ -287,7 +313,7 @@ namespace osu.Game.Screens.RankingV2.Argon
             foreach (var cell in this.ChildrenOfType<StatisticsCell>())
                 lastTransformStartTime = cell.StartAnimating(lastTransformStartTime) - cell_fade_in_overlap;
 
-            if (score.Value.Mods.Any())
+            if (displayedScore().Mods.Any())
                 lastTransformStartTime = modCell.StartAnimating(lastTransformStartTime);
 
             return lastTransformStartTime;
