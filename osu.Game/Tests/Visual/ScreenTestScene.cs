@@ -46,7 +46,7 @@ namespace osu.Game.Tests.Visual
 
         protected ScalingContainer ScalingContainer { get; }
 
-        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooterButton.HEIGHT));
+        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooter.HEIGHT));
 
         protected ScreenTestScene()
         {

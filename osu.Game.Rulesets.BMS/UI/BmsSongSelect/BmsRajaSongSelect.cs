@@ -137,7 +137,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT },
                 Children = new Drawable[]
                 {
                     chartBackground = new BmsSongSelectBackgroundLayer(),

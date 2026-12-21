@@ -41,7 +41,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         public ArgonResultsFooter()
         {
             RelativeSizeAxes = Axes.X;
-            Height = ScreenFooterButton.HEIGHT;
+            Height = ScreenFooter.HEIGHT;
         }
 
         [Resolved]

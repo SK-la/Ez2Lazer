@@ -29,7 +29,7 @@ namespace osu.Game.Screens.Footer
     {
         public const float CORNER_RADIUS = EzUIStyleV1.CORNER_RADIUS_FOOTER;
 
-        public const int HEIGHT = EzUIStyleV1.FOOTER_HEIGHT + 2;
+        public const int HEIGHT = EzUIStyleV1.FOOTER_HEIGHT;
         public const int BUTTON_WIDTH = 116;
 
         /// <summary>
