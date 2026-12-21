@@ -37,6 +37,7 @@ IBeatmap bound = working.GetBoundPlayableBeatmap(ruleset, mods, scope, beatmap =
 - 无 `CancellationToken` 的重载默认 10 秒超时；调试器附加时不套这个超时。
 - 子类可以覆写。缓存路径最终也调用这个虚方法，所以 `ManiaConvertedWorkingBeatmap`、测试替身等覆写仍然生效。
 - 当前可写调用方包括：[`Player.loadPlayableBeatmap`](../osu.Game/Screens/Play/Player.cs)、[`Editor`](../osu.Game/Screens/Edit/Editor.cs)、导出（`SelectedBeatmapExporter` / `VisibleBeatmapZipExporter` / `CollectionZipExporter`）、[`EzScoreRecalculationService`](../osu.Game/EzOsuGame/Scoring/EzScoreRecalculationService.cs) 的重算主体、[`BeatmapDifficultyCache.computeDifficulty`](../osu.Game/Beatmaps/BeatmapDifficultyCache.cs) 里交给 `ScoreProcessor.ApplyBeatmap` 的实例、[`BeatmapManager.CopyExistingDifficulty`](../osu.Game/Beatmaps/BeatmapManager.cs)。
+- 难度缓存会把这次可写转换交给计算器复用，避免星级和 PP 各转一次。计算器只读这份实例。
 
 ### `GetSharedPlayableBeatmap`
 
