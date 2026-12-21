@@ -24,7 +24,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// </summary>
     public abstract partial class EzResultsAnalysisComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
-        private IBindable<IScoreInfo> score = null!;
+        [Resolved]
+        private IBindable<IScoreInfo> score { get; set; } = null!;
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
@@ -41,6 +42,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [Resolved(CanBeNull = true)]
         private EzResultsScoreDataCache? scoreDataCache { get; set; }
 
+        private IBindable<int>? backfillVersion;
         private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
         private CancellationTokenSource? loadCancellation;
         private EzResultsScoreDataLoader? loader;
@@ -67,11 +69,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            // Dependencies.Get returns the cached source bindable. [Resolved] injects a bound copy,
-            // and TriggerChange() on the results score does not notify copies.
-            score = Dependencies.Get<IBindable<IScoreInfo>>();
             loader = scoreDataCache?.Loader ?? new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
             score.BindValueChanged(reloadOnScoreChanged, true);
+
+            if (scoreDataCache != null)
+            {
+                backfillVersion = scoreDataCache.BackfillVersion.GetBoundCopy();
+                backfillVersion.BindValueChanged(reloadOnBackfill, false);
+            }
         }
 
         private void reload()
@@ -157,11 +162,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 if (score != null)
                     score.ValueChanged -= reloadOnScoreChanged;
+
+                if (backfillVersion != null)
+                    backfillVersion.ValueChanged -= reloadOnBackfill;
             }
 
             base.Dispose(isDisposing);
         }
 
         private void reloadOnScoreChanged(ValueChangedEvent<IScoreInfo> _) => reload();
+
+        private void reloadOnBackfill(ValueChangedEvent<int> _) => reload();
     }
 }

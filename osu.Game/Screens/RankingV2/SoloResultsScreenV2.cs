@@ -581,7 +581,10 @@ namespace osu.Game.Screens.RankingV2
                     EzResultsScoreDataCache.ApplyToScore(scoreInfo, task.GetResultSafely());
 
                     if (scoreInfo.HitEvents.Count != hitEventsBefore || scoreInfo.HealthGraph.Count != healthBefore)
+                    {
+                        scoreDataCache.NotifyBackfilled();
                         score.TriggerChange();
+                    }
                 }), TaskContinuationOptions.None);
         }
 

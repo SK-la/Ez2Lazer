@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Scoring;
@@ -27,7 +28,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private Task<EzResultsScoreSnapshot>? inflight;
         private CancellationTokenSource? loadCancellation;
         private int generation;
+        private int inflightHitEvents;
+        private int inflightHealthGraph;
         private bool disposed;
+        private readonly BindableInt backfillVersion = new BindableInt();
+
+        /// <summary>
+        /// Increments after a completed backfill is applied to the current score.
+        /// Consumers should subscribe through a bound copy.
+        /// </summary>
+        public IBindable<int> BackfillVersion => backfillVersion;
 
         public EzResultsScoreSnapshot? CurrentSnapshot
         {
@@ -66,7 +76,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (snapshot != null && ReferenceEquals(currentScore, score) && snapshotMatchesScore(score, snapshot))
                     return Task.FromResult(snapshot);
 
-                if (inflight != null && ReferenceEquals(currentScore, score) && loadCancellation is { IsCancellationRequested: false } && !inflight.IsCompleted)
+                if (inflight != null && ReferenceEquals(currentScore, score) && inflightMatchesScore(score) && loadCancellation is { IsCancellationRequested: false } && !inflight.IsCompleted)
                     task = inflight;
                 else
                 {
@@ -75,6 +85,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                     currentScore = score;
                     snapshot = null;
+                    inflightHitEvents = score.HitEvents.Count;
+                    inflightHealthGraph = score.HealthGraph.Count;
                     loadCancellation?.Dispose();
                     loadCancellation = new CancellationTokenSource();
                     int loadGeneration = ++generation;
@@ -91,6 +103,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private static bool snapshotMatchesScore(ScoreInfo score, EzResultsScoreSnapshot snapshot)
             => score.HitEvents.Count <= snapshot.HitEvents.Count && score.HealthGraph.Count <= snapshot.HealthGraph.Count;
 
+        private bool inflightMatchesScore(ScoreInfo score)
+            => score.HitEvents.Count == inflightHitEvents && score.HealthGraph.Count == inflightHealthGraph;
+
         public static void ApplyToScore(ScoreInfo score, EzResultsScoreSnapshot snapshot)
         {
             if (!ReferenceEquals(score, snapshot.Score))
@@ -102,6 +117,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (score.HealthGraph.Count == 0 && snapshot.HealthGraph.Count > 0)
                 score.HealthGraph = snapshot.HealthGraph as List<HealthValue> ?? snapshot.HealthGraph.ToList();
         }
+
+        /// <summary>
+        /// Notifies HUD consumers that the current score was mutated in place after backfill.
+        /// </summary>
+        public void NotifyBackfilled() => backfillVersion.Value++;
 
         public void Cancel()
         {

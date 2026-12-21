@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;
@@ -109,6 +110,22 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestNotifyBackfilledIncrementsVersion()
+        {
+            var cache = new EzResultsScoreDataCache();
+            var version = cache.BackfillVersion.GetBoundCopy();
+            int changes = 0;
+            version.BindValueChanged(_ => changes++);
+
+            cache.NotifyBackfilled();
+            cache.NotifyBackfilled();
+
+            Assert.That(cache.BackfillVersion.Value, Is.EqualTo(2));
+            Assert.That(version.Value, Is.EqualTo(2));
+            Assert.That(changes, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task TestInPlaceScoreFillReloadsStaleSnapshot()
         {
             var loader = new EmptyBackfillLoader();
@@ -128,6 +145,31 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(reloaded.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
             Assert.That(reloaded.HealthGraph, Is.Not.Empty);
+            Assert.That(cache.CurrentSnapshot?.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
+        }
+
+        [Test]
+        public async Task TestInPlaceFillDuringInflightReloads()
+        {
+            var loader = new GatedEmptyUntilFilledLoader();
+            var cache = new EzResultsScoreDataCache();
+            cache.Attach(loader);
+
+            var score = createEmptyScore();
+            var first = cache.EnsureAsync(score, CancellationToken.None);
+
+            await loader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            score.HitEvents = createHitEvents();
+            score.HealthGraph.Add(new HealthValue(0, 1));
+
+            var second = cache.EnsureAsync(score, CancellationToken.None);
+            loader.Release.TrySetResult();
+
+            var snapshot = await second.WaitAsync(TimeSpan.FromSeconds(5));
+            await first.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.That(snapshot.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
             Assert.That(cache.CurrentSnapshot?.HitEvents, Has.Count.EqualTo(score.HitEvents.Count));
         }
 
@@ -212,6 +254,20 @@ namespace osu.Game.Tests.NonVisual
                 Interlocked.Increment(ref HitEventGenerations);
                 cancellationToken.ThrowIfCancellationRequested();
                 return Task.FromResult<List<HitEvent>?>(score.HitEvents.Count > 0 ? score.HitEvents.ToList() : []);
+            }
+        }
+
+        private class GatedEmptyUntilFilledLoader : CountingBackfillLoader
+        {
+            public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            internal override async Task<List<HitEvent>?> GenerateHitEventsAsync(ScoreInfo score, IBeatmap playableBeatmap, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref HitEventGenerations);
+                Started.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return score.HitEvents.Count > 0 ? score.HitEvents.ToList() : [];
             }
         }
 

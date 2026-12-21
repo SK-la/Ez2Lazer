@@ -388,6 +388,7 @@ namespace osu.Game.Screens.RankingV2.Extended
                             return;
 
                         EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
+                        currentCache.NotifyBackfilled();
                         presentStatistics(rulesetInstance, score.Value, playableBeatmap);
                     });
                 }
