@@ -63,7 +63,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (loader == null)
                     throw new InvalidOperationException($"{nameof(EzResultsScoreDataCache)} has not been attached.");
 
-                if (snapshot != null && ReferenceEquals(currentScore, score))
+                if (snapshot != null && ReferenceEquals(currentScore, score) && snapshotMatchesScore(score, snapshot))
                     return Task.FromResult(snapshot);
 
                 if (inflight != null && ReferenceEquals(currentScore, score) && loadCancellation is { IsCancellationRequested: false } && !inflight.IsCompleted)
@@ -87,6 +87,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         }
 
         public static bool NeedsBackfill(ScoreInfo score) => score.HitEvents.Count == 0 || score.HealthGraph.Count == 0;
+
+        private static bool snapshotMatchesScore(ScoreInfo score, EzResultsScoreSnapshot snapshot)
+            => score.HitEvents.Count <= snapshot.HitEvents.Count && score.HealthGraph.Count <= snapshot.HealthGraph.Count;
 
         public static void ApplyToScore(ScoreInfo score, EzResultsScoreSnapshot snapshot)
         {

@@ -24,8 +24,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// </summary>
     public abstract partial class EzResultsAnalysisComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
-        [Resolved]
-        private IBindable<IScoreInfo> score { get; set; } = null!;
+        private IBindable<IScoreInfo> score = null!;
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
@@ -59,9 +58,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
         /// </summary>
         protected virtual bool RequiresPlayableBeatmap => true;
 
+        /// <summary>
+        /// Whether the current score already has enough data to draw without waiting for a background load.
+        /// </summary>
+        protected virtual bool CanLoadFromScore(ScoreInfo scoreInfo)
+            => !RequiresPlayableBeatmap && scoreInfo.HitEvents.Count > 0;
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+            // Dependencies.Get returns the cached source bindable. [Resolved] injects a bound copy,
+            // and TriggerChange() on the results score does not notify copies.
+            score = Dependencies.Get<IBindable<IScoreInfo>>();
             loader = scoreDataCache?.Loader ?? new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession);
             score.BindValueChanged(reloadOnScoreChanged, true);
         }
@@ -80,7 +88,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            if (!RequiresPlayableBeatmap && scoreInfo.HitEvents.Count > 0)
+            if (CanLoadFromScore(scoreInfo))
             {
                 ApplySnapshot(new EzResultsScoreSnapshot(
                     scoreInfo,

@@ -576,7 +576,12 @@ namespace osu.Game.Screens.RankingV2
                         return;
                     }
 
+                    int hitEventsBefore = scoreInfo.HitEvents.Count;
+                    int healthBefore = scoreInfo.HealthGraph.Count;
                     EzResultsScoreDataCache.ApplyToScore(scoreInfo, task.GetResultSafely());
+
+                    if (scoreInfo.HitEvents.Count != hitEventsBefore || scoreInfo.HealthGraph.Count != healthBefore)
+                        score.TriggerChange();
                 }), TaskContinuationOptions.None);
         }
 
