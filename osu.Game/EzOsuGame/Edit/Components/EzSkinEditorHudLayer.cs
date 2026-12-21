@@ -10,6 +10,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Framework.Threading;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
@@ -114,6 +115,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
         private readonly List<EzLayoutContainer> discardReloadWaitTargets = new List<EzLayoutContainer>();
         private bool suppressEzLayoutPersist;
         private int discardReloadWaitCount;
+        private int discardReloadGeneration;
+        private ScheduledDelegate? discardReloadClearDelegate;
 
         /// <summary>
         /// Pending skin HUD layout writes not yet flushed to disk.
@@ -187,6 +190,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             liveScreen = screen;
             layer = EzSkinEditorLayerOptions.Normalize(scene, activeLayer);
 
+            resetDiscardPersistSuppression();
             applyVisibility();
         }
 
@@ -199,8 +203,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         public void DetachLiveTargets()
         {
-            suppressEzLayoutPersist = false;
-            clearDiscardReloadWait();
+            resetDiscardPersistSuppression();
             clearAwaitingLoadTarget();
             Apply(scene, null, null, layer);
         }
@@ -211,6 +214,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return;
 
             // 容器往往在第一次套用显隐之后才出现。下拉值没有再变，必须在这里按当前开关重刷。
+            resetDiscardPersistSuppression();
             Scheduler.AddOnce(refreshAfterLayoutTargetsChanged);
         }
 
@@ -226,6 +230,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return;
 
             CurrentRuleset = newRuleset;
+            resetDiscardPersistSuppression();
             refreshBlueprints();
         }
 
@@ -384,8 +389,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
             DiscardPendingSkinLayoutSave();
             disposeChangeHandler();
             clearAwaitingLoadTarget();
-            suppressEzLayoutPersist = true;
             clearDiscardReloadWait();
+            suppressEzLayoutPersist = true;
             layoutLayer?.DiscardPendingLayouts();
 
             EzLayoutContainer[] containers = layoutLayer?.LayoutContainers.ToArray() ?? Array.Empty<EzLayoutContainer>();
@@ -418,7 +423,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
         private void onDiscardReloadCompleted(Drawable drawable)
         {
             if (drawable is SkinnableContainer container)
+            {
                 container.OnComponentsLoaded -= onDiscardReloadCompleted;
+                discardReloadWaitTargets.RemoveAll(target => ReferenceEquals(target, container));
+            }
 
             if (--discardReloadWaitCount > 0)
                 return;
@@ -428,19 +436,49 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void finishDiscardReload()
         {
-            clearDiscardReloadWait();
+            int generation = discardReloadGeneration;
+            unbindDiscardReloadWaitTargets();
             refreshBlueprints();
             // Keep suppress through this rebuild so the restored layout is not written back into pending.
-            Scheduler.AddOnce(() => suppressEzLayoutPersist = false);
+            cancelDiscardReloadClearDelegate();
+            discardReloadClearDelegate = Scheduler.Add(() => clearSuppressIfCurrent(generation));
+        }
+
+        private void clearSuppressIfCurrent(int generation)
+        {
+            if (generation != discardReloadGeneration)
+                return;
+
+            suppressEzLayoutPersist = false;
+            discardReloadClearDelegate = null;
+        }
+
+        private void resetDiscardPersistSuppression()
+        {
+            suppressEzLayoutPersist = false;
+            clearDiscardReloadWait();
         }
 
         private void clearDiscardReloadWait()
+        {
+            cancelDiscardReloadClearDelegate();
+            unbindDiscardReloadWaitTargets();
+            discardReloadGeneration++;
+        }
+
+        private void unbindDiscardReloadWaitTargets()
         {
             foreach (var container in discardReloadWaitTargets)
                 container.OnComponentsLoaded -= onDiscardReloadCompleted;
 
             discardReloadWaitTargets.Clear();
             discardReloadWaitCount = 0;
+        }
+
+        private void cancelDiscardReloadClearDelegate()
+        {
+            discardReloadClearDelegate?.Cancel();
+            discardReloadClearDelegate = null;
         }
 
         /// <summary>
@@ -729,7 +767,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             disposeChangeHandler();
             clearAwaitingLoadTarget();
-            clearDiscardReloadWait();
+            resetDiscardPersistSuppression();
 
             if (layoutLayer != null)
             {

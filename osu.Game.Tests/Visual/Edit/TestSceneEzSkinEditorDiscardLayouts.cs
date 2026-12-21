@@ -4,6 +4,7 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Edit.Components;
@@ -85,6 +86,84 @@ namespace osu.Game.Tests.Visual.Edit
         }
 
         [Test]
+        public void TestDiscardInterruptedByApplyStillPersistsLaterEdits()
+        {
+            prepareEzV2ResultsEditor();
+
+            AddStep("capture pending edit", captureEditedPendingLayout);
+            AddAssert("pending dirty", () => store.HasUnflushedChanges());
+
+            AddStep("discard then reapply before reload finishes", () =>
+            {
+                hudLayer.DiscardPendingLayouts();
+                hudLayer.Apply(EzEditorSceneType.ResultsHud, resultsScreen, layoutLayer, EzHUDLayer.EzHud);
+            });
+            AddAssert("discard left store clean", () => !store.HasUnflushedChanges());
+            AddUntilStep("hud target ready after interrupted discard", hudTargetReady);
+            AddAssert("store still clean after interrupted discard", () => !store.HasUnflushedChanges());
+
+            AddStep("edit live page and persist", persistLiveEditedPage);
+            AddAssert("later edit persisted after apply interrupt", () => store.HasUnflushedChanges());
+            AddAssert("pending has later edit", pendingHasEditedPage);
+
+            AddStep("detach hud", () => hudLayer.DetachLiveTargets());
+        }
+
+        [Test]
+        public void TestDiscardInterruptedByLayoutTargetChangeStillPersistsLaterEdits()
+        {
+            prepareEzV2ResultsEditor();
+
+            AddStep("capture pending edit", captureEditedPendingLayout);
+            AddAssert("pending dirty", () => store.HasUnflushedChanges());
+
+            AddStep("discard then leave results before reload finishes", () =>
+            {
+                hudLayer.DiscardPendingLayouts();
+                resultsScreen.Exit();
+            });
+            AddUntilStep("left results", () => Game.ScreenStack.CurrentScreen is not EzSoloResultsScreenV2);
+            AddAssert("discard left store clean", () => !store.HasUnflushedChanges());
+
+            AddStep("push ez v2 results again", pushEzV2Results);
+            AddUntilStep("results screen loaded", () => resultsScreen.IsLoaded);
+            AddUntilStep("results layout loaded", resultsLayoutLoaded);
+            AddStep("reapply results hud", () => hudLayer.Apply(EzEditorSceneType.ResultsHud, resultsScreen, layoutLayer, EzHUDLayer.EzHud));
+            AddUntilStep("hud target ready after scene interrupt", hudTargetReady);
+
+            AddStep("edit live page and persist", persistLiveEditedPage);
+            AddAssert("later edit persisted after layout target interrupt", () => store.HasUnflushedChanges());
+            AddAssert("pending has later edit", pendingHasEditedPage);
+
+            AddStep("detach hud", () => hudLayer.DetachLiveTargets());
+        }
+
+        [Test]
+        public void TestBackToBackDiscardsStillPersistLaterEdits()
+        {
+            prepareEzV2ResultsEditor();
+
+            AddStep("capture pending edit", captureEditedPendingLayout);
+            AddAssert("pending dirty", () => store.HasUnflushedChanges());
+
+            AddStep("discard twice before reload finishes", () =>
+            {
+                hudLayer.DiscardPendingLayouts();
+                hudLayer.DiscardPendingLayouts();
+            });
+            AddAssert("discard left store clean", () => !store.HasUnflushedChanges());
+            AddUntilStep("hud target ready after back-to-back discard", hudTargetReady);
+            AddAssert("store still clean after back-to-back discard", () => !store.HasUnflushedChanges());
+            AddAssert("loaded results still have pages", () => resultsLayoutHasPages(store.Load(EzLayoutFiles.RESULTS)));
+
+            AddStep("edit live page and persist", persistLiveEditedPage);
+            AddAssert("later edit persisted after back-to-back discard", () => store.HasUnflushedChanges());
+            AddAssert("pending has later edit", pendingHasEditedPage);
+
+            AddStep("detach hud", () => hudLayer.DetachLiveTargets());
+        }
+
+        [Test]
         public void TestCaptureUnloadedResultsContainerIsNoOp()
         {
             AddStep("resolve store", () => store = Game.Dependencies.Get<EzConfigLayoutStore>());
@@ -109,6 +188,67 @@ namespace osu.Game.Tests.Visual.Edit
                 return loaded.TryGetDrawableInfo(null, out var infos)
                        && infos!.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
             });
+        }
+
+        private void prepareEzV2ResultsEditor()
+        {
+            AddStep("save ez v2 results layout", () =>
+            {
+                store = Game.Dependencies.Get<EzConfigLayoutStore>();
+                var layout = new SkinLayoutInfo();
+                var page = new EzResultsV2Page();
+                page.Add(new ArgonScoreStatisticsGrid());
+                layout.Update(null, new[] { new SerialisedDrawableInfo(page) });
+                store.Save(EzLayoutFiles.RESULTS, layout, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
+            });
+
+            AddStep("push ez v2 results", pushEzV2Results);
+            AddUntilStep("results screen loaded", () => resultsScreen.IsLoaded);
+            AddUntilStep("results layout loaded", resultsLayoutLoaded);
+
+            AddStep("bind hud layer", () =>
+            {
+                if (hudLayer?.Parent != null)
+                    hudLayer.Expire();
+
+                Game.Add(hudLayer = new EzSkinEditorHudLayer());
+            });
+            AddUntilStep("hud loaded", () => hudLayer.IsLoaded);
+            AddStep("apply results hud", () => hudLayer.Apply(EzEditorSceneType.ResultsHud, resultsScreen, layoutLayer, EzHUDLayer.EzHud));
+            AddUntilStep("hud target ready", hudTargetReady);
+        }
+
+        private void pushEzV2Results()
+        {
+            var score = TestResources.CreateTestScoreInfo(new OsuRuleset().RulesetInfo);
+            Game.ScreenStack.Push(resultsScreen = new EzSoloResultsScreenV2(score));
+        }
+
+        private bool resultsLayoutLoaded()
+        {
+            layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault()!;
+            return layoutLayer?.ResultsContainer?.ComponentsLoaded == true
+                   && layoutLayer.ResultsContainer.Components.OfType<EzResultsV2Page>().Any();
+        }
+
+        private bool hudTargetReady() => hudLayer.ActiveTarget?.ComponentsLoaded == true && hudLayer.ChangeHandler != null;
+
+        private void captureEditedPendingLayout()
+        {
+            store.Capture(EzLayoutFiles.RESULTS, null, new[] { new SerialisedDrawableInfo(createEditedPage()) }, EzResultsPageType.EzV2, EzResultsPageDirection.Vertical);
+        }
+
+        private void persistLiveEditedPage()
+        {
+            layoutLayer.ActiveResultsPage!.Add(new ArgonTotalScorePanel());
+            hudLayer.PersistLayoutToCurrentSkin();
+        }
+
+        private bool pendingHasEditedPage()
+        {
+            var loaded = store.Load(EzLayoutFiles.RESULTS);
+            return loaded.TryGetDrawableInfo(null, out var infos)
+                   && infos!.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
         }
 
         private static EzResultsV2Page createEditedPage()
