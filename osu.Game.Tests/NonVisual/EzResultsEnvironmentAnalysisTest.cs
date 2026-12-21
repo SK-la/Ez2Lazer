@@ -179,6 +179,37 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public async Task TestConfigChangesStillPublishAfterForcedGc()
+        {
+            var score = createManiaScore(EzEnumJudgeMode.Lazer, EzEnumHealthMode.Lazer);
+            var session = new FakeReplaySession();
+            using var analysis = createAnalysis(session, score);
+            await waitForSnapshot(analysis);
+
+            forceGc();
+
+            config.SetValue(Ez2Setting.OffsetPlusMania, 15.0);
+            var dragged = await waitForSnapshot(analysis, s => s.IsHypothetical && s.OffsetPlus == 15.0, timeoutMs: 2000);
+            Assert.That(dragged.OffsetPlus, Is.EqualTo(15.0));
+
+            config.GetBindable<double>(Ez2Setting.OffsetPlusMania).SetDefault();
+            var reset = await waitForSnapshot(analysis, s => !s.IsHypothetical && s.OffsetPlus == 0, timeoutMs: 2000);
+            Assert.That(reset.IsHypothetical, Is.False);
+
+            forceGc();
+
+            config.SetValue(Ez2Setting.OffsetPlusMania, 22.0);
+            var draggedAgain = await waitForSnapshot(analysis, s => s.IsHypothetical && s.OffsetPlus == 22.0, timeoutMs: 2000);
+            Assert.That(draggedAgain.OffsetPlus, Is.EqualTo(22.0));
+
+            forceGc();
+
+            config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic);
+            var judgeChanged = await waitForSnapshot(analysis, s => s.JudgeMode == EzEnumJudgeMode.StableClassic);
+            Assert.That(judgeChanged.JudgeMode, Is.EqualTo(EzEnumJudgeMode.StableClassic));
+        }
+
+        [Test]
         public async Task TestOffsetPlusIsDebouncedBy300Ms()
         {
             var score = createManiaScore(EzEnumJudgeMode.Lazer, EzEnumHealthMode.Lazer);
@@ -292,6 +323,13 @@ namespace osu.Game.Tests.NonVisual
         }
 
         private GameplayEnvironment liveEnvironment(ScoreInfo score) => config.ResolveEnvironment(ReplayRunPurpose.ForLive, score);
+
+        private static void forceGc()
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
 
         private void resetEnvironment()
         {

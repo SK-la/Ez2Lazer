@@ -176,9 +176,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private void bind<T>(Bindable<T> bindable, bool offsetOnly)
         {
-            var copy = bindable.GetBoundCopy();
-            copy.BindValueChanged(_ => requestAnalysis(offsetOnly));
-            configBindables.Add(copy);
+            // ConfigManager.GetBindable returns a weakly bound copy; this instance must stay rooted.
+            bindable.BindValueChanged(_ => requestAnalysis(offsetOnly));
+            configBindables.Add(bindable);
         }
 
         private void unbindConfig()
