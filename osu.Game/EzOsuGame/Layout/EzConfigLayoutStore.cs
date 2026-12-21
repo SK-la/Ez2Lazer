@@ -142,9 +142,15 @@ namespace osu.Game.EzOsuGame.Layout
 
         /// <summary>
         /// Keeps the live container in the session cache. Does not write JSON until <see cref="FlushPending"/>.
+        /// Unloaded containers are ignored so a reload cannot replace the session cache with an empty layout.
         /// </summary>
-        public void Capture(EzLayoutContainer container) =>
+        public void Capture(EzLayoutContainer container)
+        {
+            if (!container.ComponentsLoaded)
+                return;
+
             Capture(container.LayoutFile, container.Ruleset, ((ISerialisableDrawableContainer)container).CreateSerialisedInfo().ToArray(), container.ResultsPageType, container.ResultsPageDirection);
+        }
 
         public void Capture(string layoutFile,
                             RulesetInfo? ruleset,
