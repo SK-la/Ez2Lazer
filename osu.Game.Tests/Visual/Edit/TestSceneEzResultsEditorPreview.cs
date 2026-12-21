@@ -17,6 +17,7 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
+using osu.Game.Tests.Visual.RankingV2;
 
 namespace osu.Game.Tests.Visual.Edit
 {
@@ -56,6 +57,11 @@ namespace osu.Game.Tests.Visual.Edit
             showAndAssertVisible(typeof(EzResultsOffsetGraph));
             showAndAssertVisible(typeof(EzResultsTimingStatistics));
             showAndAssertVisible(typeof(EzResultsHealthGraph));
+            AddAssert("health graph preview uses panel style", () =>
+            {
+                var graph = this.ChildrenOfType<EzResultsHealthGraph>().Single();
+                return TestSceneEzResultsHealthGraph.panelStyleVisible(graph);
+            });
             showAndAssertVisible(typeof(EzResultsJudgementDistribution));
             showAndAssertVisible(typeof(EzResultsHitResultCount));
             showAndAssertVisible(typeof(EzResultsScoreComparison));

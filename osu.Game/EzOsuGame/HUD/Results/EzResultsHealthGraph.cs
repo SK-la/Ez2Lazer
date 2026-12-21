@@ -5,12 +5,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osuTK;
@@ -25,7 +28,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public EzResultsHealthGraph()
         {
             Width = 420;
-            Height = 120;
+            Height = 200;
+            Masking = true;
         }
 
         protected override bool RequiresPlayableBeatmap => false;
@@ -95,11 +99,78 @@ namespace osu.Game.EzOsuGame.HUD.Results
             [BackgroundDependencyLoader]
             private void load(OsuColour colours)
             {
-                InternalChild = graphContainer = new Container
+                RelativeSizeAxes = Axes.Both;
+                Masking = true;
+
+                InternalChild = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Vertical = 5 },
+                    Masking = true,
+                    CornerRadius = 5,
+                    Children = new Drawable[]
+                    {
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Colour4.Black,
+                            Alpha = 0.6f,
+                        },
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Padding = new MarginPadding(10),
+                            Child = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Padding = new MarginPadding { Vertical = 5 },
+                                Children = new Drawable[]
+                                {
+                                    graphContainer = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Padding = new MarginPadding { Left = 40 },
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Text = 1.ToLocalisableString(@"P0"),
+                                        Colour = colours.Yellow,
+                                        Origin = Anchor.TopLeft,
+                                        RelativePositionAxes = Axes.Both,
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Text = 0.5.ToLocalisableString(@"P0"),
+                                        Colour = Interpolation.ValueAt(0.5, colours.Yellow, colours.Red, 0, 1),
+                                        Origin = Anchor.CentreLeft,
+                                        RelativePositionAxes = Axes.Both,
+                                        Y = 0.5f,
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Text = 0.ToLocalisableString(@"P0"),
+                                        Colour = colours.Red,
+                                        Origin = Anchor.BottomLeft,
+                                        RelativePositionAxes = Axes.Both,
+                                        Y = 1,
+                                    },
+                                },
+                            },
+                        },
+                    },
                 };
+
+                for (int i = 0; i <= 4; ++i)
+                {
+                    graphContainer.Add(new Circle
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = i % 2 == 0 ? 2 : 1.5f,
+                        Alpha = i % 2 == 0 ? 0.5f : 0.25f,
+                        Colour = Interpolation.ValueAt((float)i / 4, colours.Yellow, colours.Red, 0, 1),
+                        RelativePositionAxes = Axes.Y,
+                        Y = (float)i / 4,
+                    });
+                }
 
                 if (series.Count == 0)
                     return;

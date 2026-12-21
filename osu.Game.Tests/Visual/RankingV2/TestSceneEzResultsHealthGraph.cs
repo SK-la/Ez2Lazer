@@ -8,6 +8,8 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.HUD.Results;
@@ -138,7 +140,47 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("dense curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("dense curve visible inside graph", () => curveVisibleInside(graph));
-            AddAssert("health graph has no reference lines", () => !graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Any());
+            AddAssert("health graph has no judgement partition", () => !graph.ChildrenOfType<EzResultsOffsetGraph>().Any()
+                                                                      && !graph.ChildrenOfType<EzResultsJudgementDistribution>().Any());
+        }
+
+        [Test]
+        public void TestHealthGraphShowsPercentagePanelStyle()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set fluctuating score", () => score.Value = createScore(fullHealth: false));
+            AddStep("create health graph", () => Child = graph = createGraph());
+            AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddAssert("default graph size is non-zero", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
+            AddAssert("percentage panel style visible", () => panelStyleVisible(graph));
+            AddAssert("curve visible inside graph", () => curveVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestPreviewHealthGraphShowsPercentagePanelStyle()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("enable preview", () => previewState.IsLayoutEditorPreview = true);
+            AddStep("set empty score", () =>
+            {
+                var empty = createScore(fullHealth: false);
+                empty.HitEvents.Clear();
+                empty.HealthGraph.Clear();
+                score.Value = empty;
+            });
+            AddStep("create health graph", () => Child = graph = new EzResultsHealthGraph
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+            });
+            AddUntilStep("preview curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddAssert("preview graph keeps default size", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
+            AddAssert("preview uses percentage panel style", () => panelStyleVisible(graph));
+            AddAssert("preview curve visible inside graph", () => curveVisibleInside(graph));
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
         [Test]
@@ -262,14 +304,42 @@ namespace osu.Game.Tests.Visual.RankingV2
             if (curve == null || path == null || path.Vertices.Count == 0)
                 return false;
 
-            if (graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Any())
+            if (graph.ChildrenOfType<EzResultsOffsetGraph>().Any() || graph.ChildrenOfType<EzResultsJudgementDistribution>().Any())
                 return false;
 
             if (graph.Alpha <= 0 || curve.Alpha <= 0 || path.Alpha <= 0)
                 return false;
 
-            var host = graph.ScreenSpaceDrawQuad.AABBFloat;
-            var drawn = path.ScreenSpaceDrawQuad.AABBFloat;
+            if (graph.DrawWidth <= 1 || graph.DrawHeight <= 1)
+                return false;
+
+            return drawableInside(graph, path) && labelsInside(graph);
+        }
+
+        internal static bool panelStyleVisible(EzResultsHealthGraph graph)
+        {
+            var labels = graph.ChildrenOfType<SpriteText>().Select(text => text.Text.ToString()).ToArray();
+            var grid = graph.ChildrenOfType<Circle>().ToArray();
+
+            return labels.Any(text => text.Contains("100"))
+                   && labels.Any(text => text.Contains("50"))
+                   && labels.Any(text => text.Contains('0'))
+                   && grid.Length >= 5
+                   && graph.ChildrenOfType<Box>().Any()
+                   && curveVisibleInside(graph);
+        }
+
+        private static bool labelsInside(EzResultsHealthGraph graph)
+        {
+            var labels = graph.ChildrenOfType<SpriteText>().ToArray();
+
+            return labels.Length >= 3 && labels.All(label => drawableInside(graph, label));
+        }
+
+        private static bool drawableInside(Drawable hostDrawable, Drawable drawnDrawable)
+        {
+            var host = hostDrawable.ScreenSpaceDrawQuad.AABBFloat;
+            var drawn = drawnDrawable.ScreenSpaceDrawQuad.AABBFloat;
 
             return drawn.Width > 0
                    && drawn.Height > 0
