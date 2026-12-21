@@ -9,9 +9,11 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Screens.Rotation;
 using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Rulesets;
@@ -38,6 +40,9 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
 
         [Cached]
         private readonly EzResultsV2PreviewState previewState = new EzResultsV2PreviewState();
+
+        [Cached]
+        private readonly EzResultsEnvironmentAnalysis environmentAnalysis = new EzResultsEnvironmentAnalysis();
 
         private readonly Bindable<ExtendedResultsView?> activeEzView = new Bindable<ExtendedResultsView?>();
         private readonly IScoreInfo scoreInfo;
@@ -66,9 +71,13 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         }
 
         [BackgroundDependencyLoader]
-        private void load(Ez2ConfigManager ezConfig)
+        private void load(Ez2ConfigManager ezConfig, BeatmapManager beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession)
         {
             environmentControls = new ResultsEnvironmentControls(ezConfig, (scoreInfo as ScoreInfo)?.Ruleset ?? scoreInfo.Ruleset as RulesetInfo);
+            environmentAnalysis.Attach(ezConfig, beatmapManager, scoreManager, replaySession);
+
+            if (scoreInfo is ScoreInfo score)
+                environmentAnalysis.SetScore(score);
 
             AddInternal(backgroundDim = new Box
             {
@@ -217,8 +226,13 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing && upstreamResultsContainer != null)
-                upstreamResultsContainer.OnComponentsLoaded -= ensureFooter;
+            if (isDisposing)
+            {
+                if (upstreamResultsContainer != null)
+                    upstreamResultsContainer.OnComponentsLoaded -= ensureFooter;
+
+                environmentAnalysis.Dispose();
+            }
 
             base.Dispose(isDisposing);
         }
