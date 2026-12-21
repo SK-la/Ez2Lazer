@@ -17,6 +17,22 @@ namespace osu.Game.Rulesets.Taiko.Objects
 
         public Bindable<HitType> TypeBindable => type.Bindable;
 
+        public override HitObject Clone()
+        {
+            var clone = (Hit)base.Clone();
+
+            clone.type = new HitObjectProperty<HitType>(Type);
+            clone.DisplayColour = new Bindable<Color4>(DisplayColour.Value);
+            clone.TypeBindable.BindValueChanged(_ =>
+            {
+                clone.updateSamplesFromType();
+                clone.DisplayColour.Value = clone.Type == HitType.Centre ? COLOUR_CENTRE : COLOUR_RIM;
+            });
+            clone.SamplesBindable.BindCollectionChanged((_, _) => clone.updateTypeFromSamples());
+
+            return clone;
+        }
+
         /// <summary>
         /// The <see cref="HitType"/> that actuates this <see cref="Hit"/>.
         /// </summary>
@@ -26,7 +42,7 @@ namespace osu.Game.Rulesets.Taiko.Objects
             set => type.Value = value;
         }
 
-        public Bindable<Color4> DisplayColour { get; } = new Bindable<Color4>(COLOUR_CENTRE);
+        public Bindable<Color4> DisplayColour { get; private set; } = new Bindable<Color4>(COLOUR_CENTRE);
 
         public static readonly Color4 COLOUR_CENTRE = Color4Extensions.FromHex(@"bb1177");
         public static readonly Color4 COLOUR_RIM = Color4Extensions.FromHex(@"2299bb");

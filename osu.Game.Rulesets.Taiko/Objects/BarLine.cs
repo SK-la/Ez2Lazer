@@ -19,6 +19,13 @@ namespace osu.Game.Rulesets.Taiko.Objects
             set => major.Value = value;
         }
 
+        public override HitObject Clone()
+        {
+            var clone = (BarLine)base.Clone();
+            clone.major = new HitObjectProperty<bool>(Major);
+            return clone;
+        }
+
         public override Judgement CreateJudgement() => new IgnoreJudgement();
     }
 }

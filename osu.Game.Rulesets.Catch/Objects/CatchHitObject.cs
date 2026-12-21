@@ -134,6 +134,22 @@ namespace osu.Game.Rulesets.Catch.Objects
 
         public Bindable<float> ScaleBindable => scale.Bindable;
 
+        public override HitObject Clone()
+        {
+            var clone = (CatchHitObject)base.Clone();
+
+            clone.originalX = new HitObjectProperty<float>(OriginalX);
+            clone.xOffset = new HitObjectProperty<float>(XOffset);
+            clone.indexInBeatmap = new HitObjectProperty<int>(IndexInBeatmap);
+            clone.indexInCurrentCombo = new HitObjectProperty<int>(IndexInCurrentCombo);
+            clone.comboIndex = new HitObjectProperty<int>(ComboIndex);
+            clone.comboIndexWithOffsets = new HitObjectProperty<int>(ComboIndexWithOffsets);
+            clone.lastInCombo = new HitObjectProperty<bool>(LastInCombo);
+            clone.scale = new HitObjectProperty<float>(Scale);
+
+            return clone;
+        }
+
         public float Scale
         {
             get => scale.Value;

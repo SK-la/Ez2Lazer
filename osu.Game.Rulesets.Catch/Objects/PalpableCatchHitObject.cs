@@ -32,6 +32,16 @@ namespace osu.Game.Rulesets.Catch.Objects
         /// </summary>
         public bool HyperDash => hyperDash.Value;
 
+        public override HitObject Clone()
+        {
+            var clone = (PalpableCatchHitObject)base.Clone();
+
+            clone.hyperDash = new HitObjectProperty<bool>(HyperDash);
+            clone.hyperDashTarget = null;
+
+            return clone;
+        }
+
         private CatchHitObject? hyperDashTarget;
 
         /// <summary>

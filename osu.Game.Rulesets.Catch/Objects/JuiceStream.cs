@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.Catch.Objects
 
         public int RepeatCount { get; set; }
 
-        public BindableNumber<double> SliderVelocityMultiplierBindable { get; } = new BindableDouble(1)
+        public BindableNumber<double> SliderVelocityMultiplierBindable { get; private set; } = new BindableDouble(1)
         {
             MinValue = 0.1,
             MaxValue = 10
@@ -149,7 +149,7 @@ namespace osu.Game.Rulesets.Catch.Objects
 
         public double EndTime => StartTime + Duration;
 
-        private readonly SliderPath path = new SliderPath();
+        private SliderPath path = new SliderPath();
 
         public SliderPath Path
         {
@@ -160,5 +160,22 @@ namespace osu.Game.Rulesets.Catch.Objects
         public double Distance => Path.Distance;
 
         public IList<IList<HitSampleInfo>> NodeSamples { get; set; } = new List<IList<HitSampleInfo>>();
+
+        public override HitObject Clone()
+        {
+            var clone = (JuiceStream)base.Clone();
+
+            clone.path = new SliderPath();
+            clone.path.CopyFrom(path);
+            clone.NodeSamples = NodeSamples?.Select(static node => (IList<HitSampleInfo>)node.ToList()).ToList()
+                                ?? new List<IList<HitSampleInfo>>();
+            clone.SliderVelocityMultiplierBindable = new BindableDouble(SliderVelocityMultiplier)
+            {
+                MinValue = 0.1,
+                MaxValue = 10
+            };
+
+            return clone;
+        }
     }
 }

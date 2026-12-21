@@ -49,7 +49,7 @@ namespace osu.Game.EzOsuGame.Analysis
             performancePoints = 0;
 
             PlayableCachedWorkingBeatmap workingBeatmap = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(lookup.BeatmapInfo));
-            IBeatmap analysisBeatmap = workingBeatmap.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+            IBeatmap analysisBeatmap = workingBeatmap.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -136,7 +136,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
             var lookup = new EzAnalysisLookupCache(beatmapInfo, beatmapInfo.Ruleset, mods: null);
             var playable = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(beatmapInfo));
-            IBeatmap analysisBeatmap = playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+            IBeatmap analysisBeatmap = playable.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
             return computeBaselinePerformancePoints(playable, analysisBeatmap, lookup, starRating, cancellationToken);
         }
@@ -233,7 +233,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
             var lookup = new EzAnalysisLookupCache(beatmapInfo, beatmapInfo.Ruleset, mods: null);
             var playable = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(beatmapInfo));
-            IBeatmap analysisBeatmap = playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+            IBeatmap analysisBeatmap = playable.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
             if (computeOfficial(playable, analysisBeatmap, lookup, cancellationToken) is not { } official)
                 return false;
@@ -257,7 +257,7 @@ namespace osu.Game.EzOsuGame.Analysis
                                                   out double? sunnySR, out double? pp)
         {
             PlayableCachedWorkingBeatmap workingBeatmap = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(lookup.BeatmapInfo));
-            IBeatmap analysisBeatmap = workingBeatmap.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+            IBeatmap analysisBeatmap = workingBeatmap.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -287,7 +287,7 @@ namespace osu.Game.EzOsuGame.Analysis
             try
             {
                 var playable = new PlayableCachedWorkingBeatmap(beatmapManager.GetWorkingBeatmap(lookup.BeatmapInfo));
-                IBeatmap analysisBeatmap = playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+                IBeatmap analysisBeatmap = playable.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -422,7 +422,7 @@ namespace osu.Game.EzOsuGame.Analysis
             IBeatmap analysisBeatmap;
 
             using (EzAnalysisPassPerf.Measure(EzAnalysisPassPerf.Stage.Convert))
-                analysisBeatmap = playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
+                analysisBeatmap = playable.GetSharedPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -734,7 +734,10 @@ namespace osu.Game.EzOsuGame.Analysis
 
             ScoreProcessor scoreProcessor = ruleset.CreateScoreProcessor();
             scoreProcessor.Mods.Value = lookup.OrderedMods;
-            scoreProcessor.ApplyBeatmap(analysisBeatmap);
+            IBeatmap scoringBeatmap = WorkingBeatmap.IsSharedPlayableInstance(analysisBeatmap)
+                ? playable.GetPlayableBeatmap(lookup.Ruleset, lookup.OrderedMods, cancellationToken)
+                : analysisBeatmap;
+            scoreProcessor.ApplyBeatmap(scoringBeatmap);
             cancellationToken.ThrowIfCancellationRequested();
 
             ScoreInfo perfectScore = new ScoreInfo(lookup.BeatmapInfo, ruleset.RulesetInfo)
@@ -1060,6 +1063,12 @@ namespace osu.Game.EzOsuGame.Analysis
 
             public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) =>
                 playable ??= working.GetPlayableBeatmap(ruleset, mods, cancellationToken);
+
+            public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods) =>
+                playable ?? working.GetSharedPlayableBeatmap(ruleset, mods);
+
+            public IBeatmap GetSharedPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken) =>
+                playable ?? working.GetSharedPlayableBeatmap(ruleset, mods, cancellationToken);
 
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;

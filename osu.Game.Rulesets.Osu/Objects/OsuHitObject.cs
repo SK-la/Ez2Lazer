@@ -155,6 +155,30 @@ namespace osu.Game.Rulesets.Osu.Objects
             set => lastInCombo.Value = value;
         }
 
+        public override HitObject Clone()
+        {
+            var clone = (OsuHitObject)base.Clone();
+
+            clone.position = new HitObjectProperty<Vector2>(Position);
+            clone.stackHeight = new HitObjectProperty<int>(StackHeight);
+            clone.scale = new HitObjectProperty<float>(Scale);
+            clone.comboOffset = new HitObjectProperty<int>(ComboOffset);
+            clone.indexInCurrentCombo = new HitObjectProperty<int>(IndexInCurrentCombo);
+            clone.comboIndex = new HitObjectProperty<int>(ComboIndex);
+            clone.comboIndexWithOffsets = new HitObjectProperty<int>(ComboIndexWithOffsets);
+            clone.lastInCombo = new HitObjectProperty<bool>(LastInCombo);
+            clone.StackHeightBindable.BindValueChanged(height =>
+            {
+                foreach (var nested in clone.NestedHitObjects)
+                {
+                    if (nested is OsuHitObject osuHitObject)
+                        osuHitObject.StackHeight = height.NewValue;
+                }
+            });
+
+            return clone;
+        }
+
         protected OsuHitObject()
         {
             StackHeightBindable.BindValueChanged(height =>
