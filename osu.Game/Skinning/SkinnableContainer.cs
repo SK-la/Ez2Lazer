@@ -55,9 +55,10 @@ namespace osu.Game.Skinning
 
         public void Reload(Container? componentsContainer)
         {
+            // Mark unloaded before clearing so CollectionChanged listeners cannot capture an empty layout.
+            ComponentsLoaded = false;
             ClearInternal();
             components.Clear();
-            ComponentsLoaded = false;
 
             content = componentsContainer ?? new Container
             {
