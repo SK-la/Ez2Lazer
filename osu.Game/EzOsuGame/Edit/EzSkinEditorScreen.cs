@@ -240,6 +240,7 @@ namespace osu.Game.EzOsuGame.Edit
             hudLayer.DetachLiveTargets();
             hudTargetScreen = null;
             layoutLayer = null;
+            sceneBar.BindPaginatedTarget(null);
         }
 
         public void RequestCloseFromUser() => RequestEndSession(() => RequestClose?.Invoke());
@@ -291,12 +292,19 @@ namespace osu.Game.EzOsuGame.Edit
                 gameplayHole.Add(activeSceneHost);
         }
 
+        private void bindPaginatedTarget()
+        {
+            bool resultsScene = sceneBar.CurrentScene.Value == EzEditorSceneType.ResultsHud;
+            sceneBar.BindPaginatedTarget(resultsScene ? hudTargetScreen as ISkinEditorPaginatedTarget : null);
+        }
+
         public void BindHudToTarget(OsuScreen? screen, EzLayoutLayer? ezLayout)
         {
             hudTargetScreen = screen;
             layoutLayer = ezLayout;
             syncHudRuleset();
             hudLayer.Apply(sceneBar.CurrentScene.Value, screen, ezLayout, sceneBar.ActiveLayer.Value);
+            bindPaginatedTarget();
         }
 
         /// <summary>
@@ -752,6 +760,7 @@ namespace osu.Game.EzOsuGame.Edit
             sidebar.ShowScene(EzSkinEditorSceneRegistry.Get(sceneBar.CurrentScene.Value));
             updateHudInteraction();
             hudLayer.Apply(sceneBar.CurrentScene.Value, hudTargetScreen, layoutLayer, sceneBar.ActiveLayer.Value);
+            bindPaginatedTarget();
         }
 
         private void applySettings()

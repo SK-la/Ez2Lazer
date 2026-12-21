@@ -644,6 +644,12 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString TOOLBAR_COLOURING_PREVIEWER = new EzLocalizationManager.EzLocalisableString(
             "着色预览器", "Colouring previewer");
 
+        public static readonly LocalisableString TOOLBAR_PREVIOUS_PAGE = new EzLocalizationManager.EzLocalisableString(
+            "<", "<");
+
+        public static readonly LocalisableString TOOLBAR_NEXT_PAGE = new EzLocalizationManager.EzLocalisableString(
+            ">", ">");
+
         public static readonly LocalisableString COLOURING_PREVIEWER_WINDOW_TITLE = new EzLocalizationManager.EzLocalisableString(
             "着色预览器", "Colouring previewer");
 

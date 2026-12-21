@@ -65,6 +65,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         private EzEditorLayerButton layerButton = null!;
         private EzToggleButton colouringPreviewerButton = null!;
         private EzToggleButton visualPickerButton = null!;
+        private SkinEditorPageNavigation pageNavigation = null!;
 
         private readonly Dictionary<EzEditorSceneGroup, GroupTabButton> groupButtons = new Dictionary<EzEditorSceneGroup, GroupTabButton>();
 
@@ -134,6 +135,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                                 Direction = FillDirection.Horizontal,
                                 Children = new Drawable[]
                                 {
+                                    pageNavigation = new SkinEditorPageNavigation(),
                                     colouringPreviewerButton = new EzToggleButton
                                     {
                                         AutoSizeAxes = Axes.X,
@@ -198,6 +200,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
             foreach (var (group, button) in groupButtons)
                 button.Active = group == activeGroup;
         }
+
+        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation?.Bind(target);
 
         private void updateColouringPreviewerButton(EzEditorSceneType scene)
         {

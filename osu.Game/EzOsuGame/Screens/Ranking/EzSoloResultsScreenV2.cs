@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -21,6 +22,7 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
@@ -54,6 +56,9 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         [Resolved]
         private Player? player { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private EzLayoutLayer? layoutLayer { get; set; }
+
         public Bindable<int> SelectedEzPage => selectedEzPage;
         public IBindable<bool> EzPagesVisible => ezPagesVisible;
 
@@ -68,6 +73,31 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         {
             scoreInfo = score;
             IsLayoutEditorPreview = isLayoutEditorPreview;
+        }
+
+        public override int SkinEditorPageCount
+        {
+            get
+            {
+                int layoutPages = layoutLayer?.ResultsContainer?.Components.OfType<EzResultsV2Page>().Count() ?? 0;
+
+                if (layoutPages > 0)
+                    return layoutPages;
+
+                return this.ChildrenOfType<EzResultsV2Page>().Count();
+            }
+        }
+
+        public override IBindable<int> SkinEditorCurrentPage => selectedEzPage;
+
+        public override void GoToSkinEditorPage(int page)
+        {
+            int pageCount = SkinEditorPageCount;
+
+            if (pageCount <= 0)
+                return;
+
+            selectedEzPage.Value = Math.Clamp(page, 0, pageCount - 1);
         }
 
         [BackgroundDependencyLoader]
