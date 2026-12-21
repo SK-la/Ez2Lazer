@@ -22,7 +22,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
-using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
@@ -97,7 +96,16 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
             if (pageCount <= 0)
                 return;
 
-            selectedEzPage.Value = Math.Clamp(page, 0, pageCount - 1);
+            int clamped = Math.Clamp(page, 0, pageCount - 1);
+
+            // Ranking and catalogue hide the Ez pages; paging must restore them even when there are more than two pages.
+            ezPagesVisible.Value = true;
+
+            if (ActiveExtendedView.Value != null)
+                base.SetExtendedView(null);
+
+            selectedEzPage.Value = clamped;
+            activeEzView.Value = clamped == 1 ? ExtendedResultsView.MoreStatistics : null;
         }
 
         [BackgroundDependencyLoader]

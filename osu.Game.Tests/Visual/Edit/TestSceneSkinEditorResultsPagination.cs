@@ -10,7 +10,6 @@ using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.UserInterface;
-using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Play;
@@ -81,6 +80,45 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("close official editor after paging", () => officialEditor.Hide());
             AddUntilStep("official editor closed after paging", () => officialEditor.State.Value == Visibility.Hidden);
+        }
+
+        [Test]
+        public void TestOfficialEditorPaginationRestoresEzPagesFromRankingView()
+        {
+            EzSoloResultsScreenV2 results = null!;
+
+            AddStep("push song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
+            AddUntilStep("song select current", () => Game.ScreenStack.CurrentScreen is SoloSongSelect { IsLoaded: true });
+            AddStep("push ez results", () =>
+            {
+                var score = TestResources.CreateTestScoreInfo(new OsuRuleset().RulesetInfo);
+                score.BeatmapInfo = Game.Beatmap.Value.BeatmapInfo;
+                score.Ruleset = score.BeatmapInfo.Ruleset;
+                Game.ScreenStack.Push(results = new EzSoloResultsScreenV2(score));
+            });
+            AddUntilStep("ez results current", () => results.IsLoaded && Game.ScreenStack.CurrentScreen == results);
+            AddUntilStep("ez results have two pages", () => results.SkinEditorPageCount >= 2);
+            AddUntilStep("official editor overlay available", () => Game.ChildrenOfType<SkinEditorOverlay>().Any());
+            AddStep("open official editor on results", () => officialEditor.Show());
+            AddUntilStep("official editor visible on results", () => officialEditor.State.Value == Visibility.Visible);
+            AddUntilStep("pagination arrows visible", () => paginationVisible(officialEditor.ToolboxSkinEditor!));
+            dismissBlockingNotifications();
+
+            AddStep("show ranking view", () => ((IResultsScreenV2)results).SetExtendedView(ExtendedResultsView.Ranking));
+            AddAssert("ez pages hidden by ranking", () => !results.EzPagesVisible.Value
+                                                         && results.ActiveExtendedView.Value == ExtendedResultsView.Ranking
+                                                         && ((IResultsScreenV2)results).ActiveExtendedView.Value == ExtendedResultsView.Ranking);
+
+            clickWhenHovered(() => nextButton(officialEditor.ToolboxSkinEditor!));
+            AddUntilStep("second page selected", () => results.SelectedEzPage.Value == 1);
+            AddAssert("ez pages restored on second page", () => results.EzPagesVisible.Value
+                                                               && results.ActiveExtendedView.Value == null
+                                                               && ((IResultsScreenV2)results).ActiveExtendedView.Value == ExtendedResultsView.MoreStatistics);
+            AddAssert("next disabled on last page", () => nextButton(officialEditor.ToolboxSkinEditor!)!.Enabled.Value == false
+                                                         && previousButton(officialEditor.ToolboxSkinEditor!)!.Enabled.Value);
+
+            AddStep("close official editor after restoring pages", () => officialEditor.Hide());
+            AddUntilStep("official editor closed after restoring pages", () => officialEditor.State.Value == Visibility.Hidden);
         }
 
         [Test]
