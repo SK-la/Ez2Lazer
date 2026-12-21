@@ -65,7 +65,8 @@ namespace osu.Game.Tests.NonVisual
         {
             var score = createManiaScore();
             using var analysis = createAnalysis(score);
-            waitForSnapshot(analysis, _ => true);
+            config.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.EZ2AC);
+            waitForSnapshot(analysis, s => s.IsHypothetical);
 
             var preview = new EzResultsV2PreviewState { IsLayoutEditorPreview = true };
 
