@@ -6,9 +6,12 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.HUD.Results;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
@@ -27,6 +30,24 @@ namespace osu.Game.Tests.Visual.RankingV2
 
         [Cached]
         private readonly EzResultsV2PreviewState previewState = new EzResultsV2PreviewState();
+
+        [Cached]
+        private readonly EzResultsScoreDataCache scoreDataCache = new EzResultsScoreDataCache();
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private ScoreManager scoreManager { get; set; } = null!;
+
+        [Resolved]
+        private IEzReplaySession replaySession { get; set; } = null!;
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            scoreDataCache.Attach(beatmaps, scoreManager, replaySession);
+        }
 
         [Test]
         public void TestRealScoreCurveStaysInsideGraph()
@@ -117,7 +138,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("dense curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("dense curve visible inside graph", () => curveVisibleInside(graph));
-            AddAssert("reference lines stay visible", () => graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() >= 5);
+            AddAssert("health graph has no reference lines", () => !graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Any());
         }
 
         [Test]
@@ -143,10 +164,53 @@ namespace osu.Game.Tests.Visual.RankingV2
                 for (int i = 0; i < 80; ++i)
                     liveScore.HealthGraph.Add(new HealthValue(250 * i, 1 - i / 160.0));
 
-                score.TriggerChange();
+                scoreDataCache.NotifyBackfilled();
             });
             AddUntilStep("backfilled curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("backfilled curve visible inside graph", () => curveVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestDisposingOneGraphKeepsAnotherGraphBound()
+        {
+            EzResultsHealthGraph first = null!;
+            EzResultsHealthGraph second = null!;
+            ScoreInfo liveScore = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set empty score", () =>
+            {
+                liveScore = createScore(fullHealth: false);
+                liveScore.HitEvents.Clear();
+                liveScore.HealthGraph.Clear();
+                score.Value = liveScore;
+            });
+            AddStep("create two health graphs", () =>
+            {
+                first = createGraph();
+                second = createGraph();
+                Child = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Vertical,
+                    Children = new Drawable[] { first, second },
+                };
+            });
+            AddUntilStep("both graphs loaded empty", () => first.IsLoaded && second.IsLoaded
+                && !first.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                && !second.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddStep("dispose first graph", () => first.Expire());
+            AddStep("backfill live score in place", () =>
+            {
+                liveScore.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
+
+                for (int i = 0; i < 80; ++i)
+                    liveScore.HealthGraph.Add(new HealthValue(250 * i, 1 - i / 160.0));
+
+                scoreDataCache.NotifyBackfilled();
+            });
+            AddUntilStep("remaining graph reloads", () => second.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+            AddAssert("remaining curve visible inside graph", () => curveVisibleInside(second));
         }
 
         [Test]
@@ -198,7 +262,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             if (curve == null || path == null || path.Vertices.Count == 0)
                 return false;
 
-            if (graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() < 5)
+            if (graph.ChildrenOfType<Framework.Graphics.Shapes.Box>().Any())
                 return false;
 
             if (graph.Alpha <= 0 || curve.Alpha <= 0 || path.Alpha <= 0)

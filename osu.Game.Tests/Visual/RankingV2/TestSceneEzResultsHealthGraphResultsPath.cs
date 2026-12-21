@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -144,9 +143,8 @@ namespace osu.Game.Tests.Visual.RankingV2
             for (int i = 0; i < 80; ++i)
                 currentScore.HealthGraph.Add(new HealthValue(250 * i, 1 - i / 160.0));
 
-            var field = typeof(SoloResultsScreenV2).GetField("score", BindingFlags.Instance | BindingFlags.NonPublic);
-            var bindable = (Bindable<IScoreInfo>)field!.GetValue(resultsScreen)!;
-            bindable.TriggerChange();
+            var cacheField = typeof(SoloResultsScreenV2).GetField("scoreDataCache", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((EzResultsScoreDataCache)cacheField!.GetValue(resultsScreen)!).NotifyBackfilled();
         }
 
         private EzResultsHealthGraph? hudHealthGraph()

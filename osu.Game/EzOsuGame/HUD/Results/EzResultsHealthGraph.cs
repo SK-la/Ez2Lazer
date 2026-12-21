@@ -9,7 +9,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
 using osu.Game.Graphics;
 using osu.Game.Rulesets.Scoring;
@@ -102,19 +101,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     RelativeSizeAxes = Axes.Both,
                     Padding = new MarginPadding { Vertical = 5 },
                 };
-
-                for (int i = 0; i <= 4; ++i)
-                {
-                    graphContainer.Add(new Box
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        Height = i % 2 == 0 ? 2 : 1.5f,
-                        Alpha = i % 2 == 0 ? 0.35f : 0.18f,
-                        Colour = Interpolation.ValueAt((float)i / 4, colours.Yellow, colours.Red, 0, 1),
-                        RelativePositionAxes = Axes.Y,
-                        Y = (float)i / 4,
-                    });
-                }
 
                 if (series.Count == 0)
                     return;
