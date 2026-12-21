@@ -77,9 +77,9 @@ namespace osu.Game.Tests.EzOsuGame.Beatmaps
         public void TestCurrentBeatmapPlayableReadsSharedTrack()
         {
             var working = new TestWorkingBeatmap(new TestBeatmap(new OsuRuleset().RulesetInfo));
-            var beatmap = new osu.Framework.Bindables.Bindable<WorkingBeatmap>(working);
-            var ruleset = new osu.Framework.Bindables.Bindable<osu.Game.Rulesets.RulesetInfo>(working.BeatmapInfo.Ruleset);
-            var mods = new osu.Framework.Bindables.Bindable<System.Collections.Generic.IReadOnlyList<osu.Game.Rulesets.Mods.Mod>>(System.Array.Empty<osu.Game.Rulesets.Mods.Mod>());
+            var beatmap = new Framework.Bindables.Bindable<WorkingBeatmap>(working);
+            var ruleset = new Framework.Bindables.Bindable<osu.Game.Rulesets.RulesetInfo>(working.BeatmapInfo.Ruleset);
+            var mods = new Framework.Bindables.Bindable<System.Collections.Generic.IReadOnlyList<osu.Game.Rulesets.Mods.Mod>>(System.Array.Empty<osu.Game.Rulesets.Mods.Mod>());
 
             var facade = new CurrentBeatmapPlayable(beatmap, ruleset, mods);
             IBeatmap readOnly = facade.GetReadOnly();
