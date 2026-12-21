@@ -109,8 +109,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (score.Value is not ScoreInfo scoreInfo)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 
@@ -144,8 +143,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                     if (!task.IsCompletedSuccessfully)
                     {
-                        ClearInternal(true);
-                        ShowUnavailable();
+                        ShowDataUnavailable();
                         return;
                     }
 
@@ -162,6 +160,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             if (IsLayoutEditorPreview)
                 ShowPreviewFallback();
+        }
+
+        protected void ShowDataUnavailable()
+        {
+            if (IsLayoutEditorPreview)
+            {
+                ShowPreviewFallback();
+                return;
+            }
+
+            ClearInternal(true);
+            ShowUnavailable();
         }
 
         protected virtual void ShowPreviewFallback()

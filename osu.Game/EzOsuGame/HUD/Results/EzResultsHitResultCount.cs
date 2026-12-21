@@ -42,8 +42,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (snapshot.HitEvents.Count == 0)
             {
-                ClearInternal(true);
-                ShowUnavailable();
+                ShowDataUnavailable();
                 return;
             }
 

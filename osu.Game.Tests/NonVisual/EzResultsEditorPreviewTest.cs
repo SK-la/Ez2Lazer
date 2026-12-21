@@ -2,18 +2,27 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
 using NUnit.Framework;
+using osu.Framework.Audio.Track;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Screens.Ranking;
+using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 
@@ -107,6 +116,165 @@ namespace osu.Game.Tests.NonVisual
             preview.IsLayoutEditorPreview = false;
 
             Assert.That(changes, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestSyntheticBeatmapLeavesCallerBeatmapInfoUntouched()
+        {
+            var missing = new BeatmapInfo();
+            missing.Difficulty = null!;
+            missing.Metadata = null!;
+            var missingRuleset = missing.Ruleset;
+
+            var detached = EzResultsEditorPreviewScore.CreateSyntheticBeatmap(missing);
+
+            Assert.That(missing.Difficulty, Is.Null);
+            Assert.That(missing.Metadata, Is.Null);
+            Assert.That(missing.Ruleset, Is.SameAs(missingRuleset));
+            Assert.That(detached.BeatmapInfo, Is.Not.SameAs(missing));
+            Assert.That(detached.HitObjects, Is.Not.Empty);
+            Assert.That(detached.BeatmapInfo.Difficulty, Is.Not.Null);
+            Assert.That(detached.BeatmapInfo.Metadata, Is.Not.Null);
+
+            var difficulty = new BeatmapDifficulty { CircleSize = 6.5f };
+            var metadata = new BeatmapMetadata { Title = "original" };
+            var populated = new BeatmapInfo
+            {
+                Difficulty = difficulty,
+                Metadata = metadata,
+            };
+
+            var copy = EzResultsEditorPreviewScore.CreateSyntheticBeatmap(populated);
+
+            Assert.That(populated.Difficulty, Is.SameAs(difficulty));
+            Assert.That(populated.Metadata, Is.SameAs(metadata));
+            Assert.That(populated.Difficulty.CircleSize, Is.EqualTo(6.5f));
+            Assert.That(populated.Metadata.Title, Is.EqualTo("original"));
+            Assert.That(copy.BeatmapInfo, Is.Not.SameAs(populated));
+            Assert.That(copy.BeatmapInfo.Difficulty, Is.Not.SameAs(difficulty));
+            Assert.That(copy.BeatmapInfo.Metadata, Is.Not.SameAs(metadata));
+            Assert.That(copy.Difficulty.CircleSize, Is.EqualTo(6.5f));
+
+            var score = EzResultsEditorPreviewScore.Create(new EmptyPlayableWorkingBeatmap(missing), new OsuRuleset().RulesetInfo, Array.Empty<Mod>());
+
+            Assert.That(missing.Difficulty, Is.Null);
+            Assert.That(missing.Metadata, Is.Null);
+            assertPreviewScore(score);
+        }
+
+        [Test]
+        public void TestEditorPreviewKeepsContentWhenSnapshotIsEmpty()
+        {
+            EzSkinEditorActiveState.SetActive(true);
+
+            try
+            {
+                var score = new ScoreInfo(new BeatmapInfo(), new OsuRuleset().RulesetInfo);
+                Type[] previewComponents =
+                [
+                    typeof(EzResultsSimpleStatistics),
+                    typeof(EzResultsOffsetGraph),
+                    typeof(EzResultsTimingStatistics),
+                    typeof(EzResultsHealthGraph),
+                    typeof(EzResultsHitResultCount),
+                    typeof(EzResultsJudgementDistribution),
+                    typeof(EzResultsTimingDistribution),
+                    typeof(EzResultsAccuracyHeatmap),
+                    typeof(EzResultsPerformanceBreakdown),
+                    typeof(EzResultsColumnTimingGraphs),
+                ];
+
+                foreach (var type in previewComponents)
+                {
+                    var component = (EzResultsAnalysisComponent)Activator.CreateInstance(type)!;
+                    invoke(component, "ShowPreviewFallback");
+                    Assert.That(hasContent(component), Is.True, type.Name);
+
+                    invoke(component, "ApplySnapshot", new EzResultsScoreSnapshot(
+                        score,
+                        null,
+                        Array.Empty<HitEvent>(),
+                        Array.Empty<HealthValue>(),
+                        Array.Empty<StatisticItem>()), 0);
+
+                    Assert.That(hasContent(component), Is.True, type.Name);
+                }
+
+                var simple = new EzResultsSimpleStatistics();
+                invoke(simple, "ShowPreviewFallback");
+                invoke(simple, "ApplySnapshot", new EzResultsScoreSnapshot(
+                    score,
+                    null,
+                    Array.Empty<HitEvent>(),
+                    Array.Empty<HealthValue>(),
+                    Array.Empty<StatisticItem>()), 0);
+
+                Assert.That(simple.ChildrenOfType<SimpleStatisticTable>().Any(), Is.True);
+            }
+            finally
+            {
+                EzSkinEditorActiveState.SetActive(false);
+            }
+        }
+
+        [Test]
+        public void TestSimpleStatisticsClearsEmptySnapshotOutsidePreview()
+        {
+            Assert.That(EzSkinEditorActiveState.Active, Is.False);
+
+            var simple = new EzResultsSimpleStatistics();
+            var score = new ScoreInfo(new BeatmapInfo(), new OsuRuleset().RulesetInfo);
+            invoke(simple, "ShowPreviewFallback");
+            invoke(simple, "ApplySnapshot", new EzResultsScoreSnapshot(
+                score,
+                null,
+                Array.Empty<HitEvent>(),
+                Array.Empty<HealthValue>(),
+                Array.Empty<StatisticItem>()), 0);
+
+            Assert.That(simple.ChildrenOfType<SimpleStatisticTable>().Any(), Is.False);
+        }
+
+        private static bool hasContent(Drawable component)
+            => component.ChildrenOfType<Drawable>().Any(child => !ReferenceEquals(child, component));
+
+        private static void invoke(object target, string name, params object?[] args)
+        {
+            var types = args.Select(arg => arg?.GetType() ?? typeof(object)).ToArray();
+
+            for (Type? type = target.GetType(); type != null; type = type.BaseType)
+            {
+                var method = type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, types, null);
+
+                if (method == null)
+                    continue;
+
+                method.Invoke(target, args);
+                return;
+            }
+
+            throw new MissingMethodException(target.GetType().FullName, name);
+        }
+
+        private sealed class EmptyPlayableWorkingBeatmap : WorkingBeatmap
+        {
+            public EmptyPlayableWorkingBeatmap(BeatmapInfo beatmapInfo)
+                : base(beatmapInfo, null)
+            {
+            }
+
+            public override IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
+                => new Beatmap();
+
+            protected override IBeatmap GetBeatmap() => new Beatmap();
+
+            public override Texture GetBackground() => null!;
+
+            public override Stream GetStream(string storagePath) => null!;
+
+            protected override Track GetBeatmapTrack() => null!;
+
+            protected internal override ISkin GetSkin() => null!;
         }
 
         private static void assertPreviewScore(ScoreInfo score)

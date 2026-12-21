@@ -63,13 +63,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            ClearInternal(true);
-            ShowUnavailable();
+            ShowDataUnavailable();
         }
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(createSummary(CurrentScore.Value as ScoreInfo));
+            ReplaceContent(createSummary(CurrentScore?.Value as ScoreInfo));
         }
 
         private static bool hasSummary(ScoreInfo score)
