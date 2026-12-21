@@ -10,6 +10,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Scoring;
@@ -59,6 +60,17 @@ namespace osu.Game.EzOsuGame.Statistics
         /// When true, derived graphs may draw stored score HitEvents before a live replay session is ready.
         /// </summary>
         public bool AllowStoredHitEventsFallback { get; set; }
+
+        /// <summary>
+        /// Drops the v1 right-side inset so a results HUD host can align this plot with other graphs.
+        /// </summary>
+        public void UseHudPlotMargins()
+        {
+            RightMarginConst = 0;
+        }
+
+        internal RectangleF PlotScreenRect
+            => boundaryContainer?.ScreenSpaceDrawQuad.AABBFloat ?? default;
 
         private const float compact_left_margin = 8;
         private const float boundary_label_margin = 40;

@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;
@@ -105,17 +106,26 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestHealthAndOffsetGraphsShareDefaultSize()
         {
-            var health = new EzResultsHealthGraph();
-            var offset = new EzResultsOffsetGraph();
-            var judgement = new EzResultsJudgementDistribution();
+            EzResultsGraphComponent[] graphs =
+            [
+                new EzResultsHealthGraph(),
+                new EzResultsOffsetGraph(),
+                new EzResultsJudgementDistribution(),
+                new EzResultsTimingDistribution(),
+                new EzResultsColumnTimingGraphs(),
+                new EzResultsPerformanceBreakdown(),
+            ];
 
-            Assert.That(health.Width, Is.EqualTo(EzResultsGraphComponent.DEFAULT_WIDTH));
-            Assert.That(health.Height, Is.EqualTo(EzResultsGraphComponent.DEFAULT_HEIGHT));
-            Assert.That(offset.Width, Is.EqualTo(health.Width));
-            Assert.That(offset.Height, Is.EqualTo(health.Height));
-            Assert.That(judgement.Width, Is.EqualTo(health.Width));
-            Assert.That(judgement.Height, Is.EqualTo(health.Height));
-            Assert.That(health.Size, Is.EqualTo(new Vector2(480, 220)));
+            var expected = new Vector2(EzResultsGraphComponent.DEFAULT_WIDTH, EzResultsGraphComponent.DEFAULT_HEIGHT);
+
+            foreach (var graph in graphs)
+                Assert.That(graph.Size, Is.EqualTo(expected), graph.GetType().Name);
+
+            var page = EzResultsV2LayoutDefaults.CreateComponentsContainer().Children.OfType<EzResultsV2Page>().First();
+            var judgement = page.Children.OfType<EzResultsJudgementDistribution>().Single();
+
+            Assert.That(judgement.Size, Is.EqualTo(expected));
+            Assert.That(expected, Is.EqualTo(new Vector2(480, 220)));
         }
 
         [Test]

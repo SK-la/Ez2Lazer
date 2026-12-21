@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
 using osu.Game.Graphics;
@@ -65,6 +66,19 @@ namespace osu.Game.EzOsuGame.HUD.Results
             private SmoothPath path = null!;
             private Container graphContainer = null!;
             private Vector2 lastAppliedSize;
+
+            internal RectangleF PlotScreenRect
+            {
+                get
+                {
+                    if (graphContainer == null)
+                        return default;
+
+                    Vector2 topLeft = graphContainer.ToScreenSpace(new Vector2(graphContainer.Padding.Left, graphContainer.Padding.Top));
+                    Vector2 bottomRight = graphContainer.ToScreenSpace(graphContainer.DrawSize - new Vector2(graphContainer.Padding.Right, graphContainer.Padding.Bottom));
+                    return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+                }
+            }
 
             public HealthCurve(IReadOnlyList<HealthValue> series)
             {

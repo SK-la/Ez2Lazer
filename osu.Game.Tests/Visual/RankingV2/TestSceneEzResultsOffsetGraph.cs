@@ -1,13 +1,16 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
@@ -104,6 +107,83 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("unsized boundary labels stay inside host", () => boundaryLabelsInside(graph));
             AddAssert("unsized scatter stays inside host", () => scatterVisibleInside(graph));
             AddAssert("unsized plot starts near host left", () => plotStartsNearLeft(graph));
+        }
+
+        [Test]
+        public void TestHealthAndOffsetPlotAreasAlignWhenStacked()
+        {
+            EzResultsHealthGraph health = null!;
+            EzResultsOffsetGraph offset = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set osu score", () => score.Value = createOsuScore());
+            AddStep("stack health and offset graphs", () =>
+            {
+                health = new EzResultsHealthGraph
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                };
+                offset = new EzResultsOffsetGraph
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                };
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[] { health, offset },
+                };
+            });
+            AddUntilStep("both graphs loaded", () => health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                                                    && offset.ChildrenOfType<GirdPoints>().Any());
+            AddAssert("default sizes match", () => health.DrawSize == offset.DrawSize
+                                                   && health.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH
+                                                   && health.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
+            AddAssert("plot rectangles align", () => plotRectsAlign(health, offset));
+        }
+
+        [Test]
+        public void TestHealthAndOffsetPreviewPlotAreasAlignWhenStacked()
+        {
+            EzResultsHealthGraph health = null!;
+            EzResultsOffsetGraph offset = null!;
+
+            AddStep("enable preview", () => previewState.IsLayoutEditorPreview = true);
+            AddStep("set empty osu score", () =>
+            {
+                var empty = TestResources.CreateTestScoreInfo(new OsuRuleset().RulesetInfo);
+                empty.Statistics.Clear();
+                empty.MaximumStatistics.Clear();
+                empty.HitEvents.Clear();
+                score.Value = empty;
+            });
+            AddStep("stack preview graphs", () =>
+            {
+                health = new EzResultsHealthGraph
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                };
+                offset = new EzResultsOffsetGraph
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                };
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[] { health, offset },
+                };
+            });
+            AddUntilStep("preview graphs loaded", () => health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                                                       && offset.ChildrenOfType<Framework.Graphics.Shapes.Box>().Count() >= 5
+                                                       && !offset.ChildrenOfType<EzScoreGraphBase>().Any());
+            AddAssert("preview default sizes match", () => health.DrawSize == offset.DrawSize
+                                                           && health.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH
+                                                           && health.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
+            AddAssert("preview plot rectangles align", () => previewPlotRectsAlign(health, offset));
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
         [Test]
@@ -243,6 +323,43 @@ namespace osu.Game.Tests.Visual.RankingV2
             created.HitEvents = TestSceneStatisticsPanel.CreatePositionDistributedHitEvents();
             return created;
         }
+
+        internal static bool plotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
+        {
+            var curve = health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().SingleOrDefault();
+            var inner = offset.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
+
+            if (curve == null || inner == null)
+                return false;
+
+            return rectsAlign(curve.PlotScreenRect, inner.PlotScreenRect);
+        }
+
+        internal static bool previewPlotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
+        {
+            var curve = health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().SingleOrDefault();
+            var preview = offset.ChildrenOfType<Container>().SingleOrDefault(container => container.Padding.Left == EzResultsGraphPanel.LABEL_GUTTER);
+
+            if (curve == null || preview == null)
+                return false;
+
+            return rectsAlign(curve.PlotScreenRect, contentScreenRect(preview));
+        }
+
+        private static RectangleF contentScreenRect(Container container)
+        {
+            Vector2 topLeft = container.ToScreenSpace(new Vector2(container.Padding.Left, container.Padding.Top));
+            Vector2 bottomRight = container.ToScreenSpace(container.DrawSize - new Vector2(container.Padding.Right, container.Padding.Bottom));
+            return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+        }
+
+        private static bool rectsAlign(RectangleF first, RectangleF second)
+            => first.Width > 0
+               && first.Height > 0
+               && Math.Abs(first.Left - second.Left) <= 1
+               && Math.Abs(first.Right - second.Right) <= 1
+               && Math.Abs(first.Top - second.Top) <= 1
+               && Math.Abs(first.Bottom - second.Bottom) <= 1;
 
         internal static bool plotStartsNearLeft(EzResultsOffsetGraph graph)
         {

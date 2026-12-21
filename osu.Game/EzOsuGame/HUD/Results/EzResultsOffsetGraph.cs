@@ -43,6 +43,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             graph.ShowHealthGraph = false;
             graph.ShowBoundaryLabels = true;
             graph.AllowStoredHitEventsFallback = true;
+            graph.UseHudPlotMargins();
             LoadComponentAsync(graph, loaded =>
             {
                 if (IsDisposed || !IsCurrentLoad(generation))
@@ -115,6 +116,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Left = EzResultsGraphPanel.LABEL_GUTTER },
                 Children =
                 [
                     new Box
@@ -165,6 +167,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 ShowText = false;
                 ShowHealthGraph = false;
                 ShowBoundaryLabels = true;
+                UseHudPlotMargins();
             }
         }
     }

@@ -13,8 +13,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public const float HOME_MARGIN = 32f;
         public const float RANK_HUD_SIZE = 440f;
         public const float STATISTICS_GRID_SCALE = 0.60f;
-        public const float JUDGEMENT_WIDTH = 360f;
-        public const float JUDGEMENT_HEIGHT = 200f;
         public const float TOTAL_SCORE_SCALE = 0.50f;
 
         public static Container CreateComponentsContainer()
@@ -34,6 +32,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
+                                Y = 120,
                                 Size = new Vector2(RANK_HUD_SIZE),
                             },
                             new ArgonScoreStatisticsGrid
@@ -48,8 +47,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                                 Anchor = Anchor.TopRight,
                                 Origin = Anchor.TopRight,
                                 Position = new Vector2(-HOME_MARGIN, 28),
-                                Width = JUDGEMENT_WIDTH,
-                                Height = JUDGEMENT_HEIGHT,
+                                Width = EzResultsGraphComponent.DEFAULT_WIDTH,
+                                Height = EzResultsGraphComponent.DEFAULT_HEIGHT,
                             },
                             new ArgonScorePanelList
                             {

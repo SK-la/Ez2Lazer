@@ -16,10 +16,5 @@ namespace osu.Game.EzOsuGame.HUD.Results
     public partial class EzResultsColumnTimingGraphs : EzResultsNamedStatisticComponent
     {
         protected override string StatisticName => "Every Column Timing Graphs";
-
-        public EzResultsColumnTimingGraphs()
-        {
-            Height = 250;
-        }
     }
 }
