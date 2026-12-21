@@ -4,12 +4,14 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
+using osuTK;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -25,10 +27,8 @@ namespace osu.Game.Tests.NonVisual
             typeof(EzResultsTimingStatistics),
             typeof(EzResultsHitResultCount),
             typeof(EzResultsColumnTimingGraphs),
-            typeof(EzResultsAccuracyHeatmap),
             typeof(EzResultsPerformanceBreakdown),
             typeof(EzResultsHealthGraph),
-            typeof(EzResultsSimpleStatistics),
             typeof(EzResultsV2MoreStatisticsView),
         ];
 
@@ -101,6 +101,56 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(info.Type, Is.EqualTo(typeof(EzResultsHitResultCount)));
             Assert.That(info.CreateInstance(), Is.TypeOf<EzResultsHitResultCount>());
+        }
+
+        [Test]
+        public void TestHealthAndOffsetGraphsShareDefaultSize()
+        {
+            EzResultsGraphComponent[] graphs =
+            [
+                new EzResultsHealthGraph(),
+                new EzResultsOffsetGraph(),
+                new EzResultsJudgementDistribution(),
+                new EzResultsTimingDistribution(),
+                new EzResultsColumnTimingGraphs(),
+                new EzResultsPerformanceBreakdown(),
+            ];
+
+            var expected = new Vector2(EzResultsGraphComponent.DEFAULT_WIDTH, EzResultsGraphComponent.DEFAULT_HEIGHT);
+
+            foreach (var graph in graphs)
+                Assert.That(graph.Size, Is.EqualTo(expected), graph.GetType().Name);
+
+            var page = EzResultsV2LayoutDefaults.CreateComponentsContainer().Children.OfType<EzResultsV2Page>().First();
+            var judgement = page.Children.OfType<EzResultsJudgementDistribution>().Single();
+
+            Assert.That(judgement.Size, Is.EqualTo(expected));
+            Assert.That(expected, Is.EqualTo(new Vector2(480, 220)));
+        }
+
+        [Test]
+        public void TestGraphBackgroundSettingSerialises()
+        {
+            var health = new EzResultsHealthGraph();
+            var offset = new EzResultsOffsetGraph();
+
+            Assert.That(health.ShowBackground.Value, Is.True);
+            Assert.That(offset.ShowBackground.Value, Is.True);
+
+            health.ShowBackground.Value = false;
+            offset.ShowBackground.Value = false;
+
+            var healthInfo = new SerialisedDrawableInfo(health);
+            var offsetInfo = new SerialisedDrawableInfo(offset);
+
+            Assert.That(healthInfo.Settings.ContainsKey("show_background"), Is.True);
+            Assert.That(offsetInfo.Settings.ContainsKey("show_background"), Is.True);
+
+            var restoredHealth = (EzResultsHealthGraph)healthInfo.CreateInstance();
+            var restoredOffset = (EzResultsOffsetGraph)offsetInfo.CreateInstance();
+
+            Assert.That(restoredHealth.ShowBackground.Value, Is.False);
+            Assert.That(restoredOffset.ShowBackground.Value, Is.False);
         }
 
         [Test]

@@ -17,6 +17,7 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
+using osu.Game.Tests.Visual.RankingV2;
 
 namespace osu.Game.Tests.Visual.Edit
 {
@@ -55,13 +56,16 @@ namespace osu.Game.Tests.Visual.Edit
 
             showAndAssertVisible(typeof(EzResultsOffsetGraph));
             showAndAssertVisible(typeof(EzResultsTimingStatistics));
-            showAndAssertVisible(typeof(EzResultsSimpleStatistics));
             showAndAssertVisible(typeof(EzResultsHealthGraph));
+            AddAssert("health graph preview uses panel style", () =>
+            {
+                var graph = this.ChildrenOfType<EzResultsHealthGraph>().Single();
+                return TestSceneEzResultsHealthGraph.panelStyleVisible(graph);
+            });
             showAndAssertVisible(typeof(EzResultsJudgementDistribution));
             showAndAssertVisible(typeof(EzResultsHitResultCount));
             showAndAssertVisible(typeof(EzResultsScoreComparison));
             showAndAssertVisible(typeof(EzResultsTimingDistribution));
-            showAndAssertVisible(typeof(EzResultsAccuracyHeatmap));
             showAndAssertVisible(typeof(EzResultsPerformanceBreakdown));
             showAndAssertVisible(typeof(EzResultsColumnTimingGraphs));
         }
@@ -93,10 +97,9 @@ namespace osu.Game.Tests.Visual.Edit
         }
 
         [Test]
-        public void TestTimingAndSimpleStatisticsRenderPreviews()
+        public void TestTimingStatisticsRenderPreviews()
         {
             EzResultsTimingStatistics timing = null!;
-            EzResultsSimpleStatistics simple = null!;
 
             AddStep("enable preview", () => previewState.IsLayoutEditorPreview = true);
             AddStep("set empty osu score", () => score.Value = emptyScore(new OsuRuleset().RulesetInfo));
@@ -107,26 +110,6 @@ namespace osu.Game.Tests.Visual.Edit
             });
             AddUntilStep("timing preview loaded", () => timing.ChildrenOfType<SimpleStatisticItem>().Count() >= 3);
             AddAssert("timing has size", () => timing.DrawWidth > 0 && timing.DrawHeight > 0);
-
-            AddStep("create simple statistics", () => Child = simple = new EzResultsSimpleStatistics
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-            });
-            AddUntilStep("simple preview loaded", () => simple.ChildrenOfType<SimpleStatisticTable>().Any());
-            AddAssert("simple has size", () => simple.DrawWidth > 0 && simple.DrawHeight > 0);
-
-            AddStep("disable preview and set osu score", () =>
-            {
-                previewState.IsLayoutEditorPreview = false;
-                score.Value = TestResources.CreateTestScoreInfo();
-            });
-            AddStep("create simple statistics for osu score", () => Child = simple = new EzResultsSimpleStatistics
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-            });
-            AddUntilStep("osu summary loaded", () => simple.ChildrenOfType<SimpleStatisticTable>().Any());
         }
 
         private void showAndAssertVisible(Type type)

@@ -162,7 +162,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 ShowPreviewFallback();
         }
 
-        protected void ShowDataUnavailable()
+        protected virtual void ShowDataUnavailable()
         {
             if (IsLayoutEditorPreview)
             {
@@ -170,7 +170,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return;
             }
 
-            ClearInternal(true);
+            ClearContent();
             ShowUnavailable();
         }
 
@@ -190,9 +190,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         protected bool IsCurrentLoad(int generation) => loadGate.IsCurrent(generation);
 
-        protected void ReplaceContent(Drawable content)
+        protected virtual void ClearContent()
         {
             ClearInternal(true);
+        }
+
+        protected virtual void ReplaceContent(Drawable content)
+        {
+            ClearContent();
             AddInternal(content);
         }
 

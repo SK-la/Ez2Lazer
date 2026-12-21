@@ -9,7 +9,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Graphics;
-using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
@@ -18,15 +17,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Compact Ez V2 judgement distribution bars for the current results score.
     /// </summary>
-    public partial class EzResultsJudgementDistribution : EzResultsAnalysisComponent
+    public partial class EzResultsJudgementDistribution : EzResultsGraphComponent
     {
         private IReadOnlyList<(HitResult Result, int Count)> displayedBars = Array.Empty<(HitResult Result, int Count)>();
-
-        public EzResultsJudgementDistribution()
-        {
-            Width = 420;
-            Height = 160;
-        }
 
         internal int GetDisplayedCount(HitResult result) => displayedBars.FirstOrDefault(bar => bar.Result == result).Count;
 
@@ -82,27 +75,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
                             .ToList();
         }
 
-        private Drawable createPanel(IReadOnlyList<(HitResult Result, int Count)> bars)
+        private static Drawable createPanel(IReadOnlyList<(HitResult Result, int Count)> bars)
         {
-            return new Container
+            return new JudgementBars(bars)
             {
                 RelativeSizeAxes = Axes.Both,
-                Masking = true,
-                CornerRadius = ShearedButton.CORNER_RADIUS,
-                Shear = OsuGame.SHEAR,
-                Children =
-                [
-                    new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = Colour4.Black,
-                        Alpha = 0.45f,
-                    },
-                    new JudgementBars(bars)
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                    },
-                ],
             };
         }
 

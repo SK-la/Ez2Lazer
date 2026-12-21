@@ -4,6 +4,7 @@
 using System.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Statistics;
@@ -17,12 +18,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Judgement-offset scatter for Ez results HUD layouts, including window lines, labels and points.
     /// </summary>
-    public partial class EzResultsOffsetGraph : EzResultsAnalysisComponent
+    public partial class EzResultsOffsetGraph : EzResultsGraphComponent
     {
         public EzResultsOffsetGraph()
         {
-            Width = 480;
-            Height = 220;
             Masking = true;
         }
 
@@ -45,6 +44,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             graph.ShowHealthGraph = false;
             graph.ShowBoundaryLabels = true;
             graph.AllowStoredHitEventsFallback = true;
+            graph.UseHudPlotMargins();
             LoadComponentAsync(graph, loaded =>
             {
                 if (IsDisposed || !IsCurrentLoad(generation))
@@ -53,13 +53,13 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     return;
                 }
 
-                ReplaceContent(loaded);
+                ReplaceContent(WrapPlot(loaded));
             });
         }
 
         protected override void ShowPreviewFallback()
         {
-            ReplaceContent(createLayoutPreview());
+            ReplaceContent(WrapPlot(createLayoutPreview()));
         }
 
         private static void fillHost(Drawable graph)
@@ -109,14 +109,13 @@ namespace osu.Game.EzOsuGame.HUD.Results
             return fallback;
         }
 
-        private static Container createLayoutPreview()
+        private static LayoutPreviewPlot createLayoutPreview()
         {
             Color4[] timingColours = { Color4.LightGreen, Color4.Cyan, Color4.LightGreen, Color4.Cyan, Color4.LightGreen };
             float[] timingOffsets = { 0.38f, 0.58f, 0.44f, 0.62f, 0.48f };
 
-            return new Container
+            return new LayoutPreviewPlot
             {
-                RelativeSizeAxes = Axes.Both,
                 Children =
                 [
                     new Box
@@ -159,6 +158,25 @@ namespace osu.Game.EzOsuGame.HUD.Results
             };
         }
 
+        internal partial class LayoutPreviewPlot : Container
+        {
+            public LayoutPreviewPlot()
+            {
+                RelativeSizeAxes = Axes.Both;
+                Padding = new MarginPadding { Left = EzResultsGraphPanel.LABEL_GUTTER };
+            }
+
+            internal RectangleF PlotScreenRect
+            {
+                get
+                {
+                    Vector2 topLeft = ToScreenSpace(new Vector2(Padding.Left, Padding.Top));
+                    Vector2 bottomRight = ToScreenSpace(DrawSize - new Vector2(Padding.Right, Padding.Bottom));
+                    return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+                }
+            }
+        }
+
         private partial class EzResultsHitEventOffsetGraph : EzScoreGraphBase
         {
             public EzResultsHitEventOffsetGraph(ScoreInfo score, IBeatmap beatmap, HitWindows hitWindows)
@@ -167,6 +185,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 ShowText = false;
                 ShowHealthGraph = false;
                 ShowBoundaryLabels = true;
+                UseHudPlotMargins();
             }
         }
     }

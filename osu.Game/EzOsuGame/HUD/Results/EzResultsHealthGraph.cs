@@ -5,12 +5,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osuTK;
@@ -20,14 +24,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// <summary>
     /// Health curve for the current Ez V2 results score.
     /// </summary>
-    public partial class EzResultsHealthGraph : EzResultsAnalysisComponent
+    public partial class EzResultsHealthGraph : EzResultsGraphComponent
     {
-        public EzResultsHealthGraph()
-        {
-            Width = 420;
-            Height = 120;
-        }
-
         protected override bool RequiresPlayableBeatmap => false;
 
         protected override bool CanLoadFromScore(ScoreInfo scoreInfo)
@@ -69,6 +67,19 @@ namespace osu.Game.EzOsuGame.HUD.Results
             private Container graphContainer = null!;
             private Vector2 lastAppliedSize;
 
+            internal RectangleF PlotScreenRect
+            {
+                get
+                {
+                    if (graphContainer == null)
+                        return default;
+
+                    Vector2 topLeft = graphContainer.ToScreenSpace(new Vector2(graphContainer.Padding.Left, graphContainer.Padding.Top));
+                    Vector2 bottomRight = graphContainer.ToScreenSpace(graphContainer.DrawSize - new Vector2(graphContainer.Padding.Right, graphContainer.Padding.Bottom));
+                    return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+                }
+            }
+
             public HealthCurve(IReadOnlyList<HealthValue> series)
             {
                 this.series = series;
@@ -95,11 +106,63 @@ namespace osu.Game.EzOsuGame.HUD.Results
             [BackgroundDependencyLoader]
             private void load(OsuColour colours)
             {
-                InternalChild = graphContainer = new Container
+                RelativeSizeAxes = Axes.Both;
+                Masking = true;
+
+                InternalChild = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Vertical = 5 },
+                    Padding = new MarginPadding(EzResultsGraphPanel.PLOT_PADDING),
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Vertical = EzResultsGraphPanel.PLOT_VERTICAL_PADDING },
+                        Children = new Drawable[]
+                        {
+                            graphContainer = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Padding = new MarginPadding { Left = EzResultsGraphPanel.LABEL_GUTTER },
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 1.ToLocalisableString(@"P0"),
+                                Colour = colours.Yellow,
+                                Origin = Anchor.TopLeft,
+                                RelativePositionAxes = Axes.Both,
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 0.5.ToLocalisableString(@"P0"),
+                                Colour = Interpolation.ValueAt(0.5, colours.Yellow, colours.Red, 0, 1),
+                                Origin = Anchor.CentreLeft,
+                                RelativePositionAxes = Axes.Both,
+                                Y = 0.5f,
+                            },
+                            new OsuSpriteText
+                            {
+                                Text = 0.ToLocalisableString(@"P0"),
+                                Colour = colours.Red,
+                                Origin = Anchor.BottomLeft,
+                                RelativePositionAxes = Axes.Both,
+                                Y = 1,
+                            },
+                        },
+                    },
                 };
+
+                for (int i = 0; i <= 4; ++i)
+                {
+                    graphContainer.Add(new Circle
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = i % 2 == 0 ? 2 : 1.5f,
+                        Alpha = i % 2 == 0 ? 0.5f : 0.25f,
+                        Colour = Interpolation.ValueAt((float)i / 4, colours.Yellow, colours.Red, 0, 1),
+                        RelativePositionAxes = Axes.Y,
+                        Y = (float)i / 4,
+                    });
+                }
 
                 if (series.Count == 0)
                     return;
