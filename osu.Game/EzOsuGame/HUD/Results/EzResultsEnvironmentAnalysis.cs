@@ -33,6 +33,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly BindableInt analysisVersion = new BindableInt();
 
         private readonly List<IBindable> configBindables = new List<IBindable>();
+        private IBindable<int>? backfillVersion;
 
         private Ez2ConfigManager? ezConfig;
         private BeatmapManager? beatmapManager;
@@ -102,6 +103,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
 
             requestAnalysis(debounceOffset: false);
+        }
+
+        /// <summary>
+        /// Observes score-data backfill once for the owning results screen.
+        /// </summary>
+        public void ObserveBackfill(IBindable<int> version)
+        {
+            backfillVersion?.UnbindAll();
+            backfillVersion = version.GetBoundCopy();
+            backfillVersion.BindValueChanged(_ => NotifyScoreDataChanged());
         }
 
         /// <summary>
@@ -179,6 +190,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 currentScore = null;
             }
 
+            backfillVersion?.UnbindAll();
+            backfillVersion = null;
             unbindConfig();
         }
 

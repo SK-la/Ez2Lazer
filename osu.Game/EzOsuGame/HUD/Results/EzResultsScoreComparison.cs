@@ -120,8 +120,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     colours.ForHitResult(result)));
             }
 
-            double originalAccuracy = snapshot.IsHypothetical ? snapshot.Accuracy : snapshot.StoredScore.Accuracy;
-            long originalScore = snapshot.IsHypothetical ? snapshot.TotalScore : snapshot.StoredScore.TotalScore;
+            double originalAccuracy = snapshot.StoredScore.Accuracy;
+            long originalScore = snapshot.StoredScore.TotalScore;
 
             return new ComparisonSnapshot(
                 formatAccuracy(originalAccuracy),

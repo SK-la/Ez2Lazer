@@ -117,6 +117,8 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
             if (scoreInfo is ScoreInfo score)
                 environmentAnalysis.SetScore(score);
 
+            environmentAnalysis.ObserveBackfill(ScoreDataCache.BackfillVersion);
+
             AddInternal(backgroundDim = new Box
             {
                 Name = "EzResultsV2BackgroundDim",

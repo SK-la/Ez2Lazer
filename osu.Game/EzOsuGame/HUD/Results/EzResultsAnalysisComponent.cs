@@ -271,13 +271,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private void reloadOnScoreChanged(ValueChangedEvent<IScoreInfo> _) => reload();
 
-        private void reloadOnBackfill(ValueChangedEvent<int> _)
-        {
-            if (UsesEnvironmentAnalysis)
-                environmentAnalysis!.NotifyScoreDataChanged();
-
-            reload();
-        }
+        private void reloadOnBackfill(ValueChangedEvent<int> _) => reload();
 
         private void reloadOnEnvironmentChanged(ValueChangedEvent<int> _) => reload();
 
