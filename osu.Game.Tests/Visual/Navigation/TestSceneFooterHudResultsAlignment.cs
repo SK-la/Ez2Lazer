@@ -8,11 +8,13 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Edit;
+using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.RankingV2;
@@ -27,6 +29,8 @@ namespace osu.Game.Tests.Visual.Navigation
     public partial class TestSceneFooterHudResultsAlignment : OsuGameTestScene
     {
         private const float tolerance = 1f;
+
+        private float unscaledSongSelectHeight;
 
         [Test]
         public void TestSongSelectHudSitsFlushWithFooter()
@@ -67,44 +71,34 @@ namespace osu.Game.Tests.Visual.Navigation
         {
             AddStep("push song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
             AddUntilStep("song select hud ready", songSelectHudReady);
+            AddStep("capture unscaled song select height", () => unscaledSongSelectHeight = songSelectScreen()!.ScreenSpaceDrawQuad.AABBFloat.Height);
             AddUntilStep("ez editor overlay available", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Any());
             AddStep("open ez editor", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Toggle());
             AddUntilStep("editor workspace ready", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Workspace?.IsLoaded == true);
-            AddUntilStep("song select scaled into editor", () =>
-            {
-                var songSelect = songSelectScreen();
-                var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
-                return songSelect?.IsLoaded == true
-                       && footer?.IsLoaded == true
-                       && songSelect.ScreenSpaceDrawQuad.AABBFloat.Height + tolerance < Game.ScreenSpaceDrawQuad.AABBFloat.Height - ScreenFooter.HEIGHT;
-            });
-            AddUntilStep("song select stays attached to footer while editing", () =>
-            {
-                var songSelect = songSelectScreen();
-                var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
-                return songSelect?.IsLoaded == true
-                       && footer?.IsLoaded == true
-                       && System.Math.Abs(songSelect.ScreenSpaceDrawQuad.AABBFloat.Bottom - footer.ScreenSpaceDrawQuad.AABBFloat.Top) <= 2f;
-            });
+            AddUntilStep("song select scaled into editor", songSelectScaledBelowUnscaledHeight);
+            AddUntilStep("song select stays attached to footer while editing", () => songSelectAttachedToScaledFooter());
             AddStep("close ez editor", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Toggle());
             AddUntilStep("editor closed", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().State.Value == Visibility.Hidden);
             AddUntilStep("song select hud ready after editor", songSelectHudReady);
-            AddUntilStep("song select fills window above footer", () =>
-            {
-                var songSelect = songSelectScreen();
-                var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
-                if (songSelect?.IsLoaded != true || footer?.IsLoaded != true)
-                    return false;
+            AddUntilStep("song select restores full unscaled layout", songSelectLayoutRestored);
+            AddAssert("song select hud flush with footer after editor", () => drawableBottomFlushWithFooterTop(songSelectHud()!));
+        }
 
-                var songQuad = songSelect.ScreenSpaceDrawQuad.AABBFloat;
-                var scaling = Game.ChildrenOfType<ScalingContainer>().First(container => container.Parent == Game.ScreenOffsetContainer);
-                var scalingQuad = scaling.ScreenSpaceDrawQuad.AABBFloat;
-                return System.Math.Abs(songQuad.Top - scalingQuad.Top) <= tolerance
-                       && System.Math.Abs(songQuad.Bottom - footer.ScreenSpaceDrawQuad.AABBFloat.Top) <= tolerance
-                       && System.Math.Abs(songQuad.Left - scalingQuad.Left) <= tolerance
-                       && System.Math.Abs(songQuad.Right - scalingQuad.Right) <= tolerance
-                       && System.Math.Abs(songQuad.Height - scalingQuad.Height) <= tolerance;
-            });
+        [Test]
+        public void TestSongSelectRestoresLayoutAfterOfficialSkinEditor()
+        {
+            AddStep("push song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
+            AddUntilStep("song select hud ready", songSelectHudReady);
+            AddStep("capture unscaled song select height", () => unscaledSongSelectHeight = songSelectScreen()!.ScreenSpaceDrawQuad.AABBFloat.Height);
+            AddUntilStep("official editor overlay available", () => Game.ChildrenOfType<SkinEditorOverlay>().Any());
+            AddStep("open official editor", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().Show());
+            AddUntilStep("official editor visible", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().State.Value == Visibility.Visible);
+            AddUntilStep("song select scaled into editor", songSelectScaledBelowUnscaledHeight);
+            AddUntilStep("song select stays attached to footer while editing", () => songSelectAttachedToScaledFooter());
+            AddStep("close official editor", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().Hide());
+            AddUntilStep("official editor closed", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().State.Value == Visibility.Hidden);
+            AddUntilStep("song select hud ready after editor", songSelectHudReady);
+            AddUntilStep("song select restores full unscaled layout", songSelectLayoutRestored);
             AddAssert("song select hud flush with footer after editor", () => drawableBottomFlushWithFooterTop(songSelectHud()!));
         }
 
@@ -184,8 +178,7 @@ namespace osu.Game.Tests.Visual.Navigation
             {
                 var scroll = resultsScroll()!;
                 return scroll.IsScrolledToEnd()
-                       || System.Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2
-                       || drawableBottomFlushWithFooterTop(resultsPages()[1]);
+                       || System.Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2;
             });
         }
 
@@ -264,6 +257,55 @@ namespace osu.Game.Tests.Visual.Navigation
 
         private EzResultsV2ScrollContainer? resultsScroll()
             => Game.ChildrenOfType<EzResultsV2ScrollContainer>().FirstOrDefault();
+
+        private bool songSelectScaledBelowUnscaledHeight()
+        {
+            var songSelect = songSelectScreen();
+            return songSelect?.IsLoaded == true
+                   && unscaledSongSelectHeight > 0
+                   && songSelect.ScreenSpaceDrawQuad.AABBFloat.Height + tolerance < unscaledSongSelectHeight;
+        }
+
+        private bool songSelectAttachedToScaledFooter()
+        {
+            var songSelect = songSelectScreen();
+            var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
+            if (songSelect?.IsLoaded != true || footer?.IsLoaded != true)
+                return false;
+
+            var window = Game.ScreenSpaceDrawQuad.AABBFloat;
+            var footerQuad = footer.ScreenSpaceDrawQuad.AABBFloat;
+            return System.Math.Abs(songSelect.ScreenSpaceDrawQuad.AABBFloat.Bottom - footerQuad.Top) <= 2f
+                   && footerQuad.Bottom + tolerance < window.Bottom;
+        }
+
+        private bool songSelectLayoutRestored()
+        {
+            var songSelect = songSelectScreen();
+            var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
+            if (songSelect?.IsLoaded != true || footer?.IsLoaded != true || Game.Toolbar?.IsLoaded != true)
+                return false;
+
+            var window = Game.ScreenSpaceDrawQuad.AABBFloat;
+            var songQuad = songSelect.ScreenSpaceDrawQuad.AABBFloat;
+            var footerQuad = footer.ScreenSpaceDrawQuad.AABBFloat;
+            var toolbarQuad = Game.Toolbar.ScreenSpaceDrawQuad.AABBFloat;
+            var scaling = Game.ChildrenOfType<ScalingContainer>().First(container => container.Parent == Game.ScreenOffsetContainer);
+            var scalingQuad = scaling.ScreenSpaceDrawQuad.AABBFloat;
+
+            return System.Math.Abs(songQuad.Top - scalingQuad.Top) <= tolerance
+                   && System.Math.Abs(songQuad.Top - toolbarQuad.Bottom) <= tolerance
+                   && System.Math.Abs(songQuad.Bottom - footerQuad.Top) <= tolerance
+                   && System.Math.Abs(songQuad.Left - window.Left) <= tolerance
+                   && System.Math.Abs(songQuad.Right - window.Right) <= tolerance
+                   && System.Math.Abs(songQuad.Height - scalingQuad.Height) <= tolerance
+                   && System.Math.Abs(footerQuad.Top - songQuad.Bottom) <= tolerance
+                   && System.Math.Abs(footerQuad.Bottom - window.Bottom) <= tolerance
+                   && System.Math.Abs(footerQuad.Left - window.Left) <= tolerance
+                   && System.Math.Abs(footerQuad.Right - window.Right) <= tolerance
+                   && System.Math.Abs(footerQuad.Height - ScreenFooter.HEIGHT) <= tolerance
+                   && System.Math.Abs(songQuad.Height + footerQuad.Height + toolbarQuad.Height - window.Height) <= tolerance * 2;
+        }
 
         private bool drawableBottomFlushWithFooterTop(Drawable drawable)
         {
