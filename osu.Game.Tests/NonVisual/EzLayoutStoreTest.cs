@@ -7,6 +7,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.HUD.Results;
@@ -30,6 +31,71 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(layout.TryGetDrawableInfo(null, out var components), Is.True);
             Assert.That(components, Has.Length.EqualTo(1));
             Assert.That(components![0].Type, Is.EqualTo(typeof(BoxElement)));
+        }
+
+        [Test]
+        public void TestDeletedResultsHudTypesAreSkippedWithoutCrashing()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "ez-layout-test-" + Guid.NewGuid().ToString("N"));
+            var storage = new NativeStorage(path);
+
+            try
+            {
+                var store = new EzConfigLayoutStore(storage);
+                var resultsStorage = layoutStorage(storage);
+
+                using (var writer = new StreamWriter(resultsStorage.CreateFileSafely(EzLayoutFiles.RESULTS)))
+                {
+                    writer.Write("""
+                        {
+                          "PageType": "EzV2",
+                          "PageDirection": "Vertical",
+                          "Layouts": {
+                            "EzV2": {
+                              "Version": 1,
+                              "DrawableInfo": {
+                                "global": [
+                                  {
+                                    "Type": "osu.Game.EzOsuGame.HUD.Results.EzResultsV2Page, osu.Game",
+                                    "Children": [
+                                      { "Type": "osu.Game.EzOsuGame.HUD.Results.EzResultsAccuracyHeatmap, osu.Game", "Width": 360, "Height": 180 },
+                                      { "Type": "osu.Game.EzOsuGame.HUD.Results.EzResultsHealthGraph, osu.Game", "Width": 420, "Height": 120 },
+                                      { "Type": "osu.Game.EzOsuGame.HUD.Results.EzResultsSimpleStatistics, osu.Game", "Width": 480, "Height": 120 }
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                        """);
+                }
+
+                Assert.That(store.Load(EzLayoutFiles.RESULTS).TryGetDrawableInfo(null, out var infos), Is.True);
+                Assert.That(infos, Has.Length.EqualTo(1));
+                Assert.That(infos![0].Type, Is.EqualTo(typeof(EzResultsV2Page)));
+                Assert.That(infos[0].Children.Select(child => child.Type), Is.EqualTo(new[] { typeof(EzResultsHealthGraph) }));
+
+                Container? container = null;
+                Assert.DoesNotThrow(() => container = store.CreateComponentsContainer(EzLayoutFiles.RESULTS, null));
+                Assert.That(container, Is.Not.Null);
+
+                var page = container!.Children.OfType<EzResultsV2Page>().Single();
+                var restored = page.Children.OfType<Drawable>().Select(child => child.GetType()).ToArray();
+                Assert.That(restored, Is.EqualTo(new[] { typeof(EzResultsHealthGraph) }));
+                Assert.That(page.Children.OfType<EzResultsHealthGraph>().Single().Width, Is.EqualTo(420));
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, true);
+                }
+                catch
+                {
+                }
+            }
         }
 
         [Test]

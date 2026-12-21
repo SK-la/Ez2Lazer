@@ -43,10 +43,8 @@ namespace osu.Game.Tests.NonVisual
             typeof(EzResultsTimingStatistics),
             typeof(EzResultsHitResultCount),
             typeof(EzResultsColumnTimingGraphs),
-            typeof(EzResultsAccuracyHeatmap),
             typeof(EzResultsPerformanceBreakdown),
             typeof(EzResultsHealthGraph),
-            typeof(EzResultsSimpleStatistics),
         ];
 
         [Test]
@@ -200,14 +198,12 @@ namespace osu.Game.Tests.NonVisual
                 var score = new ScoreInfo(new BeatmapInfo(), new OsuRuleset().RulesetInfo);
                 Type[] previewComponents =
                 [
-                    typeof(EzResultsSimpleStatistics),
                     typeof(EzResultsOffsetGraph),
                     typeof(EzResultsTimingStatistics),
                     typeof(EzResultsHealthGraph),
                     typeof(EzResultsHitResultCount),
                     typeof(EzResultsJudgementDistribution),
                     typeof(EzResultsTimingDistribution),
-                    typeof(EzResultsAccuracyHeatmap),
                     typeof(EzResultsPerformanceBreakdown),
                     typeof(EzResultsColumnTimingGraphs),
                 ];
@@ -227,40 +223,11 @@ namespace osu.Game.Tests.NonVisual
 
                     Assert.That(hasContent(component), Is.True, type.Name);
                 }
-
-                var simple = new EzResultsSimpleStatistics();
-                invoke(simple, "ShowPreviewFallback");
-                invoke(simple, "ApplySnapshot", new EzResultsScoreSnapshot(
-                    score,
-                    null,
-                    Array.Empty<HitEvent>(),
-                    Array.Empty<HealthValue>(),
-                    Array.Empty<StatisticItem>()), 0);
-
-                Assert.That(simple.ChildrenOfType<SimpleStatisticTable>().Any(), Is.True);
             }
             finally
             {
                 EzSkinEditorActiveState.SetActive(false);
             }
-        }
-
-        [Test]
-        public void TestSimpleStatisticsClearsEmptySnapshotOutsidePreview()
-        {
-            Assert.That(EzSkinEditorActiveState.Active, Is.False);
-
-            var simple = new EzResultsSimpleStatistics();
-            var score = new ScoreInfo(new BeatmapInfo(), new OsuRuleset().RulesetInfo);
-            invoke(simple, "ShowPreviewFallback");
-            invoke(simple, "ApplySnapshot", new EzResultsScoreSnapshot(
-                score,
-                null,
-                Array.Empty<HitEvent>(),
-                Array.Empty<HealthValue>(),
-                Array.Empty<StatisticItem>()), 0);
-
-            Assert.That(simple.ChildrenOfType<SimpleStatisticTable>().Any(), Is.False);
         }
 
         private static bool hasContent(Drawable component)

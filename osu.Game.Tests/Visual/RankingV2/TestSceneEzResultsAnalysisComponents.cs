@@ -122,13 +122,11 @@ namespace osu.Game.Tests.Visual.RankingV2
                     new EzResultsTimingStatistics(),
                     new EzResultsHitResultCount { Size = new Vector2(360, 220) },
                     new EzResultsColumnTimingGraphs { Size = new Vector2(360, 180) },
-                    new EzResultsAccuracyHeatmap { Size = new Vector2(360, 180) },
                     new EzResultsPerformanceBreakdown { Size = new Vector2(360, 180) },
                     new EzResultsHealthGraph(),
                     new EzResultsJudgementDistribution(),
                     new EzResultsScoreComparison(),
                     new EzResultsOffsetGraph { Size = new Vector2(360, 180) },
-                    new EzResultsSimpleStatistics(),
                 },
             });
             AddUntilStep("timing statistics present", () => this.ChildrenOfType<EzResultsTimingStatistics>().Any());
