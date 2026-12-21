@@ -99,7 +99,7 @@ VALUES ('legacy-chart', 5.67, 42, 100);";
                 var repository = new BmsAnalyticsSqliteRepository(dbPath);
 
                 Assert.That(repository.TryGet("legacy-chart", out var existing), Is.True);
-                Assert.That(existing.SunnySR, Is.Null);
+                Assert.That(existing.SunnySR, Is.EqualTo(5.67).Within(0.01));
 
                 repository.Upsert(new BmsAnalyticsRecord
                 {
@@ -110,8 +110,8 @@ VALUES ('legacy-chart', 5.67, 42, 100);";
                 });
 
                 Assert.That(repository.TryGet("legacy-chart", out var updated), Is.True);
-                Assert.That(updated.SunnySR, Is.Null);
-                Assert.That(repository.LoadAll()["legacy-chart"].SunnySR, Is.Null);
+                Assert.That(updated.SunnySR, Is.EqualTo(5.67).Within(0.01));
+                Assert.That(repository.LoadAll()["legacy-chart"].SunnySR, Is.EqualTo(5.67).Within(0.01));
 
                 using var verifyConnection = new SqliteConnection($"Data Source={dbPath}");
                 verifyConnection.Open();
