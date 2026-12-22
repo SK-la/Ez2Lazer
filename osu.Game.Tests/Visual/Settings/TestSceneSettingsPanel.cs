@@ -21,6 +21,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Settings;
 using osu.Game.Overlays.Settings.Sections;
 using osu.Game.Overlays.Settings.Sections.Audio;
+using osu.Game.Overlays.Settings.Sections.Graphics;
 using osu.Game.Overlays.Settings.Sections.Input;
 using osuTK.Input;
 
@@ -217,6 +218,29 @@ namespace osu.Game.Tests.Visual.Settings
 
             AddAssert("ensure matching section is current", () => settings.CurrentSection.Value?.MatchingFilter == true);
             AddAssert("ensure section is placed first", () => settings.CurrentSection.Value.Y == 0);
+        }
+
+        [Test]
+        public void TestFilterMatchesTextureResamplingSetting()
+        {
+            AddStep("show settings", () => settings.Show());
+            AddStep("reset mouse", () => InputManager.MoveMouseTo(settings));
+            AddUntilStep("all settings are mounted for search", settingsMenuIsComplete);
+            AddStep("search texture resampling", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = "lanczos");
+            AddUntilStep("search result section becomes current", () => settings.CurrentSection.Value?.MatchingFilter == true);
+            AddAssert("texture resampling setting remains visible", () => settings.SectionsContainer
+                                                                                  .ChildrenOfType<RendererSettings>()
+                                                                                  .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
+                                                                                  .Any(item => item.IsPresent
+                                                                                               && item.MatchingFilter
+                                                                                               && item.FilterTerms.Any(term =>
+                                                                                                   term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase))));
+            AddAssert("non-matching renderer settings are hidden", () => settings.SectionsContainer
+                                                                                 .ChildrenOfType<RendererSettings>()
+                                                                                 .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
+                                                                                 .Where(item => item.FilterTerms.All(term =>
+                                                                                     !term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase)))
+                                                                                 .All(item => !item.IsPresent && !item.MatchingFilter));
         }
 
         [Test]

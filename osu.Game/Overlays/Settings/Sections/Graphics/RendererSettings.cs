@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Configuration;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
@@ -58,6 +59,15 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 })
                 {
                     Keywords = new[] { "gameplay", "object", "playfield", "smooth" },
+                },
+                new SettingsItemV2(new TextureResamplingDropdown
+                {
+                    Caption = EzSettingsStrings.TEXTURE_RESAMPLING,
+                    HintText = EzSettingsStrings.TEXTURE_RESAMPLING_TOOLTIP,
+                    Current = config.GetBindable<TextureResamplingMode>(FrameworkSetting.TextureResampling),
+                })
+                {
+                    Keywords = new[] { "texture", "resampling", "bicubic", "lanczos", "lanczos2", "linear", "video", "upscale", "scale" },
                 },
                 new SettingsItemV2(new FormSliderBar<double>
                 {
@@ -142,6 +152,17 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
 
                 return base.GenerateItemText(item);
             }
+        }
+
+        private partial class TextureResamplingDropdown : FormEnumDropdown<TextureResamplingMode>
+        {
+            protected override LocalisableString GenerateItemText(TextureResamplingMode item) => item switch
+            {
+                TextureResamplingMode.Linear => EzSettingsStrings.TEXTURE_RESAMPLING_LINEAR,
+                TextureResamplingMode.Bicubic => EzSettingsStrings.TEXTURE_RESAMPLING_BICUBIC,
+                TextureResamplingMode.Lanczos2 => EzSettingsStrings.TEXTURE_RESAMPLING_LANCZOS2,
+                _ => base.GenerateItemText(item),
+            };
         }
     }
 }
