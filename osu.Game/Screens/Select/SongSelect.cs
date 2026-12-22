@@ -874,6 +874,7 @@ namespace osu.Game.Screens.Select
         {
             base.OnResuming(e);
             setBackgroundAtmosphereContext(isMainMenu: false);
+            reloadBackgroundFromSettings();
 
             this.FadeIn(fade_duration, Easing.OutQuint);
             onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying);
@@ -1167,6 +1168,21 @@ namespace osu.Game.Screens.Select
             return useEzBackground.Value
                 ? new BackgroundScreenDefault()
                 : new BackgroundScreenBeatmap(Beatmap.Value, BackgroundAtmosphereUsage.SongSelect);
+        }
+
+        // The Ez skin editor detaches every beatmap background down to the global menu background.
+        // Closing it only restores the background of the screen that is current at that moment. If the
+        // editor is closed on a screen above song select (e.g. results), that screen exits with its
+        // restored background and song select resumes over the menu background, and switching beatmaps
+        // only updates an existing beatmap background. Re-apply song select's own background choice on
+        // resume; CreateBackground decides from the user's settings (beatmap wallpaper or the Ez/menu
+        // background), and an unchanged background is not pushed again.
+        private void reloadBackgroundFromSettings()
+        {
+            if (EzSkinEditorActiveState.Active)
+                return;
+
+            RefreshBackground();
         }
 
         private void setBackgroundAtmosphereContext(bool isMainMenu)
