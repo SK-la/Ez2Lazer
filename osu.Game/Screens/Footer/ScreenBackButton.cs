@@ -12,13 +12,12 @@ namespace osu.Game.Screens.Footer
 {
     public partial class ScreenBackButton : ScreenFooterButton
     {
-        // The back button is wider than a regular footer button so that screens which place a button
-        // directly above it (EzQuickRotationPickScreen) can align to the same width.
-        public new const float BUTTON_WIDTH = 240;
+        public new const float BUTTON_WIDTH = 138;
 
         public ScreenBackButton()
         {
             Width = BUTTON_WIDTH;
+            X = -18;
         }
 
         public sealed override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
