@@ -15,6 +15,7 @@ using osu.Game.EzOsuGame.HUD.MusicPlayer;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.Screens.Visualizer;
+using osu.Game.Graphics.Containers;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
@@ -327,6 +328,10 @@ namespace osu.Game.EzOsuGame.Layout
                 resultsScreen.SelectedEzPage.BindValueChanged(onResultsPageChanged);
                 resultsScrollContainer = new EzResultsV2ScrollContainer(ResultsContainer, ezResults.SelectedEzPage, ezResults.EzPagesVisible, ResultsContainer.ResultsPageDirection);
                 AddInternal(resultsScrollContainer);
+
+                // 上游结算自带的右侧滚动条会透过 EzV2 页面显示，但它滚动的是已隐藏的上游内容，不起作用，直接隐藏。
+                foreach (var upstreamScroll in ezResults.ChildrenOfType<UserTrackingScrollContainer>())
+                    upstreamScroll.ScrollbarVisible = false;
             }
             else
                 AddInternal(ResultsContainer);

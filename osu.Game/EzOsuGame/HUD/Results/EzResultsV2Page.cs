@@ -6,10 +6,13 @@ using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics.Containers;
 using osu.Game.Skinning;
+using osuTK;
+using osuTK.Input;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
@@ -29,6 +32,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public EzResultsV2Page()
         {
             RelativeSizeAxes = Axes.X;
+            Masking = true;
         }
 
         protected override void LoadComplete()
@@ -99,6 +103,17 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly IBindable<bool> pageVisible;
         private int? pendingPage;
 
+        // 首页与次页直接翻页：滚轮一次手势只翻一页，拖动在松手时按方向翻一页，内容不跟随手势停在两页之间。
+        private const double wheel_gesture_gap = 200;
+        private const double wheel_page_threshold = 0.2;
+        private const float drag_page_threshold = 50;
+
+        private double lastWheelTime = double.NegativeInfinity;
+        private double wheelAccumulation;
+        private bool wheelGestureHandled;
+        private double dragDistance;
+        private int dragStartPage;
+
         public EzResultsPageDirection PageDirection { get; }
 
         public EzResultsV2ScrollContainer(EzLayoutContainer layoutContainer, Bindable<int> selectedPage, IBindable<bool> pageVisible, EzResultsPageDirection pageDirection)
@@ -111,7 +126,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             RelativeSizeAxes = Axes.Both;
             ScrollbarVisible = false;
-            ScrollbarOverlapsContent = false;
+            ScrollbarOverlapsContent = true;
             Child = layoutContainer;
         }
 
@@ -131,6 +146,103 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private void changePage(ValueChangedEvent<int> page) => ScrollToPage(page.NewValue);
 
+        private int pageCount => layoutContainer.Components.OfType<EzResultsV2Page>().Count();
+
+        private void turnPage(int fromPage, int step)
+        {
+            int count = pageCount;
+            if (count == 0)
+                return;
+
+            int target = Math.Clamp(fromPage + step, 0, count - 1);
+
+            if (selectedPage.Value != target)
+                selectedPage.Value = target;
+            else
+                ScrollToPage(target);
+        }
+
+        protected override bool OnScroll(ScrollEvent e)
+        {
+            if (pageCount == 0)
+                return false;
+
+            float delta = e.ScrollDelta.Y;
+
+            if (PageDirection == EzResultsPageDirection.Horizontal && e.ScrollDelta.X != 0)
+                delta = e.ScrollDelta.X;
+
+            // 同一次滚轮/触控板手势（事件间隔小于 wheel_gesture_gap）只翻一页。
+            if (Time.Current - lastWheelTime > wheel_gesture_gap)
+            {
+                wheelAccumulation = 0;
+                wheelGestureHandled = false;
+            }
+
+            lastWheelTime = Time.Current;
+
+            if (!wheelGestureHandled)
+            {
+                wheelAccumulation -= delta;
+
+                if (Math.Abs(wheelAccumulation) >= wheel_page_threshold)
+                {
+                    turnPage(selectedPage.Value, Math.Sign(wheelAccumulation));
+                    wheelGestureHandled = true;
+                }
+            }
+
+            return true;
+        }
+
+        protected override bool OnDragStart(DragStartEvent e)
+        {
+            if (!base.OnDragStart(e))
+                return false;
+
+            dragDistance = 0;
+            dragStartPage = selectedPage.Value;
+            return true;
+        }
+
+        protected override void OnDrag(DragEvent e)
+        {
+            // 不调用 base：拖动过程中页面保持不动，松手时再整页翻。
+            Vector2 localDelta = ToLocalSpace(e.ScreenSpaceMousePosition) - ToLocalSpace(e.ScreenSpaceLastMousePosition);
+            dragDistance -= localDelta[ScrollDim];
+        }
+
+        protected override void OnDragEnd(DragEndEvent e)
+        {
+            base.OnDragEnd(e);
+
+            if (Math.Abs(dragDistance) >= drag_page_threshold)
+                turnPage(dragStartPage, Math.Sign(dragDistance));
+            else
+                ScrollToPage(selectedPage.Value);
+
+            dragDistance = 0;
+        }
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (!e.Repeat && pageCount > 0)
+            {
+                switch (e.Key)
+                {
+                    case Key.PageUp:
+                        turnPage(selectedPage.Value, -1);
+                        return true;
+
+                    case Key.PageDown:
+                        turnPage(selectedPage.Value, 1);
+                        return true;
+                }
+            }
+
+            return base.OnKeyDown(e);
+        }
+
         private bool tryScrollToPendingPage()
         {
             if (pendingPage is not int pageIndex)
@@ -145,7 +257,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 return false;
 
             pendingPage = null;
-            ScrollIntoView(pages[pageIndex]);
+            float targetPosition = PageDirection == EzResultsPageDirection.Horizontal ? pages[pageIndex].X : pages[pageIndex].Y;
+            ScrollTo(targetPosition);
             return true;
         }
 
@@ -157,6 +270,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             float pageWidth = DrawWidth;
 
             var pages = layoutContainer.Components.OfType<EzResultsV2Page>().ToArray();
+            float currentY = 0;
 
             for (int i = 0; i < pages.Length; i++)
             {
@@ -164,17 +278,17 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 page.RelativeSizeAxes = PageDirection == EzResultsPageDirection.Horizontal ? Axes.None : Axes.X;
 
-                if (page.Height != pageHeight)
-                    page.Height = pageHeight;
-
                 if (PageDirection == EzResultsPageDirection.Horizontal)
                 {
-                    if (page.Width != pageWidth)
+                    if (!Precision.AlmostEquals(page.Height, pageHeight))
+                        page.Height = pageHeight;
+
+                    if (!Precision.AlmostEquals(page.Width, pageWidth))
                         page.Width = pageWidth;
 
                     float pageX = i * pageWidth;
 
-                    if (page.X != pageX)
+                    if (!Precision.AlmostEquals(page.X, pageX))
                         page.X = pageX;
 
                     if (page.Y != 0)
@@ -182,13 +296,18 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 }
                 else
                 {
-                    float pageY = i * pageHeight;
+                    // 竖向分页每页固定为一屏高：页底与 footer 顶齐平，底部锚点偏移 0 的组件才不会落到 footer 下面。
+                    // 次页内容超高时由内容自身缩放适配，而不是把页拉长再滚动。
+                    if (!Precision.AlmostEquals(page.Height, pageHeight))
+                        page.Height = pageHeight;
 
                     if (page.X != 0)
                         page.X = 0;
 
-                    if (page.Y != pageY)
-                        page.Y = pageY;
+                    if (!Precision.AlmostEquals(page.Y, currentY))
+                        page.Y = currentY;
+
+                    currentY += pageHeight;
                 }
             }
 
@@ -206,9 +325,17 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             tryScrollToPendingPage();
 
-            if (pageSize > 0 && pendingPage == null && Precision.AlmostEquals(Current, Target))
+            if (pageSize > 0 && pendingPage == null && Precision.AlmostEquals(Current, Target) && pages.Length > 0)
             {
-                int currentPage = (int)Math.Round(Current / pageSize);
+                double probe = Current + pageSize * 0.5;
+                int currentPage = 0;
+
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    float start = PageDirection == EzResultsPageDirection.Horizontal ? pages[i].X : pages[i].Y;
+                    if (probe >= start)
+                        currentPage = i;
+                }
 
                 if (selectedPage.Value != currentPage)
                     selectedPage.Value = currentPage;

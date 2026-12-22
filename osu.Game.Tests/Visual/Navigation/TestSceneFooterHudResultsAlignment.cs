@@ -22,6 +22,7 @@ using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
+using osuTK.Input;
 using osuTK;
 
 namespace osu.Game.Tests.Visual.Navigation
@@ -231,6 +232,74 @@ namespace osu.Game.Tests.Visual.Navigation
                                   .FirstOrDefault(button => button.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
                 return watch?.IsLoaded == true && edgesFlush(watch, footer.ScreenSpaceDrawQuad.AABBFloat);
             });
+        }
+
+        [Test]
+        public void TestEzResultsV2DirectPagingAndHiddenScrollbar()
+        {
+            EzSoloResultsScreenV2 resultsScreen = null!;
+
+            AddStep("push ez results", () =>
+            {
+                var score = TestResources.CreateTestScoreInfo(new OsuRuleset().RulesetInfo);
+                score.BeatmapInfo = Game.Beatmap.Value.BeatmapInfo;
+                score.Ruleset = score.BeatmapInfo.Ruleset;
+                Game.ScreenStack.Push(resultsScreen = new EzSoloResultsScreenV2(score));
+            });
+            AddUntilStep("results pages ready", resultsPagesReady);
+            AddAssert("upstream results scrollbar hidden", () =>
+            {
+                var upstream = resultsScreen.ChildrenOfType<UserTrackingScrollContainer>().ToArray();
+                return upstream.Length > 0 && upstream.All(scroll => !scroll.ScrollbarVisible);
+            });
+
+            AddStep("move mouse to results centre", () => InputManager.MoveMouseTo(resultsScroll()!.ScreenSpaceDrawQuad.Centre));
+            AddStep("wheel down burst", () =>
+            {
+                InputManager.ScrollBy(new Vector2(0, -1));
+                InputManager.ScrollBy(new Vector2(0, -1));
+                InputManager.ScrollBy(new Vector2(0, -1));
+            });
+            AddUntilStep("wheel down turns to page 2 only", () => resultsScreen.SelectedEzPage.Value == 1 && pageLanded(1));
+            AddWaitStep("end wheel gesture", 5);
+            AddAssert("still on page 2", () => resultsScreen.SelectedEzPage.Value == 1 && pageLanded(1));
+
+            AddStep("wheel up", () => InputManager.ScrollBy(new Vector2(0, 1)));
+            AddUntilStep("wheel up turns to page 1", () => resultsScreen.SelectedEzPage.Value == 0 && pageLanded(0));
+
+            AddWaitStep("end wheel gesture", 5);
+            AddStep("drag up beyond threshold", () =>
+            {
+                var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;
+                InputManager.MoveMouseTo(centre + new Vector2(300, 100));
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.MoveMouseTo(centre + new Vector2(300, 20));
+                InputManager.MoveMouseTo(centre + new Vector2(300, -80));
+            });
+            AddAssert("page stays put while dragging", () => pageLanded(0));
+            AddStep("release drag", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("drag up turns to page 2", () => resultsScreen.SelectedEzPage.Value == 1 && pageLanded(1));
+
+            AddStep("drag down beyond threshold", () =>
+            {
+                var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;
+                InputManager.MoveMouseTo(centre + new Vector2(300, -100));
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.MoveMouseTo(centre + new Vector2(300, -20));
+                InputManager.MoveMouseTo(centre + new Vector2(300, 80));
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddUntilStep("drag down turns to page 1", () => resultsScreen.SelectedEzPage.Value == 0 && pageLanded(0));
+        }
+
+        private bool pageLanded(int index)
+        {
+            var scroll = resultsScroll();
+            var pages = resultsPages();
+            return scroll != null
+                   && index < pages.Length
+                   && System.Math.Abs(scroll.Current - pages[index].Y) <= tolerance
+                   && System.Math.Abs(scroll.Target - pages[index].Y) <= tolerance;
         }
 
         private bool songSelectHudReady()
