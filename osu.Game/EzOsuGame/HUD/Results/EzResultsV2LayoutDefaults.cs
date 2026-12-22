@@ -70,7 +70,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                         Position = Vector2.Zero,
                         Children = new Drawable[]
                         {
-                            new EzResultsV2MoreStatisticsView
+                            new EzResultsNextStatisticsView
                             {
                                 Anchor = Anchor.TopLeft,
                                 Origin = Anchor.TopLeft,

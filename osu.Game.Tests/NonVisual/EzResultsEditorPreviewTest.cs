@@ -34,7 +34,7 @@ namespace osu.Game.Tests.NonVisual
         private static readonly Type[] results_components =
         [
             typeof(EzResultsScorePanelList),
-            typeof(EzResultsV2MoreStatisticsView),
+            typeof(EzResultsNextStatisticsView),
             typeof(EzResultsOffsetGraph),
             typeof(EzResultsScoreComparison),
             typeof(EzResultsRankHud),

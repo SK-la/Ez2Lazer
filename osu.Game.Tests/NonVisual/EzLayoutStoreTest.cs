@@ -236,7 +236,7 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(pages[0].Children.OfType<EzResultsHealthGraph>().ToArray(), Is.Empty);
                 Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().ToArray(), Is.Empty);
                 Assert.That(pages[0].Children, Has.Count.EqualTo(5));
-                Assert.That(pages[1].Children.OfType<EzResultsV2MoreStatisticsView>().ToArray(), Has.Length.EqualTo(1));
+                Assert.That(pages[1].Children.OfType<EzResultsNextStatisticsView>().ToArray(), Has.Length.EqualTo(1));
 
                 using (var writer = new StreamWriter(layoutStorage(storage).CreateFileSafely(EzLayoutFiles.RESULTS)))
                     writer.Write("{\"PageType\":\"EzV2\",\"PageDirection\":\"Horizontal\",\"Layouts\":{}}");

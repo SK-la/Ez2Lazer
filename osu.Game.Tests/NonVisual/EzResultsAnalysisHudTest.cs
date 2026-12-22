@@ -28,7 +28,7 @@ namespace osu.Game.Tests.NonVisual
             typeof(EzResultsColumnTimingGraphs),
             typeof(EzResultsPerformanceBreakdown),
             typeof(EzResultsHealthGraph),
-            typeof(EzResultsV2MoreStatisticsView),
+            typeof(EzResultsNextStatisticsView),
         ];
 
         [Test]

@@ -28,7 +28,7 @@ namespace osu.Game.Tests.Visual.Edit
                 typeof(EzResultsRankHud),
                 typeof(ArgonScoreStatisticsGrid),
                 typeof(ArgonTotalScorePanel),
-                typeof(EzResultsV2MoreStatisticsView),
+                typeof(EzResultsNextStatisticsView),
                 typeof(EzResultsOffsetGraph),
                 typeof(EzResultsScoreComparison),
                 typeof(EzResultsJudgementDistribution),
