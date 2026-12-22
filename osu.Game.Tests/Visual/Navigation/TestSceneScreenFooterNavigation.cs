@@ -16,6 +16,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Navigation
@@ -69,9 +70,19 @@ namespace osu.Game.Tests.Visual.Navigation
             });
             AddUntilStep("button two shown", () => screenFooter.ChildrenOfType<ScreenFooterButton>().First().Text.ToString(), () => Is.EqualTo("Button Two"));
 
+            AddStep("move cursor away from back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre));
             AddStep("show legacy back button", () => testScreen.FooterContent.Value = ScreenFooterContent.Legacy(showBackButton: true));
             AddAssert("footer hidden", () => screenFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
-            AddAssert("back button shown", () => Game.BackButton.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("back button hidden until hover", () => Game.BackButton.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("move cursor to back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.BottomLeft + new Vector2(20, -20)));
+            AddUntilStep("back button shown on hover", () => Game.BackButton.State.Value, () => Is.EqualTo(Visibility.Visible));
+
+            AddStep("move cursor away from back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre));
+            AddUntilStep("back button hidden after hover", () => Game.BackButton.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("move cursor to back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.BottomLeft + new Vector2(20, -20)));
+            AddUntilStep("back button shown on hover", () => Game.BackButton.State.Value, () => Is.EqualTo(Visibility.Visible));
 
             AddStep("show nothing", () => testScreen.FooterContent.Value = ScreenFooterContent.None);
             AddAssert("footer hidden", () => screenFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
@@ -81,6 +92,8 @@ namespace osu.Game.Tests.Visual.Navigation
         [Test]
         public void TestFooterHidesOldBackButton()
         {
+            AddStep("move cursor to back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.BottomLeft + new Vector2(20, -20)));
+
             PushAndConfirm(() => new TestScreen
             {
                 FooterContent = { Value = ScreenFooterContent.Legacy(showBackButton: true) }
@@ -115,6 +128,8 @@ namespace osu.Game.Tests.Visual.Navigation
         public void TestPushAndExitSubScreens()
         {
             TestScreenWithSubScreen screen = null!;
+
+            AddStep("move cursor to back corner", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.BottomLeft + new Vector2(20, -20)));
 
             PushAndConfirm(() => screen = new TestScreenWithSubScreen());
             AddAssert("footer hidden", () => screenFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));

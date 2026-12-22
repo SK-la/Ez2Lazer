@@ -35,15 +35,16 @@ namespace osu.Game.Tests.Visual.UserInterface
                     },
                     button = new BackButton(receptor)
                     {
-                        Action = () => button?.Hide(),
+                        AllowDisplay = true,
+                        Action = () => button!.AllowDisplay = false,
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                     }
                 }
             };
 
-            AddStep("show button", () => button.Show());
-            AddStep("hide button", () => button.Hide());
+            AddStep("allow button to show on hover", () => button!.AllowDisplay = true);
+            AddStep("hide button", () => button!.AllowDisplay = false);
         }
     }
 }

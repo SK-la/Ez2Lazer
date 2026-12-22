@@ -12,12 +12,10 @@ using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.HUD.MusicPlayer;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
-using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Overlays.Music;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
-using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.Screens.Visualizer
@@ -31,13 +29,8 @@ namespace osu.Game.EzOsuGame.Screens.Visualizer
 
         public EzVisualizerScreen()
         {
-            FooterContent.Value = ScreenFooterContent.Legacy(showBackButton: false);
+            FooterContent.Value = ScreenFooterContent.Legacy(showBackButton: true);
         }
-
-        /// <summary>
-        /// Slightly larger than the legacy back button so the cursor can move onto it without hiding.
-        /// </summary>
-        private static readonly Vector2 back_reveal_size = TwoLayerButton.SIZE_EXTENDED + new Vector2(48, 48);
 
         private readonly Bindable<WorkingBeatmap> beatmap = new Bindable<WorkingBeatmap>();
         private readonly Bindable<Visibility> playlistVisibility = new Bindable<Visibility>();
@@ -97,37 +90,11 @@ namespace osu.Game.EzOsuGame.Screens.Visualizer
             playlist?.ToggleVisibility();
         }
 
-        protected override void Update()
-        {
-            base.Update();
-
-            if (!this.IsCurrentScreen())
-                return;
-
-            var inputManager = GetContainingInputManager();
-            if (inputManager == null)
-                return;
-
-            var mouse = inputManager.CurrentState.Mouse.Position;
-            var quad = ScreenSpaceDrawQuad;
-
-            bool nearBackCorner = mouse.X <= quad.TopLeft.X + back_reveal_size.X
-                                  && mouse.Y >= quad.BottomLeft.Y - back_reveal_size.Y;
-
-            setBackButtonVisibility(nearBackCorner);
-        }
-
-        private void setBackButtonVisibility(bool visible)
-        {
-            if (FooterContent.Value.BackButton == visible)
-                return;
-
-            FooterContent.Value = FooterContent.Value with { BackButton = visible };
-        }
-
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
+
+            FooterContent.Value = FooterContent.Value with { BackButton = true };
 
             ApplyToBackground(b =>
             {
@@ -143,7 +110,7 @@ namespace osu.Game.EzOsuGame.Screens.Visualizer
         public override bool OnExiting(ScreenExitEvent e)
         {
             playlist?.Hide();
-            setBackButtonVisibility(false);
+            FooterContent.Value = FooterContent.Value with { BackButton = false };
 
             this.FadeOut(250, Easing.OutQuint);
 

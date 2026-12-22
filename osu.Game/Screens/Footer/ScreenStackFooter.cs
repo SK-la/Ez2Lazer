@@ -111,17 +111,17 @@ namespace osu.Game.Screens.Footer
                 case ScreenFooterContent.FooterMode.None:
                     Footer.SetButtons([], [], Direction.Vertical);
                     Footer.Hide();
-                    BackButton.Hide();
+                    BackButton.AllowDisplay = false;
                     break;
 
                 case ScreenFooterContent.FooterMode.Legacy:
                     Footer.SetButtons([], [], Direction.Vertical);
                     Footer.Hide();
-                    BackButton.State.Value = content.BackButton ? Visibility.Visible : Visibility.Hidden;
+                    BackButton.AllowDisplay = content.BackButton;
                     break;
 
                 case ScreenFooterContent.FooterMode.Argon:
-                    BackButton.State.Value = Visibility.Hidden;
+                    BackButton.AllowDisplay = false;
                     Footer.Show();
                     Footer.BackButton.Enabled.Value = content.BackButton;
 
