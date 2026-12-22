@@ -225,14 +225,22 @@ namespace osu.Game.Tests.Visual.Settings
         {
             AddStep("show settings", () => settings.Show());
             AddStep("reset mouse", () => InputManager.MoveMouseTo(settings));
-            AddUntilStep("settings shell ready", () => settings.AreSectionsReadyForDisplay);
+            AddUntilStep("all settings are mounted for search", settingsMenuIsComplete);
             AddStep("search texture resampling", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = "lanczos");
-            AddUntilStep("texture resampling control is mounted and matched", () => settings.SectionsContainer
-                                                                                          .ChildrenOfType<RendererSettings>()
-                                                                                          .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
-                                                                                          .Any(item => item.IsPresent
-                                                                                                       && item.FilterTerms.Any(term =>
-                                                                                                           term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase))));
+            AddUntilStep("search result section becomes current", () => settings.CurrentSection.Value?.MatchingFilter == true);
+            AddAssert("texture resampling setting remains visible", () => settings.SectionsContainer
+                                                                                  .ChildrenOfType<RendererSettings>()
+                                                                                  .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
+                                                                                  .Any(item => item.IsPresent
+                                                                                               && item.MatchingFilter
+                                                                                               && item.FilterTerms.Any(term =>
+                                                                                                   term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase))));
+            AddAssert("non-matching renderer settings are hidden", () => settings.SectionsContainer
+                                                                                 .ChildrenOfType<RendererSettings>()
+                                                                                 .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
+                                                                                 .Where(item => item.FilterTerms.All(term =>
+                                                                                     !term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase)))
+                                                                                 .All(item => !item.IsPresent && !item.MatchingFilter));
         }
 
         [Test]
