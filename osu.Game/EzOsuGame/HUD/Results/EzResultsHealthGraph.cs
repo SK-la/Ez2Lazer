@@ -156,7 +156,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             else if (snapshot.IsHypothetical)
                 series = snapshot.HealthGraph;
             else
-                series = snapshot.HealthGraph.Count > 0 ? snapshot.HealthGraph : EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+                series = storedHealthSeries(snapshot);
 
             var cleanedHealth = HealthCurve.Sanitise(series);
             var cleanedAccuracy = EzResultsAccuracySeries.Sanitise(
@@ -166,6 +166,40 @@ namespace osu.Game.EzOsuGame.HUD.Results
             DisplayedAccuracySeries = cleanedAccuracy;
             showCurvesOrHint(cleanedHealth, cleanedAccuracy);
         }
+
+        /// <summary>
+        /// Health curve for a stored (non-hypothetical) score, in the same time order v1 draws it.
+        /// </summary>
+        /// <remarks>
+        /// The health graph recorded during gameplay follows judgement application order. Mania passive misses are
+        /// applied after later notes were already judged, but carry the missed note's own earlier time, so plotting the
+        /// recorded points in stored order makes the line jump backwards. v1 instead recomputes health from the hit
+        /// events ordered by object time, which is what this does whenever hit events are available.
+        /// </remarks>
+        private static IReadOnlyList<HealthValue> storedHealthSeries(EzResultsScoreSnapshot snapshot)
+        {
+            if (snapshot.HitEvents.Count > 0)
+            {
+                if (snapshot.PlayableBeatmap != null)
+                {
+                    return EzResultsHealthSimulator.Simulate(
+                        snapshot.Score,
+                        snapshot.PlayableBeatmap,
+                        snapshot.HitEvents,
+                        snapshot.HealthMode ?? storedHealthMode(snapshot.Score));
+                }
+
+                return EzResultsHealthSeries.Simulate(snapshot.HitEvents);
+            }
+
+            // Only a recorded graph is available; keep its values but never connect them backwards in time.
+            return snapshot.HealthGraph.OrderBy(v => v.Time).ToList();
+        }
+
+        private static EzEnumHealthMode storedHealthMode(ScoreInfo score)
+            => score.Ruleset.OnlineID == 3 && Enum.IsDefined((EzEnumHealthMode)score.HealthMode)
+                ? (EzEnumHealthMode)score.HealthMode
+                : EzEnumHealthMode.Lazer;
 
         private static IReadOnlyList<HealthValue> previewHealth(EzResultsScoreSnapshot snapshot, IReadOnlyList<HitEvent> previewEvents)
         {

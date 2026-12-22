@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -320,6 +322,74 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("serialised curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("serialised graph keeps size", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
             AddAssert("serialised curve visible inside graph", () => curveVisibleInside(graph));
+        }
+
+        [Test]
+        public void TestRecordedHealthGraphInJudgementOrderDoesNotDrawBackwards()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set score whose recorded health graph follows judgement order", () =>
+            {
+                var created = createScore(fullHealth: false, mania: true);
+                created.HealthGraph.Clear();
+
+                // Gameplay records judgements in application order. A passive miss is applied after later
+                // notes were already hit, but is stamped with the missed note's own (earlier) time.
+                created.HealthGraph.Add(new HealthValue(0, 1));
+                created.HealthGraph.Add(new HealthValue(3000, 0.9));
+                created.HealthGraph.Add(new HealthValue(2000, 0.6));
+                created.HealthGraph.Add(new HealthValue(5000, 0.7));
+                created.HealthGraph.Add(new HealthValue(4000, 0.4));
+                created.HealthGraph.Add(new HealthValue(7000, 0.5));
+                score.Value = created;
+            });
+            AddStep("create health graph", () => Child = graph = createGraph());
+            AddUntilStep("health curve loaded", () => graph.DisplayedSeries.Count > 0);
+            AddAssert("displayed health times never go backwards", () => isNonDecreasing(graph.DisplayedSeries.Select(v => v.Time)));
+            AddUntilStep("path vertices applied", () => healthPathVertices(graph).Count > 1);
+            AddAssert("drawn path never goes backwards", () => isNonDecreasing(healthPathVertices(graph).Select(v => (double)v.X)));
+        }
+
+        [Test]
+        public void TestStoredHealthGraphWithoutHitEventsIsDrawnInTimeOrder()
+        {
+            EzResultsHealthGraph graph = null!;
+
+            AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
+            AddStep("set health-only score with out-of-order points", () =>
+            {
+                var created = createScore(fullHealth: false, mania: true);
+                created.HitEvents.Clear();
+                created.HealthGraph.Clear();
+                created.HealthGraph.Add(new HealthValue(0, 1));
+                created.HealthGraph.Add(new HealthValue(3000, 0.9));
+                created.HealthGraph.Add(new HealthValue(2000, 0.6));
+                created.HealthGraph.Add(new HealthValue(5000, 0.7));
+                score.Value = created;
+            });
+            AddStep("create health graph", () => Child = graph = createGraph());
+            AddUntilStep("health curve loaded", () => graph.DisplayedSeries.Count > 0);
+            AddAssert("displayed health times never go backwards", () => isNonDecreasing(graph.DisplayedSeries.Select(v => v.Time)));
+        }
+
+        private static IReadOnlyList<Vector2> healthPathVertices(EzResultsHealthGraph graph)
+            => graph.ChildrenOfType<SmoothPath>().FirstOrDefault(p => p.Name == EzResultsHealthGraph.HealthCurve.HEALTH_PATH_NAME)?.Vertices ?? Array.Empty<Vector2>();
+
+        private static bool isNonDecreasing(IEnumerable<double> values)
+        {
+            double? previous = null;
+
+            foreach (double value in values)
+            {
+                if (previous != null && value < previous.Value - 0.001)
+                    return false;
+
+                previous = value;
+            }
+
+            return true;
         }
 
         private static EzResultsHealthGraph createGraph() => new EzResultsHealthGraph
