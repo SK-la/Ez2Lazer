@@ -118,6 +118,12 @@ namespace osu.Game.Rulesets.Mania.Scoring
             refreshStableAvailability();
         }
 
+        public override void ApplyJudgeModeOverride(EzEnumJudgeMode? judgeMode)
+        {
+            if (judgeMode != null)
+                JudgeModeOverride = judgeMode;
+        }
+
         public override void ApplyBeatmap(IBeatmap beatmap)
         {
             refreshStableAvailability();

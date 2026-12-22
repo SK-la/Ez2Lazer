@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -21,6 +22,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
             Height = 120;
         }
 
+        internal IReadOnlyList<HitEvent> DisplayedHitEvents { get; private set; } = Array.Empty<HitEvent>();
+
         protected override bool RequiresPlayableBeatmap => false;
 
         protected override void ApplySnapshot(EzResultsScoreSnapshot snapshot, int generation)
@@ -30,10 +33,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             if (snapshot.HitEvents.Count == 0)
             {
+                DisplayedHitEvents = Array.Empty<HitEvent>();
                 ShowDataUnavailable();
                 return;
             }
 
+            DisplayedHitEvents = snapshot.HitEvents;
             ReplaceContent(createStatistics(snapshot.HitEvents));
         }
 

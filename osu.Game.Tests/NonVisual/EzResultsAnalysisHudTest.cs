@@ -8,6 +8,7 @@ using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osuTK;
@@ -161,6 +162,46 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(EzResultsHealthSeries.Resolve(score), Is.Empty);
             Assert.That(EzResultsHealthSeries.Simulate(score.HitEvents), Is.Empty);
+        }
+
+        [Test]
+        public void TestEnvironmentSnapshotConversionKeepsStoredScoreUntouched()
+        {
+            var stored = TestResources.CreateTestScoreInfo();
+            stored.Accuracy = 0.91;
+            stored.TotalScore = 910000;
+            stored.HitEvents.Add(new HitEvent(0, 1, HitResult.Perfect, new HitCircle(), null, null));
+
+            var display = stored.DeepClone();
+            display.Accuracy = 0.5;
+            display.TotalScore = 123456;
+            display.HitEvents = [new HitEvent(40, 1, HitResult.Great, stored.HitEvents[0].HitObject, null, null)];
+            display.Statistics[HitResult.Great] = 1;
+
+            var environment = new EzResultsEnvironmentSnapshot(
+                stored,
+                display,
+                true,
+                new osu.Game.EzOsuGame.Scoring.GameplayEnvironment { JudgeMode = osu.Game.EzOsuGame.Configuration.EzEnumJudgeMode.EZ2AC },
+                null,
+                display.HitEvents,
+                [new HealthValue(1000, 0.4)],
+                []);
+
+            var snapshot = EzResultsScoreSnapshot.FromEnvironment(environment);
+
+            Assert.That(snapshot.FromEnvironmentAnalysis, Is.True);
+            Assert.That(snapshot.IsHypothetical, Is.True);
+            Assert.That(snapshot.StoredScore, Is.SameAs(stored));
+            Assert.That(snapshot.Score, Is.SameAs(display));
+            Assert.That(snapshot.HitEvents[0].TimeOffset, Is.EqualTo(40));
+            Assert.That(snapshot.HealthGraph[0].Health, Is.EqualTo(0.4));
+            Assert.That(snapshot.JudgeMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumJudgeMode.EZ2AC));
+            Assert.That(snapshot.OffsetPlus, Is.EqualTo(0));
+            Assert.That(snapshot.HealthMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumHealthMode.Lazer));
+            Assert.That(stored.Accuracy, Is.EqualTo(0.91));
+            Assert.That(stored.TotalScore, Is.EqualTo(910000));
+            Assert.That(stored.HitEvents[0].TimeOffset, Is.EqualTo(0));
         }
     }
 }

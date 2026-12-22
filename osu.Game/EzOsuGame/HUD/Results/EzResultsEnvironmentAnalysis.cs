@@ -33,6 +33,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly BindableInt analysisVersion = new BindableInt();
 
         private readonly List<IBindable> configBindables = new List<IBindable>();
+        private IBindable<int>? backfillVersion;
 
         private Ez2ConfigManager? ezConfig;
         private BeatmapManager? beatmapManager;
@@ -105,6 +106,35 @@ namespace osu.Game.EzOsuGame.HUD.Results
         }
 
         /// <summary>
+        /// Observes score-data backfill once for the owning results screen.
+        /// </summary>
+        public void ObserveBackfill(IBindable<int> version)
+        {
+            backfillVersion?.UnbindAll();
+            backfillVersion = version.GetBoundCopy();
+            backfillVersion.BindValueChanged(_ => NotifyScoreDataChanged());
+        }
+
+        /// <summary>
+        /// Recomputes the current score after hit events or health data were backfilled in place.
+        /// </summary>
+        public void NotifyScoreDataChanged()
+        {
+            lock (sync)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+
+                if (!attached || currentScore == null)
+                    return;
+
+                cache.Clear();
+                lastRequestedEnvironment = null;
+            }
+
+            requestAnalysis(debounceOffset: false);
+        }
+
+        /// <summary>
         /// Whether the live environment or OffsetPlus requires a hypothetical replay rerun.
         /// </summary>
         public static bool IsHypothetical(ScoreInfo score, GameplayEnvironment live)
@@ -160,6 +190,8 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 currentScore = null;
             }
 
+            backfillVersion?.UnbindAll();
+            backfillVersion = null;
             unbindConfig();
         }
 

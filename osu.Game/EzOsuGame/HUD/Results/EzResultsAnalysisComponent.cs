@@ -47,9 +47,13 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private EzResultsScoreDataCache? scoreDataCache { get; set; }
 
         [Resolved(CanBeNull = true)]
+        private EzResultsEnvironmentAnalysis? environmentAnalysis { get; set; }
+
+        [Resolved(CanBeNull = true)]
         private SkinEditorComponent? skinEditor { get; set; }
 
         private IBindable<int>? backfillVersion;
+        private IBindable<int>? analysisVersion;
         private readonly EzResultsLoadGate loadGate = new EzResultsLoadGate();
         private CancellationTokenSource? loadCancellation;
         private EzResultsScoreDataLoader? loader;
@@ -62,6 +66,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
             previewState?.IsLayoutEditorPreview == true
             || EzSkinEditorActiveState.Active
             || skinEditor != null;
+
+        /// <summary>
+        /// Whether this component should consume the screen-level hypothetical environment snapshot.
+        /// </summary>
+        protected bool UsesEnvironmentAnalysis => environmentAnalysis != null && !IsLayoutEditorPreview;
 
         protected EzResultsAnalysisComponent()
         {
@@ -94,6 +103,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 backfillVersion.BindValueChanged(reloadOnBackfill, false);
             }
 
+            if (environmentAnalysis != null)
+            {
+                analysisVersion = environmentAnalysis.AnalysisVersion.GetBoundCopy();
+                analysisVersion.BindValueChanged(reloadOnEnvironmentChanged, false);
+            }
+
             if (previewState != null)
                 previewState.Changed += reloadOnPreviewContextChanged;
 
@@ -110,6 +125,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (score.Value is not ScoreInfo scoreInfo)
             {
                 ShowDataUnavailable();
+                return;
+            }
+
+            if (UsesEnvironmentAnalysis)
+            {
+                applyEnvironmentSnapshot(scoreInfo, generation);
                 return;
             }
 
@@ -215,6 +236,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (backfillVersion != null)
                     backfillVersion.ValueChanged -= reloadOnBackfill;
 
+                if (analysisVersion != null)
+                    analysisVersion.ValueChanged -= reloadOnEnvironmentChanged;
+
                 if (previewState != null)
                     previewState.Changed -= reloadOnPreviewContextChanged;
 
@@ -224,9 +248,32 @@ namespace osu.Game.EzOsuGame.HUD.Results
             base.Dispose(isDisposing);
         }
 
+        private void applyEnvironmentSnapshot(ScoreInfo scoreInfo, int generation)
+        {
+            var environmentSnapshot = environmentAnalysis!.CurrentSnapshot.Value;
+
+            if (environmentSnapshot == null || !environmentSnapshotMatches(environmentSnapshot, scoreInfo))
+            {
+                if (IsLayoutEditorPreview)
+                    ShowPreviewFallback();
+                else if (environmentSnapshot != null)
+                    ShowDataUnavailable();
+
+                return;
+            }
+
+            ApplySnapshot(EzResultsScoreSnapshot.FromEnvironment(environmentSnapshot), generation);
+        }
+
+        private static bool environmentSnapshotMatches(EzResultsEnvironmentSnapshot snapshot, ScoreInfo scoreInfo)
+            => ReferenceEquals(snapshot.StoredScore, scoreInfo)
+               || (snapshot.StoredScore.ID == scoreInfo.ID && snapshot.StoredScore.Hash == scoreInfo.Hash);
+
         private void reloadOnScoreChanged(ValueChangedEvent<IScoreInfo> _) => reload();
 
         private void reloadOnBackfill(ValueChangedEvent<int> _) => reload();
+
+        private void reloadOnEnvironmentChanged(ValueChangedEvent<int> _) => reload();
 
         private void reloadOnPreviewContextChanged() => Schedule(reload);
     }

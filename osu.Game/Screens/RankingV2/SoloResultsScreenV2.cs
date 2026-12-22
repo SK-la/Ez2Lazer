@@ -82,6 +82,8 @@ namespace osu.Game.Screens.RankingV2
         [Cached]
         private readonly EzResultsScoreDataCache scoreDataCache = new EzResultsScoreDataCache();
 
+        protected EzResultsScoreDataCache ScoreDataCache => scoreDataCache;
+
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
