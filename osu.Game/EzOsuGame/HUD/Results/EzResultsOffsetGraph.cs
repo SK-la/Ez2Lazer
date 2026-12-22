@@ -104,7 +104,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 BeatmapInfo =
                 {
-                    Difficulty = snapshot.Score.BeatmapInfo?.Difficulty?.Clone() ?? new BeatmapDifficulty(),
+                    Difficulty = snapshot.Score.BeatmapInfo?.Difficulty.Clone() ?? new BeatmapDifficulty(),
                     Ruleset = snapshot.Score.Ruleset,
                 },
             };
@@ -120,7 +120,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             var fallback = new DefaultHitWindows();
             fallback.SetDifficulty(snapshot.PlayableBeatmap?.Difficulty.OverallDifficulty
-                                   ?? snapshot.Score.BeatmapInfo?.Difficulty?.OverallDifficulty
+                                   ?? snapshot.Score.BeatmapInfo?.Difficulty.OverallDifficulty
                                    ?? 5);
             return fallback;
         }

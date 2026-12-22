@@ -337,7 +337,7 @@ namespace osu.Game.Tests.NonVisual
             var analysis = new EzResultsEnvironmentAnalysis
             {
                 BeatmapLoader = (_, _) => Task.FromResult<IBeatmap?>(beatmap),
-                ScoreResolver = info => new Score { ScoreInfo = info, Replay = new osu.Game.Replays.Replay() },
+                ScoreResolver = info => new Score { ScoreInfo = info, Replay = new Replays.Replay() },
             };
 
             analysis.Attach(config, null, null, session);

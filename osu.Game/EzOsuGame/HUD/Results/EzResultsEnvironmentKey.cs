@@ -25,7 +25,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public static EzResultsEnvironmentKey From(ScoreInfo score, GameplayEnvironment environment)
             => new EzResultsEnvironmentKey(
                 score.ID,
-                score.Hash ?? string.Empty,
+                score.Hash,
                 score.Ruleset.OnlineID,
                 environment.JudgeMode,
                 environment.HealthMode,

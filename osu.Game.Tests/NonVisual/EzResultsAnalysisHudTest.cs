@@ -8,7 +8,6 @@ using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osuTK;

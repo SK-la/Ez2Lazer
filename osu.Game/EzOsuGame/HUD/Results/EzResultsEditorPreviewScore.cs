@@ -59,9 +59,9 @@ namespace osu.Game.EzOsuGame.HUD.Results
         public static Beatmap CreateSyntheticBeatmap(BeatmapInfo beatmapInfo)
         {
             var info = new BeatmapInfo(
-                beatmapInfo.Ruleset?.Clone(),
-                beatmapInfo.Difficulty?.Clone() ?? new BeatmapDifficulty(),
-                beatmapInfo.Metadata?.DeepClone() ?? new BeatmapMetadata())
+                beatmapInfo.Ruleset.Clone(),
+                beatmapInfo.Difficulty.Clone(),
+                beatmapInfo.Metadata.DeepClone())
             {
                 DifficultyName = beatmapInfo.DifficultyName,
                 Hash = beatmapInfo.Hash,
@@ -105,7 +105,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 processor.ApplyResult(result);
             }
 
-            var score = new ScoreInfo(playable.BeatmapInfo ?? new BeatmapInfo(), rulesetInfo)
+            var score = new ScoreInfo(playable.BeatmapInfo, rulesetInfo)
             {
                 Mods = mods.ToArray(),
                 Date = DateTimeOffset.Now,

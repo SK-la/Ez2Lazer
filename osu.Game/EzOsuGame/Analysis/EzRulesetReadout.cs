@@ -153,7 +153,7 @@ namespace osu.Game.EzOsuGame.Analysis
             double? star = live.Star ?? EzReadoutValues.Positive(StoredStar(beatmap, readout.Rating));
             double? performance = live.PerformancePoints ?? EzReadoutValues.Positive(StoredPerformance(beatmap, readout.Rating));
             double? skillStar = live.SkillStar
-                ?? EzReadoutValues.Positive(StoredStar(beatmap, readout.SkillRating));
+                                ?? EzReadoutValues.Positive(StoredStar(beatmap, readout.SkillRating));
 
             return new EzReadoutValues(star, performance, skillStar);
         }
@@ -216,7 +216,7 @@ namespace osu.Game.EzOsuGame.Analysis
             if (system == EzAnalysisSystem.Official)
                 return beatmap.StarRating;
 
-            return beatmap.EzRatingData?.GetStar(system) ?? -1;
+            return beatmap.EzRatingData.GetStar(system);
         }
 
         /// <summary>Reads a system's stored perfect-play pp, from the same two places as <see cref="StoredStar"/>.</summary>
@@ -230,7 +230,7 @@ namespace osu.Game.EzOsuGame.Analysis
             if (system == EzAnalysisSystem.Official)
                 return beatmap.PerformancePoints;
 
-            return beatmap.EzRatingData?.GetPerformance(system) ?? -1;
+            return beatmap.EzRatingData.GetPerformance(system);
         }
 
         /// <summary>The live chart-skill axis as the pill prints it: Mina measures in Etterna units.</summary>

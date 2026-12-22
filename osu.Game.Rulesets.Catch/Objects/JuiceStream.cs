@@ -167,8 +167,7 @@ namespace osu.Game.Rulesets.Catch.Objects
 
             clone.path = new SliderPath();
             clone.path.CopyFrom(path);
-            clone.NodeSamples = NodeSamples?.Select(static node => (IList<HitSampleInfo>)node.ToList()).ToList()
-                                ?? new List<IList<HitSampleInfo>>();
+            clone.NodeSamples = NodeSamples.Select(static node => (IList<HitSampleInfo>)node.ToList()).ToList();
             clone.SliderVelocityMultiplierBindable = new BindableDouble(SliderVelocityMultiplier)
             {
                 MinValue = 0.1,

@@ -17,7 +17,6 @@ using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Scoring;
-using osu.Game.EzOsuGame.Statistics;
 using osu.Game.EzOsuGame.Extensions;
 using osu.Game.Overlays;
 using osu.Game.Replays;

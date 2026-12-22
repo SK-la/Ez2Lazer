@@ -201,7 +201,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 button.Active = group == activeGroup;
         }
 
-        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation?.Bind(target);
+        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation.Bind(target);
 
         private void updateColouringPreviewerButton(EzEditorSceneType scene)
         {
