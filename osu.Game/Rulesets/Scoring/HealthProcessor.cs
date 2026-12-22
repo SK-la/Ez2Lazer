@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using osu.Framework.Bindables;
 using osu.Framework.Utils;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Scoring;
 
@@ -61,6 +62,14 @@ namespace osu.Game.Rulesets.Scoring
         /// 局内行为一律读注入后的实例状态，不再回读全局配置。
         /// </remarks>
         public virtual void ApplyEzGameplayEnvironment()
+        {
+        }
+
+        /// <summary>
+        /// [Ez] 无头结算推演入口：把指定血量档冻结注入本处理器。
+        /// 必须在 <see cref="JudgementProcessor.ApplyBeatmap"/> 之前调用。
+        /// </summary>
+        public virtual void ApplyHealthMode(EzEnumHealthMode healthMode)
         {
         }
 

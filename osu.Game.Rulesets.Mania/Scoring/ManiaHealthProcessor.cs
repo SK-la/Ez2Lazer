@@ -37,6 +37,8 @@ namespace osu.Game.Rulesets.Mania.Scoring
             SetActiveHealthMode(GlobalConfigStore.EzConfig.Get<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode));
         }
 
+        public override void ApplyHealthMode(EzEnumHealthMode healthMode) => SetActiveHealthMode(healthMode);
+
         /// <summary>
         /// 注入血量档。无头路径（成绩图表用同一份 replay 推演血量）直接调用，不读全局配置。
         /// </summary>
