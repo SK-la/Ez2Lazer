@@ -94,6 +94,11 @@ namespace osu.Game.Rulesets.BMS.UI
             {
                 new SettingsButtonV2
                 {
+                    Text = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT,
+                    Action = openCarouselSongSelect,
+                },
+                new SettingsButtonV2
+                {
                     Text = BmsStrings.SETTINGS_OPEN_RAJA_SONG_SELECT,
                     Action = openBmsSongSelect,
                 },
@@ -294,6 +299,8 @@ namespace osu.Game.Rulesets.BMS.UI
         }
 
         private void openBmsSongSelect() => openSongSelectScreen(new BmsBmsSongSelect());
+
+        private void openCarouselSongSelect() => openSongSelectScreen(new CarouselSongSelect.BmsCarouselSongSelectScreen());
 
         private void openTablesFolder()
         {

@@ -17,6 +17,9 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString BACKBEAT_RESULT_COUNT = new BmsLocalizationManager.BmsLocalisableString("本页谱面", "Charts on page");
         public static readonly LocalisableString BACKBEAT_OFFSET = new BmsLocalizationManager.BmsLocalisableString("偏移", "Offset");
 
+        public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT =
+            new BmsLocalizationManager.BmsLocalisableString("BMS 选歌（Solo 折叠曲库）", "BMS song select (Solo library browser)");
+
         public static readonly LocalisableString SETTINGS_OPEN_RAJA_SONG_SELECT =
             new BmsLocalizationManager.BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
 
