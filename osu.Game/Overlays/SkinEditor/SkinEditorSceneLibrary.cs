@@ -143,6 +143,6 @@ namespace osu.Game.Overlays.SkinEditor
             };
         }
 
-        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation?.Bind(target);
+        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation.Bind(target);
     }
 }

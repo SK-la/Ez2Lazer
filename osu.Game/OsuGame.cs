@@ -1099,21 +1099,19 @@ namespace osu.Game
                     turboMode.Dispose();
                 else
                 {
-                    using var restored = new ManualResetEventSlim();
-                    bool restoreCompleted = false;
-                    Schedule(_ =>
+                    var restored = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var restoreSchedule = Schedule(_ =>
                     {
                         turboMode.Dispose();
-                        restoreCompleted = true;
-                        restored.Set();
+                        restored.SetResult(true);
                     }, false);
 
-                    if (restored.Wait(TimeSpan.FromSeconds(5)) && restoreCompleted)
+                    if (restored.Task.Wait(TimeSpan.FromSeconds(5)))
                         turboMode = null;
                     else
                     {
                         // Prevent a queued restore from running after drawable disposal.
-                        restored.Dispose();
+                        restoreSchedule.Cancel();
                         Logger.Log("Timed out while restoring turbo mode settings during shutdown.", LoggingTarget.Runtime, LogLevel.Error);
                     }
                 }

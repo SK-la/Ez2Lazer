@@ -82,7 +82,7 @@ namespace osu.Game.EzOsuGame.Statistics
         }
 
         internal RectangleF PlotScreenRect
-            => boundaryContainer?.ScreenSpaceDrawQuad.AABBFloat ?? default;
+            => boundaryContainer.ScreenSpaceDrawQuad.AABBFloat;
 
         private const float compact_left_margin = 8;
         private const float boundary_label_margin = 40;

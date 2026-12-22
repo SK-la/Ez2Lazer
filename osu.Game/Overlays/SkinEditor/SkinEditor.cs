@@ -479,7 +479,7 @@ namespace osu.Game.Overlays.SkinEditor
         public void UpdateTargetScreen(Drawable targetScreen)
         {
             TargetScreen = targetScreen;
-            sceneLibrary?.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
+            sceneLibrary.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
 
             changeHandler?.Dispose();
 
