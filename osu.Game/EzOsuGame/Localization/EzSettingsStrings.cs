@@ -47,6 +47,22 @@ namespace osu.Game.EzOsuGame.Localization
             "对游玩区域进行 2 倍超采样，包括轨道背景、边框和判定效果，不影响 HUD 与菜单。开启后会增加显卡负载。",
             "Supersamples the playfield at 2x, including lane backgrounds, borders, and judgement effects. HUD and menus are unchanged. Increases GPU load.");
 
+        public static readonly EzLocalizationManager.EzLocalisableString TEXTURE_RESAMPLING =
+            new EzLocalizationManager.EzLocalisableString("纹理重采样", "Texture resampling");
+
+        public static readonly EzLocalizationManager.EzLocalisableString TEXTURE_RESAMPLING_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "Bicubic 与 Lanczos2 可改善低分辨率视频和图片放大时的观感，并略微增加 GPU 开销。默认 Linear。",
+            "Bicubic and Lanczos2 improve the look of magnified low-resolution videos and images, at a small extra GPU cost. Default is Linear.");
+
+        public static readonly EzLocalizationManager.EzLocalisableString TEXTURE_RESAMPLING_LINEAR =
+            new EzLocalizationManager.EzLocalisableString("Linear（默认）", "Linear (default)");
+
+        public static readonly EzLocalizationManager.EzLocalisableString TEXTURE_RESAMPLING_BICUBIC =
+            new EzLocalizationManager.EzLocalisableString("Bicubic", "Bicubic");
+
+        public static readonly EzLocalizationManager.EzLocalisableString TEXTURE_RESAMPLING_LANCZOS2 =
+            new EzLocalizationManager.EzLocalisableString("Lanczos2", "Lanczos2");
+
         public static readonly EzLocalizationManager.EzLocalisableString RESULTS_SCREEN_SOURCE_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
             "开启，使用上游的新版界面；"
             + "\n关闭，使用 Ez2Lazer 的界面，支持自定义布局。",

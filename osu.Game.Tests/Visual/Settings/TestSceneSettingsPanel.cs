@@ -21,6 +21,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Settings;
 using osu.Game.Overlays.Settings.Sections;
 using osu.Game.Overlays.Settings.Sections.Audio;
+using osu.Game.Overlays.Settings.Sections.Graphics;
 using osu.Game.Overlays.Settings.Sections.Input;
 using osuTK.Input;
 
@@ -217,6 +218,21 @@ namespace osu.Game.Tests.Visual.Settings
 
             AddAssert("ensure matching section is current", () => settings.CurrentSection.Value?.MatchingFilter == true);
             AddAssert("ensure section is placed first", () => settings.CurrentSection.Value.Y == 0);
+        }
+
+        [Test]
+        public void TestFilterMatchesTextureResamplingSetting()
+        {
+            AddStep("show settings", () => settings.Show());
+            AddStep("reset mouse", () => InputManager.MoveMouseTo(settings));
+            AddUntilStep("settings shell ready", () => settings.AreSectionsReadyForDisplay);
+            AddStep("search texture resampling", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = "lanczos");
+            AddUntilStep("texture resampling control is mounted and matched", () => settings.SectionsContainer
+                                                                                          .ChildrenOfType<RendererSettings>()
+                                                                                          .SelectMany(renderer => renderer.ChildrenOfType<SettingsItemV2>())
+                                                                                          .Any(item => item.IsPresent
+                                                                                                       && item.FilterTerms.Any(term =>
+                                                                                                           term.ToString().Contains("lanczos", StringComparison.OrdinalIgnoreCase))));
         }
 
         [Test]
