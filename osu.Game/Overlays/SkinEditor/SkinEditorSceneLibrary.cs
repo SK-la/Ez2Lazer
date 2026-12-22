@@ -31,6 +31,7 @@ namespace osu.Game.Overlays.SkinEditor
         public BindableBool HudLayerVisible => hudLayerToggle.Active;
 
         private EzEditorHudLayerToggle hudLayerToggle = null!;
+        private SkinEditorPageNavigation pageNavigation = null!;
 
         [Resolved]
         private IPerformFromScreenRunner? performer { get; set; }
@@ -123,14 +124,25 @@ namespace osu.Game.Overlays.SkinEditor
                                     },
                                 }
                             },
-                            hudLayerToggle = new EzEditorHudLayerToggle
+                            new FillFlowContainer
                             {
-                                Margin = new MarginPadding { Left = padding, Top = gap },
+                                AutoSizeAxes = Axes.X,
+                                RelativeSizeAxes = Axes.Y,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(EzUIStyleV1.SCENE_BAR_BUTTON_SPACING, 0),
+                                Padding = new MarginPadding { Horizontal = padding, Vertical = gap },
+                                Children = new Drawable[]
+                                {
+                                    pageNavigation = new SkinEditorPageNavigation(),
+                                    hudLayerToggle = new EzEditorHudLayerToggle(),
+                                },
                             },
                         },
                     },
                 },
             };
         }
+
+        public void BindPaginatedTarget(ISkinEditorPaginatedTarget? target) => pageNavigation?.Bind(target);
     }
 }

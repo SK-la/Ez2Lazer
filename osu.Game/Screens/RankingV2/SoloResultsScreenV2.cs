@@ -33,6 +33,7 @@ using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
@@ -40,7 +41,7 @@ using osuTK;
 
 namespace osu.Game.Screens.RankingV2
 {
-    public partial class SoloResultsScreenV2 : ScreenWithBeatmapBackground, IResultsScreenV2, ISamplePlaybackDisabler
+    public partial class SoloResultsScreenV2 : ScreenWithBeatmapBackground, IResultsScreenV2, ISamplePlaybackDisabler, ISkinEditorPaginatedTarget
     {
         public override bool DisallowExternalBeatmapRulesetChanges => true;
 
@@ -91,6 +92,7 @@ namespace osu.Game.Screens.RankingV2
         private Player? player { get; set; }
 
         private readonly Bindable<ExtendedResultsView?> activeExtendedView = new Bindable<ExtendedResultsView?>();
+        private readonly Bindable<int> currentResultsPage = new Bindable<int>();
 
         private UserTrackingScrollContainer scroll = null!;
         private EzHudSkinnableContainer mainScreen = null!;
@@ -230,6 +232,7 @@ namespace osu.Game.Screens.RankingV2
         {
             base.LoadComplete();
             score.BindValueChanged(_ => updateScore(), true);
+            activeExtendedView.BindValueChanged(view => currentResultsPage.Value = view.NewValue == null ? 0 : 1, true);
 
             scroll.UserScrolledByAmount += amount =>
             {
@@ -482,6 +485,12 @@ namespace osu.Game.Screens.RankingV2
         #region Transition management
 
         public IBindable<ExtendedResultsView?> ActiveExtendedView => activeExtendedView;
+
+        public virtual int SkinEditorPageCount => 2;
+
+        public virtual IBindable<int> SkinEditorCurrentPage => currentResultsPage;
+
+        public virtual void GoToSkinEditorPage(int page) => SetExtendedView(page <= 0 ? null : ExtendedResultsView.MoreStatistics);
 
         private ExtendedResultsView lastView = ExtendedResultsView.MoreStatistics;
 
