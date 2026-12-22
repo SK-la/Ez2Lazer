@@ -187,7 +187,7 @@ namespace osu.Game
 
         private Container topMostOverlayContent;
 
-        private Container footerBasedOverlayContent;
+        private Container footerOverlayContent;
 
         protected ScalingContainer ScreenContainer { get; private set; }
 
@@ -215,9 +215,6 @@ namespace osu.Game
         private SentryLogger sentryLogger;
 
         public virtual StableStorage GetStorageForStableInstall() => null;
-
-        private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
-        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooter.HEIGHT));
 
         private IdleTracker idleTracker;
 
@@ -329,7 +326,7 @@ namespace osu.Game
             externalOverlays.Add(overlayContainer);
 
             if (overlayContainer is ShearedOverlayContainer)
-                footerBasedOverlayContent.Add(overlayContainer);
+                footerOverlayContent.Add(overlayContainer);
             else
                 overlayContent.Add(overlayContainer);
 
@@ -453,7 +450,8 @@ namespace osu.Game
         {
             sentryLogger.AttachUser(API.LocalUser);
 
-            if (SeasonalUIConfig.ENABLED)
+            if (SeasonalUIConfig.Enabled)
+                // Logo handles disabling dynamically if user changes festive setting, so unnecessary to apply any special handling here.
                 Dependencies.CacheAs(osuLogo = new OsuLogoChristmas { Alpha = 0 });
             else
                 Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
@@ -1224,40 +1222,48 @@ namespace osu.Game
                                     Origin = Anchor.Centre,
                                     Children = new Drawable[]
                                     {
-                                        inputReceptor = new ScreenFooter.InputReceptor(),
-                                        // Footer overlays share the capture buffer so acrylic backdrops can sample the song select screen.
-                                        materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
+                                        mainContentFooterPaddingContainer = new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
                                             Children = new Drawable[]
                                             {
-                                                ScreenStack = new OsuScreenStack
+                                                inputReceptor = new ScreenFooter.InputReceptor(),
+                                                // Footer overlays share the capture buffer so acrylic backdrops can sample the song select screen.
+                                                materialCaptureScope = new MaterialCaptureScope(screenCaptureContent = new Container
                                                 {
                                                     RelativeSizeAxes = Axes.Both,
-                                                    // Behind logo / footer overlays inside the capture buffer.
-                                                    Depth = 1,
-                                                },
-                                                logoContainer = new Container { RelativeSizeAxes = Axes.Both },
-                                                footerBasedOverlayContent = new Container
+                                                    Children = new Drawable[]
+                                                    {
+                                                        ScreenStack = new OsuScreenStack
+                                                        {
+                                                            RelativeSizeAxes = Axes.Both,
+                                                            // Behind logo / footer overlays inside the capture buffer.
+                                                            Depth = 1,
+                                                        },
+                                                        logoContainer = new Container { RelativeSizeAxes = Axes.Both },
+                                                        footerOverlayContent = new Container
+                                                        {
+                                                            Depth = -1,
+                                                            RelativeSizeAxes = Axes.Both,
+                                                        },
+                                                    }
+                                                }),
+                                                footerContainer = new PopoverContainer
                                                 {
+                                                    // Ensure the footer is displayed above any content and/or overlays.
                                                     Depth = -1,
                                                     RelativeSizeAxes = Axes.Both,
+                                                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
+                                                    {
+                                                        RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
+                                                        BackButtonPressed = handleBackButton
+                                                    },
                                                 },
                                             }
-                                        }),
+                                        },
                                     }
                                 },
                             }
-                        },
-                        new PopoverContainer
-                        {
-                            // Ensure the footer is displayed above any content and/or overlays.
-                            RelativeSizeAxes = Axes.Both,
-                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
-                            {
-                                RequestLogoInFront = inFront => screenCaptureContent.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
-                                BackButtonPressed = handleBackButton
-                            },
                         },
                     }
                 },
@@ -1346,7 +1352,7 @@ namespace osu.Game
             loadComponentSingleFile(CreateUpdateManager(), Add, true);
 
             // overlay elements
-            loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerBasedOverlayContent.Add, true);
+            loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerOverlayContent.Add, true);
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             loadComponentSingleFile(new EzManageSongsBranchesDialog(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapListing = new BeatmapListingOverlay(), overlayContent.Add, true);
@@ -1936,12 +1942,15 @@ namespace osu.Game
         {
             base.UpdateAfterChildren();
 
-            ScreenOffsetContainer.Padding = new MarginPadding
-            {
-                Top = toolbarOffset,
-                Bottom = footerOffset,
-            };
+            float toolbarOffset = (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
+            float footerOffset = ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooter.HEIGHT));
+
+            ScreenOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
             overlayOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
+
+            mainContentFooterPaddingContainer.Padding = new MarginPadding { Bottom = footerOffset };
+            // The footer needs to be contained within the scaling container, so negative padding funny business ensues.
+            footerContainer.Padding = new MarginPadding { Bottom = -footerOffset };
 
             adjustGlobalScreenOffset();
 
@@ -1949,6 +1958,8 @@ namespace osu.Game
         }
 
         private float horizontalOffsetAdjust;
+        private PopoverContainer footerContainer;
+        private Container mainContentFooterPaddingContainer;
 
         /// <summary>
         /// When a screen-edge overlay is present, we push the game content slightly in its direction to create a sense of depth.

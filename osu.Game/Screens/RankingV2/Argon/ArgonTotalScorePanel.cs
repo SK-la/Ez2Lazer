@@ -41,6 +41,9 @@ namespace osu.Game.Screens.RankingV2.Argon
 {
     public partial class ArgonTotalScorePanel : CompositeDrawable, ISerialisableDrawable, IAnimatableSkinnable
     {
+        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.TextAnimation), nameof(SkinnableComponentStrings.TextAnimationDescription))]
+        public BindableBool AnimateOnHighScore { get; } = new BindableBool(true);
+
         public static readonly ColourInfo TEXT_GRADIENT = ColourInfo.GradientVertical(Colour4.White, Colour4.FromHex(@"B2E5FE"));
 
         public static readonly ColourInfo PERFECT_GRADIENT = new ColourInfo
@@ -192,6 +195,8 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             score.BindValueChanged(_ => updateState());
             scoringMode.BindValueChanged(_ => updateState(), true);
+
+            AnimateOnHighScore.BindValueChanged(animate => totalScoreText.PlayAnimation = animate.NewValue, true);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -247,7 +252,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         #region IAnimatableSkinnable
 
-        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.AnimationSequence))]
+        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.ScreenAnimationGroup), nameof(SkinnableComponentStrings.ScreenAnimationGroupDescription))]
         public BindableInt GroupNumber { get; } = new BindableInt(2)
         {
             MinValue = 0,
@@ -405,6 +410,8 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         public partial class TotalScoreCounter : RollingCounter<long>
         {
+            public bool PlayAnimation { get; set; } = true;
+
             public const double ROLLING_DURATION = 3000;
             public const Easing ROLLING_EASING = Easing.OutPow10;
 
@@ -431,11 +438,13 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 // Arbitrary cutoff. Maybe should be grade based? But I think this is fine.
                 // It's nice to have different flair be specific to the stat it's attached to.
-                jumpingText.Jumping = Current.Value == DisplayedCount && Current.Value > 800_000;
+                jumpingText.Jumping = PlayAnimation && Current.Value == DisplayedCount && Current.Value > 800_000;
             }
 
             public partial class JumpingSpriteText : CompositeDrawable, IHasText
             {
+                public bool Jumping { get; set; }
+
                 private readonly Container<ScoreSpriteText> flow;
 
                 private LocalisableString text;
@@ -443,11 +452,16 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 private readonly BeatSyncedContainer beatSync;
 
+                private double lastJump;
+
                 [Resolved]
                 private LocalisationManager localisationManager { get; set; } = null!;
 
                 [Resolved]
                 private FontStore fonts { get; set; } = null!;
+
+                private const double jump_spacing = 1400;
+                private const double early_activation = 50;
 
                 public LocalisableString Text
                 {
@@ -458,8 +472,6 @@ namespace osu.Game.Screens.RankingV2.Argon
                         Scheduler.AddOnce(updateText);
                     }
                 }
-
-                public bool Jumping { get; set; }
 
                 public JumpingSpriteText()
                 {
@@ -474,9 +486,8 @@ namespace osu.Game.Screens.RankingV2.Argon
                         },
                         beatSync = new BeatSyncedContainer
                         {
-                            AllowMistimedEventFiring = false,
-                            EarlyActivationMilliseconds = 50,
-                            MinimumBeatLength = 650,
+                            EarlyActivationMilliseconds = early_activation,
+                            MinimumBeatLength = jump_spacing,
                         }
                     };
                 }
@@ -486,6 +497,9 @@ namespace osu.Game.Screens.RankingV2.Argon
                     base.LoadComplete();
 
                     beatSync.NewBeat += onNewBeat;
+
+                    // Don't start jumping immediately after displaying.
+                    lastJump = Time.Current;
                 }
 
                 private void updateText()
@@ -575,8 +589,14 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 private void onNewBeat()
                 {
-                    if (Jumping)
+                    double now = Time.Current;
+
+                    // Apply debounce here because `BeatSyncedContainer` may fire too often on beatmaps with many manual timing points.
+                    if (Jumping && now - lastJump > jump_spacing - early_activation)
+                    {
+                        lastJump = now;
                         jump();
+                    }
                 }
 
                 private void jump()

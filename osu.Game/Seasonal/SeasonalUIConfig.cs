@@ -1,7 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-// using System;
+using System;
+using osu.Framework.Development;
 using osu.Framework.Extensions.Color4Extensions;
 using osuTK.Graphics;
 
@@ -12,10 +13,9 @@ namespace osu.Game.Seasonal
     /// </summary>
     public static class SeasonalUIConfig
     {
-        // Ez2Lazer: 默认关闭自动圣诞模式。
-        // For now we only have christmas to worry about.
-        // public static readonly bool ENABLED = DateTime.Now.Month == 12 && DateTime.Now.Day < 27;
-        public static readonly bool ENABLED = false;
+        // Ez2Lazer: 默认关闭自动圣诞模式（通过 OsuSetting.FestiveTheming 默认值 false 控制，用户可自行在设置中开启）。
+        // For now we only have christmas to worry about. Note that a user may choose to disable seasonal things via config flag `OsuConfig.FestiveTheming` too.
+        public static bool Enabled = DateTime.Now.Month == 12 && DateTime.Now.Day < 27 && !DebugUtils.IsNUnitRunning;
 
         public static readonly Color4 PRIMARY_COLOUR_1 = Color4Extensions.FromHex(@"D32F2F");
 

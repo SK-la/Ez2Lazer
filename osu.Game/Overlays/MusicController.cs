@@ -84,6 +84,7 @@ namespace osu.Game.Overlays
         private AudioFilter audioDuckFilter = null!;
 
         private readonly Bindable<RandomSelectAlgorithm> randomSelectAlgorithm = new Bindable<RandomSelectAlgorithm>();
+        private readonly Bindable<bool> festiveTheming = new Bindable<bool>();
 
         private readonly LinkedList<Guid> randomHistory = new LinkedList<Guid>();
         private LinkedListNode<Guid>? currentRandomHistoryPosition;
@@ -96,6 +97,7 @@ namespace osu.Game.Overlays
             sampleVolume = audio.VolumeSample.GetBoundCopy();
 
             configManager.BindWith(OsuSetting.RandomSelectAlgorithm, randomSelectAlgorithm);
+            configManager.BindWith(OsuSetting.FestiveTheming, festiveTheming);
         }
 
         protected override void LoadComplete()
@@ -491,7 +493,7 @@ namespace osu.Game.Overlays
                     continue;
                 if (!allowProtectedTracks && s.Protected)
                     continue;
-                if (!SeasonalUIConfig.ENABLED && s.Hash == IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH)
+                if (!(festiveTheming.Value && SeasonalUIConfig.Enabled) && s.Hash == IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH)
                     continue;
 
                 yield return s;

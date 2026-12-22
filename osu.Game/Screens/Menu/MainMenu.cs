@@ -42,6 +42,7 @@ using osu.Game.Rulesets;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.OnlinePlay.DailyChallenge;
+using osu.Game.Screens.OnlinePlay.Matchmaking.Intro;
 using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Select;
@@ -94,6 +95,7 @@ namespace osu.Game.Screens.Menu
         private Bindable<bool> loginDisplayed;
         private Bindable<bool> showMobileDisclaimer;
         private Bindable<bool> hideMainMenuOnlineBanner;
+        private Bindable<bool> festiveTheming;
 
         private HoldToExitGameOverlay holdToExitGameOverlay;
 
@@ -128,6 +130,7 @@ namespace osu.Game.Screens.Menu
             loginDisplayed = statics.GetBindable<bool>(Static.LoginOverlayDisplayed);
             showMobileDisclaimer = config.GetBindable<bool>(OsuSetting.ShowMobileDisclaimer);
             hideMainMenuOnlineBanner = ezConfig.GetBindable<bool>(Ez2Setting.HideMainMenuOnlineBanner);
+            festiveTheming = config.GetBindable<bool>(OsuSetting.FestiveTheming);
 
             if (host.CanExit)
             {
@@ -143,7 +146,6 @@ namespace osu.Game.Screens.Menu
 
             AddRangeInternal(new[]
             {
-                SeasonalUIConfig.ENABLED ? new MainMenuSeasonalLighting() : Empty(),
                 new ScrollAdjustsVolume(),
                 buttonsContainer = new ParallaxContainer
                 {
@@ -186,16 +188,16 @@ namespace osu.Game.Screens.Menu
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
-                    Margin = new MarginPadding { Right = 15, Top = 5 }
+                    Margin = new MarginPadding { Right = 15, Top = 5 },
+                    Depth = -1,
                 },
-                // For now, this is too much alongside the seasonal lighting.
-                SeasonalUIConfig.ENABLED ? Empty() : new KiaiMenuFountains(),
                 bottomElementsFlow = new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
+                    Depth = -1,
                     Spacing = new Vector2(5),
                     Children = new Drawable[]
                     {
@@ -214,11 +216,51 @@ namespace osu.Game.Screens.Menu
                 holdToExitGameOverlay?.CreateProxy() ?? Empty()
             });
 
-            float baseDim = SeasonalUIConfig.ENABLED ? 0.84f : 1;
+            Buttons.OnSettings = () => settings?.ToggleVisibility();
+            Buttons.OnBeatmapListing = () => beatmapListing?.ToggleVisibility();
 
-            Buttons.StateChanged += state =>
+            reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            Buttons.StateChanged += _ => updateState();
+
+            festiveTheming.BindValueChanged(theming => Scheduler.AddOnce(() =>
             {
-                switch (state)
+                updateState();
+
+                // Necessary elements will be reinitialised, so begin by clearing the slate.
+                foreach (var d in InternalChildren)
+                {
+                    switch (d)
+                    {
+                        // For now, this is too much alongside the seasonal lighting.
+                        case KiaiMenuFountains:
+                        case MainMenuSeasonalLighting:
+                        case MenuSideFlashes:
+                            d.FadeOut(500).Expire();
+                            break;
+                    }
+                }
+
+                if (SeasonalUIConfig.Enabled && theming.NewValue)
+                {
+                    AddInternal(new MainMenuSeasonalLighting { Depth = float.MaxValue });
+                }
+                else
+                {
+                    AddInternal(new KiaiMenuFountains());
+                }
+            }), true);
+
+            void updateState()
+            {
+                float baseDim = festiveTheming.Value && SeasonalUIConfig.Enabled ? 0.84f : 1;
+
+                switch (Buttons.State)
                 {
                     case ButtonSystemState.Initial:
                     case ButtonSystemState.Exit:
@@ -230,15 +272,11 @@ namespace osu.Game.Screens.Menu
                         break;
                 }
 
-                updateOnlineMenuBannerVisibility(state);
-            };
+                updateOnlineMenuBannerVisibility(Buttons.State);
+            }
 
             hideMainMenuOnlineBanner.BindValueChanged(_ => updateOnlineMenuBannerVisibility(Buttons.State), true);
-
-            Buttons.OnSettings = () => settings?.ToggleVisibility();
-            Buttons.OnBeatmapListing = () => beatmapListing?.ToggleVisibility();
-
-            reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
+            GetContainingInputManager();
         }
 
         private void updateOnlineMenuBannerVisibility(ButtonSystemState state)
@@ -248,12 +286,6 @@ namespace osu.Game.Screens.Menu
                               && state != ButtonSystemState.Exit;
 
             onlineMenuBanner.State.Value = shouldShow ? Visibility.Visible : Visibility.Hidden;
-        }
-
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-            GetContainingInputManager();
         }
 
         public void ReturnToOsuLogo() => Buttons.State = ButtonSystemState.Initial;
@@ -568,9 +600,9 @@ namespace osu.Game.Screens.Menu
                 background.SetMainMenuContext(isMainMenu);
         }
 
-        private void loadQuickPlay() => this.Push(new OnlinePlay.Matchmaking.Intro.ScreenIntro(MatchmakingPoolType.QuickPlay));
+        private void loadQuickPlay() => this.Push(new ScreenIntro(MatchmakingPoolType.QuickPlay));
 
-        private void loadRankedPlay() => this.Push(new OnlinePlay.Matchmaking.Intro.ScreenIntro(MatchmakingPoolType.RankedPlay));
+        private void loadRankedPlay() => this.Push(new ScreenIntro(MatchmakingPoolType.RankedPlay));
 
         private partial class MobileDisclaimerDialog : PopupDialog
         {

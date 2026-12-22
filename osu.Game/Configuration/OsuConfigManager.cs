@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -200,6 +200,8 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Picture);
             SetDefault(OsuSetting.SeasonalBackgroundMode, SeasonalBackgroundMode.Sometimes);
+
+            SetDefault(OsuSetting.FestiveTheming, false);
 
             SetDefault(OsuSetting.DiscordRichPresence, DiscordRichPresenceMode.Full);
 
@@ -495,5 +497,10 @@ namespace osu.Game.Configuration
         /// Whether to use the new results screen game-wide.
         /// </summary>
         UseResultsV2,
+
+        /// <summary>
+        /// Whether festivities such as christmas are applied to the game.
+        /// </summary>
+        FestiveTheming,
     }
 }
