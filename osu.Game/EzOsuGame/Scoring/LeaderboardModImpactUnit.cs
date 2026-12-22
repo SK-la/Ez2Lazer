@@ -123,6 +123,21 @@ namespace osu.Game.EzOsuGame.Scoring
         public Mod[] GetRelevantMods(IEnumerable<Mod> mods, LeaderboardModFilter filter)
             => getRelevantModImpacts(mods, filter).Select(impact => impact.Mod).ToArray();
 
+        public string GetFingerprint(IEnumerable<Mod> mods, LeaderboardModFilter filter)
+        {
+            var fingerprints = getRelevantModImpacts(mods, filter)
+                              .Select(impact => new
+                              {
+                                  impact.Acronym,
+                                  Settings = impact.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal)
+                                                    .ToDictionary(setting => setting.Key, setting => setting.Value),
+                              })
+                              .Select(impact => JsonConvert.SerializeObject(impact))
+                              .OrderBy(fingerprint => fingerprint, StringComparer.Ordinal);
+
+            return string.Join(',', fingerprints);
+        }
+
         public bool ModsMatch(IReadOnlyList<Mod> scoreMods, IReadOnlyList<Mod> selectedMods, LeaderboardModFilter filter)
         {
             if (filter == LeaderboardModFilter.None)

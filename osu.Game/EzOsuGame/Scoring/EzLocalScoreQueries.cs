@@ -16,11 +16,9 @@ namespace osu.Game.EzOsuGame.Scoring
 {
     public static class EzLocalScoreQueries
     {
-        /// <summary>
-        /// 不影响游玩/判定的 Mod 类型白名单：角逐/HUD 取 ghost 时忽略这些 Mod，
-        /// 以免 PureScore / Classic / TouchDevice 等造成「相似 Mod」过滤过严，
-        /// 导致 ghost 候选池缩小到只剩与当前完全一致的成绩。
-        /// </summary>
+        private static readonly LeaderboardModImpactUnit default_mod_impact_unit = LeaderboardModImpactUnit.CreateDefault();
+
+        /// <summary>Legacy cosmetic Mod whitelist for <see cref="GameplayModsMatch"/>.</summary>
         public static readonly HashSet<Type> COSMETIC_GHOST_MOD_TYPES = new HashSet<Type>
         {
             typeof(ModClassic),
@@ -59,12 +57,18 @@ namespace osu.Game.EzOsuGame.Scoring
         }
 
         public static IEnumerable<ScoreInfo> FilterByMods(IEnumerable<ScoreInfo> scores, Mod[] currentMods, EzScoreModFilter filter)
+            => FilterByMods(scores, currentMods, filter, default_mod_impact_unit);
+
+        internal static IEnumerable<ScoreInfo> FilterByMods(
+            IEnumerable<ScoreInfo> scores,
+            Mod[] currentMods,
+            EzScoreModFilter filter,
+            LeaderboardModImpactUnit modImpactUnit)
         {
             if (filter == EzScoreModFilter.Any)
                 return scores;
 
-            // SameAsCurrent: 忽略白名单 Mod，只比较影响游玩的 Mod 是否一致。
-            return scores.Where(s => GameplayModsMatch(s.Mods, currentMods));
+            return scores.Where(s => modImpactUnit.ModsMatch(s.Mods, currentMods, LeaderboardModFilter.All));
         }
 
         public static bool ModsMatch(Mod[] left, Mod[] right) => modsMatch(left, right);
@@ -73,8 +77,7 @@ namespace osu.Game.EzOsuGame.Scoring
         /// 成绩列表「只看当前 Mod」的本地过滤口径：未选中 Mod 时只留无 Mod 成绩，否则 acronym 集合完全相等。
         /// </summary>
         /// <remarks>
-        /// 与 <c>LeaderboardManager</c> 的 Local 分支一致，也不套用 <see cref="GameplayModsMatch"/> 的 cosmetic 白名单
-        /// （那套是角逐 ghost 的候选口径，比成绩列表更宽松）。
+        /// 与 <c>LeaderboardManager</c> 的 Local 分支一致。
         /// </remarks>
         public static bool MatchesExactMods(Mod[] scoreMods, IReadOnlyList<Mod> selectedMods)
         {
@@ -93,19 +96,16 @@ namespace osu.Game.EzOsuGame.Scoring
             return effectiveScoreMode == (int)selectedJudgeMode.Value;
         }
 
-        /// <summary>
-        /// 比较两侧 Mod 时忽略 <see cref="COSMETIC_GHOST_MOD_TYPES"/> 白名单项。
-        /// 使非游玩 Mod 不影响 ghost 候选过滤与 beatmap 复用判定。
-        /// </summary>
+        /// <summary>Legacy acronym-only Mod matching helper.</summary>
         public static bool GameplayModsMatch(Mod[] left, Mod[] right)
         {
-            static bool isIgnored(Mod m) =>
-                m is UnknownMod || COSMETIC_GHOST_MOD_TYPES.Any(t => t.IsInstanceOfType(m));
+            static bool isIgnored(Mod mod) =>
+                mod is UnknownMod || COSMETIC_GHOST_MOD_TYPES.Any(type => type.IsInstanceOfType(mod));
 
             static IEnumerable<string> gameplayAcronyms(Mod[] mods) =>
-                mods.Where(m => !isIgnored(m))
-                    .OrderBy(m => m.Acronym)
-                    .Select(m => m.Acronym);
+                mods.Where(mod => !isIgnored(mod))
+                    .OrderBy(mod => mod.Acronym)
+                    .Select(mod => mod.Acronym);
 
             return gameplayAcronyms(left).SequenceEqual(gameplayAcronyms(right));
         }
@@ -145,23 +145,34 @@ namespace osu.Game.EzOsuGame.Scoring
             Mod[] currentMods,
             EzScoreModFilter modFilter,
             int maxEntries)
+            => SelectGhostCandidates(scores, currentMods, modFilter, maxEntries, default_mod_impact_unit);
+
+        internal static List<ScoreInfo> SelectGhostCandidates(
+            IEnumerable<ScoreInfo> scores,
+            Mod[] currentMods,
+            EzScoreModFilter modFilter,
+            int maxEntries,
+            LeaderboardModImpactUnit modImpactUnit)
         {
-            var filtered = FilterByMods(scores, currentMods, modFilter);
+            var filtered = FilterByMods(scores, currentMods, modFilter, modImpactUnit);
             return GetTopByTotalScore(filtered, maxEntries);
         }
 
         /// <summary>
-        /// 用于 metadata / timeline 缓存键的 Mod 指纹（SameAsCurrent 时含 gameplay mod，Any 时为 "*"）。
+        /// 用于 metadata / timeline 缓存键的 Mod 指纹（SameAsCurrent 时含非例外 Mod 及其设置，Any 时为 "*"）。
         /// </summary>
         public static string GetModFilterCacheFingerprint(EzScoreModFilter modFilter, Mod[] currentMods)
+            => GetModFilterCacheFingerprint(modFilter, currentMods, default_mod_impact_unit);
+
+        internal static string GetModFilterCacheFingerprint(
+            EzScoreModFilter modFilter,
+            Mod[] currentMods,
+            LeaderboardModImpactUnit modImpactUnit)
         {
             if (modFilter == EzScoreModFilter.Any)
                 return "*";
 
-            return string.Join(',', currentMods
-                                    .Where(m => !COSMETIC_GHOST_MOD_TYPES.Any(t => t.IsInstanceOfType(m)))
-                                    .OrderBy(m => m.Acronym)
-                                    .Select(m => m.Acronym));
+            return modImpactUnit.GetFingerprint(currentMods, LeaderboardModFilter.All);
         }
 
         public static int GetMissCount(ScoreInfo score)

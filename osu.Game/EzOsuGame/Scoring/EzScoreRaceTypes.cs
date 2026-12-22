@@ -44,7 +44,7 @@ namespace osu.Game.EzOsuGame.Scoring
         public static readonly LocalisableString METRIC_MAX_COMBO = new EzLocalizationManager.EzLocalisableString("Combo", "Combo");
         public static readonly LocalisableString METRIC_MISS_COUNT = new EzLocalizationManager.EzLocalisableString("Miss", "Miss");
 
-        public static readonly LocalisableString MOD_FILTER_SAME_AS_CURRENT = new EzLocalizationManager.EzLocalisableString("相同 Mod", "Same mods as current");
+        public static readonly LocalisableString MOD_FILTER_SAME_AS_CURRENT = new EzLocalizationManager.EzLocalisableString("低差异", "Low difference");
         public static readonly LocalisableString MOD_FILTER_ANY = new EzLocalizationManager.EzLocalisableString("任意 Mod", "Any mods");
     }
 }

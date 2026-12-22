@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Timing;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Fonts;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Graphics.Sprites;
@@ -37,6 +38,9 @@ namespace osu.Game.EzOsuGame.HUD
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private EzConfigStore ezConfigStore { get; set; } = null!;
 
         /// <summary>角逐服务是否已通过 DI 注册（开关开启且冷启动后生效）。</summary>
         protected bool IsScoreRaceServiceAvailable => ScoreRaceService != null;
@@ -125,16 +129,12 @@ namespace osu.Game.EzOsuGame.HUD
 
             var allLocalScores = EzLocalScoreQueries.GetLocalScoresWithReplay(realm, beatmapInfo, rulesetInfo);
 
-            // 与 EzScoreRaceService 一致：非 Mania 不跑 Mod 过滤。
-            var effectiveFilter = EzScoreRaceRulesetSupport.GetGhostTimelineMode(rulesetInfo) == EzScoreRaceGhostTimelineMode.ManiaSession
-                ? modFilter
-                : EzScoreModFilter.Any;
-
             return EzLocalScoreQueries.SelectGhostCandidates(
                 allLocalScores,
                 GameplayState.Mods.ToArray(),
-                effectiveFilter,
-                maxEntries);
+                modFilter,
+                maxEntries,
+                ezConfigStore.ModImpactUnit);
         }
 
         protected virtual void OnEntriesChangedScheduled()

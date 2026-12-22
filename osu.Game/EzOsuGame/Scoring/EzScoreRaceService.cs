@@ -55,7 +55,10 @@ namespace osu.Game.EzOsuGame.Scoring
         [Resolved]
         private EzLayoutLayer ezLayoutLayer { get; set; } = null!;
 
-        /// <summary>Mod 过滤策略（HUD ModFilterSetting 绑定到此）。</summary>
+        [Resolved]
+        private EzConfigStore ezConfigStore { get; set; } = null!;
+
+        /// <summary>Mod 匹配度（HUD ModFilterSetting 绑定到此）。</summary>
         public Bindable<EzScoreModFilter> ModFilter { get; } = new Bindable<EzScoreModFilter>(EzScoreModFilter.Any);
 
         /// <summary>ghost 条目上限（HUD MaxEntriesSetting 绑定到此）。</summary>
@@ -467,16 +470,12 @@ namespace osu.Game.EzOsuGame.Scoring
             var rulesetInfo = beatmapInfo.Ruleset;
             var allLocalScores = EzLocalScoreQueries.GetLocalScoresWithReplay(realm, beatmapInfo, rulesetInfo);
 
-            // Mod 过滤仅 Mania 产品化；Osu/Taiko/Catch 恒 Any（混模幽灵池 → 构建侧必须按 ghost Mods 分键取谱）。
-            var modFilter = EzScoreRaceRulesetSupport.GetGhostTimelineMode(rulesetInfo) == EzScoreRaceGhostTimelineMode.ManiaSession
-                ? ModFilter.Value
-                : EzScoreModFilter.Any;
-
             var ghostScores = EzLocalScoreQueries.SelectGhostCandidates(
                 allLocalScores,
                 getCurrentMods(),
-                modFilter,
-                MaxEntries.Value);
+                ModFilter.Value,
+                MaxEntries.Value,
+                ezConfigStore.ModImpactUnit);
 
             var metadataStates = ghostScores
                                  .Select(s => new EzScoreRaceState(s, timeline: null))
@@ -715,12 +714,7 @@ namespace osu.Game.EzOsuGame.Scoring
 
         private string buildQueryKey(Guid beatmapId)
         {
-            var rulesetInfo = currentBeatmap.Value?.BeatmapInfo?.Ruleset;
-            var modFilter = EzScoreRaceRulesetSupport.GetGhostTimelineMode(rulesetInfo) == EzScoreRaceGhostTimelineMode.ManiaSession
-                ? ModFilter.Value
-                : EzScoreModFilter.Any;
-
-            return $"{beatmapId}|{modFilter}|{EzLocalScoreQueries.GetModFilterCacheFingerprint(modFilter, getCurrentMods())}|{MaxEntries.Value}";
+            return $"{beatmapId}|{ModFilter.Value}|{EzLocalScoreQueries.GetModFilterCacheFingerprint(ModFilter.Value, getCurrentMods(), ezConfigStore.ModImpactUnit)}|{MaxEntries.Value}";
         }
 
         private void storeMetadataCache(string queryKey, List<EzScoreRaceState> statesToStore)
