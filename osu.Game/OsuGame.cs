@@ -1203,13 +1203,17 @@ namespace osu.Game
 
             Container logoContainer;
 
-            AddRange(new Drawable[]
+            AddRange(new[]
             {
                 ScreenChromeContainer = new ScalingContainer(preserveDrawSize: false)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
+                        // The background layer is laid out by the chrome scene itself, outside the toolbar and footer
+                        // insets that shorten the screen stack, so it is fitted to the full scene. The capture buffer
+                        // keeps a proxy of it behind the screens so acrylic backdrops still sample the background.
+                        sceneBackground = new Container { RelativeSizeAxes = Axes.Both, Depth = float.MaxValue },
                         ScreenOffsetContainer = new Container
                         {
                             RelativeSizeAxes = Axes.Both,
@@ -1284,6 +1288,12 @@ namespace osu.Game
             });
 
             Dependencies.CacheAs<IMaterialCaptureRegistrar>(materialCaptureScope);
+
+            // Move the background layer out of the inset screen stack into the chrome scene, and leave a proxy
+            // behind the screens inside the capture buffer for acrylic backdrops.
+            var backgroundLayer = ScreenStack.DetachBackgroundContent();
+            sceneBackground.Add(backgroundLayer);
+            screenCaptureContent.Add(backgroundLayer.CreateProxy().With(d => d.Depth = float.MaxValue));
 
             // Load volume overlay before anything else, so users can adjust volume as soon as feasible after startup.
             loadComponentSingleFile(volume = new VolumeOverlay(), leftFloatingOverlayContent.Add, true);
@@ -1960,6 +1970,7 @@ namespace osu.Game
         private float horizontalOffsetAdjust;
         private PopoverContainer footerContainer;
         private Container mainContentFooterPaddingContainer;
+        private Container sceneBackground = null!;
 
         /// <summary>
         /// When a screen-edge overlay is present, we push the game content slightly in its direction to create a sense of depth.
@@ -1979,6 +1990,7 @@ namespace osu.Game
                 horizontalOffsetAdjust = 0;
 
             ScreenOffsetContainer.X = horizontalOffsetAdjust;
+            sceneBackground.X = ScreenOffsetContainer.X;
             overlayContent.X = horizontalOffsetAdjust * 1.2f;
         }
 

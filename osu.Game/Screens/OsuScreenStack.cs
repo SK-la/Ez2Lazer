@@ -21,6 +21,17 @@ namespace osu.Game.Screens
         /// </summary>
         public Drawable BackgroundContent => parallaxContainer;
 
+        /// <summary>
+        /// Removes the background layer from this stack so it can be laid out by the scene itself.
+        /// Inside the stack it would be confined to the stack's box, which the toolbar and footer insets
+        /// shorten, and the background would be fitted to that shorter box.
+        /// </summary>
+        internal Drawable DetachBackgroundContent()
+        {
+            RemoveInternal(parallaxContainer, false);
+            return parallaxContainer;
+        }
+
         protected float ParallaxAmount => parallaxContainer.ParallaxAmount;
 
         public new MarginPadding Padding
