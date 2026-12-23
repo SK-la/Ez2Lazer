@@ -9,6 +9,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
 using osu.Game.Graphics;
@@ -101,28 +102,124 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 if (groups.Count == 0)
                     return;
 
-                const int columns_per_row = 2;
-                int rowCount = (groups.Count + columns_per_row - 1) / columns_per_row;
-                var gridContent = new Drawable[rowCount][];
+                // 分组按自身内容尺寸排布，再整体缩放以放进组件范围，避免固定网格均分尺寸时分组互相重叠。
+                columnGroups.AddRange(groups.Cast<FillFlowContainer>());
 
-                for (int i = 0; i < rowCount; i++)
+                InternalChild = layoutContainer = new Container
                 {
-                    gridContent[i] = new Drawable[columns_per_row];
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Children = groups,
+                };
+            }
 
-                    for (int j = 0; j < columns_per_row; j++)
+            private readonly List<FillFlowContainer> columnGroups = new List<FillFlowContainer>();
+            private Container layoutContainer = null!;
+
+            private const int groups_per_row = 2;
+            private const float horizontal_group_spacing = 28;
+            private const float vertical_group_spacing = 16;
+            private const float name_value_gap = 12;
+            private const float statistic_spacer_width = 30;
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (columnGroups.Count == 0 || DrawWidth <= 0 || DrawHeight <= 0)
+                    return;
+
+                updateGroupLayout();
+            }
+
+            private void updateGroupLayout()
+            {
+                float[] naturalWidths = new float[columnGroups.Count];
+                float[] naturalHeights = new float[columnGroups.Count];
+
+                for (int i = 0; i < columnGroups.Count; i++)
+                {
+                    var group = columnGroups[i];
+                    var table = group.OfType<SimpleStatisticTable>().FirstOrDefault();
+
+                    if (table == null)
+                        return;
+
+                    float tableWidth = measureTableWidth(table);
+
+                    if (tableWidth <= 0)
+                        return;
+
+                    if (table.RelativeSizeAxes != Axes.None || Math.Abs(table.Width - tableWidth) > 0.5f)
                     {
-                        int index = i * columns_per_row + j;
-                        gridContent[i][j] = index < groups.Count ? groups[index] : Empty();
+                        table.RelativeSizeAxes = Axes.None;
+                        table.Width = tableWidth;
                     }
+
+                    naturalWidths[i] = Math.Max(tableWidth * table.Scale.X, group.OfType<OsuSpriteText>().Select(t => t.DrawWidth).DefaultIfEmpty(0).Max());
+                    naturalHeights[i] = group.Children.Sum(c => c.DrawHeight * c.Scale.Y + c.Margin.Top + c.Margin.Bottom);
                 }
 
-                InternalChild = new GridContainer
+                int perRow = Math.Min(groups_per_row, columnGroups.Count);
+                int rowCount = (columnGroups.Count + perRow - 1) / perRow;
+
+                float cellWidth = naturalWidths.Max();
+                float[] rowHeights = new float[rowCount];
+
+                for (int i = 0; i < columnGroups.Count; i++)
+                    rowHeights[i / perRow] = Math.Max(rowHeights[i / perRow], naturalHeights[i]);
+
+                float contentWidth = perRow * cellWidth + (perRow - 1) * horizontal_group_spacing;
+                float contentHeight = rowHeights.Sum() + (rowCount - 1) * vertical_group_spacing;
+
+                if (contentWidth <= 0 || contentHeight <= 0)
+                    return;
+
+                float scale = Math.Min(1, Math.Min(DrawWidth / contentWidth, DrawHeight / contentHeight));
+
+                layoutContainer.Size = new Vector2(contentWidth, contentHeight);
+                layoutContainer.Scale = new Vector2(scale);
+
+                float rowY = 0;
+
+                for (int row = 0; row < rowCount; row++)
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    RowDimensions = Enumerable.Range(0, rowCount).Select(_ => new Dimension()).ToArray(),
-                    ColumnDimensions = Enumerable.Range(0, columns_per_row).Select(_ => new Dimension()).ToArray(),
-                    Content = gridContent,
-                };
+                    for (int col = 0; col < perRow; col++)
+                    {
+                        int index = row * perRow + col;
+
+                        if (index >= columnGroups.Count)
+                            break;
+
+                        var group = columnGroups[index];
+                        group.Anchor = Anchor.TopLeft;
+                        group.Origin = Anchor.TopCentre;
+                        group.X = col * (cellWidth + horizontal_group_spacing) + cellWidth / 2;
+                        group.Y = rowY;
+                    }
+
+                    rowY += rowHeights[row] + vertical_group_spacing;
+                }
+            }
+
+            /// <summary>
+            /// Width the 3-column statistic table needs so that no name overlaps its value or the neighbouring statistic column.
+            /// </summary>
+            private static float measureTableWidth(SimpleStatisticTable table)
+            {
+                float widestItem = 0;
+
+                foreach (var item in table.ChildrenOfType<SimpleStatisticItem>())
+                {
+                    var texts = item.ChildrenOfType<OsuSpriteText>().ToArray();
+
+                    if (texts.Length < 2)
+                        continue;
+
+                    widestItem = Math.Max(widestItem, texts[0].DrawWidth + texts[1].DrawWidth + name_value_gap);
+                }
+
+                return widestItem <= 0 ? 0 : widestItem * 3 + statistic_spacer_width * 2;
             }
 
             private List<Drawable> createColumnTables()
@@ -165,8 +262,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 var groupContainer = new FillFlowContainer
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
+                    AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
                 };
 

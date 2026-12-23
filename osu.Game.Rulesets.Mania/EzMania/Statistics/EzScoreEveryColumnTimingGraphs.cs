@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -21,7 +22,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
     /// </summary>
     public partial class EzScoreEveryColumnTimingGraphs : CompositeDrawable
     {
-        private const float horizontal_spacing_ratio = 0.015f;
+        private const float column_spacing = 12;
+        private const float title_gap = 4;
         private const float top_margin = 20;
         private const float bottom_margin = 10;
         private const float horizontal_margin = 10;
@@ -29,6 +31,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         private readonly List<IGrouping<int, HitEvent>> hitEventsByColumn;
         private float lastDrawWidth = -1;
         private float lastDrawHeight = -1;
+        private float lastTitleWidth = -1;
 
         public EzScoreEveryColumnTimingGraphs(ScoreInfo score)
         {
@@ -55,7 +58,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
                 // 添加标题
                 AddInternal(new OsuSpriteText
                 {
-                    Text = $"Column {column.Key + 1}",
+                    Text = $"C{column.Key + 1}",
                     Font = OsuFont.GetFont(size: 14),
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopCentre
@@ -81,11 +84,15 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             if (InternalChildren.Count == 0 || DrawWidth <= 0)
                 return;
 
-            if (DrawWidth != lastDrawWidth || DrawHeight != lastDrawHeight)
+            float titleWidth = InternalChildren[0] is OsuSpriteText firstTitle ? firstTitle.DrawWidth : 0;
+
+            // 标题宽度在首次布局后才确定，变化时也要重新排布。
+            if (DrawWidth != lastDrawWidth || DrawHeight != lastDrawHeight || titleWidth != lastTitleWidth)
             {
                 updateLayout();
                 lastDrawWidth = DrawWidth;
                 lastDrawHeight = DrawHeight;
+                lastTitleWidth = titleWidth;
             }
         }
 
@@ -95,15 +102,30 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             if (columnCount == 0) return;
 
             float effectiveWidth = DrawWidth - (2 * horizontal_margin);
-            float totalSpacingWidth = horizontal_spacing_ratio * (columnCount - 1);
-            float columnWidthRatio = (1f - totalSpacingWidth) / columnCount;
+
+            // 列间距使用固定像素并保证标题之间留有空隙；标题比列宽时整体缩小标题，避免相邻列的标题和图表挤在一起。
+            float widestTitle = 0;
+
+            for (int i = 0; i < columnCount; i++)
+            {
+                if (InternalChildren[i * 2] is OsuSpriteText t)
+                    widestTitle = Math.Max(widestTitle, t.DrawWidth);
+            }
+
+            float spacing = columnCount > 1 ? column_spacing : 0;
+
+            if (columnCount > 1)
+            {
+                float maxSpacing = (effectiveWidth - columnCount * (widestTitle + title_gap)) / (columnCount - 1);
+                spacing = Math.Max(0, Math.Min(column_spacing, maxSpacing));
+            }
+
+            float columnWidth = (effectiveWidth - spacing * (columnCount - 1)) / columnCount;
+            float titleScale = widestTitle > 0 && columnWidth < widestTitle + title_gap ? Math.Max(0.05f, columnWidth / (widestTitle + title_gap)) : 1;
             float xPosition = horizontal_margin;
 
             for (int i = 0; i < columnCount; i++)
             {
-                float columnWidth = columnWidthRatio * effectiveWidth;
-                float spacingWidth = horizontal_spacing_ratio * effectiveWidth;
-
                 int titleIndex = i * 2;
                 int graphIndex = i * 2 + 1;
 
@@ -112,6 +134,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
                 {
                     titleText.X = xPosition + columnWidth / 2;
                     titleText.Y = 0;
+                    titleText.Scale = new osuTK.Vector2(titleScale);
                 }
 
                 // 更新图表位置和尺寸
@@ -123,7 +146,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
                     graph.Y = top_margin;
                 }
 
-                xPosition += columnWidth + spacingWidth;
+                xPosition += columnWidth + spacing;
             }
         }
     }
