@@ -27,7 +27,6 @@ using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Ranking;
-using osuTK;
 using Realms;
 
 namespace osu.Game.Tests.Visual.RankingV2
@@ -140,11 +139,24 @@ namespace osu.Game.Tests.Visual.RankingV2
                 ezResults.SelectedEzPage.Value == 0
                 && ((IResultsScreenV2)ezResults).ActiveExtendedView.Value == null);
             AddAssert("v1 footer buttons restored", () =>
-                ScreenFooter.ChildrenOfType<ReplayDownloadButton>().Any()
+                !ScreenFooter.ChildrenOfType<ReplayDownloadButton>().Any()
                 && !ScreenFooter.ChildrenOfType<ResultsScreenFooterButton>().Any());
+            AddUntilStep("watch replay button moved to the right side", () =>
+            {
+                var watch = ScreenFooter.ChildrenOfType<ShearedButtonWithIcon>()
+                                        .FirstOrDefault(button => button.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
+                if (watch?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
+                    return false;
+
+                var footerQuad = ScreenFooter.ScreenSpaceDrawQuad.AABBFloat;
+                var watchQuad = watch.ScreenSpaceDrawQuad.AABBFloat;
+                return watchQuad.Centre.X > footerQuad.Centre.X
+                       && watchQuad.Right <= footerQuad.Right + 0.5f;
+            });
             AddAssert("ez footer buttons stay aligned on screen", () =>
             {
-                var left = ScreenFooter.ChildrenOfType<ReplayDownloadButton>().FirstOrDefault();
+                var left = ScreenFooter.ChildrenOfType<ShearedButtonWithIcon>()
+                                       .FirstOrDefault(button => button.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
                 if (left?.IsLoaded != true || !ScreenFooter.BackButton.IsLoaded)
                     return false;
 
@@ -179,6 +191,36 @@ namespace osu.Game.Tests.Visual.RankingV2
                        && dim.DrawHeight + 1f >= ezResults.DrawHeight + ScreenFooter.HEIGHT
                        && dim.ScreenSpaceDrawQuad.AABBFloat.Bottom + 1f >= ScreenFooter.ScreenSpaceDrawQuad.AABBFloat.Bottom;
             });
+        }
+
+        [Test]
+        public void TestEzV2PlayAgainMovesToRightSide()
+        {
+            EzSoloResultsScreenV2 ezResults = null!;
+
+            AddStep("load Ez V2 results with retry", () => LoadScreen(ezResults = new EzSoloResultsScreenV2(createTestScore())
+            {
+                CanRetry = true,
+                AllowWatchingReplay = true,
+                IsLocalPlay = true,
+            }));
+            AddUntilStep("watch replay and play again on the right", () =>
+            {
+                var watch = ScreenFooter.ChildrenOfType<ShearedButtonWithIcon>()
+                                        .FirstOrDefault(button => button.Text == ResultsScreenStrings.WatchReplayFooterButtonText);
+                var again = ScreenFooter.ChildrenOfType<ShearedButtonWithIcon>()
+                                        .FirstOrDefault(button => button.Text == ResultsScreenStrings.PlayAgainFooterButtonText);
+                if (watch?.IsLoaded != true || again?.IsLoaded != true)
+                    return false;
+
+                var footerQuad = ScreenFooter.ScreenSpaceDrawQuad.AABBFloat;
+                var watchQuad = watch.ScreenSpaceDrawQuad.AABBFloat;
+                var againQuad = again.ScreenSpaceDrawQuad.AABBFloat;
+                return watchQuad.Centre.X > footerQuad.Centre.X
+                       && againQuad.Centre.X > watchQuad.Centre.X
+                       && againQuad.Right <= footerQuad.Right + 0.5f;
+            });
+            AddAssert("no left retry button remains", () => !ScreenFooter.ChildrenOfType<RetryButton>().Any());
         }
 
         [Test]
@@ -253,7 +295,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 var footerQuad = ScreenFooter.ScreenSpaceDrawQuad.AABBFloat;
 
                 return Precision.AlmostEquals(button.DrawHeight, ScreenFooter.HEIGHT)
-                       && button.Shear == Vector2.Zero
+                       && button.Shear == OsuGame.SHEAR
                        && Math.Abs(watchQuad.Top - backQuad.Top) <= tolerance
                        && Math.Abs(watchQuad.Bottom - backQuad.Bottom) <= tolerance
                        && Math.Abs(watchQuad.Height - backQuad.Height) <= tolerance

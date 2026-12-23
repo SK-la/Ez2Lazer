@@ -20,7 +20,6 @@ using osu.Game.EzOsuGame.Statistics;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
-using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
@@ -51,9 +50,6 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         private EzHudSkinnableContainer? upstreamResultsContainer;
         private ResultsEnvironmentControls? environmentControls;
         private Box backgroundDim = null!;
-
-        [Resolved]
-        private Player? player { get; set; }
 
         [Resolved(canBeNull: true)]
         private EzLayoutLayer? layoutLayer { get; set; }
@@ -150,7 +146,7 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         }
 
         public override ScreenFooterContent CreateFooterContent()
-            => ScreenFooterContent.Argon(leftButtons: createFooterButtons);
+            => ScreenFooterContent.Argon(leftButtons: createFooterButtons, rightButtons: CreateRightButtons);
 
         public override bool OnBackButton()
         {
@@ -232,17 +228,6 @@ namespace osu.Game.EzOsuGame.Screens.Ranking
         {
             var buttons = new List<ScreenFooterButton>();
             var score = scoreInfo as ScoreInfo;
-
-            if (AllowWatchingReplay && score != null)
-            {
-                buttons.Add(new ReplayDownloadButton(score)
-                {
-                    Score = { Value = score },
-                });
-            }
-
-            if (player != null && CanRetry)
-                buttons.Add(new RetryButton());
 
             EzQuickRotationResults.TryAddContinueButton(buttons, this);
 

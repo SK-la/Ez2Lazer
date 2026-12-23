@@ -37,7 +37,6 @@ using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.RankingV2.Extended;
 using osu.Game.Skinning;
-using osuTK;
 
 namespace osu.Game.Screens.RankingV2
 {
@@ -397,7 +396,7 @@ namespace osu.Game.Screens.RankingV2
         {
             return ScreenFooterContent.Argon(
                 leftButtons: () => CreateLeftButtons(colours),
-                rightButtons: createRightButtons);
+                rightButtons: CreateRightButtons);
         }
 
         public static IEnumerable<ScreenFooterButton> CreateLeftButtons(OsuColour colours)
@@ -429,7 +428,8 @@ namespace osu.Game.Screens.RankingV2
             return [];
         }
 
-        private IEnumerable<ShearedButton> createRightButtons()
+        // protected：EzSoloResultsScreenV2 直接复用上游右侧的观看回放与再玩一次。
+        protected IEnumerable<ShearedButton> CreateRightButtons()
         {
             // button widths mostly arbitrary, but chosen to ensure no overflows at 4:3 aspect ratio
             if (AllowWatchingReplay)
@@ -437,7 +437,7 @@ namespace osu.Game.Screens.RankingV2
 
             if (CanRetry)
             {
-                yield return new ShearedButtonWithIcon
+                yield return new FooterButtonPlayAgain
                 {
                     Width = 150,
                     Text = ResultsScreenStrings.PlayAgainFooterButtonText,
@@ -446,6 +446,14 @@ namespace osu.Game.Screens.RankingV2
                     DarkerColour = colours.BlueDarker,
                     LighterColour = colours.Blue,
                 };
+            }
+        }
+
+        private partial class FooterButtonPlayAgain : ShearedButtonWithIcon
+        {
+            public FooterButtonPlayAgain()
+            {
+                ApplyCornerRadius(EzUIStyleV1.CORNER_RADIUS_FOOTER);
             }
         }
 
@@ -462,7 +470,6 @@ namespace osu.Game.Screens.RankingV2
                 Height = ScreenFooter.HEIGHT;
                 Text = ResultsScreenStrings.WatchReplayFooterButtonText;
                 Icon = OsuIcon.Reel;
-                Shear = Vector2.Zero;
                 ApplyCornerRadius(EzUIStyleV1.CORNER_RADIUS_FOOTER);
             }
 
