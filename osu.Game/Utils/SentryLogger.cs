@@ -265,6 +265,9 @@ namespace osu.Game.Utils
             if (IsLocalUserConnectivityException(exception))
                 return false;
 
+            if (IsExpectedEnvironmentalException(exception))
+                return false;
+
             switch (exception)
             {
                 case IOException ioe:
@@ -323,6 +326,35 @@ namespace osu.Game.Utils
                 case WebSocketException:
                 case SocketException:
                     return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="exception"/> is caused by the user's environment or an external service
+        /// (server-side HTTP errors, GPU/memory exhaustion, a data-migration stall, or a Realm file held by another process)
+        /// rather than by an Ez2Lazer bug, and should therefore not be reported to Sentry.
+        /// </summary>
+        internal static bool IsExpectedEnvironmentalException(Exception exception)
+        {
+            // Task failures are logged as the wrapping AggregateException.
+            if (exception is AggregateException aggregate)
+            {
+                var innerExceptions = aggregate.Flatten().InnerExceptions;
+                return innerExceptions.Count > 0 && innerExceptions.All(IsExpectedEnvironmentalException);
+            }
+
+            switch (exception)
+            {
+                case WebException we:
+                    // HTTP 502/500 responses come from the server, not from the client.
+                    if (string.Equals(we.Message, nameof(HttpStatusCode.BadGateway), StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(we.Message, nameof(HttpStatusCode.InternalServerError), StringComparison.OrdinalIgnoreCase))
+                        return true;
+
+                    return we.Response is HttpWebResponse response
+                           && response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.InternalServerError;
             }
 
             return false;
