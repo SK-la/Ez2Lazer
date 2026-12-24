@@ -17,6 +17,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.IO;
 using osu.Game.Skinning;
+using osuTK.Graphics;
 
 namespace osu.Game.Tests.Skins
 {
@@ -127,6 +128,46 @@ namespace osu.Game.Tests.Skins
 
             Assert.That(script.Stage, Is.EqualTo("31 EPOLIS"));
             Assert.That(script.LastChangedProperty, Is.EqualTo(nameof(StubConfigSkin.Stage)));
+        }
+
+        [Test]
+        public void TestOptionsDirectoryBlocksTraversalAndInvalidPattern()
+        {
+            string skinDir = Path.Combine(tempRoot, "skin");
+            Directory.CreateDirectory(skinDir);
+            Directory.CreateDirectory(Path.Combine(tempRoot, "outside"));
+            string scriptPath = Path.Combine(skinDir, "IidxSkin.csx");
+            File.WriteAllText(scriptPath, "// dummy");
+
+            var prop = typeof(StubConfigSkin).GetProperty(nameof(StubConfigSkin.Stage))!;
+
+            var traversalMeta = ConfigMetadata.FromProperty(prop, new SkinConfigAttribute("Escape") { OptionsDirectory = ".." }, scriptPath: scriptPath);
+            Assert.That(traversalMeta.Options, Is.Empty);
+
+            var rootedMeta = ConfigMetadata.FromProperty(prop, new SkinConfigAttribute("Rooted") { OptionsDirectory = tempRoot }, scriptPath: scriptPath);
+            Assert.That(rootedMeta.Options, Is.Empty);
+
+            var invalidPatternMeta = ConfigMetadata.FromProperty(prop, new SkinConfigAttribute("BadPattern") { OptionsDirectory = ".", OptionsPattern = "../../*.png" }, scriptPath: scriptPath);
+            Assert.That(invalidPatternMeta.Options, Is.Empty);
+        }
+
+        [Test]
+        public void TestColorPickerHonoursStringCurrentValue()
+        {
+            var metadata = new ConfigMetadata
+            {
+                PropertyName = "Accent",
+                DisplayName = "Accent",
+                PropertyType = typeof(Color4),
+                DefaultValue = "#FFFFFFFF",
+                CurrentValue = "#112233FF",
+            };
+
+            var control = (FillFlowContainer)ConfigControlFactory.CreateControl(metadata, _ => { });
+            var picker = control.Children.OfType<Container>().Last();
+            var hexText = picker.Children.OfType<OsuSpriteText>().Single();
+
+            Assert.That(hexText.Text.ToString(), Is.EqualTo("#112233FF"));
         }
 
         public enum StubThickness

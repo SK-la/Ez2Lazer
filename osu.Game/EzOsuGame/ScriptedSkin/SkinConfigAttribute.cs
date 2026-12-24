@@ -40,11 +40,6 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         public object? DefaultValue { get; set; }
 
         /// <summary>
-        /// 脚本实例上的当前值（未提供实例时回退为 <see cref="DefaultValue"/>）。
-        /// </summary>
-        public object? CurrentValue { get; set; }
-
-        /// <summary>
         /// 最小值（仅适用于数值类型）。
         /// </summary>
         public object? Min { get; set; }
@@ -231,14 +226,22 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
             if (string.IsNullOrEmpty(scriptDir))
                 return Array.Empty<string>();
 
-            string normalized = relativeDirectory.Trim().Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-            string targetDir = Path.Combine(scriptDir, normalized);
-
-            if (!Directory.Exists(targetDir))
-                return Array.Empty<string>();
-
             try
             {
+                string normalized = relativeDirectory.Trim().Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                string fullScriptDir = Path.GetFullPath(scriptDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string targetDir = Path.GetFullPath(Path.Combine(fullScriptDir, normalized)).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+                var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+
+                bool insideScriptDir = string.Equals(targetDir, fullScriptDir, comparison)
+                                       || targetDir.StartsWith(fullScriptDir + Path.DirectorySeparatorChar, comparison);
+
+                if (!insideScriptDir || !Directory.Exists(targetDir))
+                    return Array.Empty<string>();
+
                 if (string.IsNullOrWhiteSpace(pattern))
                 {
                     return Directory.GetDirectories(targetDir)
@@ -263,6 +266,14 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 return Array.Empty<string>();
             }
             catch (UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+            catch (ArgumentException)
+            {
+                return Array.Empty<string>();
+            }
+            catch (NotSupportedException)
             {
                 return Array.Empty<string>();
             }

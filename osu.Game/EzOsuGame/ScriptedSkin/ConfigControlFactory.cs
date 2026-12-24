@@ -218,7 +218,9 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         {
             // 简化的颜色选择器（实际项目中可能需要更复杂的实现）
             string hexValue = metadata.CurrentValue is Color4 curColor ? ((Colour4)curColor).ToHex()
-                : metadata.DefaultValue as string ?? "#FFFFFFFF";
+                : metadata.CurrentValue as string
+                ?? metadata.DefaultValue as string
+                ?? "#FFFFFFFF";
 
             try
             {
