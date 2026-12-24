@@ -349,6 +349,11 @@ namespace osu.Game.Utils
 
             switch (exception)
             {
+                case TimeoutException te:
+                    // OsuGameBase.MigrateUserData gives up if the update thread does not block Realm operations within 30 seconds,
+                    // which happens when the machine is too busy rather than because of a code fault. MigrationRunScreen logs it wrapped in an AggregateException.
+                    return te.Message == "Attempting to block for migration took too long.";
+
                 case WebException we:
                     // HTTP 502/500 responses come from the server, not from the client.
                     if (string.Equals(we.Message, nameof(HttpStatusCode.BadGateway), StringComparison.OrdinalIgnoreCase)

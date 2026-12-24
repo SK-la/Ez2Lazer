@@ -70,6 +70,22 @@ namespace osu.Game.Tests.Utils
             return (Exception)ctor.Invoke(new object?[] { result, null, null });
         }
 
+
+        [Test]
+        public void TestMigrationBlockTimeoutIsEnvironmental()
+        {
+            var timeout = new TimeoutException("Attempting to block for migration took too long.");
+
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(timeout), Is.True);
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(new AggregateException(timeout)), Is.True);
+        }
+
+        [Test]
+        public void TestOtherTimeoutIsNotEnvironmental()
+        {
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(new TimeoutException("Something else took too long.")), Is.False);
+        }
+
         [Test]
         public void TestUnrelatedExceptionIsNotEnvironmental()
         {
