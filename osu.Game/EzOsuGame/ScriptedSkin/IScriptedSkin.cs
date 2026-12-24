@@ -92,4 +92,20 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         /// </summary>
         bool Protected { get; }
     }
+
+    /// <summary>
+    /// 可选的脚本皮肤配置变更感知接口。
+    /// </summary>
+    /// <remarks>
+    /// 实现此接口的脚本可在编辑器修改任意 [SkinConfig] 属性后收到即时通知，以自行保存配置并刷新内部缓存。
+    /// </remarks>
+    public interface IScriptedSkinConfigAware
+    {
+        /// <summary>
+        /// 当某个带 [SkinConfig] 标记的属性值更新后触发。
+        /// </summary>
+        /// <param name="propertyName">变更的属性名。</param>
+        /// <param name="newValue">新属性值。</param>
+        void OnConfigChanged(string propertyName, object? newValue);
+    }
 }

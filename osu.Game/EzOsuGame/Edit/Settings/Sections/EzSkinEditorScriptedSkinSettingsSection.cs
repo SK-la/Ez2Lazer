@@ -42,8 +42,9 @@ namespace osu.Game.EzOsuGame.Edit.Settings.Sections
             }
 
             Alpha = 1;
-            Child = new ScriptedSkinConfigEditor();
-            ((ScriptedSkinConfigEditor)Child).SetSkin(wrapper.GetScriptedSkin());
+            var editor = new ScriptedSkinConfigEditor();
+            Child = editor;
+            editor.SetSkin(wrapper.GetScriptedSkin(), wrapper.ScriptPath);
         }
     }
 }

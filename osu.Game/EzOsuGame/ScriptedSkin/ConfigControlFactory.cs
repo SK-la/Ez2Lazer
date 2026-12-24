@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -37,12 +39,14 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
             // 标题和描述
             container.Add(createHeader(metadata));
 
-            // 根据类型创建控件
+            // 根据类型与元数据创建控件
             Drawable control = metadata.PropertyType switch
             {
                 Type t when t == typeof(float) => createFloatSlider(metadata, onValueChanged),
                 Type t when t == typeof(int) => createIntSlider(metadata, onValueChanged),
                 Type t when t == typeof(bool) => createCheckbox(metadata, onValueChanged),
+                Type t when t.IsEnum => createEnumDropdown(metadata, onValueChanged),
+                Type t when t == typeof(string) && metadata.Options != null => createStringDropdown(metadata, onValueChanged),
                 Type t when t == typeof(string) => createTextBox(metadata, onValueChanged),
                 Type t when t == typeof(Color4) => createColorPicker(metadata, onValueChanged),
                 _ => createUnsupportedControl(metadata)
@@ -59,22 +63,13 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Children = new Drawable[]
+                Child = new SpriteTextWithTooltip
                 {
-                    new OsuSpriteText
-                    {
-                        Text = metadata.DisplayName,
-                        Font = OsuFont.Default.With(size: 14, weight: FontWeight.Bold),
-                        Colour = Color4.White,
-                    },
-                    new OsuSpriteText
-                    {
-                        Text = metadata.Description ?? string.Empty,
-                        Font = OsuFont.Default.With(size: 11),
-                        Colour = Color4.Gray,
-                        Y = 18,
-                    }
-                }
+                    Text = metadata.DisplayName,
+                    Font = OsuFont.Default.With(size: 14, weight: FontWeight.Bold),
+                    Colour = Color4.White,
+                    TooltipText = metadata.Description ?? string.Empty,
+                },
             };
         }
 
@@ -82,9 +77,11 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         {
             float min = metadata.Min is float fmin ? fmin : 0f;
             float max = metadata.Max is float fmax ? fmax : 1f;
-            float value = metadata.DefaultValue is float fval ? fval : (min + max) / 2;
+            float value = metadata.CurrentValue is float cur ? cur
+                : metadata.DefaultValue is float def ? def
+                : (min + max) / 2;
 
-            var bindable = new BindableFloat(value) { MinValue = min, MaxValue = max };
+            var bindable = new BindableFloat(Math.Clamp(value, min, max)) { MinValue = min, MaxValue = max };
             bindable.ValueChanged += e => onValueChanged(e.NewValue);
 
             return new RoundedSliderBar<float>
@@ -98,9 +95,11 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         {
             int min = metadata.Min is int imin ? imin : 0;
             int max = metadata.Max is int imax ? imax : 100;
-            int value = metadata.DefaultValue is int ival ? ival : (min + max) / 2;
+            int value = metadata.CurrentValue is int cur ? cur
+                : metadata.DefaultValue is int def ? def
+                : (min + max) / 2;
 
-            var bindable = new BindableInt(value) { MinValue = min, MaxValue = max };
+            var bindable = new BindableInt(Math.Clamp(value, min, max)) { MinValue = min, MaxValue = max };
             bindable.ValueChanged += e => onValueChanged(e.NewValue);
 
             return new RoundedSliderBar<int>
@@ -112,7 +111,8 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
         private static OsuCheckbox createCheckbox(ConfigMetadata metadata, Action<object?> onValueChanged)
         {
-            bool value = metadata.DefaultValue is bool bval && bval;
+            bool value = metadata.CurrentValue is bool cur ? cur
+                : metadata.DefaultValue is bool def && def;
 
             var bindable = new BindableBool(value);
             bindable.ValueChanged += e => onValueChanged(e.NewValue);
@@ -124,9 +124,79 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
             };
         }
 
+        private static OsuDropdown<string> createStringDropdown(ConfigMetadata metadata, Action<object?> onValueChanged)
+        {
+            string initial = metadata.CurrentValue as string
+                             ?? metadata.DefaultValue as string
+                             ?? string.Empty;
+
+            var items = buildDropdownItems(metadata.Options, ref initial);
+            var bindable = new Bindable<string>(initial);
+            bindable.ValueChanged += e => onValueChanged(e.NewValue);
+
+            return new OsuDropdown<string>
+            {
+                RelativeSizeAxes = Axes.X,
+                Items = items,
+                Current = bindable,
+            };
+        }
+
+        private static OsuDropdown<string> createEnumDropdown(ConfigMetadata metadata, Action<object?> onValueChanged)
+        {
+            string initial = metadata.CurrentValue?.ToString()
+                             ?? metadata.DefaultValue?.ToString()
+                             ?? string.Empty;
+
+            var items = buildDropdownItems(metadata.Options ?? Enum.GetNames(metadata.PropertyType), ref initial);
+            var bindable = new Bindable<string>(initial);
+            bindable.ValueChanged += e =>
+            {
+                if (Enum.TryParse(metadata.PropertyType, e.NewValue, ignoreCase: true, out object? parsed))
+                    onValueChanged(parsed);
+            };
+
+            return new OsuDropdown<string>
+            {
+                RelativeSizeAxes = Axes.X,
+                Items = items,
+                Current = bindable,
+            };
+        }
+
+        private static List<string> buildDropdownItems(IReadOnlyList<string>? sourceOptions, ref string currentValue)
+        {
+            string target = currentValue;
+            var items = sourceOptions != null
+                ? sourceOptions.Where(o => o != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+
+            int existing = items.FindIndex(i => string.Equals(i, target, StringComparison.OrdinalIgnoreCase));
+
+            if (existing >= 0)
+            {
+                currentValue = items[existing];
+                return items;
+            }
+
+            if (!string.IsNullOrEmpty(currentValue))
+            {
+                items.Insert(0, currentValue);
+                return items;
+            }
+
+            if (items.Count == 0)
+                items.Add(string.Empty);
+
+            currentValue = items[0];
+            return items;
+        }
+
         private static OsuTextBox createTextBox(ConfigMetadata metadata, Action<object?> onValueChanged)
         {
-            string value = metadata.DefaultValue as string ?? string.Empty;
+            string value = metadata.CurrentValue as string
+                           ?? metadata.DefaultValue as string
+                           ?? string.Empty;
 
             var textbox = new OsuTextBox
             {
@@ -147,7 +217,10 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         private static Container createColorPicker(ConfigMetadata metadata, Action<object?> onValueChanged)
         {
             // 简化的颜色选择器（实际项目中可能需要更复杂的实现）
-            string hexValue = metadata.DefaultValue as string ?? "#FFFFFFFF";
+            string hexValue = metadata.CurrentValue is Color4 curColor ? ((Colour4)curColor).ToHex()
+                : metadata.CurrentValue as string
+                ?? metadata.DefaultValue as string
+                ?? "#FFFFFFFF";
 
             try
             {
