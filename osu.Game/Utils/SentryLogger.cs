@@ -354,6 +354,11 @@ namespace osu.Game.Utils
                     // which happens when the machine is too busy rather than because of a code fault. MigrationRunScreen logs it wrapped in an AggregateException.
                     return te.Message == "Attempting to block for migration took too long.";
 
+                case Realms.Exceptions.RealmException re:
+                    // Win32 error 1224 (ERROR_USER_MAPPED_FILE): another process, such as antivirus or a backup tool, has the Realm file mapped.
+                    return re.Message.Contains("SetFileInformationByHandle() failed", StringComparison.Ordinal)
+                           && re.Message.Contains("(1224)", StringComparison.Ordinal);
+
                 case WebException we:
                     // HTTP 502/500 responses come from the server, not from the client.
                     if (string.Equals(we.Message, nameof(HttpStatusCode.BadGateway), StringComparison.OrdinalIgnoreCase)

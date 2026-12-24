@@ -2,10 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Reflection;
 using System.Net;
+using System.Reflection;
 using NUnit.Framework;
 using osu.Game.Utils;
+using Realms.Exceptions;
 
 namespace osu.Game.Tests.Utils
 {
@@ -67,9 +68,8 @@ namespace osu.Game.Tests.Utils
 
             object result = Activator.CreateInstance(resultType, (int)hresult)!;
             var ctor = exceptionType.GetConstructor(new[] { resultType, typeof(string), typeof(Exception) })!;
-            return (Exception)ctor.Invoke(new object?[] { result, null, null });
+            return (Exception)ctor.Invoke(new[] { result, null, null });
         }
-
 
         [Test]
         public void TestMigrationBlockTimeoutIsEnvironmental()
@@ -84,6 +84,17 @@ namespace osu.Game.Tests.Utils
         public void TestOtherTimeoutIsNotEnvironmental()
         {
             Assert.That(SentryLogger.IsExpectedEnvironmentalException(new TimeoutException("Something else took too long.")), Is.False);
+        }
+
+        [TestCase("SetFileInformationByHandle() failed: unknown error (1224)", true)]
+        [TestCase("SetFileInformationByHandle() failed: unknown error (5)", false)]
+        [TestCase("Unrecoverable error (1224)", false)]
+        public void TestRealmExceptionOnlyEnvironmentalWhenFileMappedByAnotherProcess(string message, bool expected)
+        {
+            var ctor = typeof(RealmException).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, new[] { typeof(string) })!;
+            var exception = (Exception)ctor.Invoke(new object[] { message });
+
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(exception), Is.EqualTo(expected));
         }
 
         [Test]
