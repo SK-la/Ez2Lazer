@@ -25,7 +25,6 @@ Parity：`TestSceneReplaySessionParity`、`ManiaCrossSourceInvariantTest`、`Man
 flowchart TB
   Round[ManiaJudgementRound 开局冻结]
   Col[Column.OnPressed]
-  PT[pressTimes 有界]
   MLC[ManiaLaneController]
   MLPS[ManiaLanePressSelector]
   Ez{UsesEzJudgement?}
@@ -34,7 +33,6 @@ flowchart TB
   Lazer["Lazer: HitWindows inline"]
   SP[ScoreProcessor]
   Round --> Ez
-  Col --> PT
   Col --> MLC --> MLPS --> Ez
   Ez -->|Ez| Kernel --> Map --> SP
   Ez -->|Lazer Classic| Lazer --> SP
@@ -49,7 +47,7 @@ flowchart TB
 | L3 | 输入、ApplyResult、视觉、LN 持有 | `Column` / Drawable |
 
 按键：`Column` → `SelectPressEntry` → Note/Hold → Ez 走 Kernel；Lazer 走 Drawable inline。  
-被动 Miss：`ProcessAutoMiss` → `UpdateResult(false)`。
+被动 Miss：`ProcessAutoMiss` → `UpdateResult(false)`；判定时刻取判定窗到期点，offset 即到期时的迟到量。
 
 ---
 
@@ -63,7 +61,7 @@ flowchart TB
 | Lazer inline ↔ `Lazer*Replica` | **双份数学** | **P0** |
 | AutoMiss 时机 | 驱动镜像 | P1 |
 | LN ActiveHold | 驱动镜像 | P1 |
-| pressTimes ↔ replay 边沿 miss offset | 公式应对齐 | P2 |
+| 被动 Miss 时刻 / offset | **共用**到期点（`GetSessionAutoMissDeadline`） | 低 |
 | MLC 状态 ↔ `LaneTargetState` | 刻意分离 | P2 |
 
 Ez：「等级怎么判」已单源。痛点在 Lazer 数学双轨 + AutoMiss/LN 驱动。

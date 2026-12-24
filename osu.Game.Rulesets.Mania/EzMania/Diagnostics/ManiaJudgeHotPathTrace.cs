@@ -17,7 +17,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
         private static long drawableOnPressedCalls;
         private static long columnOnPressedCalls;
         private static long autoMissSkipped;
-        private static long missStoredOffsetResolves;
 
         // 「一个实例一个 JudgeMode」的缺陷信号：故意不受 EzJudgmentDiagnostics.Enabled 控制，
         // 否则诊断开关关掉时缺陷会被静默吞掉。
@@ -26,7 +25,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
         private static long simulationBeatmapFallbacks;
 
         private static long pressTimesSnapshotAllocations;
-        private static long maxObservedPressTimesCount;
 #if DEBUG
         private static long holdUpdateCalls;
         private static long holdTickScanVisits;
@@ -56,8 +54,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
 
         public static long AutoMissSkipped => Interlocked.Read(ref autoMissSkipped);
 
-        public static long MissStoredOffsetResolves => Interlocked.Read(ref missStoredOffsetResolves);
-
         /// <summary><c>ManiaBeatmapBinding</c> 观察到的「同一实例被绑到不同 JudgeMode」次数。</summary>
         public static long BeatmapRebindConflicts => Interlocked.Read(ref beatmapRebindConflicts);
 
@@ -68,8 +64,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
         public static long SimulationBeatmapFallbacks => Interlocked.Read(ref simulationBeatmapFallbacks);
 
         public static long PressTimesSnapshotAllocations => Interlocked.Read(ref pressTimesSnapshotAllocations);
-
-        public static long MaxObservedPressTimesCount => Interlocked.Read(ref maxObservedPressTimesCount);
 
 #if DEBUG
         /// <summary>存活 <see cref="Objects.Drawables.DrawableHoldNote"/> 的 Update 次数（= 帧数 × 存活 LN 数）。</summary>
@@ -190,35 +184,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
                 Interlocked.Increment(ref autoMissSkipped);
         }
 
-        public static void RecordMissStoredOffsetResolve()
-        {
-            if (Enabled)
-                Interlocked.Increment(ref missStoredOffsetResolves);
-        }
-
         public static void RecordBeatmapRebindConflict() => Interlocked.Increment(ref beatmapRebindConflicts);
 
         public static void RecordJudgementResultDowngrade() => Interlocked.Increment(ref judgementResultDowngrades);
 
         public static void RecordSimulationBeatmapFallback() => Interlocked.Increment(ref simulationBeatmapFallbacks);
-
-        public static void RecordPressTimesCount(int count) => updateMaxObservedPressTimesCount(count);
-
-        private static void updateMaxObservedPressTimesCount(int count)
-        {
-            if (!Enabled)
-                return;
-
-            long current;
-
-            do
-            {
-                current = Interlocked.Read(ref maxObservedPressTimesCount);
-                if (count <= current)
-                    return;
-            }
-            while (Interlocked.CompareExchange(ref maxObservedPressTimesCount, count, current) != current);
-        }
 
 #if DEBUG
         private static void updateMaxObservedHoldTickScanVisits(int count) => updateMaxObserved(ref maxObservedHoldTickScanVisits, count);
@@ -245,12 +215,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
             Interlocked.Exchange(ref drawableOnPressedCalls, 0);
             Interlocked.Exchange(ref columnOnPressedCalls, 0);
             Interlocked.Exchange(ref autoMissSkipped, 0);
-            Interlocked.Exchange(ref missStoredOffsetResolves, 0);
             Interlocked.Exchange(ref beatmapRebindConflicts, 0);
             Interlocked.Exchange(ref judgementResultDowngrades, 0);
             Interlocked.Exchange(ref simulationBeatmapFallbacks, 0);
             Interlocked.Exchange(ref pressTimesSnapshotAllocations, 0);
-            Interlocked.Exchange(ref maxObservedPressTimesCount, 0);
 #if DEBUG
             Interlocked.Exchange(ref holdUpdateCalls, 0);
             Interlocked.Exchange(ref holdTickScanVisits, 0);
@@ -269,7 +237,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Diagnostics
         public static string FormatSummary()
             => $"IsHittable={IsHittableCalls} CheckForResult={CheckForResultCalls} O2Bpm={O2BpmLookups} "
                + $"ColPress={ColumnOnPressedCalls} DPress={DrawableOnPressedCalls} AutoMissSkip={AutoMissSkipped} "
-               + $"MissOffset={MissStoredOffsetResolves} PressSnapAlloc={PressTimesSnapshotAllocations} PressTimesMax={MaxObservedPressTimesCount} "
+               + $"PressSnapAlloc={PressTimesSnapshotAllocations} "
                + $"BindConflict={BeatmapRebindConflicts} ResultDowngrade={JudgementResultDowngrades} SimFallback={SimulationBeatmapFallbacks}"
 #if DEBUG
                + $" HoldUpdate={HoldUpdateCalls} HoldTickScanVisits={HoldTickScanVisits} HoldTickUpdates={HoldTickUpdates} HoldTickScanMax={MaxObservedHoldTickScanVisits} "
