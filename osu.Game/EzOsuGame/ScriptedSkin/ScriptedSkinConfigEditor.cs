@@ -9,7 +9,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osuTK;
 using osuTK.Graphics;
@@ -22,6 +21,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
     public partial class ScriptedSkinConfigEditor : Container
     {
         private IScriptedSkin? scriptedSkin;
+        private string? scriptPath;
         private FillFlowContainer? configControlsContainer;
         private readonly Dictionary<string, object?> pendingChanges = new Dictionary<string, object?>();
 
@@ -37,9 +37,15 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         /// <summary>
         /// 设置要编辑的脚本皮肤实例。
         /// </summary>
-        public void SetSkin(IScriptedSkin skin)
+        public void SetSkin(IScriptedSkin skin) => SetSkin(skin, scriptPath: null);
+
+        /// <summary>
+        /// 设置要编辑的脚本皮肤实例及脚本路径（用于目录选项扫描）。
+        /// </summary>
+        public void SetSkin(IScriptedSkin skin, string? scriptPath)
         {
             scriptedSkin = skin;
+            this.scriptPath = scriptPath;
             BuildConfigUI();
         }
 
@@ -65,20 +71,14 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 return;
             }
 
-            // 创建滚动容器
-            var scrollContainer = new OsuScrollContainer
-            {
-                RelativeSizeAxes = Axes.X,
-                Height = 400, // 固定高度，超出部分滚动
-            };
-
+            // 直接由外层侧栏 OsuScrollContainer 负责滚动，避免嵌套固定高度裁剪或抢滚轮。
             configControlsContainer = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 10),
-                Padding = new MarginPadding(10),
+                Spacing = new Vector2(0, 8),
+                Padding = new MarginPadding { Vertical = 4 },
             };
 
             // 为每个配置属性创建控件
@@ -88,7 +88,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 if (attribute == null)
                     continue;
 
-                var metadata = ConfigMetadata.FromProperty(property, attribute);
+                var metadata = ConfigMetadata.FromProperty(property, attribute, scriptedSkin, scriptPath);
                 var control = ConfigControlFactory.CreateControl(metadata, value =>
                 {
                     pendingChanges[metadata.PropertyName] = value;
@@ -98,12 +98,11 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 configControlsContainer.Add(control);
             }
 
-            scrollContainer.Child = configControlsContainer;
-            Add(scrollContainer);
+            Add(configControlsContainer);
         }
 
         /// <summary>
-        /// 应用待处理的更改到脚本皮肤。
+        /// 应用待处理的更改到脚本皮肤，并通知实现 <see cref="IScriptedSkinConfigAware"/> 的脚本。
         /// </summary>
         private void applyPendingChanges()
         {
@@ -111,6 +110,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 return;
 
             var type = scriptedSkin.GetType();
+            var applied = new List<(string PropertyName, object? Value)>();
 
             foreach (var kvp in pendingChanges)
             {
@@ -121,6 +121,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                     try
                     {
                         property.SetValue(scriptedSkin, kvp.Value);
+                        applied.Add((kvp.Key, kvp.Value));
                     }
                     catch (Exception ex)
                     {
@@ -133,6 +134,23 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
             // 清除已应用的更改
             pendingChanges.Clear();
+
+            if (applied.Count == 0 || scriptedSkin is not IScriptedSkinConfigAware aware)
+                return;
+
+            foreach (var change in applied)
+            {
+                try
+                {
+                    aware.OnConfigChanged(change.PropertyName, change.Value);
+                }
+                catch (Exception ex)
+                {
+                    Framework.Logging.Logger.Log($"Error in scripted skin OnConfigChanged('{change.PropertyName}'): {ex.Message}",
+                        Framework.Logging.LoggingTarget.Runtime,
+                        Framework.Logging.LogLevel.Error);
+                }
+            }
         }
 
         /// <summary>
