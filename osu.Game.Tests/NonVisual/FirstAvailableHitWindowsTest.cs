@@ -10,6 +10,7 @@ using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using osu.Framework.Audio;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
@@ -77,6 +78,18 @@ namespace osu.Game.Tests.NonVisual
             ClassicAssert.Null(testDrawableRuleset.FirstAvailableHitWindows);
         }
 
+        [Test]
+        public void TestDifficultyHitObjectWithUnsetParentHitWindows()
+        {
+            var parent = new TestHitObject(null);
+            var nested = new TestHitObject(new DefaultHitWindows());
+            parent.AddNested(nested);
+
+            var difficultyHitObject = new DifficultyHitObject(parent, parent, 1, new List<DifficultyHitObject>(), 0);
+
+            Assert.That(difficultyHitObject.HitWindowGreat, Is.GreaterThan(0));
+        }
+
         [SuppressMessage("ReSharper", "UnassignedGetOnlyAutoProperty")]
         private partial class TestDrawableRuleset : DrawableRuleset
         {
@@ -126,7 +139,7 @@ namespace osu.Game.Tests.NonVisual
             public TestHitObject(HitWindows hitWindows)
             {
                 HitWindows = hitWindows;
-                HitWindows.SetDifficulty(0.5f);
+                HitWindows?.SetDifficulty(0.5f);
             }
 
             public new void AddNested(HitObject nested) => base.AddNested(nested);
