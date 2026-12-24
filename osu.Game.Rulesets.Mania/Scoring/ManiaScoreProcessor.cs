@@ -289,6 +289,12 @@ namespace osu.Game.Rulesets.Mania.Scoring
             score.Rank = RankFromScore(AccuracyClassic.Value, ScoreResultCounts);
         }
 
+        /// <summary>
+        /// Calculates the score rank using the default accuracy cutoffs.
+        /// </summary>
+        public ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results)
+            => RankFromScore(accuracy, results, false);
+
         public override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results, bool useDefaultCutoffs = false)
         {
             ScoreRank rank = base.RankFromScore(accuracy, results, useDefaultCutoffs);
