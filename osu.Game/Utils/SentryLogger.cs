@@ -82,7 +82,7 @@ namespace osu.Game.Utils
                 options.IsEnvironmentUser = false;
                 options.IsGlobalModeEnabled = true;
                 options.CacheDirectoryPath = storage?.GetFullPath(string.Empty);
-                // The reported release needs to match version as reported to Sentry in .github/workflows/sentry-release.yml
+                // Keep the runtime release aligned with the ReleaseVersion used by the auto-release workflow.
                 options.Release = $"osu@{game.Version.Split('-').First()}";
             });
 
@@ -307,7 +307,17 @@ namespace osu.Game.Utils
 
                 case WebException we:
                     // more statuses may need to be blocked as we come across them.
-                    return we.Status == WebExceptionStatus.Timeout;
+                    if (we.Status == WebExceptionStatus.Timeout)
+                        return true;
+
+                    // Optional services can reject release checks without a response body. These are expected
+                    // client-side failures and should not become unobserved Sentry errors.
+                    if (string.Equals(we.Message, "Unauthorized", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(we.Message, "Forbidden", StringComparison.OrdinalIgnoreCase))
+                        return true;
+
+                    return we.Response is HttpWebResponse response
+                           && response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
 
                 case HttpRequestException:
                 case WebSocketException:
