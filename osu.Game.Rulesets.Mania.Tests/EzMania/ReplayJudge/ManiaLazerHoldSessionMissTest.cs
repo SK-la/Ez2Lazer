@@ -12,6 +12,7 @@ using osu.Game.Replays;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Replays;
+using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Replays;
@@ -346,11 +347,10 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
 
         /// <summary>
         /// 同列 jack：一按吃到前键（迟到），后键无第二次按下 → auto-miss。
-        /// stored TimeOffset 会回落到该次按键（看起来像「小 offset Miss」），但后键 StartTime 更大，
-        /// 不可能是 ForceMissEarlier（只钉更早物件）。OsrAudit Note@300446 即此形态。
+        /// 后键的偏移是它自己到期时的迟到量，与那次按键无关。OsrAudit Note@300446 即此形态。
         /// </summary>
         [Test]
-        public void TestJackPressHitsEarlierNoteLaterAutoMissesWithPressHistoryOffset()
+        public void TestJackPressHitsEarlierNoteLaterAutoMissesLate()
         {
             var hitObjects = new List<HitObject>
             {
@@ -373,8 +373,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
                 () => $"earlier jack note must be hit: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
             Assert.That(second.Result, Is.EqualTo(HitResult.Miss),
                 () => $"later jack note must auto-miss: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
-            Assert.That(second.TimeOffset, Is.EqualTo(1097 - 1161).Within(0.5),
-                () => $"auto-miss stored offset should track the earlier press: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
+            Assert.That(second.TimeOffset, Is.EqualTo(((ManiaHitWindows)second.HitObject.HitWindows).MissLateWindow).Within(0.5),
+                () => $"auto-miss offset should be its lateness: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
         }
 
         /// <summary>

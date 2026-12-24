@@ -153,7 +153,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                     {
                         // stable classic 单键的到点 Miss 早于 CanBeHit 失效，必须直接落判。
                         if (isStableClassicNotePastDeadline(entry.Drawable))
-                            entry.Drawable.EzApplyPassiveMissWithStoredOffset();
+                            entry.Drawable.EzApplyPassiveMiss();
                         else
                             entry.Drawable.EvaluateColumnAutoMiss();
                     }

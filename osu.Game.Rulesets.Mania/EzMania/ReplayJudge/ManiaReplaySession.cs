@@ -130,8 +130,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             {
                 // Zero frames: still need to generate all-miss HitEvents
                 // so that extended statistics can display.
-                var emptyPressTimes = new Dictionary<int, List<double>>();
-                applyForcedMisses(scoreProcessor, targets, emptyPressTimes, holdByHead, headByTail, simulationEnvironment.JudgeMode, gameplayRate, CancellationToken.None, recorder);
+                applyForcedMisses(scoreProcessor, targets, holdByHead, headByTail, simulationEnvironment.JudgeMode, gameplayRate, CancellationToken.None, recorder);
                 scoreProcessor.PopulateScore(score.ScoreInfo);
 
                 return (scoreProcessor, recordTimeline ? new EzScoreTimeline(Array.Empty<EzScoreTimelineSnapshot>()) : null);
@@ -160,7 +159,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 recorder,
                 cancellationToken);
 
-            applyForcedMisses(scoreProcessor, targets, inputData.PressTimesByColumn, holdByHead, headByTail, simulationEnvironment.JudgeMode, gameplayRate, cancellationToken, recorder);
+            applyForcedMisses(scoreProcessor, targets, holdByHead, headByTail, simulationEnvironment.JudgeMode, gameplayRate, cancellationToken, recorder);
 
             return (scoreProcessor, recorder?.Build());
         }
@@ -192,7 +191,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
         private static void applyForcedMisses(
             ScoreProcessor scoreProcessor,
             List<LaneTargetState> targets,
-            Dictionary<int, List<double>> pressTimesByColumn,
             Dictionary<HeadNote, HoldNote> holdByHead,
             Dictionary<TailNote, HeadNote> headByTail,
             EzEnumJudgeMode judgeMode,
@@ -200,24 +198,26 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             CancellationToken cancellationToken,
             ManiaReplayTimelineRecorder? recorder)
         {
-            foreach (var state in targets)
+            // 与局内被动 miss 一致：按各自的到期时刻依次落判，偏移即到期时的迟到量。
+            var pending = targets.Where(state => !state.Judged)
+                                 .Select(state => (State: state, Deadline: ManiaReplaySessionSimulator.GetSessionAutoMissDeadline(state.Target, judgeMode)))
+                                 .OrderBy(entry => entry.Deadline);
+
+            foreach (var (state, missEventTime) in pending)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-
-                if (state.Judged)
-                    continue;
 
                 state.Judged = true;
 
                 HitResult forcedResult = ManiaReplaySessionSimulator.ResolveForcedMissResult(state.Target, judgeMode);
                 state.Result = forcedResult;
 
-                double missEventTime = ManiaReplaySessionSimulator.ResolveMissEventTime(state.Target, pressTimesByColumn);
+                double storedOffset = ManiaReplaySessionSimulator.ComputeDrawableStoredTimeOffset(missEventTime, state.Target);
                 ManiaReplaySessionSimulator.ApplyFinalResult(
                     scoreProcessor,
                     state.Target,
                     forcedResult,
-                    ManiaReplaySessionSimulator.ResolveMissStoredOffset(state.Target, pressTimesByColumn),
+                    storedOffset,
                     missEventTime,
                     gameplayRate,
                     judgeMode,
@@ -228,13 +228,18 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 if (state.Target is TailNote tailNote && headByTail.TryGetValue(tailNote, out var linkedHead)
                                                       && holdByHead.TryGetValue(linkedHead, out var hold))
                 {
-                    double storedOffset = ManiaReplaySessionSimulator.ResolveMissStoredOffset(state.Target, pressTimesByColumn);
-
                     // 断连时刻已产出 Body ComboBreak 的（BodyJudged），对齐局内不重复补判。
                     if (hold.Body != null && !state.BodyJudged)
                     {
                         state.BodyJudged = true;
-                        ManiaReplaySessionSimulator.ApplyAuxiliaryResult(scoreProcessor, hold.Body, HitResult.ComboBreak, storedOffset, missEventTime, gameplayRate, recorder);
+                        ManiaReplaySessionSimulator.ApplyAuxiliaryResult(
+                            scoreProcessor,
+                            hold.Body,
+                            HitResult.ComboBreak,
+                            ManiaReplaySessionSimulator.ComputeDrawableStoredTimeOffset(missEventTime, hold.Body),
+                            missEventTime,
+                            gameplayRate,
+                            recorder);
                     }
 
                     ManiaReplaySessionSimulator.ApplyAuxiliaryResult(scoreProcessor, hold, HitResult.IgnoreMiss, storedOffset, missEventTime, gameplayRate, recorder);
