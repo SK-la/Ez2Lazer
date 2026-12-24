@@ -178,7 +178,12 @@ namespace osu.Game.Rulesets.Mania.Scoring
         // 构造体随后立刻用 ActiveJudgeMode 覆盖；不要让默认值再去回读全局配置。
         private readonly JudgeModeHelper helper = new JudgeModeHelper(EzEnumJudgeMode.Lazer);
 
-        public ManiaHitWindows(EzEnumJudgeMode? judgeModeOverride = null)
+        public ManiaHitWindows()
+            : this(null)
+        {
+        }
+
+        public ManiaHitWindows(EzEnumJudgeMode? judgeModeOverride)
         {
             ActiveJudgeMode = judgeModeOverride ?? GlobalConfigStore.EzConfig.Get<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode);
             helper.JudgeMode = ActiveJudgeMode;
