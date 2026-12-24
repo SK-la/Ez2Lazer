@@ -94,6 +94,12 @@ namespace osu.Game.EzOsuGame.Overlays
                     return;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                notification.State = ProgressNotificationState.Cancelled;
+                exportStorage.Delete(filename);
+                return;
+            }
             catch
             {
                 notification.State = ProgressNotificationState.Cancelled;
@@ -115,6 +121,8 @@ namespace osu.Game.EzOsuGame.Overlays
                                     IReadOnlyList<Mod> mods,
                                     CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var beatmapIds = visibleBeatmaps.Select(b => b.ID).ToHashSet();
 
             var beatmapSets = realm.Run(r => r.All<BeatmapInfo>()
