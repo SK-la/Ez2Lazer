@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -38,6 +39,19 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             useAlternates.BindValueChanged(_ => updateFont());
             weight.BindValueChanged(_ => updateFont(), true);
+        }
+
+        [Test]
+        public void TestLegacyFontApiRemainsAvailable()
+        {
+            Assert.That(typeof(OsuFont).GetProperty("Torus")?.GetValue(null), Is.EqualTo(OsuFont.UiDefault));
+            Assert.That(typeof(OsuFont).GetProperty("TorusAlternate")?.GetValue(null), Is.EqualTo(OsuFont.TitleAlternate));
+            Assert.That(typeof(OsuFont).GetProperty("Inter")?.GetValue(null) is FontUsage interFont && interFont.Family == "Inter", Is.True);
+
+            Assert.That(Enum.IsDefined(typeof(Typeface), "Venera"), Is.True);
+            Assert.That(Enum.IsDefined(typeof(Typeface), "Torus"), Is.True);
+            Assert.That(Enum.IsDefined(typeof(Typeface), "TorusAlternate"), Is.True);
+            Assert.That(Enum.IsDefined(typeof(Typeface), "Inter"), Is.True);
         }
 
         private void updateFont()

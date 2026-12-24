@@ -18,7 +18,7 @@ namespace osu.Game.Graphics
         /// </summary>
         public const float DEFAULT_FONT_SIZE = 16;
 
-        private static readonly Typeface[] all_typefaces = Enum.GetValues<Typeface>();
+        private static readonly Typeface[] all_typefaces = { Typeface.Numeric, Typeface.UiDefault, Typeface.TitleAlternate, Typeface.Inter };
         private static readonly Dictionary<Typeface, string> family_overrides = new Dictionary<Typeface, string>();
         private static readonly Dictionary<Typeface, (bool Bold, bool Italic)> style_overrides = new Dictionary<Typeface, (bool Bold, bool Italic)>();
 
@@ -84,9 +84,27 @@ namespace osu.Game.Graphics
         public static FontUsage UiDefault => GetFont(Typeface.UiDefault, weight: FontWeight.Regular);
 
         /// <summary>
+        /// Backwards-compatible font API for rulesets built before the semantic typeface names were introduced.
+        /// </summary>
+        [Obsolete("Use UiDefault instead.")]
+        public static FontUsage Torus => UiDefault;
+
+        /// <summary>
         /// Default font face with alternate character set for headings and flair text.
         /// </summary>
         public static FontUsage TitleAlternate => GetFont(Typeface.TitleAlternate, weight: FontWeight.Regular);
+
+        /// <summary>
+        /// Backwards-compatible font API for rulesets built before the semantic typeface names were introduced.
+        /// </summary>
+        [Obsolete("Use TitleAlternate instead.")]
+        public static FontUsage TorusAlternate => TitleAlternate;
+
+        /// <summary>
+        /// Backwards-compatible system font API for rulesets built before the semantic typeface names were introduced.
+        /// </summary>
+        [Obsolete("Use a system font family directly instead.")]
+        public static FontUsage Inter => GetFont(Typeface.Inter, weight: FontWeight.Regular);
 
         /// <summary>
         /// Remap a built-in <see cref="Typeface"/> to an alternate <see cref="FontUsage"/> family id
@@ -197,6 +215,9 @@ namespace osu.Game.Graphics
                 case Typeface.TitleAlternate:
                     return EzUiFontIds.BUNDLED_TITLE_ALTERNATE;
 
+                case Typeface.Inter:
+                    return "Inter";
+
                 case Typeface.UiDefault:
                 default:
                     return EzUiFontIds.BUNDLED_UI_DEFAULT;
@@ -232,10 +253,22 @@ namespace osu.Game.Graphics
     public enum Typeface
     {
         Numeric,
+
+        [Obsolete("Use Numeric instead.")]
+        Venera = Numeric,
+
         UiDefault,
+
+        [Obsolete("Use UiDefault instead.")]
+        Torus = UiDefault,
 
         [Description("Title (alternate)")]
         TitleAlternate,
+
+        [Obsolete("Use TitleAlternate instead.")]
+        TorusAlternate = TitleAlternate,
+
+        Inter,
     }
 
     public enum FontWeight
