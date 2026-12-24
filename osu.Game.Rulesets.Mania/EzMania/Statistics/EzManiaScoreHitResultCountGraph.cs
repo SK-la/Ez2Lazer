@@ -26,7 +26,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         public EzManiaScoreHitResultCountGraph(ScoreInfo score)
             : base(score)
         {
-            RulesetInstance = (ManiaRuleset)score.Ruleset.CreateInstance();
             judgeMode = Enum.IsDefined(typeof(EzEnumJudgeMode), score.JudgeMode)
                 ? (EzEnumJudgeMode)score.JudgeMode
                 : EzEnumJudgeMode.Lazer;
