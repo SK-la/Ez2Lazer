@@ -137,7 +137,7 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             if (!userTriggered)
             {
                 if (!HitObject.HitWindows.CanBeHit(timeOffset))
-                    EzApplyPassiveMissWithStoredOffset(Result.Judgement.MinResult);
+                    EzApplyPassiveMiss(Result.Judgement.MinResult);
 
                 return;
             }

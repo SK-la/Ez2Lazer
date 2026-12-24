@@ -401,7 +401,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             {
                 case ManiaNoteJudgementOutcomeKind.Apply:
                     if (!userTriggered && outcome.Result == HitResult.Miss)
-                        drawable.EzApplyPassiveMissWithStoredOffset(resolveStableClassicHeadResult(drawable, round, HitResult.Miss));
+                        drawable.EzApplyPassiveMiss(resolveStableClassicHeadResult(drawable, round, HitResult.Miss));
                     else
                         drawable.EzApplyFinalResult(resolveStableClassicHeadResult(drawable, round, outcome.Result), round.Environment.JudgeMode);
 
@@ -552,7 +552,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             if (result.ApplyMinResult)
             {
                 if (!userTriggered)
-                    drawable.EzApplyPassiveMissWithStoredOffset();
+                    drawable.EzApplyPassiveMiss();
                 else
                     drawable.EzApplyMinResult();
 
@@ -651,7 +651,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
             BmsJudgeModeJudgement.ApplyRouteState(state, action);
             var result = BmsJudgeModeJudgement.MapTo(action.Judge);
-            drawable.EzApplyBmsAutoMissFinalWithStoredOffset(result, round.Environment.JudgeMode);
+            drawable.EzApplyBmsAutoMissFinal(result, round.Environment.JudgeMode);
         }
 
         private static long getFrameStableId(DrawableHitObject drawable)

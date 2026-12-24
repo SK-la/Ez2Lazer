@@ -183,26 +183,26 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         internal bool EvaluateColumnAutoMiss() => UpdateResult(false);
 
         /// <summary>
-        /// 被动 miss：在通知 <see cref="ScoreProcessor"/> 前写入 stored TimeOffset（与 Session end-sweep 对齐）。
+        /// 被动 miss：以判定窗到期的时刻落判并断连。
         /// </summary>
         /// <param name="result">
         /// 落判档位。默认 <see cref="HitResult.Miss"/>；StableClassic 的 LN 头压成 Ignore 档位时由调用方传入。
         /// </param>
-        internal void EzApplyPassiveMissWithStoredOffset(HitResult result = HitResult.Miss)
+        internal void EzApplyPassiveMiss(HitResult result = HitResult.Miss)
         {
-            ApplyResultWithStoredTiming(
+            ApplyResult(
                 static (r, data) =>
                 {
                     r.Type = data;
                     r.IsComboHit = false;
                 },
                 result,
-                ManiaDrawableMissTiming.ResolveStoredOffset(this));
+                ezPassiveJudgementTime());
         }
 
-        internal void EzApplyBmsAutoMissFinalWithStoredOffset(HitResult result, EzEnumJudgeMode judgeMode)
+        internal void EzApplyBmsAutoMissFinal(HitResult result, EzEnumJudgeMode judgeMode)
         {
-            ApplyResultWithStoredTiming(
+            ApplyResult(
                 static (r, data) =>
                 {
                     r.Type = data.result;
@@ -214,7 +214,14 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
                     }
                 },
                 (result, judgeMode: judgeMode),
-                ManiaDrawableMissTiming.ResolveStoredOffset(this));
+                ezPassiveJudgementTime());
+        }
+
+        // 到期点与帧率无关，Session 取同一到期点，二者的判定时刻与偏移因此一致。
+        private double ezPassiveJudgementTime()
+        {
+            var judgeMode = (HitObject.HitWindows as ManiaHitWindows)?.ActiveJudgeMode ?? EzEnumJudgeMode.Lazer;
+            return Math.Min(Time.Current, ManiaReplaySessionSimulator.GetSessionAutoMissDeadline(HitObject, judgeMode));
         }
 
         /// <summary>

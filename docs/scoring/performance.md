@@ -21,7 +21,7 @@
 
 | 现象 | 修复 |
 |------|------|
-| 越打越卡 | `pressTimes` 有界 + MissTiming 零分配 |
+| 越打越卡 | 被动 Miss 不再查列按键历史（`pressTimes` 已移除） |
 | 列/LN 多越卡 | AutoMiss → Column late-deadline（非每 Drawable 每帧） |
 | LN 按住掉帧（Default/Triangles） | LN-HOLD-FBO：按住跳过减法 FBO 重绘 |
 | 高 KPS alloc | JudgeMode valid 结果静态表；输入队列按帧物化；取样去 LINQ |

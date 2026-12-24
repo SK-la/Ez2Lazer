@@ -16,7 +16,6 @@ using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Objects;
-using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Scoring;
 using static osu.Game.Rulesets.Mania.EzMania.ReplayJudge.ManiaColumnSimulator;
 
@@ -168,7 +167,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                     holdByHead,
                     headByTail,
                     activeHoldByColumn,
-                    inputData.PressTimesByColumn,
                     scoreProcessor,
                     gameplayRate,
                     environment.JudgeMode,
@@ -208,7 +206,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                         holdByHead,
                         headByTail,
                         activeHoldByColumn,
-                        inputData.PressTimesByColumn,
                         scoreProcessor,
                         gameplayRate,
                         environment.JudgeMode,
@@ -688,7 +685,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 holdByHead,
                 headByTail,
                 activeHoldByColumn,
-                inputData.PressTimesByColumn,
                 scoreProcessor,
                 gameplayRate,
                 environment.JudgeMode,
@@ -860,7 +856,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             Dictionary<HeadNote, HoldNote> holdByHead,
             Dictionary<TailNote, HeadNote> headByTail,
             Dictionary<int, HeadNote> activeHoldByColumn,
-            IReadOnlyDictionary<int, List<double>> pressTimesByColumn,
             ScoreProcessor scoreProcessor,
             double gameplayRate,
             EzEnumJudgeMode judgeMode,
@@ -910,7 +905,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 state.Result = missResult;
 
                 double missEventTime = deadline;
-                double storedOffset = ResolveMissStoredOffset(state.Target, pressTimesByColumn, missEventTime);
+                double storedOffset = ComputeDrawableStoredTimeOffset(missEventTime, state.Target);
 
                 ApplyFinalResult(
                     scoreProcessor,
@@ -1793,78 +1788,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 HeadNote when StableClassicJudgeModeJudgement.IsSelected(judgeMode) => HitResult.IgnoreMiss,
                 _ => HitResult.Miss
             };
-
-        internal static double ResolveMissStoredOffset(
-            HitObject target,
-            IReadOnlyDictionary<int, List<double>> pressTimesByColumn,
-            double? beforeTimeInclusive = null)
-        {
-            if (target is not IHasColumn hasColumn)
-                return ComputeStoredTimeOffset(ResolveMissEventTime(target, pressTimesByColumn, beforeTimeInclusive), target);
-
-            if (!pressTimesByColumn.TryGetValue(hasColumn.Column, out var times) || times.Count == 0)
-                return ComputeStoredTimeOffset(target.GetEndTime(), target);
-
-            return ResolveMissStoredOffset(target, times, beforeTimeInclusive);
-        }
-
-        /// <summary>
-        /// Drawable 列 press 列表专用；避免 Dictionary/List 快照分配。
-        /// </summary>
-        internal static double ResolveMissStoredOffset(
-            HitObject target,
-            IReadOnlyList<double> columnPressTimes,
-            double? beforeTimeInclusive = null)
-        {
-            double eventTime = ResolveMissEventTime(target, columnPressTimes, beforeTimeInclusive);
-            return ComputeStoredTimeOffset(eventTime, target);
-        }
-
-        internal static double ResolveMissEventTime(
-            HitObject target,
-            IReadOnlyDictionary<int, List<double>> pressTimesByColumn,
-            double? beforeTimeInclusive = null)
-        {
-            if (target is not IHasColumn hasColumn)
-                return target.GetEndTime();
-
-            if (!pressTimesByColumn.TryGetValue(hasColumn.Column, out var times) || times.Count == 0)
-                return target.GetEndTime();
-
-            return ResolveMissEventTime(target, times, beforeTimeInclusive);
-        }
-
-        internal static double ResolveMissEventTime(
-            HitObject target,
-            IReadOnlyList<double> columnPressTimes,
-            double? beforeTimeInclusive = null)
-        {
-            if (columnPressTimes.Count == 0)
-                return target.GetEndTime();
-
-            double reference = target.GetEndTime();
-            double bestTime = double.NaN;
-            double bestDistance = double.PositiveInfinity;
-
-            foreach (double pressTime in columnPressTimes)
-            {
-                if (pressTime > beforeTimeInclusive)
-                    continue;
-
-                double distance = Math.Abs(pressTime - reference);
-
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    bestTime = pressTime;
-                }
-            }
-
-            if (double.IsNaN(bestTime))
-                return beforeTimeInclusive ?? target.GetEndTime();
-
-            return bestTime;
-        }
 
         private static int indexOf(IReadOnlyList<LaneTargetState> laneStates, LaneTargetState candidate)
         {

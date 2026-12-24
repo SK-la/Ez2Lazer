@@ -13,6 +13,7 @@ using osu.Game.Replays;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Replays;
+using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Replays;
@@ -42,7 +43,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
         }
 
         [Test]
-        public void TestForceMissEarlierMissesHaveDistinctStoredOffsets()
+        public void TestMissBeforeLaterHitInSameColumnUsesLateness()
         {
             var (score, beatmap, environment) = createSkipFirstNoteTap();
             var events = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
@@ -53,28 +54,52 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             var hitEvent = events.Single(e => e.Result.IsHit());
             Assert.That(hitEvent.HitObject.StartTime, Is.EqualTo(2000));
             Assert.That(missEvents[0].HitObject.StartTime, Is.EqualTo(1000));
-            Assert.That(missEvents[0].TimeOffset, Is.Not.EqualTo(hitEvent.TimeOffset));
+            assertOffsetIsLateness(missEvents[0]);
         }
 
         [Test]
-        public void TestEndSweepMissesUseNearestPressWithDistinctOffsets()
+        public void TestMissesAroundDistantPressUseLateness()
         {
-            var (score, beatmap, environment) = createTwoNotesEndSweepOnly();
+            var (score, beatmap, environment) = createTwoNotesDistantPress();
             var events = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
 
             var missEvents = events.Where(e => e.Result == HitResult.Miss).OrderBy(e => e.HitObject.StartTime).ToList();
             Assert.That(missEvents, Has.Count.EqualTo(2));
-            Assert.That(missEvents[0].TimeOffset, Is.Not.EqualTo(missEvents[1].TimeOffset));
+            assertOffsetIsLateness(missEvents[0]);
+            assertOffsetIsLateness(missEvents[1]);
         }
 
         [Test]
-        public void TestUnjudgedColumnWithNoPressUsesZeroStoredOffset()
+        public void TestUnjudgedColumnWithNoPressUsesLateness()
         {
             var (score, beatmap, environment) = createSingleNoteWrongColumnInput();
             var events = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
 
-            var miss = events.Single(e => e.Result == HitResult.Miss);
-            Assert.That(miss.TimeOffset, Is.EqualTo(0));
+            assertOffsetIsLateness(events.Single(e => e.Result == HitResult.Miss));
+        }
+
+        [Test]
+        public void TestZeroFrameReplayMissesUseLatenessInTimeOrder()
+        {
+            var (score, beatmap, environment) = createSkipFirstNoteTap();
+            score.Replay.Frames.Clear();
+
+            var events = ManiaReplaySession.RunHitEvents(score, beatmap, environment);
+
+            Assert.That(events, Has.Count.EqualTo(2));
+            Assert.That(events.Select(e => e.Result), Is.All.EqualTo(HitResult.Miss));
+            Assert.That(events.Select(e => e.HitObject.StartTime + e.TimeOffset), Is.Ordered);
+
+            foreach (var miss in events)
+                assertOffsetIsLateness(miss);
+        }
+
+        private static void assertOffsetIsLateness(HitEvent miss)
+        {
+            double missLate = ((ManiaHitWindows)miss.HitObject.HitWindows).MissLateWindow;
+
+            Assert.That(missLate, Is.GreaterThan(0));
+            Assert.That(miss.TimeOffset, Is.EqualTo(Math.Min(missLate, miss.HitObject.MaximumJudgementOffset)).Within(0.01));
         }
 
         private static (Score score, IBeatmap beatmap, GameplayEnvironment environment) createSkipFirstNoteTap()
@@ -105,7 +130,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             return (createScore(ruleset, replay), beatmap, createEnvironment());
         }
 
-        private static (Score score, IBeatmap beatmap, GameplayEnvironment environment) createTwoNotesEndSweepOnly()
+        private static (Score score, IBeatmap beatmap, GameplayEnvironment environment) createTwoNotesDistantPress()
         {
             var ruleset = new ManiaRuleset();
             var beatmap = new TestBeatmap(ruleset.RulesetInfo)
@@ -121,7 +146,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             foreach (var obj in beatmap.HitObjects)
                 obj.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
 
-            // Press between both notes but outside either miss window — only end sweep marks misses.
+            // Press between both notes but outside either miss window.
             var replay = new Replay
             {
                 Frames = new List<ReplayFrame>
