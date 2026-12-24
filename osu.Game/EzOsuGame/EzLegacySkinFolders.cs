@@ -34,6 +34,7 @@ namespace osu.Game.EzOsuGame
         private const string identity_index_temporary_extension = ".tmp";
 
         private const string migration_marker = ".migrated";
+        private const int max_folder_name_length = 120;
         private static readonly Lock scan_lock = new Lock();
         private static readonly StringComparer folder_name_comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -440,7 +441,7 @@ namespace osu.Game.EzOsuGame
             if (RootDirectory == null)
                 throw new IOException($"无法创建 {EzModifyPath.LEGACY_SKIN_PATH}。");
 
-            string folderName = nextFolderName(sanitize(Path.GetFileNameWithoutExtension(archive.Name ?? "skin")));
+            string folderName = nextFolderName(GetSafeFolderName(Path.GetFileNameWithoutExtension(archive.Name ?? "skin")));
             string directory = Path.Combine(RootDirectory, folderName);
             Directory.CreateDirectory(directory);
 
@@ -530,7 +531,7 @@ namespace osu.Game.EzOsuGame
             meta.InstantiationInfo = string.IsNullOrEmpty(info.InstantiationInfo) ? meta.InstantiationInfo : info.InstantiationInfo;
             writeMeta(directory, meta);
 
-            string renamed = nextFolderName(sanitize(updatedName), info.Hash);
+            string renamed = nextFolderName(GetSafeFolderName(updatedName), info.Hash);
 
             if (!string.Equals(renamed, info.Hash, StringComparison.OrdinalIgnoreCase))
             {
@@ -683,7 +684,7 @@ namespace osu.Game.EzOsuGame
             if (findDirectoryById(source.ID) != null)
                 return;
 
-            string folderName = nextFolderName(sanitize(string.IsNullOrWhiteSpace(source.Name) ? "skin" : source.Name));
+            string folderName = nextFolderName(GetSafeFolderName(string.IsNullOrWhiteSpace(source.Name) ? "skin" : source.Name));
             string directory = Path.Combine(RootDirectory!, folderName);
             Directory.CreateDirectory(directory);
 
@@ -1067,6 +1068,22 @@ namespace osu.Game.EzOsuGame
 
             name = name.Trim().TrimEnd('.');
             return string.IsNullOrWhiteSpace(name) ? "skin" : name;
+        }
+
+        internal static string GetSafeFolderName(string name)
+        {
+            string sanitized = sanitize(name);
+
+            if (sanitized.Length <= max_folder_name_length)
+                return sanitized;
+
+            string truncated = sanitized[..max_folder_name_length];
+
+            if (char.IsHighSurrogate(truncated[^1]))
+                truncated = truncated[..^1];
+
+            truncated = truncated.TrimEnd(' ', '.');
+            return string.IsNullOrWhiteSpace(truncated) ? "skin" : truncated;
         }
 
         private static Guid idForFolder(string folderName)
