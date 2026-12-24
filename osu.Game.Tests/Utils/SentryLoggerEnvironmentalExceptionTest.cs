@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Reflection;
 using System.Net;
 using NUnit.Framework;
 using osu.Game.Utils;
@@ -38,6 +39,35 @@ namespace osu.Game.Tests.Utils
             var aggregate = new AggregateException(new WebException("BadGateway"), new InvalidOperationException());
 
             Assert.That(SentryLogger.IsExpectedEnvironmentalException(aggregate), Is.False);
+        }
+
+        [TestCase(0x8007000E, true)] // E_OUTOFMEMORY
+        [TestCase(0x887A0005, false)] // DXGI_ERROR_DEVICE_REMOVED
+        [TestCase(0x887A0006, false)] // DXGI_ERROR_DEVICE_HUNG
+        public void TestSharpGenExceptionOnlyEnvironmentalWhenOutOfMemory(long hresult, bool expected)
+        {
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(createSharpGenException(hresult)), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TestOutOfMemoryHResultOnOtherExceptionIsNotEnvironmental()
+        {
+            var exception = new InvalidOperationException();
+            typeof(Exception).GetProperty(nameof(Exception.HResult))!.SetValue(exception, unchecked((int)0x8007000E));
+
+            Assert.That(exception.HResult, Is.EqualTo(unchecked((int)0x8007000E)));
+            Assert.That(SentryLogger.IsExpectedEnvironmentalException(exception), Is.False);
+        }
+
+        private static Exception createSharpGenException(long hresult)
+        {
+            var runtimeAssembly = Assembly.Load("SharpGen.Runtime");
+            var resultType = runtimeAssembly.GetType("SharpGen.Runtime.Result")!;
+            var exceptionType = runtimeAssembly.GetType("SharpGen.Runtime.SharpGenException")!;
+
+            object result = Activator.CreateInstance(resultType, (int)hresult)!;
+            var ctor = exceptionType.GetConstructor(new[] { resultType, typeof(string), typeof(Exception) })!;
+            return (Exception)ctor.Invoke(new object?[] { result, null, null });
         }
 
         [Test]

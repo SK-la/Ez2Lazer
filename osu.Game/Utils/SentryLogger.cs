@@ -331,6 +331,8 @@ namespace osu.Game.Utils
             return false;
         }
 
+        private const int hresult_out_of_memory = unchecked((int)0x8007000E); // E_OUTOFMEMORY
+
         /// <summary>
         /// Whether <paramref name="exception"/> is caused by the user's environment or an external service
         /// (server-side HTTP errors, GPU/memory exhaustion, a data-migration stall, or a Realm file held by another process)
@@ -357,7 +359,9 @@ namespace osu.Game.Utils
                            && response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.InternalServerError;
             }
 
-            return false;
+            // SharpGen is a transitive dependency, so match by type name instead of referencing it.
+            return exception.GetType().FullName == "SharpGen.Runtime.SharpGenException"
+                   && exception.HResult == hresult_out_of_memory;
         }
 
         #region Disposal
