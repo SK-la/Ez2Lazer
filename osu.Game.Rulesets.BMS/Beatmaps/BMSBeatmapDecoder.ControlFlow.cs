@@ -16,7 +16,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (matchesReserveWord(line, "RANDOM"))
             {
-                handleRandom(line);
+                if (skip.Count > 0 && skip.Peek())
+                    crandom.Push(0);
+                else
+                    handleRandom(line);
                 return;
             }
 
