@@ -65,14 +65,16 @@ namespace osu.Game.Skinning
         {
             Type = component.GetType();
 
-            Position = component.Position;
+            var serialisable = component as ISerialisableDrawable;
+
+            Position = serialisable?.SerialisesPosition == false ? Vector2.Zero : component.Position;
             Rotation = component.Rotation;
             Scale = component.Scale;
 
-            if ((component as CompositeDrawable)?.AutoSizeAxes.HasFlag(Axes.X) != true)
+            if (serialisable?.SerialisesSize != false && (component as CompositeDrawable)?.AutoSizeAxes.HasFlag(Axes.X) != true)
                 Width = component.Width;
 
-            if ((component as CompositeDrawable)?.AutoSizeAxes.HasFlag(Axes.Y) != true)
+            if (serialisable?.SerialisesSize != false && (component as CompositeDrawable)?.AutoSizeAxes.HasFlag(Axes.Y) != true)
                 Height = component.Height;
 
             Anchor = component.Anchor;

@@ -27,6 +27,15 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public bool UsesFixedAnchor { get; set; }
 
+        // 页的位置和尺寸由分页容器按当前结算区域决定，不属于布局数据，保存时不写出。
+        public bool SerialisesPosition => false;
+
+        public bool SerialisesSize => false;
+
+        public bool CanBeMoved => false;
+
+        public bool CanBeScaled(Axes axes) => false;
+
         public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.Results;
 
         public EzResultsV2Page()

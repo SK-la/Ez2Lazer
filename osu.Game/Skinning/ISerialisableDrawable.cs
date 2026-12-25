@@ -59,6 +59,18 @@ namespace osu.Game.Skinning
         /// </summary>
         bool UsesFixedAnchor { get; set; }
 
+        /// <summary>
+        /// Whether <see cref="Drawable.Position"/> is layout data.
+        /// When <see langword="false"/>, the position is decided at runtime and is not saved.
+        /// </summary>
+        bool SerialisesPosition => true;
+
+        /// <summary>
+        /// Whether <see cref="Drawable.Width"/> and <see cref="Drawable.Height"/> are layout data.
+        /// When <see langword="false"/>, the size is decided at runtime and is not saved.
+        /// </summary>
+        bool SerialisesSize => true;
+
         void CopyAdjustedSetting(IBindable target, object source)
         {
             if (source is IBindable sourceBindable)

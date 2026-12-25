@@ -1,11 +1,14 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Logging;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
@@ -63,7 +66,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 var layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault();
                 return hud?.IsLoaded == true
                        && layoutLayer?.IsLoaded == true
-                       && System.Math.Abs(hud.ScreenSpaceDrawQuad.AABBFloat.Bottom - layoutLayer.ScreenSpaceDrawQuad.AABBFloat.Bottom) <= tolerance;
+                       && Math.Abs(hud.ScreenSpaceDrawQuad.AABBFloat.Bottom - layoutLayer.ScreenSpaceDrawQuad.AABBFloat.Bottom) <= tolerance;
             });
         }
 
@@ -128,7 +131,7 @@ namespace osu.Game.Tests.Visual.Navigation
             });
             AddUntilStep("page 1 bottom flush with footer top", () =>
                 pageOneMarker.IsLoaded && drawableBottomFlushWithFooterTop(pageOneMarker)
-                && drawableBottomFlushWithFooterTop(resultsPages()[0]));
+                                       && drawableBottomFlushWithFooterTop(resultsPages()[0]));
             AddAssert("results footer buttons flush with footer bar", () =>
             {
                 var footer = Game.ChildrenOfType<ScreenFooter>().First();
@@ -141,7 +144,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
                 var footerQuad = footer.ScreenSpaceDrawQuad.AABBFloat;
                 return edgesFlush(left, footerQuad) && edgesFlush(back, footerQuad)
-                       && System.Math.Abs(argon.DrawHeight - ScreenFooter.HEIGHT) <= tolerance;
+                                                    && Math.Abs(argon.DrawHeight - ScreenFooter.HEIGHT) <= tolerance;
             });
             AddUntilStep("background dim covers footer", () =>
             {
@@ -160,7 +163,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 var pages = resultsPages();
                 return scroll != null
                        && pages.Length >= 2
-                       && System.Math.Abs(scroll.Current - pages[0].DrawHeight) <= 2;
+                       && Math.Abs(scroll.Current - pages[0].DrawHeight) <= 2;
             });
             AddAssert("page 1 does not bleed into page 2", () =>
             {
@@ -181,7 +184,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 return scroll.Current > 0
                        && scroll.ScrollContent.DrawHeight > scroll.DrawHeight + tolerance
                        && (scroll.IsScrolledToEnd()
-                           || System.Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2);
+                           || Math.Abs(scroll.Current + scroll.DrawHeight - scroll.ScrollContent.DrawHeight) <= 2);
             });
         }
 
@@ -280,6 +283,57 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("release drag", () => InputManager.ReleaseButton(MouseButton.Left));
             AddUntilStep("drag up turns to page 2", () => resultsScreen.SelectedEzPage.Value == 1 && pageLanded(1));
 
+            AddStep("DIAG hover", () =>
+            {
+                var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;
+                var point = centre + new Vector2(300, -100);
+                InputManager.MoveMouseTo(point);
+                Logger.Log($"DIAG point {point} scroll {resultsScroll()!.ScreenSpaceDrawQuad.AABBFloat}");
+
+                foreach (var d in InputManager.HoveredDrawables)
+                {
+                    if (d is LoadingLayer hl)
+                    {
+                        var hn = new List<string>();
+                        for (Drawable? q = hl; q != null; q = q.Parent) hn.Add(q.GetType().Name + "[a=" + q.Alpha.ToString("0.###") + ",p=" + q.IsPresent + "]");
+                        Logger.Log("DIAG hoveredlayer state=" + hl.State.Value + " chain=" + string.Join(" < ", hn));
+                    }
+                }
+                foreach (var d in InputManager.HoveredDrawables)
+                    Logger.Log($"DIAG hover {d.GetType().FullName} present={d.IsPresent} alpha={d.Alpha} quad={d.ScreenSpaceDrawQuad.AABBFloat} parent={d.Parent?.GetType().Name}");
+
+                foreach (var layer in Game.ChildrenOfType<LoadingLayer>())
+                {
+                    string chain = string.Join("<", layer.Parent == null ? Array.Empty<string>() : Enumerable.Range(0, 0).Select(x => ""));
+                    var names = new List<string>();
+                    for (Drawable? q = layer.Parent; q != null; q = q.Parent) names.Add(q.GetType().Name);
+                    Logger.Log(
+                        $"DIAG loading state={layer.State.Value} present={layer.IsPresent} alpha={layer.Alpha} quad={layer.ScreenSpaceDrawQuad.AABBFloat} contains={layer.ScreenSpaceDrawQuad.AABBFloat.Contains(point)} chain={string.Join("<", names)}");
+                }
+
+                foreach (var n in Game.ChildrenOfType<EzResultsNextStatisticsView>())
+                {
+                    Logger.Log(
+                        $"DIAG next pos={n.Position} anchor={n.Anchor} origin={n.Origin} scale={n.Scale} size={n.DrawSize} quad={n.ScreenSpaceDrawQuad.AABBFloat} parent={n.Parent?.GetType().Name}");
+                }
+            });
+            AddWaitStep("DIAG wait", 30);
+            AddStep("DIAG layers", () =>
+            {
+                foreach (var n in Game.ChildrenOfType<EzResultsNextStatisticsView>())
+                {
+                    foreach (var layer in n.ChildrenOfType<LoadingLayer>())
+                    {
+                        var names = new List<string>();
+                        for (Drawable? q = layer.Parent; q != null && q != n; q = q.Parent) names.Add(q.GetType().Name);
+                        Logger.Log(
+                            $"DIAG2 layer state={layer.State.Value} present={layer.IsPresent} alpha={layer.Alpha:0.###} quad={layer.ScreenSpaceDrawQuad.AABBFloat} chain={string.Join("<", names)}");
+                    }
+                    foreach (var c in n.ChildrenOfType<osu.Game.Screens.RankingV2.Extended.PerformanceBreakdownChartV2>())
+                        Logger.Log($"DIAG2 perf chart present={c.IsPresent} alpha={c.Alpha:0.###}");
+                }
+                Logger.Log($"DIAG2 time={Time.Current}");
+            });
             AddStep("drag down beyond threshold", () =>
             {
                 var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;
@@ -298,8 +352,8 @@ namespace osu.Game.Tests.Visual.Navigation
             var pages = resultsPages();
             return scroll != null
                    && index < pages.Length
-                   && System.Math.Abs(scroll.Current - pages[index].Y) <= tolerance
-                   && System.Math.Abs(scroll.Target - pages[index].Y) <= tolerance;
+                   && Math.Abs(scroll.Current - pages[index].Y) <= tolerance
+                   && Math.Abs(scroll.Target - pages[index].Y) <= tolerance;
         }
 
         private bool songSelectHudReady()
@@ -346,7 +400,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             var window = Game.ScreenSpaceDrawQuad.AABBFloat;
             var footerQuad = footer.ScreenSpaceDrawQuad.AABBFloat;
-            return System.Math.Abs(songSelect.ScreenSpaceDrawQuad.AABBFloat.Bottom - footerQuad.Top) <= 2f
+            return Math.Abs(songSelect.ScreenSpaceDrawQuad.AABBFloat.Bottom - footerQuad.Top) <= 2f
                    && footerQuad.Bottom + tolerance < window.Bottom;
         }
 
@@ -364,18 +418,18 @@ namespace osu.Game.Tests.Visual.Navigation
             var scaling = Game.ChildrenOfType<ScalingContainer>().First(container => container.Parent == Game.ScreenOffsetContainer);
             var scalingQuad = scaling.ScreenSpaceDrawQuad.AABBFloat;
 
-            return System.Math.Abs(songQuad.Top - scalingQuad.Top) <= tolerance
-                   && System.Math.Abs(songQuad.Top - toolbarQuad.Bottom) <= tolerance
-                   && System.Math.Abs(songQuad.Bottom - footerQuad.Top) <= tolerance
-                   && System.Math.Abs(songQuad.Left - window.Left) <= tolerance
-                   && System.Math.Abs(songQuad.Right - window.Right) <= tolerance
-                   && System.Math.Abs(songQuad.Height - scalingQuad.Height) <= tolerance
-                   && System.Math.Abs(footerQuad.Top - songQuad.Bottom) <= tolerance
-                   && System.Math.Abs(footerQuad.Bottom - window.Bottom) <= tolerance
-                   && System.Math.Abs(footerQuad.Left - window.Left) <= tolerance
-                   && System.Math.Abs(footerQuad.Right - window.Right) <= tolerance
-                   && System.Math.Abs(footerQuad.Height - ScreenFooter.HEIGHT) <= tolerance
-                   && System.Math.Abs(songQuad.Height + footerQuad.Height + toolbarQuad.Height - window.Height) <= tolerance * 2;
+            return Math.Abs(songQuad.Top - scalingQuad.Top) <= tolerance
+                   && Math.Abs(songQuad.Top - toolbarQuad.Bottom) <= tolerance
+                   && Math.Abs(songQuad.Bottom - footerQuad.Top) <= tolerance
+                   && Math.Abs(songQuad.Left - window.Left) <= tolerance
+                   && Math.Abs(songQuad.Right - window.Right) <= tolerance
+                   && Math.Abs(songQuad.Height - scalingQuad.Height) <= tolerance
+                   && Math.Abs(footerQuad.Top - songQuad.Bottom) <= tolerance
+                   && Math.Abs(footerQuad.Bottom - window.Bottom) <= tolerance
+                   && Math.Abs(footerQuad.Left - window.Left) <= tolerance
+                   && Math.Abs(footerQuad.Right - window.Right) <= tolerance
+                   && Math.Abs(footerQuad.Height - ScreenFooter.HEIGHT) <= tolerance
+                   && Math.Abs(songQuad.Height + footerQuad.Height + toolbarQuad.Height - window.Height) <= tolerance * 2;
         }
 
         private bool drawableBottomFlushWithFooterTop(Drawable drawable)
@@ -383,15 +437,15 @@ namespace osu.Game.Tests.Visual.Navigation
             var footer = Game.ChildrenOfType<ScreenFooter>().FirstOrDefault();
             return footer?.IsLoaded == true
                    && drawable.IsLoaded
-                   && System.Math.Abs(drawable.ScreenSpaceDrawQuad.AABBFloat.Bottom - footer.ScreenSpaceDrawQuad.AABBFloat.Top) <= tolerance;
+                   && Math.Abs(drawable.ScreenSpaceDrawQuad.AABBFloat.Bottom - footer.ScreenSpaceDrawQuad.AABBFloat.Top) <= tolerance;
         }
 
         private static bool edgesFlush(Drawable drawable, Framework.Graphics.Primitives.RectangleF footerQuad)
         {
             var quad = drawable.ScreenSpaceDrawQuad.AABBFloat;
-            return System.Math.Abs(quad.Top - footerQuad.Top) <= tolerance
-                   && System.Math.Abs(quad.Bottom - footerQuad.Bottom) <= tolerance
-                   && System.Math.Abs(quad.Height - ScreenFooter.HEIGHT) <= tolerance;
+            return Math.Abs(quad.Top - footerQuad.Top) <= tolerance
+                   && Math.Abs(quad.Bottom - footerQuad.Bottom) <= tolerance
+                   && Math.Abs(quad.Height - ScreenFooter.HEIGHT) <= tolerance;
         }
 
         private static Box createBottomMarker() => new Box
