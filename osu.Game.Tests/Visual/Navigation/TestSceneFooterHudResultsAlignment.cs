@@ -2,13 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Logging;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.HUD.Results;
@@ -282,58 +280,6 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("page stays put while dragging", () => pageLanded(0));
             AddStep("release drag", () => InputManager.ReleaseButton(MouseButton.Left));
             AddUntilStep("drag up turns to page 2", () => resultsScreen.SelectedEzPage.Value == 1 && pageLanded(1));
-
-            AddStep("DIAG hover", () =>
-            {
-                var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;
-                var point = centre + new Vector2(300, -100);
-                InputManager.MoveMouseTo(point);
-                Logger.Log($"DIAG point {point} scroll {resultsScroll()!.ScreenSpaceDrawQuad.AABBFloat}");
-
-                foreach (var d in InputManager.HoveredDrawables)
-                {
-                    if (d is LoadingLayer hl)
-                    {
-                        var hn = new List<string>();
-                        for (Drawable? q = hl; q != null; q = q.Parent) hn.Add(q.GetType().Name + "[a=" + q.Alpha.ToString("0.###") + ",p=" + q.IsPresent + "]");
-                        Logger.Log("DIAG hoveredlayer state=" + hl.State.Value + " chain=" + string.Join(" < ", hn));
-                    }
-                }
-                foreach (var d in InputManager.HoveredDrawables)
-                    Logger.Log($"DIAG hover {d.GetType().FullName} present={d.IsPresent} alpha={d.Alpha} quad={d.ScreenSpaceDrawQuad.AABBFloat} parent={d.Parent?.GetType().Name}");
-
-                foreach (var layer in Game.ChildrenOfType<LoadingLayer>())
-                {
-                    string chain = string.Join("<", layer.Parent == null ? Array.Empty<string>() : Enumerable.Range(0, 0).Select(x => ""));
-                    var names = new List<string>();
-                    for (Drawable? q = layer.Parent; q != null; q = q.Parent) names.Add(q.GetType().Name);
-                    Logger.Log(
-                        $"DIAG loading state={layer.State.Value} present={layer.IsPresent} alpha={layer.Alpha} quad={layer.ScreenSpaceDrawQuad.AABBFloat} contains={layer.ScreenSpaceDrawQuad.AABBFloat.Contains(point)} chain={string.Join("<", names)}");
-                }
-
-                foreach (var n in Game.ChildrenOfType<EzResultsNextStatisticsView>())
-                {
-                    Logger.Log(
-                        $"DIAG next pos={n.Position} anchor={n.Anchor} origin={n.Origin} scale={n.Scale} size={n.DrawSize} quad={n.ScreenSpaceDrawQuad.AABBFloat} parent={n.Parent?.GetType().Name}");
-                }
-            });
-            AddWaitStep("DIAG wait", 30);
-            AddStep("DIAG layers", () =>
-            {
-                foreach (var n in Game.ChildrenOfType<EzResultsNextStatisticsView>())
-                {
-                    foreach (var layer in n.ChildrenOfType<LoadingLayer>())
-                    {
-                        var names = new List<string>();
-                        for (Drawable? q = layer.Parent; q != null && q != n; q = q.Parent) names.Add(q.GetType().Name);
-                        Logger.Log(
-                            $"DIAG2 layer state={layer.State.Value} present={layer.IsPresent} alpha={layer.Alpha:0.###} quad={layer.ScreenSpaceDrawQuad.AABBFloat} chain={string.Join("<", names)}");
-                    }
-                    foreach (var c in n.ChildrenOfType<osu.Game.Screens.RankingV2.Extended.PerformanceBreakdownChartV2>())
-                        Logger.Log($"DIAG2 perf chart present={c.IsPresent} alpha={c.Alpha:0.###}");
-                }
-                Logger.Log($"DIAG2 time={Time.Current}");
-            });
             AddStep("drag down beyond threshold", () =>
             {
                 var centre = resultsScroll()!.ScreenSpaceDrawQuad.Centre;

@@ -418,8 +418,12 @@ namespace osu.Game.Screens.RankingV2.Extended
                         if (cancellationToken.IsCancellationRequested)
                             return;
 
+                        int hitEventsBefore = scoreInfo.HitEvents.Count;
+                        int healthBefore = scoreInfo.HealthGraph.Count;
                         EzResultsScoreDataCache.ApplyToScore(scoreInfo, snapshot);
-                        currentCache.NotifyBackfilled();
+
+                        if (scoreInfo.HitEvents.Count != hitEventsBefore || scoreInfo.HealthGraph.Count != healthBefore)
+                            currentCache.NotifyBackfilled();
                         presentStatistics(rulesetInstance, displayedScore(), playableBeatmap);
                     });
                 }
