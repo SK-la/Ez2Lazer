@@ -233,10 +233,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     singleId = id;
                 }
 
-                if (singleId != -1)
-                    return new[] { singleId };
-
-                return result;
+                return singleId != -1 ? new[] { singleId } : result;
             }
         }
     }

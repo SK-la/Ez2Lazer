@@ -229,6 +229,18 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestDuplicateBgaChannelsUseLastObjectAtSameTime()
+        {
+            const string chart = "#TITLE duplicate BGA\n#ARTIST test\n#GENRE test\n#BPM 120\n#BMP01 old.bmp\n#BMP02 new.bmp\n#00104:01\n#00104:02";
+
+            BMSBeatmap beatmap = decode(chart);
+
+            Assert.That(beatmap.BgaEvents, Has.Count.EqualTo(1));
+            Assert.That(beatmap.BgaEvents[0].BmpId, Is.EqualTo(2));
+            Assert.That(beatmap.BgaEvents[0].Filename, Is.EqualTo("new.bmp"));
+        }
+
+        [Test]
         public void TestPoorSingleImageCollapsesToOneFrame()
         {
             const string chart = """

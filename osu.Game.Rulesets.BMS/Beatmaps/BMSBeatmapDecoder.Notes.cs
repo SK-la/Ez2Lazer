@@ -289,7 +289,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             processDataPositive(line, (pos, data) =>
             {
                 Timeline tl = getTimeLine(section.SectionNum + section.Rate * pos);
-                bga_events.Add(new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data)));
+                int index = bga_events.FindLastIndex(evt => evt.Layer == layer && evt.Time == tl.TimeMicro / 1000.0);
+
+                if (index >= 0)
+                    bga_events[index] = new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data));
+                else
+                    bga_events.Add(new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data)));
             });
         }
 

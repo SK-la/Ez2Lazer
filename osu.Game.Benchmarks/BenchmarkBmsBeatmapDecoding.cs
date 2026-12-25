@@ -14,7 +14,7 @@ namespace osu.Game.Benchmarks
     {
         private byte[] chartData = [];
 
-        [Params(128, 1024, 4096)]
+        [Params(128, 512, 999)]
         public int Measures { get; set; }
 
         public override void SetUp()
