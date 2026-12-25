@@ -29,5 +29,30 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Background sound events (non-note audio).
         /// </summary>
         public List<BmsBackgroundSoundEvent> BackgroundSoundEvents { get; } = new List<BmsBackgroundSoundEvent>();
+
+        /// <summary>
+        /// Decoded BGA references (channels 04 / 06 / 07). Decoded for parity; not consumed yet.
+        /// </summary>
+        public List<BmsBgaEvent> BgaEvents { get; } = new List<BmsBgaEvent>();
+
+        /// <summary>
+        /// Decoded SCROLL speed changes.
+        /// </summary>
+        public List<BmsScrollEvent> ScrollEvents { get; } = new List<BmsScrollEvent>();
+
+        /// <summary>
+        /// Decoded STOP sequences (channel 09).
+        /// </summary>
+        public List<BmsStopEvent> StopEvents { get; } = new List<BmsStopEvent>();
+
+        /// <summary>
+        /// Decoded mine notes (channels D1-D9 / E1-E9). Not playable hit objects.
+        /// </summary>
+        public List<BmsMineNote> MineNotes { get; } = new List<BmsMineNote>();
+
+        /// <summary>
+        /// Decoded invisible notes (channels 31-39 / 41-49). Not playable hit objects.
+        /// </summary>
+        public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
     }
 }

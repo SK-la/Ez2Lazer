@@ -27,7 +27,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             using var stream = File.OpenRead(chartFilePath);
             using var reader = new LineBufferedReader(stream);
-            var decoder = new BMSBeatmapDecoder();
+            var decoder = new BMSBeatmapDecoder { IsPms = chartFilePath.EndsWith(".pms", StringComparison.OrdinalIgnoreCase) };
 
             if (decoder.Decode(reader) is not BMSBeatmap bms || bms.BackgroundSoundEvents.Count == 0)
                 return;
