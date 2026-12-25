@@ -8,13 +8,12 @@ using osuTK;
 
 namespace osu.Game.EzOsuGame.HUD.Results
 {
+    /// <summary>
+    /// Ez V2 结算界面的内置默认布局，参考用户配置的结算界面，按尺寸、对齐和排版整理。
+    /// 仅在 <c>Results.json</c> 没有保存 EzV2 布局时使用。
+    /// </summary>
     public static class EzResultsV2LayoutDefaults
     {
-        public const float HOME_MARGIN = 32f;
-        public const float RANK_HUD_SIZE = 440f;
-        public const float STATISTICS_GRID_SCALE = 0.60f;
-        public const float TOTAL_SCORE_SCALE = 0.50f;
-
         public static Container CreateComponentsContainer()
         {
             return new Container
@@ -25,56 +24,95 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 {
                     new EzResultsV2Page
                     {
-                        Position = new Vector2(0, 0),
                         Children = new Drawable[]
                         {
                             new EzResultsRankHud
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Y = 120,
-                                Size = new Vector2(RANK_HUD_SIZE),
+                                Position = new Vector2(0, 0),
+                                Scale = new Vector2(2.25f),
+                                Size = new Vector2(780),
+                                UsesFixedAnchor = true,
                             },
                             new ArgonScoreStatisticsGrid
                             {
-                                Anchor = Anchor.TopLeft,
-                                Origin = Anchor.TopLeft,
-                                Position = new Vector2(HOME_MARGIN, 28),
-                                Scale = new Vector2(STATISTICS_GRID_SCALE),
-                            },
-                            new EzResultsJudgementDistribution
-                            {
-                                Anchor = Anchor.TopRight,
-                                Origin = Anchor.TopRight,
-                                Position = new Vector2(-HOME_MARGIN, 28),
-                                Width = EzResultsGraphComponent.DEFAULT_WIDTH,
-                                Height = EzResultsGraphComponent.DEFAULT_HEIGHT,
-                            },
-                            new ArgonScorePanelList
-                            {
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                Position = new Vector2(HOME_MARGIN, -28),
+                                Anchor = Anchor.BottomRight,
+                                Origin = Anchor.BottomRight,
+                                Position = new Vector2(0, -86f),
+                                Scale = new Vector2(0.765f),
+                                Width = 600,
                             },
                             new ArgonTotalScorePanel
                             {
                                 Anchor = Anchor.BottomRight,
                                 Origin = Anchor.BottomRight,
-                                Position = new Vector2(-HOME_MARGIN, -28),
-                                Scale = new Vector2(TOTAL_SCORE_SCALE),
+                                Position = new Vector2(26, 0),
+                                Scale = new Vector2(0.765f),
+                                Size = new Vector2(728, 115),
+                            },
+                            new ArgonPlayerInfoPanel
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                Position = new Vector2(0, 0),
+                                Size = new Vector2(560, 60),
+                            },
+                            new ArgonBeatmapInfoPanel
+                            {
+                                Anchor = Anchor.TopLeft,
+                                Origin = Anchor.TopLeft,
+                                Position = Vector2.Zero,
+                                Size = new Vector2(560, 150),
+                            },
+                            new EzResultsScoreComparison
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.TopLeft,
+                                Position = new Vector2(10, -200),
+                                Scale = new Vector2(1.3f),
+                                Size = new Vector2(175f, 195f),
+                                UsesFixedAnchor = true,
+                            },
+                            new EzResultsColumnTimingGraphs
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                Position = new Vector2(0, -60f),
+                                Size = new Vector2(560f, 257f),
+                                ShowBackground = { Value = false },
+                            },
+                            new EzResultsHealthGraph
+                            {
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.TopRight,
+                                Position = new Vector2(-10, 8),
+                                Size = new Vector2(500f, 138f),
+                                ShowAccuracy = { Value = true },
+                                ShowBackground = { Value = false },
+                            },
+                            new EzResultsOffsetGraph
+                            {
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.TopRight,
+                                Position = new Vector2(-10, 152),
+                                Size = new Vector2(500, 220),
+                                ShowBackground = { Value = false },
                             },
                         }
                     },
                     new EzResultsV2Page
                     {
-                        Position = Vector2.Zero,
                         Children = new Drawable[]
                         {
+                            // 顶边锚点与顶边原点，位置从页顶量起，顶边固定，内容向下增减。
                             new EzResultsNextStatisticsView
                             {
-                                Anchor = Anchor.TopLeft,
-                                Origin = Anchor.TopLeft,
-                                Position = new Vector2(40, 30),
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Position = Vector2.Zero,
+                                Scale = new Vector2(0.765f),
+                                Width = 1,
                             },
                         }
                     },

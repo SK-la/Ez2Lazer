@@ -121,9 +121,8 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(graph.Size, Is.EqualTo(expected), graph.GetType().Name);
 
             var page = EzResultsV2LayoutDefaults.CreateComponentsContainer().Children.OfType<EzResultsV2Page>().First();
-            var judgement = page.Children.OfType<EzResultsJudgementDistribution>().Single();
-
-            Assert.That(judgement.Size, Is.EqualTo(expected));
+            // 默认布局里的图表按用户配置设定了尺寸，组件自身的默认尺寸不受影响。
+            Assert.That(page.Children.OfType<EzResultsJudgementDistribution>().ToArray(), Is.Empty);
             Assert.That(expected, Is.EqualTo(new Vector2(480, 220)));
         }
 

@@ -16,6 +16,7 @@ using osu.Game.Rulesets;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
+using osuTK;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -81,7 +82,7 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(container, Is.Not.Null);
 
                 var page = container!.Children.OfType<EzResultsV2Page>().Single();
-                var restored = page.Children.OfType<Drawable>().Select(child => child.GetType()).ToArray();
+                var restored = page.Children.Select(child => child.GetType()).ToArray();
                 Assert.That(restored, Is.EqualTo(new[] { typeof(EzResultsHealthGraph) }));
                 Assert.That(page.Children.OfType<EzResultsHealthGraph>().Single().Width, Is.EqualTo(420));
             }
@@ -226,17 +227,100 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(store.GetResultsPageDirection(), Is.EqualTo(EzResultsPageDirection.Vertical));
                 Assert.That(components.RelativeSizeAxes, Is.EqualTo(Axes.X));
                 Assert.That(components.AutoSizeAxes, Is.EqualTo(Axes.Y));
-                Assert.That(pages[0].Children.OfType<EzResultsRankHud>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<ArgonScoreStatisticsGrid>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsJudgementDistribution>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<ArgonScorePanelList>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<ArgonTotalScorePanel>().ToArray(), Has.Length.EqualTo(1));
-                Assert.That(pages[0].Children.OfType<EzResultsOffsetGraph>().ToArray(), Is.Empty);
-                Assert.That(pages[0].Children.OfType<EzResultsScoreComparison>().ToArray(), Is.Empty);
-                Assert.That(pages[0].Children.OfType<EzResultsHealthGraph>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.Select(c => c.GetType()), Is.EqualTo(new[]
+                {
+                    typeof(EzResultsRankHud),
+                    typeof(ArgonScoreStatisticsGrid),
+                    typeof(ArgonTotalScorePanel),
+                    typeof(ArgonPlayerInfoPanel),
+                    typeof(ArgonBeatmapInfoPanel),
+                    typeof(EzResultsScoreComparison),
+                    typeof(EzResultsColumnTimingGraphs),
+                    typeof(EzResultsHealthGraph),
+                    typeof(EzResultsOffsetGraph),
+                }));
+                Assert.That(pages[0].Children.OfType<EzResultsJudgementDistribution>().ToArray(), Is.Empty);
+                Assert.That(pages[0].Children.OfType<ArgonScorePanelList>().ToArray(), Is.Empty);
                 Assert.That(pages[0].Children.OfType<EzResultsV2OffsetGraph>().ToArray(), Is.Empty);
-                Assert.That(pages[0].Children, Has.Count.EqualTo(5));
-                Assert.That(pages[1].Children.OfType<EzResultsNextStatisticsView>().ToArray(), Has.Length.EqualTo(1));
+
+                var rankHud = pages[0].Children.OfType<EzResultsRankHud>().Single();
+                Assert.That(rankHud.Anchor, Is.EqualTo(Anchor.Centre));
+                Assert.That(rankHud.Origin, Is.EqualTo(Anchor.Centre));
+                Assert.That(rankHud.Position, Is.EqualTo(Vector2.Zero));
+                Assert.That(rankHud.Scale, Is.EqualTo(new Vector2(2.25f)));
+                Assert.That(rankHud.Size, Is.EqualTo(new Vector2(780)));
+                Assert.That(rankHud.UsesFixedAnchor, Is.True);
+
+                var statistics = pages[0].Children.OfType<ArgonScoreStatisticsGrid>().Single();
+                Assert.That(statistics.Anchor, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(statistics.Origin, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(statistics.Position, Is.EqualTo(new Vector2(0, -86.70233f)));
+                Assert.That(statistics.Scale, Is.EqualTo(new Vector2(0.7632561f)));
+                Assert.That(statistics.Width, Is.EqualTo(600));
+                Assert.That(statistics.GroupNumber.Value, Is.EqualTo(2));
+
+                var totalScore = pages[0].Children.OfType<ArgonTotalScorePanel>().Single();
+                Assert.That(totalScore.Anchor, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(totalScore.Origin, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(totalScore.Position, Is.EqualTo(new Vector2(26, 0)));
+                Assert.That(totalScore.Scale, Is.EqualTo(new Vector2(0.7614376f)));
+                Assert.That(totalScore.Size, Is.EqualTo(new Vector2(728, 115)));
+                Assert.That(totalScore.AnimateOnHighScore.Value, Is.True);
+                Assert.That(totalScore.GroupNumber.Value, Is.EqualTo(2));
+
+                var playerInfo = pages[0].Children.OfType<ArgonPlayerInfoPanel>().Single();
+                Assert.That(playerInfo.Anchor, Is.EqualTo(Anchor.BottomLeft));
+                Assert.That(playerInfo.Origin, Is.EqualTo(Anchor.BottomLeft));
+                Assert.That(playerInfo.Position, Is.EqualTo(Vector2.Zero));
+                Assert.That(playerInfo.Size, Is.EqualTo(new Vector2(560, 60)));
+                Assert.That(playerInfo.GroupNumber.Value, Is.EqualTo(1));
+
+                var beatmapInfo = pages[0].Children.OfType<ArgonBeatmapInfoPanel>().Single();
+                Assert.That(beatmapInfo.Anchor, Is.EqualTo(Anchor.TopLeft));
+                Assert.That(beatmapInfo.Origin, Is.EqualTo(Anchor.TopLeft));
+                Assert.That(beatmapInfo.Position, Is.EqualTo(new Vector2(-1.7480011f, -1.8167877f)));
+                Assert.That(beatmapInfo.Size, Is.EqualTo(new Vector2(560, 150)));
+                Assert.That(beatmapInfo.GroupNumber.Value, Is.EqualTo(0));
+
+                var comparison = pages[0].Children.OfType<EzResultsScoreComparison>().Single();
+                Assert.That(comparison.Anchor, Is.EqualTo(Anchor.CentreLeft));
+                Assert.That(comparison.Origin, Is.EqualTo(Anchor.TopLeft));
+                Assert.That(comparison.Position, Is.EqualTo(new Vector2(10, -203)));
+                Assert.That(comparison.Scale, Is.EqualTo(new Vector2(1.3f)));
+                Assert.That(comparison.Size, Is.EqualTo(new Vector2(173.51987f, 195.59337f)));
+                Assert.That(comparison.UsesFixedAnchor, Is.True);
+
+                var columnTiming = pages[0].Children.OfType<EzResultsColumnTimingGraphs>().Single();
+                Assert.That(columnTiming.Anchor, Is.EqualTo(Anchor.BottomLeft));
+                Assert.That(columnTiming.Origin, Is.EqualTo(Anchor.BottomLeft));
+                Assert.That(columnTiming.Position, Is.EqualTo(new Vector2(0.66776276f, -58.711365f)));
+                Assert.That(columnTiming.Size, Is.EqualTo(new Vector2(560.64374f, 257)));
+                Assert.That(columnTiming.ShowBackground.Value, Is.True);
+
+                var health = pages[0].Children.OfType<EzResultsHealthGraph>().Single();
+                Assert.That(health.Anchor, Is.EqualTo(Anchor.TopRight));
+                Assert.That(health.Origin, Is.EqualTo(Anchor.TopRight));
+                Assert.That(health.Position, Is.EqualTo(new Vector2(-10, 8)));
+                Assert.That(health.Size, Is.EqualTo(new Vector2(498.54346f, 137.7576f)));
+                Assert.That(health.ShowHealth.Value, Is.True);
+                Assert.That(health.ShowAccuracy.Value, Is.True);
+                Assert.That(health.ShowBackground.Value, Is.True);
+
+                var offset = pages[0].Children.OfType<EzResultsOffsetGraph>().Single();
+                Assert.That(offset.Anchor, Is.EqualTo(Anchor.TopRight));
+                Assert.That(offset.Origin, Is.EqualTo(Anchor.TopRight));
+                Assert.That(offset.Position, Is.EqualTo(new Vector2(-10, 152)));
+                Assert.That(offset.Size, Is.EqualTo(new Vector2(500, 220)));
+                Assert.That(offset.ShowBackground.Value, Is.True);
+
+                var next = pages[1].Children.OfType<EzResultsNextStatisticsView>().Single();
+                Assert.That(pages[1].Children, Has.Count.EqualTo(1));
+                Assert.That(next.Anchor, Is.EqualTo(Anchor.BottomCentre));
+                Assert.That(next.Origin, Is.EqualTo(Anchor.TopCentre));
+                Assert.That(next.Position, Is.EqualTo(new Vector2(-205, -718.27997f)));
+                Assert.That(next.Scale, Is.EqualTo(new Vector2(0.76502216f)));
+                Assert.That(next.Width, Is.EqualTo(1));
+                Assert.That(next.Height, Is.EqualTo(952));
 
                 using (var writer = new StreamWriter(layoutStorage(storage).CreateFileSafely(EzLayoutFiles.RESULTS)))
                     writer.Write("{\"PageType\":\"EzV2\",\"PageDirection\":\"Horizontal\",\"Layouts\":{}}");

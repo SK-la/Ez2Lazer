@@ -9,12 +9,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Primitives;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.EzOsuGame.HUD.Results;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.Beatmaps;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Scoring;
@@ -29,6 +29,9 @@ namespace osu.Game.Tests.Visual.RankingV2
     {
         [Cached(typeof(IBindable<IScoreInfo>))]
         private readonly Bindable<IScoreInfo> score = new Bindable<IScoreInfo>();
+
+        [Cached(typeof(IBindable<StarDifficulty>))]
+        private readonly Bindable<StarDifficulty> starDifficulty = new Bindable<StarDifficulty>();
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -53,21 +56,16 @@ namespace osu.Game.Tests.Visual.RankingV2
         }
 
         [Test]
-        public void TestHomePageFitsSixteenByNine()
+        public void TestHomePageLoadsConfiguredDefault()
         {
             AddStep("layout 1280x720", () => showHomePage(new Vector2(1280, 720)));
             AddUntilStep("home page loaded", homePageReady);
-            AddAssert("five home components", homePageHasFiveComponents);
-            AddAssert("rank hud is square", rankHudIsSquare);
-            AddAssert("components stay inside page", componentsStayInsidePage);
-            AddAssert("corners clear centre hud", cornersClearCentreHud);
+            AddAssert("configured home components in order", homePageHasConfiguredComponents);
 
             AddStep("layout 1920x1080", () => showHomePage(new Vector2(1920, 1080)));
             AddUntilStep("home page loaded", homePageReady);
-            AddAssert("five home components", homePageHasFiveComponents);
-            AddAssert("rank hud is square", rankHudIsSquare);
-            AddAssert("components stay inside page", componentsStayInsidePage);
-            AddAssert("corners clear centre hud", cornersClearCentreHud);
+            AddAssert("configured home components in order", homePageHasConfiguredComponents);
+            AddAssert("health graph shows accuracy", () => page.ChildrenOfType<EzResultsHealthGraph>().Single().ShowAccuracy.Value);
         }
 
         [Test]
@@ -94,11 +92,11 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("page height matches host", () =>
             {
                 var scroll = this.ChildrenOfType<EzResultsV2ScrollContainer>().SingleOrDefault();
-                var page = this.ChildrenOfType<EzResultsV2Page>().FirstOrDefault();
+                var v2Page = this.ChildrenOfType<EzResultsV2Page>().FirstOrDefault();
                 return scroll != null
-                       && page != null
-                       && page.DrawHeight > 0
-                       && Precision.AlmostEquals(page.DrawHeight, scroll.DrawHeight);
+                       && v2Page != null
+                       && v2Page.DrawHeight > 0
+                       && Precision.AlmostEquals(v2Page.DrawHeight, scroll.DrawHeight);
             });
         }
 
@@ -121,48 +119,32 @@ namespace osu.Game.Tests.Visual.RankingV2
 
         private bool homePageReady()
             => page.IsLoaded
-               && page.ChildrenOfType<ArgonScoreStatisticsGrid>().Single().DrawHeight > 0
                && page.ChildrenOfType<EzResultsRankHud>().Single().IsLoaded
-               && page.ChildrenOfType<EzResultsJudgementDistribution>().Single().IsLoaded
-               && page.ChildrenOfType<ArgonScorePanelList>().Single().IsLoaded
-               && page.ChildrenOfType<ArgonTotalScorePanel>().Single().IsLoaded;
+               && page.ChildrenOfType<ArgonScoreStatisticsGrid>().Single().DrawHeight > 0
+               && page.ChildrenOfType<ArgonTotalScorePanel>().Single().IsLoaded
+               && page.ChildrenOfType<ArgonPlayerInfoPanel>().Single().IsLoaded
+               && page.ChildrenOfType<ArgonBeatmapInfoPanel>().Single().IsLoaded
+               && page.ChildrenOfType<EzResultsScoreComparison>().Single().IsLoaded
+               && page.ChildrenOfType<EzResultsColumnTimingGraphs>().Single().IsLoaded
+               && page.ChildrenOfType<EzResultsHealthGraph>().Single().IsLoaded
+               && page.ChildrenOfType<EzResultsOffsetGraph>().Single().IsLoaded;
 
-        private bool homePageHasFiveComponents()
-            => page.Children.Count == 5
-               && page.ChildrenOfType<EzResultsRankHud>().Count() == 1
-               && page.ChildrenOfType<ArgonScoreStatisticsGrid>().Count() == 1
-               && page.ChildrenOfType<EzResultsJudgementDistribution>().Count() == 1
-               && page.ChildrenOfType<ArgonScorePanelList>().Count() == 1
-               && page.ChildrenOfType<ArgonTotalScorePanel>().Count() == 1;
-
-        private bool rankHudIsSquare()
+        private bool homePageHasConfiguredComponents()
         {
-            var hud = page.ChildrenOfType<EzResultsRankHud>().Single();
-            return Precision.AlmostEquals(hud.DrawWidth, hud.DrawHeight)
-                   && Precision.AlmostEquals(hud.DrawWidth, EzResultsV2LayoutDefaults.RANK_HUD_SIZE);
-        }
-
-        private bool componentsStayInsidePage()
-        {
-            var pageBounds = inflate(page.ScreenSpaceDrawQuad.AABBFloat, 1f);
-            return page.Children.All(child => pageBounds.Contains(child.ScreenSpaceDrawQuad.AABBFloat));
-        }
-
-        private bool cornersClearCentreHud()
-        {
-            var hud = page.ChildrenOfType<EzResultsRankHud>().Single().ScreenSpaceDrawQuad.AABBFloat;
-            Drawable[] corners =
+            Type[] expected =
             [
-                page.ChildrenOfType<ArgonScoreStatisticsGrid>().Single(),
-                page.ChildrenOfType<EzResultsJudgementDistribution>().Single(),
-                page.ChildrenOfType<ArgonScorePanelList>().Single(),
-                page.ChildrenOfType<ArgonTotalScorePanel>().Single(),
+                typeof(EzResultsRankHud),
+                typeof(ArgonScoreStatisticsGrid),
+                typeof(ArgonTotalScorePanel),
+                typeof(ArgonPlayerInfoPanel),
+                typeof(ArgonBeatmapInfoPanel),
+                typeof(EzResultsScoreComparison),
+                typeof(EzResultsColumnTimingGraphs),
+                typeof(EzResultsHealthGraph),
+                typeof(EzResultsOffsetGraph),
             ];
 
-            return corners.All(corner => !hud.IntersectsWith(corner.ScreenSpaceDrawQuad.AABBFloat));
+            return page.Children.Select(child => child.GetType()).SequenceEqual(expected);
         }
-
-        private static RectangleF inflate(RectangleF rect, float amount)
-            => new RectangleF(rect.X - amount, rect.Y - amount, rect.Width + amount * 2, rect.Height + amount * 2);
     }
 }
