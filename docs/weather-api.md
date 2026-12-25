@@ -14,7 +14,7 @@
 Playfield 共用，Playfield 效果只作用于 `DrawableRuleset` 子树。所有入口均为手动视觉效果，不会读取天气预报或影响判定、分数与回放。
 
 框架目前提供 `DesertHeat`、`Underwater`、`OvercastRain`、`UnderwaterLightCurtain`、`RisingParticles`、`Fireflies`、
-`RainOnWater` 等效果，以及 `Intensity`、`AnimationSpeed`、
+`RainOnWater`、`BlackHole` 等效果，以及 `Intensity`、`AnimationSpeed`、
 `PreviewTime`、`Scope` 等参数。它们是渲染效果，不是气象类别；例如水下效果不应自动解释为当地天气。接入时应确认所用 framework
 版本的接口与参数范围，并在 update 线程修改容器属性。
 

@@ -163,6 +163,16 @@ namespace osu.Game.EzOsuGame.Overlays
                     createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RAIN_ON_WATER_RIPPLE_SIZE, atmosphere.RainOnWaterRippleSize),
                     createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_RAIN_ON_WATER_REFRACTION, atmosphere.RainOnWaterRefractionStrength),
                 }),
+                (AtmosphereEffect.BlackHole, new[]
+                {
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_RADIUS, atmosphere.BlackHoleRadius),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_DISK_WIDTH, atmosphere.BlackHoleDiskWidth),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_DISK_BRIGHTNESS, atmosphere.BlackHoleDiskBrightness),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_LENSING_STRENGTH, atmosphere.BlackHoleLensingStrength),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_CENTRE_X, atmosphere.BlackHoleCentreX),
+                    createScopedAtmosphereSlider(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_CENTRE_Y, atmosphere.BlackHoleCentreY),
+                    createScopedAtmosphereCheckBox(scope, EzSettingsStrings.ATMOSPHERE_BLACK_HOLE_ACCRETION_DISK, atmosphere.BlackHoleAccretionDiskEnabled),
+                }),
             };
         }
 
@@ -193,6 +203,16 @@ namespace osu.Game.EzOsuGame.Overlays
             });
         }
 
+        private static SettingsItemV2 createScopedAtmosphereCheckBox(LocalisableString scope, LocalisableString caption, Bindable<bool> current)
+        {
+            LocalisableString scopedCaption = LocalisableString.Interpolate($"{scope} · {caption}");
+            return new SettingsItemV2(new FormCheckBox
+            {
+                Caption = scopedCaption,
+                Current = current,
+            });
+        }
+
         private static SettingsItemV2 createAtmosphereSlider(LocalisableString caption, Bindable<double> current, float keyboardStep = 0.01f) => new SettingsItemV2(
             new FormSliderBar<double>
             {
@@ -214,6 +234,7 @@ namespace osu.Game.EzOsuGame.Overlays
             AtmosphereEffect.RisingParticles => EzSettingsStrings.ATMOSPHERE_EFFECT_RISING_PARTICLES,
             AtmosphereEffect.Fireflies => EzSettingsStrings.ATMOSPHERE_EFFECT_FIREFLIES,
             AtmosphereEffect.RainOnWater => EzSettingsStrings.ATMOSPHERE_EFFECT_RAIN_ON_WATER,
+            AtmosphereEffect.BlackHole => EzSettingsStrings.ATMOSPHERE_EFFECT_BLACK_HOLE,
             _ => base.GenerateItemText(item),
         };
     }

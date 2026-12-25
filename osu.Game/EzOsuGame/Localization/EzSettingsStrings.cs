@@ -195,6 +195,9 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_RAIN_ON_WATER =
             new EzLocalizationManager.EzLocalisableString("水面涟漪", "Rain on water");
 
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_EFFECT_BLACK_HOLE =
+            new EzLocalizationManager.EzLocalisableString("黑洞", "Black hole");
+
         public static readonly EzLocalizationManager.EzLocalisableString PLAYFIELD_ATMOSPHERE_EFFECT =
             new EzLocalizationManager.EzLocalisableString("Playfield 氛围效果", "Playfield atmosphere effect");
 
@@ -297,6 +300,27 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_RAIN_ON_WATER_REFRACTION =
             new EzLocalizationManager.EzLocalisableString("水面折射强度", "Water refraction strength");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_RADIUS =
+            new EzLocalizationManager.EzLocalisableString("黑洞视界半径", "Black hole event horizon radius");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_DISK_WIDTH =
+            new EzLocalizationManager.EzLocalisableString("吸积盘宽度", "Accretion disc width");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_DISK_BRIGHTNESS =
+            new EzLocalizationManager.EzLocalisableString("吸积盘亮度", "Accretion disc brightness");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_LENSING_STRENGTH =
+            new EzLocalizationManager.EzLocalisableString("引力透镜强度", "Gravitational lensing strength");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_CENTRE_X =
+            new EzLocalizationManager.EzLocalisableString("黑洞中心横坐标", "Black hole centre X");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_CENTRE_Y =
+            new EzLocalizationManager.EzLocalisableString("黑洞中心纵坐标", "Black hole centre Y");
+
+        public static readonly EzLocalizationManager.EzLocalisableString ATMOSPHERE_BLACK_HOLE_ACCRETION_DISK =
+            new EzLocalizationManager.EzLocalisableString("显示吸积盘", "Show accretion disc");
 
         public static readonly EzLocalizationManager.EzLocalisableString HIDE_MAIN_MENU_ONLINE_BANNER =
             new EzLocalizationManager.EzLocalisableString("屏蔽主界面底部新闻广告", "Hide main menu bottom news banner");
