@@ -128,6 +128,16 @@ namespace osu.Game.EzOsuGame.Configuration
                 RippleSize = (float)config.RainOnWaterRippleSize.Value,
                 RefractionStrength = (float)config.RainOnWaterRefractionStrength.Value,
             };
+            atmosphereContainer.BlackHole = BlackHoleSettings.Default with
+            {
+                Radius = (float)config.BlackHoleRadius.Value,
+                DiskWidth = (float)config.BlackHoleDiskWidth.Value,
+                DiskBrightness = (float)config.BlackHoleDiskBrightness.Value,
+                LensingStrength = (float)config.BlackHoleLensingStrength.Value,
+                CentreX = (float)config.BlackHoleCentreX.Value,
+                CentreY = (float)config.BlackHoleCentreY.Value,
+                AccretionDiskEnabled = config.BlackHoleAccretionDiskEnabled.Value,
+            };
         }
 
         private static FrameworkAtmosphereEffect toFrameworkEffect(AtmosphereEffect effect) => effect switch
@@ -140,6 +150,7 @@ namespace osu.Game.EzOsuGame.Configuration
             AtmosphereEffect.RisingParticles => FrameworkAtmosphereEffect.RisingParticles,
             AtmosphereEffect.Fireflies => FrameworkAtmosphereEffect.Fireflies,
             AtmosphereEffect.RainOnWater => FrameworkAtmosphereEffect.RainOnWater,
+            AtmosphereEffect.BlackHole => FrameworkAtmosphereEffect.BlackHole,
             _ => FrameworkAtmosphereEffect.None,
         };
     }

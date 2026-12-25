@@ -17,6 +17,7 @@ namespace osu.Game.EzOsuGame.Configuration
         RisingParticles,
         Fireflies,
         RainOnWater,
+        BlackHole,
     }
 
     public sealed class AtmosphereConfig
@@ -227,6 +228,44 @@ namespace osu.Game.EzOsuGame.Configuration
             MaxValue = 1,
         };
 
+        public BindableNumber<double> BlackHoleRadius { get; } = new BindableDouble(120)
+        {
+            MinValue = 0,
+            MaxValue = 300,
+        };
+
+        public BindableNumber<double> BlackHoleDiskWidth { get; } = new BindableDouble(24)
+        {
+            MinValue = 0,
+            MaxValue = 100,
+        };
+
+        public BindableNumber<double> BlackHoleDiskBrightness { get; } = new BindableDouble(1.4)
+        {
+            MinValue = 0,
+            MaxValue = 3,
+        };
+
+        public BindableNumber<double> BlackHoleLensingStrength { get; } = new BindableDouble(0.6)
+        {
+            MinValue = 0,
+            MaxValue = 2,
+        };
+
+        public BindableNumber<double> BlackHoleCentreX { get; } = new BindableDouble(0.5)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public BindableNumber<double> BlackHoleCentreY { get; } = new BindableDouble(0.5)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+        };
+
+        public Bindable<bool> BlackHoleAccretionDiskEnabled { get; } = new Bindable<bool>(true);
+
         internal event Action? Changed;
 
         public AtmosphereConfig()
@@ -272,6 +311,13 @@ namespace osu.Game.EzOsuGame.Configuration
             bind(RainOnWaterDensity);
             bind(RainOnWaterRippleSize);
             bind(RainOnWaterRefractionStrength);
+            bind(BlackHoleRadius);
+            bind(BlackHoleDiskWidth);
+            bind(BlackHoleDiskBrightness);
+            bind(BlackHoleLensingStrength);
+            bind(BlackHoleCentreX);
+            bind(BlackHoleCentreY);
+            bind(BlackHoleAccretionDiskEnabled);
         }
 
         internal void ApplyDocument(AtmosphereConfigDocument? document) => document?.ApplyTo(this);
@@ -379,6 +425,20 @@ namespace osu.Game.EzOsuGame.Configuration
 
         public double? RainOnWaterRefractionStrength { get; set; }
 
+        public double? BlackHoleRadius { get; set; }
+
+        public double? BlackHoleDiskWidth { get; set; }
+
+        public double? BlackHoleDiskBrightness { get; set; }
+
+        public double? BlackHoleLensingStrength { get; set; }
+
+        public double? BlackHoleCentreX { get; set; }
+
+        public double? BlackHoleCentreY { get; set; }
+
+        public bool? BlackHoleAccretionDiskEnabled { get; set; }
+
         public static AtmosphereConfigDocument From(AtmosphereConfig config) => new AtmosphereConfigDocument
         {
             BackgroundEffect = config.BackgroundEffect.Value.ToString(),
@@ -419,6 +479,13 @@ namespace osu.Game.EzOsuGame.Configuration
             RainOnWaterDensity = config.RainOnWaterDensity.Value,
             RainOnWaterRippleSize = config.RainOnWaterRippleSize.Value,
             RainOnWaterRefractionStrength = config.RainOnWaterRefractionStrength.Value,
+            BlackHoleRadius = config.BlackHoleRadius.Value,
+            BlackHoleDiskWidth = config.BlackHoleDiskWidth.Value,
+            BlackHoleDiskBrightness = config.BlackHoleDiskBrightness.Value,
+            BlackHoleLensingStrength = config.BlackHoleLensingStrength.Value,
+            BlackHoleCentreX = config.BlackHoleCentreX.Value,
+            BlackHoleCentreY = config.BlackHoleCentreY.Value,
+            BlackHoleAccretionDiskEnabled = config.BlackHoleAccretionDiskEnabled.Value,
         };
 
         public void ApplyTo(AtmosphereConfig config)
@@ -461,6 +528,13 @@ namespace osu.Game.EzOsuGame.Configuration
             config.RainOnWaterDensity.Value = RainOnWaterDensity ?? config.RainOnWaterDensity.Value;
             config.RainOnWaterRippleSize.Value = RainOnWaterRippleSize ?? config.RainOnWaterRippleSize.Value;
             config.RainOnWaterRefractionStrength.Value = RainOnWaterRefractionStrength ?? config.RainOnWaterRefractionStrength.Value;
+            config.BlackHoleRadius.Value = BlackHoleRadius ?? config.BlackHoleRadius.Value;
+            config.BlackHoleDiskWidth.Value = BlackHoleDiskWidth ?? config.BlackHoleDiskWidth.Value;
+            config.BlackHoleDiskBrightness.Value = BlackHoleDiskBrightness ?? config.BlackHoleDiskBrightness.Value;
+            config.BlackHoleLensingStrength.Value = BlackHoleLensingStrength ?? config.BlackHoleLensingStrength.Value;
+            config.BlackHoleCentreX.Value = BlackHoleCentreX ?? config.BlackHoleCentreX.Value;
+            config.BlackHoleCentreY.Value = BlackHoleCentreY ?? config.BlackHoleCentreY.Value;
+            config.BlackHoleAccretionDiskEnabled.Value = BlackHoleAccretionDiskEnabled ?? config.BlackHoleAccretionDiskEnabled.Value;
         }
 
         private static AtmosphereEffect parseEffect(string? value) =>

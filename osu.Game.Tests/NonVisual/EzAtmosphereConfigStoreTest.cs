@@ -39,6 +39,13 @@ namespace osu.Game.Tests.NonVisual
             atmosphere.FirefliesBaseColour.Value = Colour4.FromHex("#FFE070FF");
             atmosphere.RainOnWaterRippleSize.Value = 72;
             atmosphere.RainOnWaterRefractionStrength.Value = 0.62;
+            atmosphere.BlackHoleRadius.Value = 180;
+            atmosphere.BlackHoleDiskWidth.Value = 38;
+            atmosphere.BlackHoleDiskBrightness.Value = 2.2;
+            atmosphere.BlackHoleLensingStrength.Value = 1.3;
+            atmosphere.BlackHoleCentreX.Value = 0.35;
+            atmosphere.BlackHoleCentreY.Value = 0.7;
+            atmosphere.BlackHoleAccretionDiskEnabled.Value = false;
             store.Save();
 
             AtmosphereConfig loaded = new EzConfigStore(storage).Atmosphere;
@@ -59,11 +66,19 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(loaded.FirefliesBaseColour.Value.ToHex(), Is.EqualTo("#FFE070"));
             Assert.That(loaded.RainOnWaterRippleSize.Value, Is.EqualTo(72).Within(0.001));
             Assert.That(loaded.RainOnWaterRefractionStrength.Value, Is.EqualTo(0.62).Within(0.001));
+            Assert.That(loaded.BlackHoleRadius.Value, Is.EqualTo(180).Within(0.001));
+            Assert.That(loaded.BlackHoleDiskWidth.Value, Is.EqualTo(38).Within(0.001));
+            Assert.That(loaded.BlackHoleDiskBrightness.Value, Is.EqualTo(2.2).Within(0.001));
+            Assert.That(loaded.BlackHoleLensingStrength.Value, Is.EqualTo(1.3).Within(0.001));
+            Assert.That(loaded.BlackHoleCentreX.Value, Is.EqualTo(0.35).Within(0.001));
+            Assert.That(loaded.BlackHoleCentreY.Value, Is.EqualTo(0.7).Within(0.001));
+            Assert.That(loaded.BlackHoleAccretionDiskEnabled.Value, Is.False);
         }
 
         [TestCase(AtmosphereEffect.RisingParticles)]
         [TestCase(AtmosphereEffect.Fireflies)]
         [TestCase(AtmosphereEffect.RainOnWater)]
+        [TestCase(AtmosphereEffect.BlackHole)]
         public void TestRoundTripsNewEffect(AtmosphereEffect effect)
         {
             using var storage = new TemporaryNativeStorage($"ez-atmosphere-effect-{effect}");
@@ -72,6 +87,33 @@ namespace osu.Game.Tests.NonVisual
             store.Save();
 
             Assert.That(new EzConfigStore(storage).Atmosphere.BackgroundEffect.Value, Is.EqualTo(effect));
+        }
+
+        [Test]
+        public void TestBlackHoleSettingsReachFrameworkContainer()
+        {
+            var atmosphere = new AtmosphereConfig();
+            atmosphere.BackgroundEffect.Value = AtmosphereEffect.BlackHole;
+            atmosphere.BlackHoleRadius.Value = 190;
+            atmosphere.BlackHoleDiskWidth.Value = 42;
+            atmosphere.BlackHoleDiskBrightness.Value = 2.1;
+            atmosphere.BlackHoleLensingStrength.Value = 1.2;
+            atmosphere.BlackHoleCentreX.Value = 0.3;
+            atmosphere.BlackHoleCentreY.Value = 0.65;
+            atmosphere.BlackHoleAccretionDiskEnabled.Value = false;
+
+            var container = new AtmosphereEffectContainer();
+
+            using var binding = new AtmosphereEffectSettingsBinding(container, atmosphere, AtmosphereConfigScope.Background);
+
+            Assert.That(container.Effect, Is.EqualTo(FrameworkAtmosphereEffect.BlackHole));
+            Assert.That(container.BlackHole, Is.EqualTo(new BlackHoleSettings(190, 42, 2.1f, 1.2f, 0.3f, 0.65f, false)));
+
+            atmosphere.BlackHoleRadius.Value = 220;
+            atmosphere.BlackHoleAccretionDiskEnabled.Value = true;
+
+            Assert.That(container.BlackHole.Radius, Is.EqualTo(220));
+            Assert.That(container.BlackHole.AccretionDiskEnabled, Is.True);
         }
 
         [Test]
@@ -99,6 +141,11 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(atmosphere.RisingParticlesDensity.Value, Is.EqualTo(0.35));
             Assert.That(atmosphere.FirefliesDensity.Value, Is.EqualTo(0.15));
             Assert.That(atmosphere.RainOnWaterDensity.Value, Is.EqualTo(0.35));
+            Assert.That(atmosphere.BlackHoleRadius.Value, Is.EqualTo(120));
+            Assert.That(atmosphere.BlackHoleDiskWidth.Value, Is.EqualTo(24));
+            Assert.That(atmosphere.BlackHoleDiskBrightness.Value, Is.EqualTo(1.4));
+            Assert.That(atmosphere.BlackHoleLensingStrength.Value, Is.EqualTo(0.6));
+            Assert.That(atmosphere.BlackHoleAccretionDiskEnabled.Value, Is.True);
         }
 
         [Test]
