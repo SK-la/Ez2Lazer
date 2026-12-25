@@ -51,7 +51,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private static float mapRankToOD(int bmsRank)
         {
-            // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy
+            // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy, 4=very easy
             // Map to OD: higher OD = tighter windows
             return bmsRank switch
             {
@@ -59,6 +59,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 1 => 8f,
                 2 => 7f,
                 3 => 5f,
+                4 => 3f,
                 _ => 7f,
             };
         }

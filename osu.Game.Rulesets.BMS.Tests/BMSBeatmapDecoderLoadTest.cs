@@ -46,6 +46,18 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(beatmap.BeatmapInfo.Metadata.Tags, Does.Contain("scroll"));
         }
 
+        [TestCase(0, 9f)]
+        [TestCase(1, 8f)]
+        [TestCase(2, 7f)]
+        [TestCase(3, 5f)]
+        [TestCase(4, 3f)]
+        public void TestRankMapsToExpectedOverallDifficulty(int rank, float expectedOd)
+        {
+            string chart = $"#RANK {rank}\n#WAV01 hit.wav\n#00111:01";
+
+            Assert.That(decode(chart).Difficulty.OverallDifficulty, Is.EqualTo(expectedOd));
+        }
+
         [Test]
         public void TestDecodeStageFileAndBackBmpBecomeBackgroundFile()
         {
