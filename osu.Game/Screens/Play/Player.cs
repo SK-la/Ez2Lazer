@@ -51,8 +51,8 @@ using osu.Game.Skinning;
 using osu.Game.Users;
 using osu.Game.Utils;
 using osuTK.Graphics;
-using AtmosphereEffectContainer = osu.Framework.Graphics.Containers.WeatherEffectContainer;
-using AtmosphereEffectScope = osu.Framework.Graphics.Containers.WeatherEffectScope;
+using AtmosphereEffectContainer = osu.Framework.Graphics.Containers.AtmosphereEffectContainer;
+using AtmosphereEffectScope = osu.Framework.Graphics.Containers.AtmosphereEffectScope;
 
 namespace osu.Game.Screens.Play
 {

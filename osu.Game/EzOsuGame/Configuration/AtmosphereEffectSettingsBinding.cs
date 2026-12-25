@@ -6,8 +6,8 @@
 using System;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Containers;
-using FrameworkAtmosphereContainer = osu.Framework.Graphics.Containers.WeatherEffectContainer;
-using FrameworkAtmosphereEffect = osu.Framework.Graphics.Containers.WeatherEffect;
+using FrameworkAtmosphereContainer = osu.Framework.Graphics.Containers.AtmosphereEffectContainer;
+using FrameworkAtmosphereEffect = osu.Framework.Graphics.Containers.AtmosphereEffect;
 
 namespace osu.Game.EzOsuGame.Configuration
 {

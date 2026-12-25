@@ -17,8 +17,8 @@ using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Screens.Play;
 using osuTK;
-using AtmosphereEffectContainer = osu.Framework.Graphics.Containers.WeatherEffectContainer;
-using AtmosphereEffectScope = osu.Framework.Graphics.Containers.WeatherEffectScope;
+using AtmosphereEffectContainer = osu.Framework.Graphics.Containers.AtmosphereEffectContainer;
+using AtmosphereEffectScope = osu.Framework.Graphics.Containers.AtmosphereEffectScope;
 
 namespace osu.Game.Screens.Backgrounds
 {

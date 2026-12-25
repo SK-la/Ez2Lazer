@@ -8,6 +8,8 @@ using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Screens.Backgrounds;
+using AtmosphereEffect = osu.Game.EzOsuGame.Configuration.AtmosphereEffect;
+using FrameworkAtmosphereEffect = osu.Framework.Graphics.Containers.AtmosphereEffect;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -104,7 +106,7 @@ namespace osu.Game.Tests.NonVisual
         {
             var atmosphere = new AtmosphereConfig();
             atmosphere.BackgroundEffect.Value = AtmosphereEffect.Fireflies;
-            var container = new WeatherEffectContainer();
+            var container = new AtmosphereEffectContainer();
 
             using var binding = new AtmosphereEffectSettingsBinding(
                 container,
@@ -112,15 +114,15 @@ namespace osu.Game.Tests.NonVisual
                 AtmosphereConfigScope.Background,
                 observeGameplayToggle: true);
 
-            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.None));
+            Assert.That(container.Effect, Is.EqualTo(FrameworkAtmosphereEffect.None));
 
             atmosphere.GameplayBackgroundAtmosphereEnabled.Value = true;
 
-            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.Fireflies));
+            Assert.That(container.Effect, Is.EqualTo(FrameworkAtmosphereEffect.Fireflies));
 
             atmosphere.MainMenuAtmosphereEnabled.Value = false;
 
-            Assert.That(container.Effect, Is.EqualTo(WeatherEffect.Fireflies));
+            Assert.That(container.Effect, Is.EqualTo(FrameworkAtmosphereEffect.Fireflies));
         }
 
         [Test]

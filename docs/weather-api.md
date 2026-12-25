@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-天气着色器及 `WeatherEffectContainer` 位于 `ez2lazer-framework`。Ez2Lazer 目前提供背景与 Playfield
+天气着色器及 `AtmosphereEffectContainer` 位于 `ez2lazer-framework`。Ez2Lazer 目前提供背景与 Playfield
 的手动视觉效果入口。框架组件只对调用方提供的子树绘制视觉效果；它不请求天气数据、不选择或调度天气、不保存用户设置，也不实现玩法判定。Ez2Lazer
 决定何时启用效果、包裹哪个场景子树，并显式设置玩法范围。框架说明见本地相邻仓库的 [
-`weather-effects.md`](../../ez2lazer-framework/docs/weather-effects.md)。
+`atmosphere-effects.md`](../../ez2lazer-framework/docs/atmosphere-effects.md)。
 
 氛围设置位于 Ez 设置“用户界面”分组末尾，背景与 Playfield
 效果默认关闭，可分别选择效果、强度和动画速度。关闭“主界面也使用背景氛围”后，选歌背景仍可应用效果。选择任一非关闭效果后，会显示对应参数微调项；效果参数由背景和
@@ -33,7 +33,7 @@ Playfield 共用，Playfield 效果只作用于 `DrawableRuleset` 子树。所�
 Ez2Lazer 天气服务 ──→ 供应商适配器 ──→ 外部天气预报 API
             ↓              规范化、校验
 规范化天气快照 + 缓存 + 数据新鲜度
-            ├──→ 天气展示 / 天气视觉 Mod ──→ WeatherEffectContainer
+            ├──→ 天气展示 / 天气视觉 Mod ──→ AtmosphereEffectContainer
             └──→ （可选）游玩开始时固定的天气 Mod 状态
 ```
 
@@ -97,7 +97,7 @@ Task<WeatherResult> GetForecastAsync(
 | 雪、雾、雷暴                           | 当前效果集合没有明确的一一对应项，默认不启用效果                    |
 | `Underwater`、`UnderwaterLightCurtain` | 作为主题/趣味效果，由手动设置或游戏 Mod 选择，不映射为当地天气      |
 
-展示层只把 `WeatherEffectContainer` 放在希望受影响的背景或场景子树周围。若需要保护音符、HUD、按钮或前景，应确保它们不在容器作用范围内。由
+展示层只把 `AtmosphereEffectContainer` 放在希望受影响的背景或场景子树周围。若需要保护音符、HUD、按钮或前景，应确保它们不在容器作用范围内。由
 Ez2Lazer 的场景所有者设置 `Scope` 和 `IsGameplay`；天气数据更新后在正确线程切换 `Effect` 与参数。强度为零、效果为 `None`
 或范围不匹配时应允许框架走直绘路径。
 
@@ -109,9 +109,9 @@ Ez2Lazer 的场景所有者设置 `Scope` 和 `IsGameplay`；天气数据更新�
 ### 背景层天气：主界面与选歌界面
 
 选歌界面的背景可能由多个背景 Drawable 或背景组件组成，例如谱面背景、场景底图和动态背景叠层。应先把它们作为一个完整的背景层组合，再整体放进一个
-`WeatherEffectContainer`。天气效果由此作用于整组背景内容；选歌控件、工具栏和其他前景仍作为容器外的同级内容绘制。
+`AtmosphereEffectContainer`。天气效果由此作用于整组背景内容；选歌控件、工具栏和其他前景仍作为容器外的同级内容绘制。
 
-主界面使用独立的 `WeatherEffectContainer`，只包裹主界面背景层。提供实例级开关 `EnableMainMenuWeather`
+主界面使用独立的 `AtmosphereEffectContainer`，只包裹主界面背景层。提供实例级开关 `EnableMainMenuWeather`
 ，界面文案可为“主界面使用天气效果”。天气总开关开启且 `EnableMainMenuWeather`
 关闭时，天气只作用于选歌背景；开启该开关时，天气同时作用于主界面和选歌背景。天气总开关关闭时，两处均不应用天气。
 
@@ -136,7 +136,7 @@ UI。主界面和选歌界面的容器应独立，以便单独关闭主界面效
 
 ### 游玩层天气：只影响 Playfield
 
-游玩时，`WeatherEffectContainer` 只包住实际 Playfield 绘制内容。HUD、暂停界面、成绩提示及其他 UI 位于容器外。场景所有者应明确设置容器的
+游玩时，`AtmosphereEffectContainer` 只包住实际 Playfield 绘制内容。HUD、暂停界面、成绩提示及其他 UI 位于容器外。场景所有者应明确设置容器的
 Gameplay 范围与 `IsGameplay`，确保菜单背景配置不会误用于游玩场景。
 
 ```text
