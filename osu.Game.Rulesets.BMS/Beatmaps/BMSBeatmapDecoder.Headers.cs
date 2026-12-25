@@ -119,6 +119,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     artist = value;
                     break;
 
+                case "PLAYER":
+                    // The header describes SP, 2P battle, or DP, but mode inference is based on populated note channels.
+                    // Keep accepting all valid values without allowing this hint to override the parsed chart shape.
+                    break;
+
                 case "PLAYLEVEL":
                     int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out play_level);
                     break;

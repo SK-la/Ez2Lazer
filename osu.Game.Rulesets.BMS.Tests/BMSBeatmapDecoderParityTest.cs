@@ -26,6 +26,23 @@ namespace osu.Game.Rulesets.BMS.Tests
             return (BMSBeatmap)decoder.Decode(reader);
         }
 
+        [TestCase("1")]
+        [TestCase("2")]
+        [TestCase("3")]
+        public void TestPlayerHeaderDoesNotOverrideModeInferredFromChannels(string player)
+        {
+            string chart = $"""
+                           #PLAYER {player}
+                           #WAV01 hit.wav
+                           #00111:01
+                           """;
+
+            BMSBeatmap beatmap = decode(chart);
+
+            Assert.That(beatmap.TotalColumns, Is.EqualTo(6), "mode is inferred from populated channels, not the #PLAYER hint");
+            Assert.That(beatmap.HitObjects.OfType<BMSHitObject>(), Has.Count.EqualTo(1));
+        }
+
         [Test]
         public void TestRandomIfEndifEndrandomHonoursSelectedRandoms()
         {
