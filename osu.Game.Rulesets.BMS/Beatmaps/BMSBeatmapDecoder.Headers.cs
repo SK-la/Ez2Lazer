@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Globalization;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
@@ -13,7 +12,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (line.Length > 4 && line[4] == ' ')
             {
                 if (line.Length > 5
-                    && double.TryParse(line.Substring(5).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double bpm)
+                    && double.TryParse(line[5..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double bpm)
                     && bpm > 0)
                 {
                     initial_bpm = bpm;
@@ -23,65 +22,38 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return;
             }
 
-            if (line.Length < 7)
+            if (!tryParseIndexedHeader(line, 4, 7, out int id, out string value))
                 return;
 
-            int id = parsePair(line, 4, base_value);
-
-            if (id < 0)
-                return;
-
-            if (double.TryParse(line.Substring(7).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double extendedBpm) && extendedBpm > 0)
+            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double extendedBpm) && extendedBpm > 0)
             {
                 bpm_table[id] = extendedBpm;
                 bpm_values.Add(extendedBpm);
             }
         }
 
-        private void handleWav(string line)
+        private void handleWav(string line) => handleFileDefinition(line, wm, wav_list);
+
+        private void handleBmp(string line) => handleFileDefinition(line, bm, bga_list);
+
+        private void handleFileDefinition(string line, int[] fileIndices, List<string> files)
         {
-            if (line.Length < 8)
+            if (!tryParseIndexedHeader(line, 4, 7, out int id, out string value))
                 return;
 
-            int id = parsePair(line, 4, base_value);
-
-            if (id < 0)
-                return;
-
-            string file = line.Substring(7).Trim().Replace('\\', '/');
-            wm[id] = wav_list.Count;
-            wav_list.Add(file);
-        }
-
-        private void handleBmp(string line)
-        {
-            if (line.Length < 8)
-                return;
-
-            int id = parsePair(line, 4, base_value);
-
-            if (id < 0)
-                return;
-
-            string file = line.Substring(7).Trim().Replace('\\', '/');
-            bm[id] = bga_list.Count;
-            bga_list.Add(file);
+            fileIndices[id] = files.Count;
+            files.Add(value.Replace('\\', '/'));
         }
 
         private void handleStop(string line)
         {
-            if (line.Length < 9)
+            if (!tryParseIndexedHeader(line, 5, 8, out int id, out string value)
+                || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double valueNumber))
+            {
                 return;
+            }
 
-            int id = parsePair(line, 5, base_value);
-
-            if (id < 0)
-                return;
-
-            if (!double.TryParse(line.Substring(8).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-                return;
-
-            double stop = value / 192.0;
+            double stop = valueNumber / 192.0;
 
             if (stop < 0)
                 stop = Math.Abs(stop);
@@ -91,16 +63,28 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private void handleScroll(string line)
         {
-            if (line.Length < 11)
-                return;
+            if (tryParseIndexedHeader(line, 7, 10, out int id, out string value)
+                && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double scroll))
+            {
+                scroll_table[id] = scroll;
+            }
+        }
 
-            int id = parsePair(line, 7, base_value);
+        private bool tryParseIndexedHeader(string line, int idStart, int valueStart, out int id, out string value)
+        {
+            id = -1;
+            value = string.Empty;
+
+            if (line.Length <= valueStart)
+                return false;
+
+            id = parsePair(line, idStart, base_value);
 
             if (id < 0)
-                return;
+                return false;
 
-            if (double.TryParse(line.Substring(10).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double scroll))
-                scroll_table[id] = scroll;
+            value = line[valueStart..].Trim();
+            return true;
         }
 
         private void applyHeaderCommand(string command, string value)
@@ -193,6 +177,5 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 // and LR2oraja suppresses LNMODE).
             }
         }
-
     }
 }

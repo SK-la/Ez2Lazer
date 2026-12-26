@@ -61,6 +61,26 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestTruncatedIndexedHeadersAreIgnored()
+        {
+            const string chart = """
+                                 #BPM01
+                                 #WAV01
+                                 #BMP01
+                                 #STOP01
+                                 #SCROLL01
+                                 #BPM 120
+                                 #WAV02 hit.wav
+                                 #00111:02
+                                 """;
+
+            Beatmap beatmap = decode(chart);
+
+            Assert.That(beatmap.BeatmapInfo.BPM, Is.EqualTo(120));
+            Assert.That(beatmap.HitObjects.OfType<BMSHitObject>().Count(), Is.EqualTo(1));
+        }
+
+        [Test]
         public void TestDecodeStageFileAndBackBmpBecomeBackgroundFile()
         {
             const string with_stage = """
