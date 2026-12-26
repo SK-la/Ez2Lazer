@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using System.Collections.Generic;
 using osu.Game.Rulesets.BMS.Objects;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
@@ -19,13 +17,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (notes.Exists(static n => n is BMSHoldNote))
                 tags.Add("ln");
 
-            if (stop_events.Count > 0)
+            if (stopEvents.Count > 0)
                 tags.Add("stop");
 
-            if (chart_has_scroll_directive || scroll_events.Count > 0)
+            if (chartHasScrollDirective || scrollEvents.Count > 0)
                 tags.Add("scroll");
 
-            if (bga_events.Count > 0)
+            if (bgaEvents.Count > 0)
                 tags.Add("bga");
 
             return string.Join(' ', tags);
@@ -40,7 +38,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 3 => "Hyper",
                 4 => "Another",
                 5 => "Insane",
-                _ => $"Level {play_level}",
+                _ => $"Level {playLevel}",
             };
 
             if (!string.IsNullOrEmpty(subtitle))
@@ -49,6 +47,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return name;
         }
 
+        // TODO: BMS后续要实现自己的计算方式，不需要OD概念。这里可以照常写OD属性，但实际游玩中不使用OD，而是使用BMS的判定窗口。
         private static float mapRankToOD(int bmsRank)
         {
             // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy, 4=very easy
@@ -63,6 +62,5 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 _ => 7f,
             };
         }
-
     }
 }

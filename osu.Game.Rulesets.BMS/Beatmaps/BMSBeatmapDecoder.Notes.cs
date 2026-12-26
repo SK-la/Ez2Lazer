@@ -1,11 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using System.Collections.Generic;
 using osu.Game.Audio;
-using osu.Game.IO;
-using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
@@ -18,7 +14,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 Timeline tl = getTimeLine(section.SectionNum + section.Rate * pos);
 
-                if (data == lnobj)
+                if (data == lnObj)
                 {
                     handleLnObj(tl, lane);
                     return;
@@ -81,8 +77,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     note.Pair = lnEnd;
                     lnEnd.Pair = note;
                     addLnList(lane, note);
-                    start_lns![lane] = null;
-                    break;
+                    startLns![lane] = null;
                 }
 
                 break;
@@ -114,7 +109,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 if (!insideLn)
                 {
-                    TimelineNote? start = start_lns![lane];
+                    TimelineNote? start = startLns![lane];
 
                     if (start == null)
                     {
@@ -134,11 +129,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                             TimeMicro = tl.TimeMicro,
                         };
                         tl.Notes[lane] = ln;
-                        start_lns[lane] = ln;
+                        startLns[lane] = ln;
                     }
                     else if (start.Section == double.Epsilon)
                     {
-                        start_lns[lane] = null;
+                        startLns[lane] = null;
                     }
                     else
                     {
@@ -160,7 +155,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                                 start.Pair = lnEnd;
                                 lnEnd.Pair = start;
                                 addLnList(lane, start);
-                                start_lns[lane] = null;
+                                startLns[lane] = null;
                                 break;
                             }
 
@@ -181,11 +176,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 }
                 else
                 {
-                    TimelineNote? start = start_lns![lane];
+                    TimelineNote? start = startLns![lane];
 
                     if (start == null)
                     {
-                        start_lns[lane] = new TimelineNote
+                        startLns[lane] = new TimelineNote
                         {
                             Kind = TimelineNoteKind.Long,
                             WavIndex = wav,
@@ -197,7 +192,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         if (start.Section != double.Epsilon && tryGetTimeline(start.Section, out Timeline? startTimeline))
                             startTimeline!.Notes[lane] = null;
 
-                        start_lns[lane] = null;
+                        startLns[lane] = null;
                     }
                 }
             });
@@ -205,7 +200,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private bool isInsideLongNote(int lane, double section)
         {
-            List<TimelineNote>? list = ln_lists?[lane];
+            List<TimelineNote>? list = lnLists?[lane];
 
             if (list == null)
                 return false;
@@ -221,12 +216,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private void addLnList(int lane, TimelineNote ln)
         {
-            List<TimelineNote>? list = ln_lists![lane];
+            List<TimelineNote>? list = lnLists![lane];
 
             if (list == null)
             {
                 list = new List<TimelineNote>();
-                ln_lists[lane] = list;
+                lnLists[lane] = list;
             }
 
             list.Add(ln);
@@ -244,9 +239,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 int damage = data;
 
-                if (base_value == 62)
+                if (objectRadix == BmsObjectRadix.Base62)
                 {
-                    int converted = parsePair(toBase62(damage), 0, 36);
+                    int converted = parsePair(toBase62(damage), 0, BmsObjectRadix.Base36);
 
                     if (converted >= 0)
                         damage = converted;
@@ -289,23 +284,23 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             processDataPositive(line, (pos, data) =>
             {
                 Timeline tl = getTimeLine(section.SectionNum + section.Rate * pos);
-                int index = bga_events.FindLastIndex(evt => evt.Layer == layer && evt.Time == tl.TimeMicro / 1000.0);
+                int index = bgaEvents.FindLastIndex(evt => evt.Layer == layer && evt.Time == tl.TimeMicro / 1000.0);
 
                 if (index >= 0)
-                    bga_events[index] = new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data));
+                    bgaEvents[index] = new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data));
                 else
-                    bga_events.Add(new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data)));
+                    bgaEvents.Add(new BmsBgaEvent(tl.TimeMicro / 1000.0, layer, data, resolveBgaFilename(data)));
             });
         }
 
         private int getWavIndex(int data) => data >= 0 && data < wm.Length ? wm[data] : -2;
 
-        private string? resolveWavFilename(int wavIndex) => wavIndex >= 0 && wavIndex < wav_list.Count ? wav_list[wavIndex] : null;
+        private string? resolveWavFilename(int wavIndex) => wavIndex >= 0 && wavIndex < wavList.Count ? wavList[wavIndex] : null;
 
         private string? resolveBgaFilename(int bmpId)
         {
             int index = bmpId >= 0 && bmpId < bm.Length ? bm[bmpId] : -2;
-            return index >= 0 && index < bga_list.Count ? bga_list[index] : null;
+            return index >= 0 && index < bgaList.Count ? bgaList[index] : null;
         }
 
         private List<HitSampleInfo> createSamples(int wavIndex)
@@ -318,6 +313,5 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             return samples;
         }
-
     }
 }

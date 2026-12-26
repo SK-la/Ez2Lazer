@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
@@ -11,8 +9,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private void scanLine(string line)
         {
-            if (line.StartsWith("#SCROLL", StringComparison.OrdinalIgnoreCase))
-                chart_has_scroll_directive = true;
+            if (matchesReserveWord(line, "SCROLL"))
+                chartHasScrollDirective = true;
 
             if (matchesReserveWord(line, "RANDOM"))
             {
@@ -58,11 +56,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (c2 >= '0' && c2 <= '9' && c3 >= '0' && c3 <= '9')
                 {
                     int measure = (c - '0') * 100 + (c2 - '0') * 10 + (c3 - '0');
-                    List<string> list = measure_lines[measure] ??= new List<string>();
+                    List<string> list = measureLines[measure] ??= new List<string>();
                     list.Add(line);
 
-                    if (measure > max_measure)
-                        max_measure = measure;
+                    if (measure > maxMeasure)
+                        maxMeasure = measure;
                 }
 
                 return;
@@ -98,11 +96,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return;
             }
 
-            foreach (string command in header_commands)
+            foreach ((string commandName, BmsHeaderCommand command) in header_commands)
             {
-                if (line.Length > command.Length + 2 && matchesReserveWord(line, command))
+                if (line.Length > commandName.Length + 2 && matchesReserveWord(line, commandName))
                 {
-                    applyHeaderCommand(command, line.Substring(command.Length + 2).Trim());
+                    applyHeaderCommand(command, line.Substring(commandName.Length + 2).Trim());
                     return;
                 }
             }
@@ -110,21 +108,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private static bool matchesReserveWord(string line, string word)
         {
-            int len = word.Length;
-
-            if (line.Length <= len)
-                return false;
-
-            for (int i = 0; i < len; i++)
-            {
-                char c = line[i + 1];
-                char c2 = word[i];
-
-                if (c != c2 && c != c2 + 32)
-                    return false;
-            }
-
-            return true;
+            return line.Length > word.Length && string.Compare(line, 1, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
         }
 
         private void handleRandom(string line)
@@ -135,13 +119,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (!int.TryParse(line.Substring(8).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int r))
                 return;
 
-            random_occurrence++;
+            randomOccurrence++;
 
             int chosen;
 
             if (SelectedRandoms != null)
             {
-                int index = random_occurrence - 1;
+                int index = randomOccurrence - 1;
                 chosen = index < SelectedRandoms.Count ? SelectedRandoms[index] : 1;
             }
             else
@@ -163,6 +147,5 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 skip.Push(parentSkipped || crandom.Peek() != value);
             }
         }
-
     }
 }

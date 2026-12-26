@@ -15,8 +15,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     && double.TryParse(line[5..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double bpm)
                     && bpm > 0)
                 {
-                    initial_bpm = bpm;
-                    bpm_values.Add(bpm);
+                    initialBPM = bpm;
+                    bpmValues.Add(bpm);
                 }
 
                 return;
@@ -27,14 +27,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double extendedBpm) && extendedBpm > 0)
             {
-                bpm_table[id] = extendedBpm;
-                bpm_values.Add(extendedBpm);
+                bpmTable[id] = extendedBpm;
+                bpmValues.Add(extendedBpm);
             }
         }
 
-        private void handleWav(string line) => handleFileDefinition(line, wm, wav_list);
+        private void handleWav(string line) => handleFileDefinition(line, wm, wavList);
 
-        private void handleBmp(string line) => handleFileDefinition(line, bm, bga_list);
+        private void handleBmp(string line) => handleFileDefinition(line, bm, bgaList);
 
         private void handleFileDefinition(string line, int[] fileIndices, List<string> files)
         {
@@ -58,7 +58,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (stop < 0)
                 stop = Math.Abs(stop);
 
-            stop_table[id] = stop;
+            stopTable[id] = stop;
         }
 
         private void handleScroll(string line)
@@ -66,7 +66,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (tryParseIndexedHeader(line, 7, 10, out int id, out string value)
                 && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double scroll))
             {
-                scroll_table[id] = scroll;
+                scrollTable[id] = scroll;
             }
         }
 
@@ -78,7 +78,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (line.Length <= valueStart)
                 return false;
 
-            id = parsePair(line, idStart, base_value);
+            id = parsePair(line, idStart, objectRadix);
 
             if (id < 0)
                 return false;
@@ -87,94 +87,107 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return true;
         }
 
-        private void applyHeaderCommand(string command, string value)
+        private void applyHeaderCommand(BmsHeaderCommand command, string value)
         {
             switch (command)
             {
-                case "GENRE":
+                case BmsHeaderCommand.GENRE:
                     genre = value;
                     break;
 
-                case "TITLE":
+                case BmsHeaderCommand.TITLE:
                     title = value;
                     break;
 
-                case "SUBTITLE":
+                case BmsHeaderCommand.SUBTITLE:
                     subtitle = value;
                     break;
 
-                case "ARTIST":
+                case BmsHeaderCommand.ARTIST:
                     artist = value;
                     break;
 
-                case "PLAYER":
+                case BmsHeaderCommand.PLAYER:
                     // The header describes SP, 2P battle, or DP, but mode inference is based on populated note channels.
                     // Keep accepting all valid values without allowing this hint to override the parsed chart shape.
                     break;
 
-                case "SUBARTIST":
-                    subartist = value;
+                case BmsHeaderCommand.SUBARTIST:
+                    subArtist = value;
                     break;
 
-                case "PLAYLEVEL":
-                    int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out play_level);
+                case BmsHeaderCommand.PLAYLEVEL:
+                    int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out playLevel);
                     break;
 
-                case "RANK":
+                case BmsHeaderCommand.RANK:
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedRank) && parsedRank >= 0 && parsedRank < 5)
                         rank = parsedRank;
                     break;
 
-                case "TOTAL":
+                case BmsHeaderCommand.TOTAL:
                     if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedTotal) && parsedTotal > 0)
                         total = parsedTotal;
                     break;
 
-                case "PREVIEW":
-                    preview_file = value.Replace('\\', '/');
+                case BmsHeaderCommand.PREVIEW:
+                    previewFile = value.Replace('\\', '/');
                     break;
 
-                case "LNMODE":
+                case BmsHeaderCommand.LNMODE:
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLnMode) && parsedLnMode is >= 0 and <= 3)
-                        ln_mode = parsedLnMode;
+                        lnMode = parsedLnMode;
                     break;
 
-                case "LNTYPE":
+                case BmsHeaderCommand.LNTYPE:
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLegacyLnType) && parsedLegacyLnType is >= 0 and <= 3)
-                        ln_type = parsedLegacyLnType;
+                        lnType = parsedLegacyLnType;
                     break;
 
-                case "STAGEFILE":
-                    stage_file = value.Replace('\\', '/');
+                case BmsHeaderCommand.STAGEFILE:
+                    stageFile = value.Replace('\\', '/');
                     break;
 
-                case "BACKBMP":
-                    back_bmp = value.Replace('\\', '/');
+                case BmsHeaderCommand.BACKBMP:
+                    backBmp = value.Replace('\\', '/');
                     break;
 
-                case "LNOBJ":
+                case BmsHeaderCommand.LNOBJ:
                     if (value.Length >= 2)
                     {
-                        int parsedLnObj = parsePair(value, 0, base_value);
+                        int parsedLnObj = parsePair(value, 0, objectRadix);
 
                         if (parsedLnObj >= 0)
-                            lnobj = parsedLnObj;
+                            lnObj = parsedLnObj;
                     }
 
                     break;
 
-                case "DIFFICULTY":
+                case BmsHeaderCommand.DIFFICULTY:
                     int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out difficulty);
                     break;
 
-                case "BASE":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedBase) && parsedBase == 62)
-                        base_value = 62;
+                case BmsHeaderCommand.BASE:
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedBase))
+                    {
+                        objectRadix = parsedBase switch
+                        {
+                            (int)BmsObjectRadix.Base36 => BmsObjectRadix.Base36,
+                            (int)BmsObjectRadix.Base62 => BmsObjectRadix.Base62,
+                            _ => objectRadix,
+                        };
+                    }
                     break;
 
-                // DEFEXRANK / VOLWAV / PREVIEW / SUBARTIST / LNMODE / BANNER / COMMENT:
-                // parsed for compatibility but not retained (jbms-parser only uses them for display/warnings,
-                // and LR2oraja suppresses LNMODE).
+                // These fields are recognized for compatibility but are not retained by this decoder.
+                case BmsHeaderCommand.DEFEXRANK:
+                case BmsHeaderCommand.VOLWAV:
+                case BmsHeaderCommand.BANNER:
+                case BmsHeaderCommand.COMMENT:
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(command), command, null);
             }
         }
     }

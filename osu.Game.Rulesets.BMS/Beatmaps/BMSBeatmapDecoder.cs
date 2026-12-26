@@ -1,15 +1,10 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Globalization;
-using osu.Game.Audio;
 using osu.Game.Beatmaps;
-using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
-using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
-using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -29,62 +24,93 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// </remarks>
     public partial class BMSBeatmapDecoder : Decoder<Beatmap>
     {
-        private const string bms_log_prefix = "[BMS]";
-
-        private static readonly string[] header_commands =
+        private enum BmsObjectRadix
         {
-            "PLAYER", "GENRE", "TITLE", "SUBTITLE", "ARTIST", "SUBARTIST", "PLAYLEVEL", "RANK", "DEFEXRANK",
-            "TOTAL", "VOLWAV", "STAGEFILE", "BACKBMP", "PREVIEW", "LNOBJ", "LNMODE", "LNTYPE", "DIFFICULTY", "BANNER", "COMMENT", "BASE",
-        };
+            Base36 = 36,
+            Base62 = 62,
+        }
 
-        private readonly Dictionary<int, double> bpm_table = new Dictionary<int, double>();
-        private readonly Dictionary<int, double> stop_table = new Dictionary<int, double>();
-        private readonly Dictionary<int, double> scroll_table = new Dictionary<int, double>();
+        // ReSharper disable InconsistentNaming
+        private enum BmsHeaderCommand
+        {
+            PLAYER,
+            GENRE,
+            TITLE,
+            SUBTITLE,
+            ARTIST,
+            SUBARTIST,
+            PLAYLEVEL,
+            RANK,
+            DEFEXRANK,
+            TOTAL,
+            VOLWAV,
+            STAGEFILE,
+            BACKBMP,
+            PREVIEW,
+            LNOBJ,
+            LNMODE,
+            LNTYPE,
+            DIFFICULTY,
+            BANNER,
+            COMMENT,
+            BASE,
+        }
 
-        private readonly List<string> wav_list = new List<string>();
-        private readonly int[] wm = new int[62 * 62];
-        private readonly List<string> bga_list = new List<string>();
-        private readonly int[] bm = new int[62 * 62];
+        private const string bms_log_prefix = "[BMS]";
+        private const int base_16 = 16;
 
-        private readonly List<string>?[] measure_lines = new List<string>?[1000];
-        private int max_measure;
+        private static readonly (string Name, BmsHeaderCommand Command)[] header_commands = Enum.GetValues<BmsHeaderCommand>()
+                                                                                                .Select(command => (Enum.GetName(command)!, command))
+                                                                                                .ToArray();
+
+        private readonly Dictionary<int, double> bpmTable = new Dictionary<int, double>();
+        private readonly Dictionary<int, double> stopTable = new Dictionary<int, double>();
+        private readonly Dictionary<int, double> scrollTable = new Dictionary<int, double>();
+
+        private readonly List<string> wavList = new List<string>();
+        private readonly int[] wm = new int[(int)BmsObjectRadix.Base62 * (int)BmsObjectRadix.Base62];
+        private readonly List<string> bgaList = new List<string>();
+        private readonly int[] bm = new int[(int)BmsObjectRadix.Base62 * (int)BmsObjectRadix.Base62];
+
+        private readonly List<string>?[] measureLines = new List<string>?[1000];
+        private int maxMeasure;
 
         private readonly Stack<int> crandom = new Stack<int>();
         private readonly Stack<bool> skip = new Stack<bool>();
-        private int random_occurrence;
+        private int randomOccurrence;
 
-        private int base_value = 36;
-        private double initial_bpm = 130;
-        private int lnobj = -1;
-        private bool chart_has_scroll_directive;
+        private BmsObjectRadix objectRadix = BmsObjectRadix.Base36;
+        private double initialBPM = 130;
+        private int lnObj = -1;
+        private bool chartHasScrollDirective;
 
         private string title = string.Empty;
         private string subtitle = string.Empty;
         private string artist = string.Empty;
         private string genre = string.Empty;
-        private string stage_file = string.Empty;
-        private string back_bmp = string.Empty;
-        private int play_level;
+        private string stageFile = string.Empty;
+        private string backBmp = string.Empty;
+        private int playLevel;
         private int difficulty;
         private int rank = 2;
         private double total = 100;
-        private int ln_type = 1;
-        private int ln_mode;
-        private string preview_file = string.Empty;
-        private string subartist = string.Empty;
-        private readonly List<double> bpm_values = new List<double>();
+        private int lnType = 1;
+        private int lnMode;
+        private string previewFile = string.Empty;
+        private string subArtist = string.Empty;
+        private readonly List<double> bpmValues = new List<double>();
 
-        private BmsMode current_mode = BmsMode.Beat5K;
-        private int lane_count;
+        private BmsMode currentMode = BmsMode.Beat5K;
+        private int laneCount;
 
         private readonly SortedList<double, TimelineCache> timelines = new SortedList<double, TimelineCache>();
-        private List<TimelineNote>?[]? ln_lists;
-        private TimelineNote?[]? start_lns;
+        private List<TimelineNote>?[]? lnLists;
+        private TimelineNote?[]? startLns;
 
-        private readonly List<BmsBgaEvent> bga_events = new List<BmsBgaEvent>();
-        private readonly List<BmsScrollEvent> scroll_events = new List<BmsScrollEvent>();
-        private readonly List<BmsStopEvent> stop_events = new List<BmsStopEvent>();
-        private readonly List<(long TimeMicro, double Bpm)> bpm_timeline_changes = new List<(long TimeMicro, double Bpm)>();
+        private readonly List<BmsBgaEvent> bgaEvents = new List<BmsBgaEvent>();
+        private readonly List<BmsScrollEvent> scrollEvents = new List<BmsScrollEvent>();
+        private readonly List<BmsStopEvent> stopEvents = new List<BmsStopEvent>();
+        private readonly List<(long TimeMicro, double Bpm)> bpmTimelineChanges = new List<(long TimeMicro, double Bpm)>();
 
         /// <summary>
         /// Whether the chart is a PMS file (defaults to POPN 9K mode, mirroring jbms-parser's extension check).
@@ -111,14 +137,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public static void Register()
         {
-            // Register for common header magic. A stream does not carry a filename, so callers should set ChartExtension when known.
+            // A stream has no filename, so use ConfigureForPath when the chart extension is known.
             AddDecoder<Beatmap>("*----------------------", createRegisteredDecoder);
-            AddDecoder<Beatmap>("#PLAYER", createRegisteredDecoder);
-            AddDecoder<Beatmap>("#GENRE", createRegisteredDecoder);
-            AddDecoder<Beatmap>("#TITLE", createRegisteredDecoder);
-            AddDecoder<Beatmap>("#ARTIST", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#" + nameof(BmsHeaderCommand.PLAYER), createRegisteredDecoder);
+            AddDecoder<Beatmap>("#" + nameof(BmsHeaderCommand.GENRE), createRegisteredDecoder);
+            AddDecoder<Beatmap>("#" + nameof(BmsHeaderCommand.TITLE), createRegisteredDecoder);
+            AddDecoder<Beatmap>("#" + nameof(BmsHeaderCommand.ARTIST), createRegisteredDecoder);
             AddDecoder<Beatmap>("#BPM", createRegisteredDecoder);
-            AddDecoder<Beatmap>("#PLAYLEVEL", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#" + nameof(BmsHeaderCommand.PLAYLEVEL), createRegisteredDecoder);
         }
 
         private static Decoder createRegisteredDecoder(string magic)
@@ -167,47 +193,46 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private void resetState()
         {
-            wav_list.Clear();
-            bga_list.Clear();
+            wavList.Clear();
+            bgaList.Clear();
             Array.Fill(wm, -2);
             Array.Fill(bm, -2);
-            bpm_table.Clear();
-            stop_table.Clear();
-            scroll_table.Clear();
-            Array.Clear(measure_lines, 0, measure_lines.Length);
-            max_measure = 0;
+            bpmTable.Clear();
+            stopTable.Clear();
+            scrollTable.Clear();
+            Array.Clear(measureLines, 0, measureLines.Length);
+            maxMeasure = 0;
             crandom.Clear();
             skip.Clear();
-            random_occurrence = 0;
-            base_value = 36;
-            initial_bpm = 130;
-            lnobj = -1;
-            chart_has_scroll_directive = false;
+            randomOccurrence = 0;
+            objectRadix = BmsObjectRadix.Base36;
+            initialBPM = 130;
+            lnObj = -1;
+            chartHasScrollDirective = false;
             title = string.Empty;
             subtitle = string.Empty;
             artist = string.Empty;
             genre = string.Empty;
-            stage_file = string.Empty;
-            back_bmp = string.Empty;
-            subartist = string.Empty;
-            preview_file = string.Empty;
-            play_level = 0;
+            stageFile = string.Empty;
+            backBmp = string.Empty;
+            subArtist = string.Empty;
+            previewFile = string.Empty;
+            playLevel = 0;
             difficulty = 0;
             rank = 2;
             total = 100;
-            ln_type = 1;
-            ln_mode = 0;
-            bpm_values.Clear();
-            current_mode = IsPms ? BmsMode.Popn9K : BmsMode.Beat5K;
-            lane_count = 0;
+            lnType = 1;
+            lnMode = 0;
+            bpmValues.Clear();
+            currentMode = IsPms ? BmsMode.Popn9K : BmsMode.Beat5K;
+            laneCount = 0;
             timelines.Clear();
-            ln_lists = null;
-            start_lns = null;
-            bga_events.Clear();
-            scroll_events.Clear();
-            stop_events.Clear();
-            bpm_timeline_changes.Clear();
+            lnLists = null;
+            startLns = null;
+            bgaEvents.Clear();
+            scrollEvents.Clear();
+            stopEvents.Clear();
+            bpmTimelineChanges.Clear();
         }
-
     }
 }

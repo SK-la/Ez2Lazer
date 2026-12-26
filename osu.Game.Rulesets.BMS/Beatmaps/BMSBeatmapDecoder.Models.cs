@@ -1,46 +1,12 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     public partial class BMSBeatmapDecoder
     {
-        /// <summary>
-        /// Key mode inferred from BMS note channels, including the POPN mode used by PMS charts.
-        /// </summary>
-        public enum BmsMode
-        {
-            /// <summary>Single-play 5-key mode with one scratch lane.</summary>
-            Beat5K,
-            /// <summary>Single-play 7-key mode with one scratch lane.</summary>
-            Beat7K,
-            /// <summary>Double-play 5-key mode with a scratch lane on each side.</summary>
-            Beat10K,
-            /// <summary>Double-play 7-key mode with a scratch lane on each side.</summary>
-            Beat14K,
-            /// <summary>POPN 9-key mode used by PMS charts.</summary>
-            Popn9K,
-        }
-
-        /// <summary>
-        /// Internal category for an object stored on a decoded timeline lane.
-        /// </summary>
-        private enum TimelineNoteKind
-        {
-            /// <summary>Ordinary playable note.</summary>
-            Normal,
-            /// <summary>Long-note start or end event.</summary>
-            Long,
-            /// <summary>Invisible note that does not become a playable hit object.</summary>
-            Hidden,
-            /// <summary>Mine event that is stored separately from playable hit objects.</summary>
-            Mine,
-        }
-
         private sealed class TimelineNote
         {
             public TimelineNoteKind Kind;
@@ -60,7 +26,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             public readonly TimelineNote?[] HiddenNotes;
             public readonly List<TimelineNote> BackgroundNotes = new List<TimelineNote>();
 
-            public bool SectionLine;
             public double Bpm;
             public long StopMicro;
             public double Scroll = 1.0;
@@ -104,119 +69,162 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 SectionNum = prev == null ? 0 : prev.SectionNum + prev.Rate;
 
                 foreach (string line in lines)
+                    processChannelLine(line);
+            }
+
+            private void processChannelLine(string line)
+            {
+                if (line.Length < 6)
+                    return;
+
+                int channelValue = parseInt36(line[4], line[5]);
+
+                if (!TryDescribeChannel(channelValue, owner.currentMode, out BmsChannelInfo channelInfo))
+                    return;
+
+                switch (channelInfo.Kind)
                 {
-                    if (line.Length < 6)
-                        continue;
+                    case BmsChannelKind.BackgroundSound:
+                    case BmsChannelKind.BgaBase:
+                    case BmsChannelKind.BgaLayer:
+                        ChannelLines.Add(line);
+                        return;
 
-                    int channelValue = parseInt36(line[4], line[5]);
+                    case BmsChannelKind.MeasureRate:
+                        processMeasureRate(line);
+                        return;
 
-                    if (!tryDescribeChannel(channelValue, owner.current_mode, out BmsChannelInfo channelInfo))
-                        continue;
+                    case BmsChannelKind.BpmChange:
+                        processBpmChange(line);
+                        return;
 
-                    switch (channelInfo.Kind)
-                    {
-                        case BmsChannelKind.BackgroundSound:
-                        case BmsChannelKind.BgaBase:
-                        case BmsChannelKind.BgaLayer:
-                            ChannelLines.Add(line);
-                            break;
+                    case BmsChannelKind.PoorBga:
+                        Poor = buildPoor(line);
+                        return;
 
-                        case BmsChannelKind.MeasureRate:
-                        {
-                            int colon = line.IndexOf(':');
+                    case BmsChannelKind.ExtendedBpm:
+                        processExtendedBpm(line);
+                        return;
 
-                            if (colon >= 0 && colon + 1 < line.Length
-                                && double.TryParse(line.Substring(colon + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double rate))
-                            {
-                                Rate = rate;
-                            }
+                    case BmsChannelKind.Stop:
+                        processStop(line);
+                        return;
 
-                            break;
-                        }
+                    case BmsChannelKind.Scroll:
+                        processScroll(line);
+                        return;
 
-                        case BmsChannelKind.BpmChange:
-                            owner.processDataPositive(line, (pos, data) =>
-                            {
-                                int value = data;
+                    case BmsChannelKind.VisibleNote:
+                    case BmsChannelKind.InvisibleNote:
+                    case BmsChannelKind.LongNote:
+                    case BmsChannelKind.Mine:
+                        processNoteChannel(line, channelInfo);
+                        return;
 
-                                if (owner.base_value == 62)
-                                {
-                                    int converted = parsePair(toBase62(value), 0, 36);
-
-                                    if (converted >= 0)
-                                        value = converted;
-                                }
-
-                                double bpm = (double)(value / 36) * 16 + (value % 36);
-                                BpmChange[pos] = bpm;
-                                owner.bpm_values.Add(bpm);
-                            });
-                            break;
-
-                        case BmsChannelKind.PoorBga:
-                            Poor = buildPoor(line);
-                            break;
-
-                        case BmsChannelKind.ExtendedBpm:
-                            owner.processDataPositive(line, (pos, data) =>
-                            {
-                                if (owner.bpm_table.TryGetValue(data, out double bpm))
-                                {
-                                    BpmChange[pos] = bpm;
-                                    owner.bpm_values.Add(bpm);
-                                }
-                            });
-                            break;
-
-                        case BmsChannelKind.Stop:
-                            owner.processDataPositive(line, (pos, data) =>
-                            {
-                                if (owner.stop_table.TryGetValue(data, out double stopValue))
-                                    Stop[pos] = stopValue;
-                            });
-                            break;
-
-                        case BmsChannelKind.Scroll:
-                            owner.processDataPositive(line, (pos, data) =>
-                            {
-                                if (owner.scroll_table.TryGetValue(data, out double scrollValue))
-                                    Scroll[pos] = scrollValue;
-                            });
-                            break;
-                    }
-
-                    if (channelInfo.Kind is not BmsChannelKind.VisibleNote and not BmsChannelKind.InvisibleNote and not BmsChannelKind.LongNote and not BmsChannelKind.Mine)
-                        continue;
-
-                    int offset = channelInfo.LaneOffset;
-                    ChannelLines.Add(line);
-
-                    // 5K -> 7K / 10K -> 14K when a 7th key channel carries an object.
-                    if (offset == 7 || offset == 8)
-                    {
-                        BmsMode? next = owner.current_mode == BmsMode.Beat5K
-                            ? BmsMode.Beat7K
-                            : owner.current_mode == BmsMode.Beat10K
-                                ? BmsMode.Beat14K
-                                : null;
-
-                        if (next != null)
-                            owner.processDataPositive(line, (_, _) => owner.current_mode = next.Value);
-                    }
-
-                    // Single play -> double play when a 2P note channel carries an object.
-                    if (channelInfo.PlayerSide == 2)
-                    {
-                        BmsMode? next = owner.current_mode == BmsMode.Beat5K
-                            ? BmsMode.Beat10K
-                            : owner.current_mode == BmsMode.Beat7K
-                                ? BmsMode.Beat14K
-                                : null;
-
-                        if (next != null)
-                            owner.processDataPositive(line, (_, _) => owner.current_mode = next.Value);
-                    }
+                    default:
+                        return;
                 }
+            }
+
+            private void processMeasureRate(string line)
+            {
+                int colon = line.IndexOf(':');
+
+                if (colon < 0 || colon + 1 >= line.Length)
+                    return;
+
+                if (double.TryParse(line[(colon + 1)..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double rate))
+                    Rate = rate;
+            }
+
+            private void processBpmChange(string line)
+            {
+                owner.processDataPositive(line, (pos, data) =>
+                {
+                    int value = data;
+
+                    if (owner.objectRadix == BmsObjectRadix.Base62)
+                    {
+                        int converted = parsePair(toBase62(value), 0, BmsObjectRadix.Base36);
+
+                        if (converted >= 0)
+                            value = converted;
+                    }
+
+                    int highDigit = value / (int)BmsObjectRadix.Base36;
+                    int lowDigit = value % (int)BmsObjectRadix.Base36;
+                    double bpm = highDigit * base_16 + lowDigit;
+                    BpmChange[pos] = bpm;
+                    owner.bpmValues.Add(bpm);
+                });
+            }
+
+            private void processExtendedBpm(string line)
+            {
+                owner.processDataPositive(line, (pos, data) =>
+                {
+                    if (owner.bpmTable.TryGetValue(data, out double bpm))
+                    {
+                        BpmChange[pos] = bpm;
+                        owner.bpmValues.Add(bpm);
+                    }
+                });
+            }
+
+            private void processStop(string line)
+            {
+                owner.processDataPositive(line, (pos, data) =>
+                {
+                    if (owner.stopTable.TryGetValue(data, out double stopValue))
+                        Stop[pos] = stopValue;
+                });
+            }
+
+            private void processScroll(string line)
+            {
+                owner.processDataPositive(line, (pos, data) =>
+                {
+                    if (owner.scrollTable.TryGetValue(data, out double scrollValue))
+                        Scroll[pos] = scrollValue;
+                });
+            }
+
+            private void processNoteChannel(string line, BmsChannelInfo channelInfo)
+            {
+                ChannelLines.Add(line);
+
+                if (channelInfo.LaneOffset is not (7 or 8) && channelInfo.PlayerSide != BmsPlayerSide.Player2)
+                    return;
+
+                owner.processDataPositive(line, (_, _) => owner.currentMode = inferMode(owner.currentMode, channelInfo));
+            }
+
+            // 这是参考项目的预期设计。不考虑 only P2 的情况，也不考虑 only 7/8 的情况。只要出现了 P2 或者 7/8，就认为是 DP 或者 7K/14K。
+            private static BmsMode inferMode(BmsMode mode, BmsChannelInfo channelInfo)
+            {
+                // 5K -> 7K / 10K -> 14K when a 7th key channel carries an object.
+                if (channelInfo.LaneOffset is 7 or 8)
+                {
+                    mode = mode switch
+                    {
+                        BmsMode.Beat5K => BmsMode.Beat7K,
+                        BmsMode.Beat10K => BmsMode.Beat14K,
+                        _ => mode,
+                    };
+                }
+
+                // Single play -> double play when a 2P note channel carries an object.
+                if (channelInfo.PlayerSide == BmsPlayerSide.Player2)
+                {
+                    mode = mode switch
+                    {
+                        BmsMode.Beat5K => BmsMode.Beat10K,
+                        BmsMode.Beat7K => BmsMode.Beat14K,
+                        _ => mode,
+                    };
+                }
+
+                return mode;
             }
 
             private int[] buildPoor(string line)
@@ -232,7 +240,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 for (int i = 0; i < split; i++)
                 {
-                    int value = parsePair(line, findex + i * 2, owner.base_value);
+                    int value = parsePair(line, findex + i * 2, owner.objectRadix);
                     result[i] = value < 0 ? 0 : value;
                 }
 

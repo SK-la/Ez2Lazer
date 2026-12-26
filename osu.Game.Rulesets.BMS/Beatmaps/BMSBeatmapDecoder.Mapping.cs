@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     public partial class BMSBeatmapDecoder
@@ -21,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static readonly int[] channel_assign_beat7 = { 0, 1, 2, 3, 4, 7, -1, 5, 6, 8, 9, 10, 11, 12, 15, -1, 13, 14 };
         private static readonly int[] channel_assign_popn = { 0, 1, 2, 3, 4, -1, -1, -1, -1, -1, 5, 6, 7, 8, -1, -1, -1, -1 };
 
-        internal static int[] getChannelAssign(BmsMode mode) => mode == BmsMode.Popn9K
+        internal static int[] GetChannelAssign(BmsMode mode) => mode == BmsMode.Popn9K
             ? channel_assign_popn
             : mode is BmsMode.Beat7K or BmsMode.Beat14K
                 ? channel_assign_beat7
@@ -31,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Maps a jbms-parser lane index to the osu gameplay column, matching <see cref="BmsLaneMapping"/>'s
         /// layout (scratch lanes sit at the edges, key lanes stay in reading order).
         /// </summary>
-        internal static int keyToColumn(int key, BmsMode mode) => mode switch
+        internal static int KeyToColumn(int key, BmsMode mode) => mode switch
         {
             BmsMode.Beat5K => key == 5 ? 0 : key + 1,
             BmsMode.Beat7K => key == 7 ? 0 : key + 1,
@@ -41,7 +39,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             _ => key,
         };
 
-        internal static bool isScratchKey(int key, BmsMode mode) => mode switch
+        internal static bool IsScratchKey(int key, BmsMode mode) => mode switch
         {
             BmsMode.Beat5K => key == 5,
             BmsMode.Beat7K => key == 7,
@@ -58,7 +56,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             var byTime = new SortedDictionary<double, double>();
 
-            foreach (BmsScrollEvent scrollEvent in scroll_events)
+            foreach (BmsScrollEvent scrollEvent in scrollEvents)
                 byTime[scrollEvent.Time] = scrollEvent.Value;
 
             double previousValue = 1.0;
@@ -72,6 +70,5 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 yield return new BmsScrollEvent(point.Key, point.Value);
             }
         }
-
     }
 }

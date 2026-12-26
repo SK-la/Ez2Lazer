@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -33,10 +32,10 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestPlayerHeaderDoesNotOverrideModeInferredFromChannels(string player)
         {
             string chart = $"""
-                           #PLAYER {player}
-                           #WAV01 hit.wav
-                           #00111:01
-                           """;
+                            #PLAYER {player}
+                            #WAV01 hit.wav
+                            #00111:01
+                            """;
 
             BMSBeatmap beatmap = decode(chart);
 
@@ -69,7 +68,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(hitSample(pickTwo), Is.EqualTo("two.wav"));
         }
 
-        private static string? hitSample(Beatmap beatmap)
+        private static string hitSample(Beatmap beatmap)
             => ((ConvertHitObjectParser.FileHitSampleInfo)beatmap.HitObjects.OfType<BMSHitObject>().Single().Samples.Single()).Filename;
 
         [Test]
@@ -111,15 +110,20 @@ namespace osu.Game.Rulesets.BMS.Tests
                                  #BPM 120
                                  #BPM0A 240
                                  #WAV0A key.wav
+                                 #WAVzz high-index.wav
                                  #00111:0A
                                  #00208:0A
+                                 #00311:zz
                                  """;
 
             BMSBeatmap beatmap = decode(chart);
 
-            BMSHitObject note = beatmap.HitObjects.OfType<BMSHitObject>().Single();
-            Assert.That(hitSample(beatmap), Is.EqualTo("key.wav"));
-            Assert.That(note.StartTime, Is.EqualTo(2000).Within(0.01));
+            BMSHitObject[] notes = beatmap.HitObjects.OfType<BMSHitObject>().OrderBy(note => note.StartTime).ToArray();
+            Assert.That(notes, Has.Length.EqualTo(2));
+            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)notes[0].Samples.Single()).Filename, Is.EqualTo("key.wav"));
+            Assert.That(notes[0].StartTime, Is.EqualTo(2000).Within(0.01));
+            Assert.That(((ConvertHitObjectParser.FileHitSampleInfo)notes[1].Samples.Single()).Filename, Is.EqualTo("high-index.wav"));
+            Assert.That(notes[1].StartTime, Is.EqualTo(5000).Within(0.01));
 
             TimingControlPoint[] points = beatmap.ControlPointInfo.TimingPoints.ToArray();
             Assert.That(points, Has.Length.EqualTo(2));

@@ -8,10 +8,8 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Localization;
-using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Objects.Types;
-using osu.Game.IO;
 using FileInfo = System.IO.FileInfo;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
