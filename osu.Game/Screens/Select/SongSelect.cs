@@ -142,7 +142,7 @@ namespace osu.Game.Screens.Select
         private BeatmapDetailsArea detailsArea = null!;
         private FillFlowContainer wedgesContainer = null!;
         private Box rightGradientBackground = null!;
-        private Container mainContent = null!;
+        private ThemeTakeoverAwareContainer mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
 
         private GridContainer mainGridContainer = null!;
@@ -231,7 +231,7 @@ namespace osu.Game.Screens.Select
                 ezDanBackgroundOverlay = new EzDanBackgroundOverlay { Depth = 1, },
                 new ScrollAdjustsVolume(),
                 onlineLookupSource,
-                mainContent = new Container
+                mainContent = new ThemeTakeoverAwareContainer
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -868,6 +868,7 @@ namespace osu.Game.Screens.Select
 
             this.FadeIn();
             onArrivingAtScreen();
+            setThemeScreenActive(true);
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -878,11 +879,13 @@ namespace osu.Game.Screens.Select
 
             this.FadeIn(fade_duration, Easing.OutQuint);
             onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying);
+            setThemeScreenActive(true);
 
             // 保持原样
             ensureGlobalBeatmapValid(refetch: true);
 
             detailsArea.Refresh();
+            invalidateThemeScores();
 
             if (ControlGlobalMusic)
             {
@@ -1079,6 +1082,7 @@ namespace osu.Game.Screens.Select
 
         private void onLeavingScreen()
         {
+            setThemeScreenActive(false);
             EzDisplayTagAltHighlight.Reset();
             modRestoreController.Reset();
 
@@ -1109,6 +1113,7 @@ namespace osu.Game.Screens.Select
             mods.UnbindBindings();
 
             updateWedgeVisibility();
+            notifyThemeItemsChanged();
 
             endLooping();
         }
@@ -1799,6 +1804,8 @@ namespace osu.Game.Screens.Select
 
         protected override void Dispose(bool isDisposing)
         {
+            disposeThemeHost();
+
             if (IsLoaded)
                 ezAnalysisCache.SetSkillTagRadarMode(null);
 

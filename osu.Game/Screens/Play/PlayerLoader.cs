@@ -25,6 +25,7 @@ using osu.Game.Audio.Effects;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input;
@@ -58,7 +59,7 @@ namespace osu.Game.Screens.Play
 
         protected const double CONTENT_OUT_DURATION = 300;
 
-        protected virtual double PlayerPushDelay => 1800 + disclaimers.Count * 500;
+        protected virtual double PlayerPushDelay => customTransition != null ? 0 : 1800 + disclaimers.Count * 500;
 
         public override bool HideOverlaysOnEnter => hideOverlays;
 
@@ -69,7 +70,7 @@ namespace osu.Game.Screens.Play
         // this makes the game stay in portrait mode when restarting gameplay rather than switching back to landscape.
         public override bool RequiresPortraitOrientation => CurrentPlayer?.RequiresPortraitOrientation == true;
 
-        public override float BackgroundParallaxAmount => QuickRestart ? 0 : 1;
+        public override float BackgroundParallaxAmount => QuickRestart || customTransition != null ? 0 : 1;
 
         // Here because IsHovered will not update unless we do so.
         public override bool HandlePositionalInput => true;
@@ -138,7 +139,9 @@ namespace osu.Game.Screens.Play
         }
 
         protected virtual bool ReadyForGameplay =>
-            (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) &&
+            customTransition != null
+                ? (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) && customTransition.IsReadyToEnterGameplay
+                : (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) &&
             // not ready if the user is hovering one of the panes (logo is excluded), unless they are idle.
             (IsHovered || osuLogo?.IsHovered == true || idleTracker.IsIdle.Value)
             // not ready if the user is dragging a slider or otherwise.
@@ -151,6 +154,8 @@ namespace osu.Game.Screens.Play
         private bool holdForMenuExitButton => !AllowUserExit;
 
         private readonly Func<Player> createPlayer;
+        private ISongSelectPlayerLoaderTransition? customTransition;
+        private bool hasNotifiedTransitionPlayerReady;
 
         /// <summary>
         /// The <see cref="Player"/> instance being loaded by this screen.
@@ -203,11 +208,14 @@ namespace osu.Game.Screens.Play
         [Resolved(canBeNull: true)]
         private IEzScoreRacePlayerStartGate? scoreRacePlayerStartGate { get; set; }
 
-        public PlayerLoader(Func<Player> createPlayer)
+        public PlayerLoader(Func<Player> createPlayer, ISongSelectPlayerLoaderTransition? customTransition = null)
         {
             this.createPlayer = createPlayer;
+            this.customTransition = customTransition;
 
-            FooterContent.Value = ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
+            FooterContent.Value = customTransition != null
+                ? ScreenFooterContent.None
+                : ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
         }
 
         [BackgroundDependencyLoader]
@@ -314,6 +322,15 @@ namespace osu.Game.Screens.Play
                 idleTracker = new IdleTracker(1500),
                 sampleRestart = new SkinnableSound(new SampleInfo(@"Gameplay/restart", @"pause-retry-click"))
             };
+
+            if (customTransition != null)
+            {
+                content.Alpha = 0;
+                sideContent.Alpha = 0;
+                disclaimers.Alpha = 0;
+                customTransition.Overlay.Depth = -1000;
+                AddInternal(customTransition.Overlay);
+            }
 
             if (Beatmap.Value.Beatmap.EpilepsyWarning)
             {
@@ -477,6 +494,9 @@ namespace osu.Game.Screens.Play
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
+            if (customTransition != null && !playerConsumed)
+                customTransition.OnCancelled();
+
             base.OnSuspending(e);
 
             quickRestartBlackLayer?.FadeOut(500, Easing.OutQuint).Expire();
@@ -495,6 +515,9 @@ namespace osu.Game.Screens.Play
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            if (customTransition != null && !playerConsumed)
+                customTransition.OnCancelled();
+
             cancelLoad();
             ContentOut();
 
@@ -633,6 +656,11 @@ namespace osu.Game.Screens.Play
 
         protected virtual void OnPlayerLoaded()
         {
+            if (customTransition != null && !hasNotifiedTransitionPlayerReady)
+            {
+                hasNotifiedTransitionPlayerReady = true;
+                customTransition.OnPlayerReady();
+            }
         }
 
         private void prepareForRestart(bool quickRestartRequested)
