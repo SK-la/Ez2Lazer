@@ -49,8 +49,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>BMS gauge total from <c>#TOTAL</c>.</summary>
         public double Total { get; set; } = 100;
 
-        /// <summary>Long-note mode from <c>#LNMODE</c> when present.</summary>
+        /// <summary>Long-note event-pair encoding from the legacy <c>#LNTYPE</c> header.</summary>
         public int LnType { get; set; } = 1;
+
+        /// <summary>Long-note judgment mode from the <c>#LNMODE</c> header (0=default, 1=LN, 2=CN, 3=HCN).</summary>
+        public int LnMode { get; set; }
 
         /// <summary>Optional preview audio path from <c>#PREVIEW</c>.</summary>
         public string? PreviewFile { get; set; }

@@ -148,7 +148,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestConfiguredPmsPathUsesNineKeyMode()
         {
-            const string chart = "#PLAYER 3\\n#WAV01 a.wav\\n#00111:01";
+            const string chart = "#PLAYER 3\n#WAV01 a.wav\n#00111:01";
             string directory = Path.Combine(Path.GetTempPath(), $"bms-pms-path-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             string chartPath = Path.Combine(directory, "chart.pms");
@@ -169,7 +169,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestDefaultDecoderUsesOrdinaryBmsMode()
         {
-            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("#PLAYER 3\\n#WAV01 a.wav\\n#00111:01"));
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("#PLAYER 3\n#WAV01 a.wav\n#00111:01"));
             using var reader = new LineBufferedReader(stream);
 
             BMSBeatmap beatmap = (BMSBeatmap)new BMSBeatmapDecoder().Decode(reader);

@@ -69,6 +69,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private int rank = 2;
         private double total = 100;
         private int ln_type = 1;
+        private int ln_mode;
         private string preview_file = string.Empty;
         private string subartist = string.Empty;
         private readonly List<double> bpm_values = new List<double>();
@@ -195,6 +196,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             rank = 2;
             total = 100;
             ln_type = 1;
+            ln_mode = 0;
             bpm_values.Clear();
             current_mode = IsPms ? BmsMode.Popn9K : BmsMode.Beat5K;
             lane_count = 0;

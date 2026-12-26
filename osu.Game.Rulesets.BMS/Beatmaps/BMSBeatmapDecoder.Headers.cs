@@ -151,8 +151,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     break;
 
                 case "LNMODE":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLnType) && parsedLnType is >= 0 and <= 3)
-                        ln_type = parsedLnType;
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLnMode) && parsedLnMode is >= 0 and <= 3)
+                        ln_mode = parsedLnMode;
                     break;
 
                 case "LNTYPE":
@@ -188,7 +188,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         base_value = 62;
                     break;
 
-                // PLAYER / DEFEXRANK / TOTAL / VOLWAV / PREVIEW / SUBARTIST / LNMODE / BANNER / COMMENT:
+                // DEFEXRANK / VOLWAV / PREVIEW / SUBARTIST / LNMODE / BANNER / COMMENT:
                 // parsed for compatibility but not retained (jbms-parser only uses them for display/warnings,
                 // and LR2oraja suppresses LNMODE).
             }

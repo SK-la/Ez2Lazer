@@ -131,6 +131,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBeatmap.Rank = rank;
                 sourceBeatmap.Total = total;
                 sourceBeatmap.LnType = ln_type;
+                sourceBeatmap.LnMode = ln_mode;
                 sourceBeatmap.PreviewFile = preview_file;
                 sourceBeatmap.MinBpm = bpm_values.Count > 0 ? bpm_values.Min() : initial_bpm;
                 sourceBeatmap.MaxBpm = bpm_values.Count > 0 ? bpm_values.Max() : initial_bpm;
