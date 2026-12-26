@@ -53,6 +53,7 @@ namespace osu.Game.Screens.Play
         private AudioFilter failHighPassFilter = null!;
 
         private const float duration = 2500;
+        private const double custom_animation_completion_timeout = 10000;
 
         private SkinnableSound? failSample;
 
@@ -63,6 +64,7 @@ namespace osu.Game.Screens.Play
         private bool customFailScreenActive;
         private bool durationElapsed;
         private bool completionInvoked;
+        private double customFailCompletionElapsed;
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
@@ -222,6 +224,17 @@ namespace osu.Game.Screens.Play
             removeFilters();
         }
 
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && customFailScreen is { Parent: null })
+            {
+                customFailScreen.Dispose();
+                customFailScreen = null;
+            }
+
+            base.Dispose(isDisposing);
+        }
+
         private void removeFilters(bool resetTrackFrequency = true)
         {
             filtersRemoved = true;
@@ -262,7 +275,14 @@ namespace osu.Game.Screens.Play
                 return;
 
             if (customAnimation is { FinishedPlaying: false } && customFailScreen is not Video { IsFaulted: true })
-                return;
+            {
+                customFailCompletionElapsed += Clock.ElapsedFrameTime;
+
+                if (customFailCompletionElapsed < custom_animation_completion_timeout)
+                    return;
+
+                customAnimation.IsPlaying = false;
+            }
 
             complete();
         }
