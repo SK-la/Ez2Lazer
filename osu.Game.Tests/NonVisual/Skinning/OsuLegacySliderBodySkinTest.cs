@@ -39,6 +39,7 @@ namespace osu.Game.Tests.NonVisual.Skinning
             Drawable? body = transformer.GetDrawableComponent(new OsuSkinComponentLookup(OsuSkinComponents.SliderBody));
 
             Assert.That(body, Is.TypeOf<LegacySliderBody>());
+            Assert.That(transformer.IsProvidingLegacyResources, Is.True);
         }
 
         [Test]
@@ -48,6 +49,7 @@ namespace osu.Game.Tests.NonVisual.Skinning
             var transformer = new OsuLegacySkinTransformer(skin);
 
             Assert.That(transformer.GetDrawableComponent(new OsuSkinComponentLookup(OsuSkinComponents.SliderBody)), Is.Null);
+            Assert.That(transformer.IsProvidingLegacyResources, Is.False);
         }
 
         [Test]

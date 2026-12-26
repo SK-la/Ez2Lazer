@@ -18,7 +18,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 {
     public class OsuLegacySkinTransformer : LegacySkinTransformer
     {
-        public override bool IsProvidingLegacyResources => base.IsProvidingLegacyResources || hasHitCircle.Value;
+        public override bool IsProvidingLegacyResources => base.IsProvidingLegacyResources || hasHitCircle.Value || sliderBodyTexture.Value != null;
 
         private readonly Lazy<bool> hasHitCircle;
         private readonly Lazy<SliderBodyTexture?> sliderBodyTexture;
