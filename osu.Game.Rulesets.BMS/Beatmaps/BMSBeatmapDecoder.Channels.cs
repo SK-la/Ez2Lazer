@@ -8,6 +8,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>
         /// Raw global BMS channel numbers represented as base-36 numeric values.
         /// </summary>
+        /// <remarks>
+        /// See the <see href="https://hitkey.nekokan.dyndns.info/cmds.htm#CHANNEL-MAPPING-TABLE">BMS channel mapping reference</see>.
+        /// Note channels are encoded by row and lane rather than listed individually. Row characters 1/2 indicate visible notes,
+        /// 3/4 invisible notes, 5/6 long notes, and D/E mines. In each pair, the first row is P1, the second is P2,
+        /// and the final base-36 digit selects one of the nine lanes supported by this decoder.
+        /// </remarks>
         internal enum BmsChannel
         {
             /// <summary>Channel 01: background audio.</summary>
