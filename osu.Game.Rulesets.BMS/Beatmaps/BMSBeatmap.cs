@@ -49,6 +49,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>BMS gauge total from <c>#TOTAL</c>.</summary>
         public double Total { get; set; } = 100;
 
+        /// <summary>Whether <see cref="Total"/> came from an explicit <c>#TOTAL</c> header.</summary>
+        public bool HasExplicitTotal { get; set; }
+
         /// <summary>Long-note encoding from <c>#LNTYPE</c> when present.</summary>
         public int LnType { get; set; } = 1;
 

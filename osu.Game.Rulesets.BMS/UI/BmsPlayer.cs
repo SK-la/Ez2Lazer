@@ -9,6 +9,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -75,6 +76,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             var stats = score.ScoreInfo.Statistics;
+
             int get(HitResult r) => stats.GetValueOrDefault(r, 0);
 
             int perfect = get(HitResult.Perfect);
@@ -84,12 +86,13 @@ namespace osu.Game.Rulesets.BMS.UI
             int miss = get(HitResult.Miss);
             int total = perfect + great + good + bad + miss;
 
-            bool cleared = HealthProcessor != null && HealthProcessor.Health.Value > 0;
+            var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
+            bool cleared = bmsHealthProcessor?.IsCleared == true;
 
             var context = new BmsLampContext(
                 HasPlayed: true,
                 Cleared: cleared,
-                Gauge: BmsGaugeType.Normal,
+                Gauge: bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal,
                 MissCount: miss,
                 GreatCount: great,
                 GoodCount: good,

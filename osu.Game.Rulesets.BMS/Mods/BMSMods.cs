@@ -7,17 +7,23 @@ using osu.Game.EzOsuGame.Mods;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Replays;
+using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.Mania.Mods;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Mods
 {
-    public class BMSModEasy : ModEasy
+    public class BMSModEasy : ModEasy, IApplicableHealthProcessor
     {
-        public override LocalisableString Description => "Wider hit windows for a more lenient experience.";
+        public override LocalisableString Description => "Wider hit windows and the Easy gauge.";
+
+        public HealthProcessor CreateHealthProcessor(double drainStartTime)
+            => new BMSNoFailHealthProcessor(drainStartTime, BmsGaugeType.Easy);
     }
 
     public class BMSModNoFail : ModNoFail

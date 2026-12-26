@@ -94,6 +94,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private int difficulty;
         private int rank = 2;
         private double total = 100;
+        private bool hasExplicitTotal;
         private int lnType = 1;
         private int lnMode;
         private string previewFile = string.Empty;
@@ -221,6 +222,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             difficulty = 0;
             rank = 2;
             total = 100;
+            hasExplicitTotal = false;
             lnType = 1;
             lnMode = 0;
             bpmValues.Clear();

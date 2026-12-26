@@ -167,6 +167,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBeatmap.PlayLevel = playLevel;
                 sourceBeatmap.Rank = rank;
                 sourceBeatmap.Total = total;
+                sourceBeatmap.HasExplicitTotal = hasExplicitTotal;
                 sourceBeatmap.LnType = lnType;
                 sourceBeatmap.LnMode = lnMode;
                 sourceBeatmap.PreviewFile = previewFile;

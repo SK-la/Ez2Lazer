@@ -100,7 +100,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     columnRemap[usedColumns[i]] = i;
             }
 
-            var maniaBeatmap = new ManiaBeatmap(new StageDefinition(columnCount))
+            ManiaBeatmap maniaBeatmap = new BmsManiaBeatmap(
+                new StageDefinition(columnCount),
+                sourceBmsBeatmap?.Total ?? 100,
+                bmsHitObjects.Count,
+                sourceBmsBeatmap?.HasExplicitTotal == true)
             {
                 BeatmapInfo = bmsBeatmap.BeatmapInfo,
                 Difficulty = new BeatmapDifficulty(bmsBeatmap.Difficulty)

@@ -127,7 +127,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 case BmsHeaderCommand.TOTAL:
                     if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedTotal) && parsedTotal > 0)
+                    {
                         total = parsedTotal;
+                        hasExplicitTotal = true;
+                    }
                     break;
 
                 case BmsHeaderCommand.PREVIEW:
