@@ -7,6 +7,7 @@ using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -46,6 +47,14 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestNullGradesThrowForGradesParameter()
+        {
+            var exception = Assert.Throws<System.ArgumentNullException>(() => new ScoreRankScheme(null!));
+
+            Assert.That(exception!.ParamName, Is.EqualTo("grades"));
+        }
+
+        [Test]
         public void TestSchemeSupportsMoreGradesThanTheSettlementOrbitCount()
         {
             var grades = new List<ScoreRankGrade>();
@@ -69,6 +78,33 @@ namespace osu.Game.Tests.NonVisual
         public void TestDefaultRankResourcePathUsesStandardFolder()
         {
             Assert.That(ScoreRankSchemeResolver.DefaultResourceDirectory("S"), Is.EqualTo("Modify/ranking/Default/S"));
+        }
+
+        [Test]
+        public void TestCustomGradeVisualRanksKeepFailAndPerfectDistinct()
+        {
+            Assert.That(ScoreRankSchemeResolver.GetDisplayRank(0, 8), Is.EqualTo(ScoreRank.S));
+            Assert.That(ScoreRankSchemeResolver.GetDisplayRank(6, 8), Is.EqualTo(ScoreRank.D));
+            Assert.That(ScoreRankSchemeResolver.GetDisplayRank(7, 8), Is.EqualTo(ScoreRank.F));
+            Assert.That(ScoreRankSchemeResolver.GetDisplayRank(0, 8, perfect: true), Is.EqualTo(ScoreRank.X));
+        }
+
+        [Test]
+        public void TestCustomGradeTicksUseReachedSchemeThresholds()
+        {
+            var scheme = new ScoreRankScheme(new[]
+            {
+                new ScoreRankGrade("AAA", 24d / 27),
+                new ScoreRankGrade("AA", 21d / 27),
+                new ScoreRankGrade("A", 18d / 27),
+                new ScoreRankGrade("B", 15d / 27),
+                new ScoreRankGrade("C", 12d / 27),
+                new ScoreRankGrade("D", 9d / 27),
+                new ScoreRankGrade("E", 6d / 27),
+                new ScoreRankGrade("F", 0),
+            });
+
+            Assert.That(ScoreRankSchemeResolver.GetReachedGradeIndices(scheme, 23d / 27), Is.EqualTo(new[] { 6, 5, 4, 3, 2, 1 }));
         }
 
         [Test]

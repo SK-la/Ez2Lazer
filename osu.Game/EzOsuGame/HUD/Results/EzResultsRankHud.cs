@@ -302,7 +302,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             int currentIndex = scheme.IndexForAccuracy(scoreInfo.Accuracy);
             ScoreRankGrade currentGrade = scheme.Grades[currentIndex];
             displayedGradeKey = currentGrade.Key;
-            displayedRank = rankForGradeIndex(currentIndex);
+            displayedRank = ScoreRankSchemeResolver.GetDisplayRank(currentIndex, scheme.Grades.Count, scoreInfo.Accuracy >= 1);
 
             Drawable? currentArt = ezResourceStore?.GetRankAnimation(ScoreRankSchemeResolver.ResourceDirectory(judgeMode, currentGrade.Key), looping: true);
             sun.SetCustomRank(currentGrade.Key, prepareRankDrawable(currentArt), RankAccent(displayedRank, classicSun: true));
@@ -336,12 +336,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
                 if (!customPlanets.TryGetValue(grade.Key, out PlanetBadge? planet))
                 {
-                    planet = new PlanetBadge(grade.Key, RankAccent(rankForGradeIndex(orderedGradeIndices[orbit]), classicSun: false), ezResourceStore?.GetRankLastFrame(path));
+                    planet = new PlanetBadge(grade.Key, RankAccent(ScoreRankSchemeResolver.GetDisplayRank(orderedGradeIndices[orbit], scheme.Grades.Count), classicSun: false),
+                        ezResourceStore?.GetRankLastFrame(path));
                     customPlanets.Add(grade.Key, planet);
                     planetLayer.Add(planet);
                 }
                 else
-                    planet.SetCustomVisual(grade.Key, RankAccent(rankForGradeIndex(orderedGradeIndices[orbit]), classicSun: false), ezResourceStore?.GetRankLastFrame(path));
+                    planet.SetCustomVisual(grade.Key, RankAccent(ScoreRankSchemeResolver.GetDisplayRank(orderedGradeIndices[orbit], scheme.Grades.Count), classicSun: false),
+                        ezResourceStore?.GetRankLastFrame(path));
 
                 customPlanetOrbitIndices[grade.Key] = orbit;
                 planet.MoveToOrbit(orbit, animated);
@@ -371,17 +373,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             return drawable;
         }
-
-        private static ScoreRank rankForGradeIndex(int index) => index switch
-        {
-            0 => ScoreRank.X,
-            1 => ScoreRank.S,
-            2 => ScoreRank.A,
-            3 => ScoreRank.B,
-            4 => ScoreRank.C,
-            5 => ScoreRank.D,
-            _ => ScoreRank.F,
-        };
 
         internal static ScoreRank[] ActiveRanks(bool silver) => silver ? SILVER_RANKS : GOLD_RANKS;
 

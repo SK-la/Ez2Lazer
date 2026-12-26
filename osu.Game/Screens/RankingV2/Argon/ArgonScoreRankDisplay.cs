@@ -68,6 +68,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         private Container rankSpriteAdditiveArt = null!;
         private OsuSpriteText rankText = null!;
         private ScoreRank animationRank;
+        private ScoreRankScheme? activeRankScheme;
         private string? displayedGradeKey;
 
         private Drawable glowLayer = null!;
@@ -243,10 +244,14 @@ namespace osu.Game.Screens.RankingV2.Argon
             if (ScoreRankSchemeResolver.TryResolve(score.Value, out ScoreRankScheme resolvedScheme))
             {
                 rankScheme = resolvedScheme;
-                animationRank = rankForGradeIndex(rankScheme.IndexForAccuracy(score.Value.Accuracy));
+                int gradeIndex = rankScheme.IndexForAccuracy(score.Value.Accuracy);
+                animationRank = ScoreRankSchemeResolver.GetDisplayRank(gradeIndex, rankScheme.Grades.Count, score.Value.Accuracy >= 1);
+                displayedGradeKey = rankScheme.Grades[gradeIndex].Key;
             }
+            else
+                displayedGradeKey = null;
 
-            displayedGradeKey = rankScheme?.Grades[rankScheme.IndexForAccuracy(score.Value.Accuracy)].Key;
+            activeRankScheme = rankScheme;
 
             gradedCirclesContainer.Child = gradedCircles = new GradedCirclesV2(scoreProcessor)
             {
@@ -321,17 +326,6 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             return drawable;
         }
-
-        private static ScoreRank rankForGradeIndex(int index) => index switch
-        {
-            0 => ScoreRank.X,
-            1 => ScoreRank.S,
-            2 => ScoreRank.A,
-            3 => ScoreRank.B,
-            4 => ScoreRank.C,
-            5 => ScoreRank.D,
-            _ => ScoreRank.F,
-        };
 
         private double getTargetAccuracy(ScoreProcessor scoreProcessor, bool animated)
         {
@@ -440,7 +434,32 @@ namespace osu.Game.Screens.RankingV2.Argon
                 });
             }
 
-            if (animationRank != ScoreRank.F)
+            if (displayedGradeKey != null && activeRankScheme is { } rankScheme)
+            {
+                int index = 0;
+
+                foreach (int gradeIndex in ScoreRankSchemeResolver.GetReachedGradeIndices(rankScheme, score.Value.Accuracy))
+                {
+                    ScoreRankGrade grade = rankScheme.Grades[gradeIndex];
+                    bool isMaximumGrade = gradeIndex == 0;
+                    double cutoff = Math.Min(1 - VIRTUAL_SS_PERCENTAGE, grade.MinimumAccuracy);
+
+                    using (BeginAbsoluteSequence(
+                               startTime + ACCURACY_TRANSFORM_DELAY
+                                         + inverseEasing(accuracy_transform_easing, cutoff / initialAccuracy)
+                                         * accuracy_transform_duration))
+                    {
+                        Schedule(() =>
+                        {
+                            var dink = isMaximumGrade ? badgeMaxSound : badgeTickSound;
+
+                            dink.FrequencyTo(1 + index++ * 0.05);
+                            dink.Play();
+                        });
+                    }
+                }
+            }
+            else if (animationRank != ScoreRank.F)
             {
                 int index = 0;
 

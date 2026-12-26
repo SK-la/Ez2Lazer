@@ -56,7 +56,7 @@ namespace osu.Game.Rulesets.Scoring
         /// <param name="grades">The grades and their inclusive accuracy thresholds.</param>
         public ScoreRankScheme(IEnumerable<ScoreRankGrade> grades)
         {
-            ScoreRankGrade[] materialised = grades.ToArray() ?? throw new ArgumentNullException(nameof(grades));
+            ScoreRankGrade[] materialised = (grades ?? throw new ArgumentNullException(nameof(grades))).ToArray();
 
             if (materialised.Length == 0)
                 throw new ArgumentException("A rank scheme must contain at least one grade.", nameof(grades));
