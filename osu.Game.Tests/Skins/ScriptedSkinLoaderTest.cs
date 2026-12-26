@@ -90,9 +90,14 @@ namespace osu.Game.Tests.Skins
         }
 
         [Test]
-        public void FailScreenLookupIsAvailableToScripts()
+        public void FailScreenLookupAndResourcesAreAvailableToScripts()
         {
-            var script = ScriptedSkinCompilation.CreateScript("FailScreenLookup lookup = new FailScreenLookup();");
+            var script = ScriptedSkinCompilation.CreateScript("""
+                                                              ISkinSource skinSource = null!;
+                                                              Drawable? failScreen = skinSource.GetDrawableComponent(new FailScreenLookup());
+                                                              Texture? failTexture = skinSource.GetTexture("GameplayFail");
+                                                              ISample? failSample = skinSource.GetSample(new SampleInfo("GameplayFail"));
+                                                              """);
             var errors = ScriptedSkinCompilation.ApplyCompilationDefaults(script.GetCompilation())
                                                 .GetDiagnostics()
                                                 .Where(d => d.Severity == DiagnosticSeverity.Error)

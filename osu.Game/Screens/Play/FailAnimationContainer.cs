@@ -62,6 +62,7 @@ namespace osu.Game.Screens.Play
         private DrawableSample? customFailSample;
         private SampleChannel? customFailSampleChannel;
         private bool customFailScreenActive;
+        private bool customFailScreenFromSkin;
         private bool durationElapsed;
         private bool completionInvoked;
         private double customFailCompletionElapsed;
@@ -136,7 +137,9 @@ namespace osu.Game.Screens.Play
             if (filtersRemoved) throw new InvalidOperationException("Animation cannot be started after filters have been removed.");
 
             started = true;
-            customFailScreen = skinSource.GetDrawableComponent(new FailScreenLookup()) ?? ezResources.GetFailScreen();
+            customFailScreen = skinSource.GetDrawableComponent(new FailScreenLookup());
+            customFailScreenFromSkin = customFailScreen != null;
+            customFailScreen ??= ezResources.GetFailScreen();
             customFailScreenActive = customFailScreen != null;
 
             this.TransformBindableTo(trackFreq, 0, duration).OnComplete(_ =>
@@ -159,7 +162,9 @@ namespace osu.Game.Screens.Play
             {
                 customAnimation = customFailScreen as IAnimation;
 
-                ISample? sample = ezResources.GetFailScreenSample();
+                ISample? sample = customFailScreenFromSkin
+                    ? skinSource.GetSample(new SampleInfo(EzModifyPath.GAMEPLAY_FAIL_NAME))
+                    : ezResources.GetFailScreenSample();
 
                 if (sample != null)
                     AddInternal(customFailSample = new DrawableSample(sample));
