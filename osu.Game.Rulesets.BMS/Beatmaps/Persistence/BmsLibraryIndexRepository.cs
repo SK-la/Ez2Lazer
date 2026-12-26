@@ -807,7 +807,6 @@ ON CONFLICT(folder_path) DO UPDATE SET
             lock (writeLock)
             {
                 ensureInitialized();
-                createEndTimeObjectCountColumnIfMissing();
 
                 using var connection = openConnection();
                 using var transaction = connection.BeginTransaction();
@@ -1271,24 +1270,6 @@ CREATE TABLE IF NOT EXISTS {table_songs} (
                 writeMeta(connection, "schema_version", schema_version.ToString(CultureInfo.InvariantCulture));
                 initialized = true;
             }
-        }
-
-        private void createEndTimeObjectCountColumnIfMissing()
-        {
-            using var connection = openConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = $"PRAGMA table_info({table_charts});";
-
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                if (string.Equals(reader.GetString(1), "end_time_object_count", StringComparison.OrdinalIgnoreCase))
-                    return;
-            }
-
-            using var alter = connection.CreateCommand();
-            alter.CommandText = $"ALTER TABLE {table_charts} ADD COLUMN end_time_object_count INTEGER NOT NULL DEFAULT 0;";
-            alter.ExecuteNonQuery();
         }
 
         private static void createVersion3Schema(SqliteConnection connection)
