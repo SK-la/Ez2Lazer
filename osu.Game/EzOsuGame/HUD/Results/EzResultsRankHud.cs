@@ -83,16 +83,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         internal static readonly OrbitSpec[] ORBIT_SPECS =
         [
-            new(124f, 108f, 16f, 208f),
-            new(148f, 126f, -28f, 328f),
-            new(172f, 146f, 34f, 148f),
-            new(196f, 166f, -40f, 28f),
-            new(220f, 186f, 22f, 248f),
-            new(244f, 206f, -18f, 72f),
+            new OrbitSpec(124f, 108f, 16f, 208f),
+            new OrbitSpec(148f, 126f, -28f, 328f),
+            new OrbitSpec(172f, 146f, 34f, 148f),
+            new OrbitSpec(196f, 166f, -40f, 28f),
+            new OrbitSpec(220f, 186f, 22f, 248f),
+            new OrbitSpec(244f, 206f, -18f, 72f),
         ];
 
         private static readonly Color4 dark_body = Color4Extensions.FromHex("11141B");
-        private static readonly Vector2 canvas_centre = new(CANVAS_SIZE / 2f);
+        private static readonly Vector2 canvas_centre = new Vector2(CANVAS_SIZE / 2f);
         private static readonly OrbitMath[] orbit_math = createOrbitMath();
 
         public bool UsesFixedAnchor { get; set; }
@@ -118,25 +118,23 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private readonly Dictionary<ScoreRank, PlanetBadge> planets = [];
         private readonly Dictionary<ScoreRank, int> planetOrbitIndices = [];
         private readonly PlanetBadge[] planetList = new PlanetBadge[ALL_PLANET_RANKS.Length];
-        private readonly Dictionary<string, PlanetBadge> customPlanets = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> customPlanetOrbitIndices = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, PlanetBadge> customPlanets = new Dictionary<string, PlanetBadge>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> customPlanetOrbitIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         private OrbitLayer backOrbits = null!;
         private OrbitLayer frontOrbits = null!;
         private SunCore sun = null!;
-        private ScoreRank displayedRank = ScoreRank.S;
         private string? displayedGradeKey;
         private int customOrbitTarget;
         private bool usingCustomScheme;
-        private bool displayedSilver;
         private bool layoutReady;
 
         [Resolved(CanBeNull = true)]
         private EzResourceStore? ezResourceStore { get; set; }
 
-        internal ScoreRank DisplayedRank => displayedRank;
+        internal ScoreRank DisplayedRank { get; private set; } = ScoreRank.S;
 
-        internal bool DisplayedSilver => displayedSilver;
+        internal bool DisplayedSilver { get; private set; }
 
         internal IReadOnlyDictionary<ScoreRank, int> PlanetOrbitIndices => planetOrbitIndices;
 
@@ -253,10 +251,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
             usingCustomScheme = false;
             customOrbitTarget = 0;
             displayedGradeKey = null;
-            displayedSilver = silver;
-            displayedRank = NormaliseRank(rank, silver);
-            string currentRankPath = ScoreRankSchemeResolver.DefaultResourceDirectory(displayedRank.ToString());
-            sun.SetRank(displayedRank, prepareRankDrawable(ezResourceStore?.GetRankAnimation(currentRankPath, looping: true)));
+            DisplayedSilver = silver;
+            DisplayedRank = NormaliseRank(rank, silver);
+            string currentRankPath = ScoreRankSchemeResolver.DefaultResourceDirectory(DisplayedRank.ToString());
+            sun.SetRank(DisplayedRank, prepareRankDrawable(ezResourceStore?.GetRankAnimation(currentRankPath, looping: true)));
 
             foreach (PlanetBadge customPlanet in customPlanets.Values)
                 customPlanet.HidePlanet();
@@ -274,10 +272,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 {
                     var planetRank = active[i];
 
-                    if (planetRank == displayedRank)
+                    if (planetRank == DisplayedRank)
                         continue;
 
-                    if (RankDistance(planetRank, displayedRank, silver) != distance)
+                    if (RankDistance(planetRank, DisplayedRank, silver) != distance)
                         continue;
 
                     planetOrbitIndices[planetRank] = orbit;
@@ -298,14 +296,14 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private void applyCustomRank(IScoreInfo scoreInfo, ScoreRankScheme scheme, int judgeMode, bool animated)
         {
             usingCustomScheme = true;
-            displayedSilver = false;
+            DisplayedSilver = false;
             int currentIndex = scheme.IndexForAccuracy(scoreInfo.Accuracy);
             ScoreRankGrade currentGrade = scheme.Grades[currentIndex];
             displayedGradeKey = currentGrade.Key;
-            displayedRank = ScoreRankSchemeResolver.GetDisplayRank(currentIndex, scheme.Grades.Count, scoreInfo.Accuracy >= 1);
+            DisplayedRank = ScoreRankSchemeResolver.GetDisplayRank(currentIndex, scheme.Grades.Count, scoreInfo.Accuracy >= 1);
 
             Drawable? currentArt = ezResourceStore?.GetRankAnimation(ScoreRankSchemeResolver.ResourceDirectory(judgeMode, currentGrade.Key), looping: true);
-            sun.SetCustomRank(currentGrade.Key, prepareRankDrawable(currentArt), RankAccent(displayedRank, classicSun: true));
+            sun.SetCustomRank(currentGrade.Key, prepareRankDrawable(currentArt), RankAccent(DisplayedRank, classicSun: true));
 
             foreach (PlanetBadge planet in planetList)
                 planet.HidePlanet();
@@ -342,8 +340,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
                     planetLayer.Add(planet);
                 }
                 else
+                {
                     planet.SetCustomVisual(grade.Key, RankAccent(ScoreRankSchemeResolver.GetDisplayRank(orderedGradeIndices[orbit], scheme.Grades.Count), classicSun: false),
                         ezResourceStore?.GetRankLastFrame(path));
+                }
 
                 customPlanetOrbitIndices[grade.Key] = orbit;
                 planet.MoveToOrbit(orbit, animated);
@@ -495,7 +495,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             return usingCustomScheme
                 ? customPlanetOrbitIndices.Count == customOrbitTarget
-                : planetOrbitIndices.Count == Math.Min(ORBIT_SPECS.Length, ActiveRanks(displayedSilver).Length - 1);
+                : planetOrbitIndices.Count == Math.Min(ORBIT_SPECS.Length, ActiveRanks(DisplayedSilver).Length - 1);
         }
 
         internal Color4 PlanetLetterColour(ScoreRank rank) => planets[rank].LetterColour;
@@ -785,7 +785,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         {
             private CircularContainer body = null!;
             private CircularContainer glow = null!;
-            private OsuSpriteText letter = null!;
+            private readonly OsuSpriteText letter;
             private Container rankArt = null!;
 
             public Color4 LetterColour { get; private set; }
