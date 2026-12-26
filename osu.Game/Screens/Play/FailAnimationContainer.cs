@@ -217,7 +217,7 @@ namespace osu.Game.Screens.Play
         public void Stop()
         {
             failSample?.Stop();
-            customFailSample?.GetChannel().Stop();
+            customFailSample?.Stop();
             removeFilters();
         }
 
