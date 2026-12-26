@@ -36,10 +36,12 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         protected override double ComputeTotalScore(double comboProgress, double accuracyProgress, double bonusPortion)
         {
-            // EX SCORE: PG=2 / GR=1 via GetBaseScoreForResult. MinimumAccuracy is
-            // currentBaseScore / maximumBaseScore, so misses actually lower the total.
-            // accuracyProgress is "judgements completed" and is always 1 at the end of a chart.
-            return 1_000_000 * MinimumAccuracy.Value;
+            return GetScoreProcessorStatistics().BaseScore;
+        }
+
+        protected override double ComputeTheoreticalPerfectJudgedTotalScore(double comboProgress, double accuracyProgress, double bonusPortion)
+        {
+            return GetScoreProcessorStatistics().AccuracyJudgementCount * GetBaseScoreForResult(HitResult.Perfect);
         }
 
         public override int GetBaseScoreForResult(HitResult result)
