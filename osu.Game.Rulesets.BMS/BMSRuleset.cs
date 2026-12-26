@@ -39,12 +39,14 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.Scoring.Legacy;
 using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
+using osu.Game.Rulesets.BMS.UI.SongSelect;
+using osu.Game.Screens.Select;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory
     {
         static BMSRuleset()
         {
@@ -56,6 +58,8 @@ namespace osu.Game.Rulesets.BMS
         public override string ShortName => "bms";
 
         public override string PlayingVerb => "Playing BMS";
+
+        public SoloSongSelect CreateSoloSongSelect() => new BmsSoloSongSelect();
 
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         {

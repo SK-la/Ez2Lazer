@@ -981,8 +981,18 @@ namespace osu.Game.Screens.Select
             updateBeatmapPreviewSelection();
         }
 
-        private void updateBeatmapPreviewSelection(ValueChangedEvent<RulesetInfo> _)
-            => updateBeatmapPreviewSelection();
+        private void updateBeatmapPreviewSelection(ValueChangedEvent<RulesetInfo> change)
+        {
+            if (this.IsCurrentScreen()
+                && GetType() == typeof(SoloSongSelect)
+                && change.NewValue.CreateInstance() is IRulesetSoloSongSelectFactory factory)
+            {
+                this.Push(factory.CreateSoloSongSelect());
+                return;
+            }
+
+            updateBeatmapPreviewSelection();
+        }
 
         private void updatePreviewSelectionFromModsChange(ValueChangedEvent<IReadOnlyList<Mod>> e)
         {
