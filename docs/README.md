@@ -21,6 +21,8 @@
 | [`EZ_ANALYSIS_STORAGE_REDESIGN.md`](./EZ_ANALYSIS_STORAGE_REDESIGN.md) | 分析存储                              |
 | [`EZ-UPSTREAM-MERGE.md`](./EZ-UPSTREAM-MERGE.md)                       | 上游合并                              |
 | [`EzSkinSystemNotes.md`](./EzSkinSystemNotes.md)                       | 皮肤                                  |
+| [`SliderBody-Skinning-English.md`](./SliderBody-Skinning-English.md)   | osu! slider body strip textures       |
+| [`SliderBody-Skinning-中文.md`](./SliderBody-Skinning-中文.md)         | osu! 滑条面身色带纹理                 |
 | [`ScriptedSkin-Security.md`](./ScriptedSkin-Security.md)               | ScriptedSkin                          |
 | [`weather-api.md`](./weather-api.md)                                   | 天气数据 API、天气效果和 Mod 接入设计 |
 | [`桌宠使用说明.md`](./桌宠使用说明.md) / [`Pets/`](./Pets/)            | 桌宠                                  |
