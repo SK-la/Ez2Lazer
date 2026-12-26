@@ -25,6 +25,17 @@ namespace osu.Game.Rulesets.BMS.Tests
             AddUntilStep("wait for standard solo song select to resume", isStandardSoloSongSelectCurrent);
         }
 
+        [Test]
+        public void TestOpeningSoloWithBmsAlreadySelectedUsesBmsSoloSongSelect()
+        {
+            AddStep("select BMS", () => Game.Ruleset.Value = new BMSRuleset().RulesetInfo);
+            AddStep("open solo song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
+            AddUntilStep("wait for BMS solo song select", () => Game.ScreenStack.CurrentScreen is BmsSoloSongSelect { IsLoaded: true });
+
+            AddStep("switch back to mania", () => Game.Ruleset.Value = new ManiaRuleset().RulesetInfo);
+            AddUntilStep("wait for standard solo song select to resume", isStandardSoloSongSelectCurrent);
+        }
+
         private bool isStandardSoloSongSelectCurrent()
         {
             return Game.ScreenStack.CurrentScreen is SoloSongSelect select
