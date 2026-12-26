@@ -59,6 +59,7 @@ namespace osu.Game.Screens.Play
         private Drawable? customFailScreen;
         private IAnimation? customAnimation;
         private DrawableSample? customFailSample;
+        private SampleChannel? customFailSampleChannel;
         private bool customFailScreenActive;
         private bool durationElapsed;
         private bool completionInvoked;
@@ -177,7 +178,7 @@ namespace osu.Game.Screens.Play
                     customAnimation.IsPlaying = true;
                 }
 
-                customFailSample?.Play();
+                customFailSampleChannel = customFailSample?.Play();
             }
             else
                 failSample?.Play();
@@ -217,7 +218,7 @@ namespace osu.Game.Screens.Play
         public void Stop()
         {
             failSample?.Stop();
-            customFailSample?.Stop();
+            customFailSampleChannel?.Stop();
             removeFilters();
         }
 
