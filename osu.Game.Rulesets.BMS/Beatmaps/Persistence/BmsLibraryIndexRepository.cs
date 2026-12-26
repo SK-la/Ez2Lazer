@@ -10,6 +10,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
     public sealed class BmsLibraryIndexRepository
     {
         private const int schema_version = 3;
+        private const int latest_compatible_additive_schema_version = 4;
 
         /// <summary>
         /// Identifies the chart parsing/metadata extraction logic. Bump it whenever a change alters what a scan
@@ -1238,7 +1239,7 @@ CREATE TABLE IF NOT EXISTS {table_songs} (
 
                 int existingVersion = (int)readLongMeta(connection, "schema_version");
 
-                if (existingVersion > schema_version)
+                if (existingVersion > latest_compatible_additive_schema_version)
                     throw new InvalidOperationException($"BMS library index schema {existingVersion} is newer than supported schema {schema_version}.");
 
                 if (existingVersion == 0)
@@ -1254,7 +1255,10 @@ CREATE TABLE IF NOT EXISTS {table_songs} (
                 else
                     createVersion3Schema(connection);
 
-                writeMeta(connection, "schema_version", schema_version.ToString(CultureInfo.InvariantCulture));
+                // Additive-only newer schemas are read as-is and must not be downgraded.
+                if (existingVersion <= schema_version)
+                    writeMeta(connection, "schema_version", schema_version.ToString(CultureInfo.InvariantCulture));
+
                 initialized = true;
             }
         }
