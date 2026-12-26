@@ -9,20 +9,23 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         Stream OpenChartStream();
         Stream? OpenStream(string path);
+        IReadOnlyList<string> GetAvailableResources();
     }
 
     public sealed class BackbeatBmsChart : IBmsChartResourceProvider
     {
         private readonly byte[] chartData;
         private readonly Func<string, Stream?> openAsset;
+        private readonly IReadOnlyList<string> availableResources;
 
-        public BackbeatBmsChart(string bundleId, string description, string extension, byte[] chartData, Func<string, Stream?> openAsset)
+        public BackbeatBmsChart(string bundleId, string description, string extension, byte[] chartData, Func<string, Stream?> openAsset, IEnumerable<string>? availableResources = null)
         {
             BundleId = bundleId;
             Description = description;
             Extension = extension;
             this.chartData = chartData;
             this.openAsset = openAsset;
+            this.availableResources = availableResources?.ToArray() ?? Array.Empty<string>();
         }
 
         public string BundleId { get; }
@@ -37,6 +40,60 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public Stream OpenChartStream() => new MemoryStream(chartData, writable: false);
         public Stream? OpenStream(string path) => openAsset(path);
+        public IReadOnlyList<string> GetAvailableResources() => availableResources;
+    }
+
+    /// <summary>
+    /// Reads assets only from the chart's local folder. It never consults Backbeat or any other bundle.
+    /// </summary>
+    public sealed class BmsFolderChartResourceProvider : IBmsChartResourceProvider
+    {
+        private readonly string chartPath;
+        private readonly string contentRoot;
+
+        public BmsFolderChartResourceProvider(string chartPath)
+        {
+            this.chartPath = Path.GetFullPath(chartPath);
+            contentRoot = Path.GetDirectoryName(this.chartPath) ?? throw new ArgumentException("Chart path must have a parent directory.", nameof(chartPath));
+        }
+
+        public Stream OpenChartStream() => File.OpenRead(chartPath);
+
+        public Stream? OpenStream(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            string normalized = path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+            string candidate;
+
+            try
+            {
+                candidate = Path.GetFullPath(Path.Combine(contentRoot, normalized));
+                string relative = Path.GetRelativePath(contentRoot, candidate);
+
+                if (Path.IsPathRooted(relative)
+                    || relative.Equals("..", StringComparison.Ordinal)
+                    || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                    return null;
+            }
+            catch
+            {
+                return null;
+            }
+
+            return File.Exists(candidate) ? File.OpenRead(candidate) : null;
+        }
+
+        public IReadOnlyList<string> GetAvailableResources()
+        {
+            if (!Directory.Exists(contentRoot))
+                return Array.Empty<string>();
+
+            return Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories)
+                            .Select(path => Path.GetRelativePath(contentRoot, path).Replace('\\', '/'))
+                            .ToArray();
+        }
     }
 
     internal sealed class BmsProviderResourceStore : IResourceStore<byte[]>
@@ -67,14 +124,34 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public Stream? GetStream(string name)
         {
-            Stream? stream = provider.OpenStream(name);
+            Stream? stream = openEquivalentPath(name);
             if (stream != null || !BmsAudioResourceResolver.IsAudioFilename(name))
                 return stream;
 
-            return BmsAudioResourceResolver.OpenWithExtensionFallback(provider.OpenStream, name);
+            return BmsAudioResourceResolver.OpenWithExtensionFallback(openEquivalentPath, name);
         }
 
-        public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
+        public IEnumerable<string> GetAvailableResources() => provider.GetAvailableResources();
+
+        private Stream? openEquivalentPath(string name)
+        {
+            Stream? exact = provider.OpenStream(name);
+            if (exact != null || string.IsNullOrWhiteSpace(name))
+                return exact;
+
+            string normalized = name.Replace('\\', '/').TrimStart('/');
+            string[] resources = provider.GetAvailableResources().Select(path => path.Replace('\\', '/').TrimStart('/')).ToArray();
+            string[] pathMatches = resources.Where(path => string.Equals(path, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+            if (pathMatches.Length == 1)
+                return provider.OpenStream(pathMatches[0]);
+            if (pathMatches.Length > 1)
+                return null;
+
+            string basename = Path.GetFileName(normalized);
+            string[] basenameMatches = resources.Where(path => string.Equals(Path.GetFileName(path), basename, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).ToArray();
+            return basenameMatches.Length == 1 ? provider.OpenStream(basenameMatches[0]) : null;
+        }
 
         public void Dispose()
         {

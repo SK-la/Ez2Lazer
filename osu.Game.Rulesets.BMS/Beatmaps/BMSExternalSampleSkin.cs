@@ -19,9 +19,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// </summary>
     public sealed class BMSExternalSampleSkin : ISkin
     {
-        public BMSExternalSampleSkin(ISkin inner)
+        private readonly BmsKeysoundManager? keysoundManager;
+        private readonly bool useSelectedExternalSource;
+
+        public BMSExternalSampleSkin(ISkin inner, BmsKeysoundManager? keysoundManager = null, bool useSelectedExternalSource = false)
         {
             Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            this.keysoundManager = keysoundManager;
+            this.useSelectedExternalSource = useSelectedExternalSource || keysoundManager != null;
         }
 
         /// <summary>Mania / legacy skin for non-BMS-file samples.</summary>
@@ -39,11 +44,16 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             if (sampleInfo is ConvertHitObjectParser.FileHitSampleInfo fileSample)
             {
-                var prepared = BmsRuntimeAudioContext.KeysoundManager?.GetPreparedSample(fileSample.Filename);
+                BmsKeysoundManager? manager = keysoundManager ?? BmsRuntimeAudioContext.KeysoundManager;
+                var prepared = manager?.GetPreparedSample(fileSample.Filename);
                 if (prepared != null)
                     return prepared;
 
-                // Fallback to the beatmap skin (BMSSkin) when runtime context is not registered yet.
+                // File samples belong only to the selected source. Never let another skin or source
+                // supply a same-named file when the selected chart bundle does not contain it.
+                if (useSelectedExternalSource)
+                    return null;
+
                 return Inner.GetSample(sampleInfo);
             }
 

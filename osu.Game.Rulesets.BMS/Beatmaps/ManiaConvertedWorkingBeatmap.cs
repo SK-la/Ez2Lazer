@@ -49,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             // The manager is needed even when preloading is disabled: note keysounds resolve lazily
             // through BMSSkin / BMSExternalSampleSkin, and BmsPlayer drives the BGM timeline from it.
-            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath);
+            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath, SourceBeatmap.ResourceProvider);
 
             if (preloadKeysounds)
             {
@@ -235,7 +235,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (KeysoundManager == null)
                 return null!;
 
-            return new BMSSkin(KeysoundManager);
+            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath) => SourceBeatmap.GetStream(storagePath);

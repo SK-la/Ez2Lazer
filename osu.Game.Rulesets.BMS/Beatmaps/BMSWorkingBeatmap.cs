@@ -43,6 +43,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public string FolderPath { get; }
 
+        /// <summary>
+        /// The single selected asset source for this chart. A null provider means the chart is loaded from its local folder.
+        /// </summary>
+        public IBmsChartResourceProvider? ResourceProvider => resourceProvider;
+
         public BmsKeysoundManager? KeysoundManager { get; private set; }
 
         /// <summary>
@@ -379,7 +384,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         protected override ISkin GetSkin()
         {
             KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
-            return new BMSSkin(KeysoundManager);
+            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath)
@@ -387,11 +392,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (resourceProvider != null)
                 return resourceProvider.OpenStream(storagePath);
 
-            string fullPath = Path.Combine(FolderPath, storagePath);
-            if (File.Exists(fullPath))
-                return File.OpenRead(fullPath);
-
-            return null;
+            return new BmsFolderChartResourceProvider(bmsFilePath).OpenStream(storagePath);
         }
 
         internal static string? ResolveAudioPath(string folderPath, string? relativePath)
