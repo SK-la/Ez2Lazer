@@ -27,6 +27,24 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BMSConvertedBeatmapOwnershipTest
     {
+        [TestCase(6, new[] { 0, 1, 2, 3, 4 })]
+        [TestCase(8, new[] { 1, 2, 3, 4, 5 })]
+        [TestCase(12, new[] { 1, 2, 3, 4, 6, 7, 8, 9, 10, 11 })]
+        [TestCase(16, new[] { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14 })]
+        public void TestManiaConversionPreservesRawBmsLaneOrdinals(int totalColumns, int[] usedColumns)
+        {
+            var source = new BMSBeatmap { TotalColumns = totalColumns };
+
+            foreach (int column in usedColumns)
+                source.HitObjects.Add(new BMSNote { StartTime = 1000 + column, Column = column });
+
+            ManiaBeatmap converted = ManiaConvertedWorkingBeatmap.ConvertToManiaBeatmap(source);
+
+            Assert.That(converted.TotalColumns, Is.EqualTo(totalColumns));
+            Assert.That(converted.Difficulty.CircleSize, Is.EqualTo(totalColumns));
+            Assert.That(columnsOf(converted), Is.EqualTo(usedColumns));
+        }
+
         [Test]
         public void TestPlayableDerivationDoesNotStackModEffects()
         {
@@ -104,6 +122,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             return new BMSBeatmap
             {
+                TotalColumns = 3,
                 ControlPointInfo = controlPoints,
                 HitObjects =
                 {

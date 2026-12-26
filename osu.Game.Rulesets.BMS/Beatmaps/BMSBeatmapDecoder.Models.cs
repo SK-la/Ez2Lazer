@@ -147,7 +147,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                                         value = converted;
                                 }
 
-                                BpmChange[pos] = (double)(value / 36) * 16 + (value % 36);
+                                double bpm = (double)(value / 36) * 16 + (value % 36);
+                                BpmChange[pos] = bpm;
+                                owner.bpm_values.Add(bpm);
                             });
                             break;
 
@@ -159,7 +161,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                             owner.processDataPositive(line, (pos, data) =>
                             {
                                 if (owner.bpm_table.TryGetValue(data, out double bpm))
+                                {
                                     BpmChange[pos] = bpm;
+                                    owner.bpm_values.Add(bpm);
+                                }
                             });
                             break;
 

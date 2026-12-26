@@ -19,10 +19,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                using var stream = File.OpenRead(chartPath);
-                using var reader = new LineBufferedReader(stream);
-                var decoder = new BMSBeatmapDecoder { IsPms = chartPath.EndsWith(".pms", StringComparison.OrdinalIgnoreCase) };
-                return decoder.Decode(reader) as BMSBeatmap;
+                IEnumerable<string> lines = BmsChartTextEncoding.SplitLines(BmsChartTextEncoding.DecodeFile(chartPath));
+                var beatmap = new BMSBeatmap();
+                var decoder = new BMSBeatmapDecoder().ConfigureForPath(chartPath);
+                decoder.ParseLines(lines, beatmap);
+                return beatmap;
             }
             catch (OperationCanceledException)
             {

@@ -35,7 +35,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(bms));
             using var reader = new LineBufferedReader(stream);
 
-            Beatmap beatmap = decoder.Decode(reader);
+            BMSBeatmap beatmap = (BMSBeatmap)decoder.Decode(reader);
 
             Assert.That(beatmap, Is.TypeOf<BMSBeatmap>());
             Assert.That(beatmap.HitObjects.OfType<BMSHitObject>().Any(), Is.True, "decoded beatmap should contain at least one BMS hit object");
@@ -44,6 +44,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(beatmap.BeatmapInfo.Metadata.Tags, Does.Contain("bms"));
             Assert.That(beatmap.BeatmapInfo.Metadata.Tags, Does.Contain("stop"));
             Assert.That(beatmap.BeatmapInfo.Metadata.Tags, Does.Contain("scroll"));
+            Assert.That(beatmap.HasStopSequence, Is.True);
+            Assert.That(beatmap.HasScrollChanges, Is.True);
         }
 
         [TestCase(0, 9f)]
@@ -183,10 +185,11 @@ namespace osu.Game.Rulesets.BMS.Tests
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(bms));
             using var reader = new LineBufferedReader(stream);
 
-            var beatmap = decoder.Decode(reader);
+            BMSBeatmap beatmap = (BMSBeatmap)decoder.Decode(reader);
             BMSHitObject[] notes = beatmap.HitObjects.OfType<BMSHitObject>().ToArray();
 
             Assert.That(beatmap.Difficulty.CircleSize, Is.EqualTo(16), "decoder totalKeys must include both decks' lanes");
+            Assert.That(beatmap.TotalColumns, Is.EqualTo(16));
             Assert.That(notes.Select(h => h.Column).Distinct().OrderBy(c => c), Is.EqualTo(Enumerable.Range(0, 16)));
             Assert.That(notes.Where(h => h.IsScratch).Select(h => h.Column).Distinct().OrderBy(c => c), Is.EqualTo(new[] { 0, 15 }),
                 "1P scratch is leftmost and 2P scratch is the far-right DP lane");

@@ -17,6 +17,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     && bpm > 0)
                 {
                     initial_bpm = bpm;
+                    bpm_values.Add(bpm);
                 }
 
                 return;
@@ -31,7 +32,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return;
 
             if (double.TryParse(line.Substring(7).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double extendedBpm) && extendedBpm > 0)
+            {
                 bpm_table[id] = extendedBpm;
+                bpm_values.Add(extendedBpm);
+            }
         }
 
         private void handleWav(string line)
@@ -124,6 +128,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     // Keep accepting all valid values without allowing this hint to override the parsed chart shape.
                     break;
 
+                case "SUBARTIST":
+                    subartist = value;
+                    break;
+
                 case "PLAYLEVEL":
                     int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out play_level);
                     break;
@@ -131,6 +139,25 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 case "RANK":
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedRank) && parsedRank >= 0 && parsedRank < 5)
                         rank = parsedRank;
+                    break;
+
+                case "TOTAL":
+                    if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedTotal) && parsedTotal > 0)
+                        total = parsedTotal;
+                    break;
+
+                case "PREVIEW":
+                    preview_file = value.Replace('\\', '/');
+                    break;
+
+                case "LNMODE":
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLnType) && parsedLnType is >= 0 and <= 3)
+                        ln_type = parsedLnType;
+                    break;
+
+                case "LNTYPE":
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLegacyLnType) && parsedLegacyLnType is >= 0 and <= 3)
+                        ln_type = parsedLegacyLnType;
                     break;
 
                 case "STAGEFILE":

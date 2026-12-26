@@ -34,7 +34,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static readonly string[] header_commands =
         {
             "PLAYER", "GENRE", "TITLE", "SUBTITLE", "ARTIST", "SUBARTIST", "PLAYLEVEL", "RANK", "DEFEXRANK",
-            "TOTAL", "VOLWAV", "STAGEFILE", "BACKBMP", "PREVIEW", "LNOBJ", "LNMODE", "DIFFICULTY", "BANNER", "COMMENT", "BASE",
+            "TOTAL", "VOLWAV", "STAGEFILE", "BACKBMP", "PREVIEW", "LNOBJ", "LNMODE", "LNTYPE", "DIFFICULTY", "BANNER", "COMMENT", "BASE",
         };
 
         private readonly Dictionary<int, double> bpm_table = new Dictionary<int, double>();
@@ -67,6 +67,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private int play_level;
         private int difficulty;
         private int rank = 2;
+        private double total = 100;
+        private int ln_type = 1;
+        private string preview_file = string.Empty;
+        private string subartist = string.Empty;
+        private readonly List<double> bpm_values = new List<double>();
 
         private BmsMode current_mode = BmsMode.Beat5K;
         private int lane_count;
@@ -105,14 +110,25 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public static void Register()
         {
-            // Register for various BMS file magic strings
-            AddDecoder<Beatmap>("*----------------------", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#PLAYER", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#GENRE", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#TITLE", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#ARTIST", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#BPM", _ => new BMSBeatmapDecoder());
-            AddDecoder<Beatmap>("#PLAYLEVEL", _ => new BMSBeatmapDecoder());
+            // Register for common header magic. A stream does not carry a filename, so callers should set ChartExtension when known.
+            AddDecoder<Beatmap>("*----------------------", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#PLAYER", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#GENRE", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#TITLE", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#ARTIST", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#BPM", createRegisteredDecoder);
+            AddDecoder<Beatmap>("#PLAYLEVEL", createRegisteredDecoder);
+        }
+
+        private static Decoder createRegisteredDecoder(string magic)
+        {
+            return new BMSBeatmapDecoder();
+        }
+
+        public BMSBeatmapDecoder ConfigureForPath(string chartPath)
+        {
+            IsPms = string.Equals(Path.GetExtension(chartPath), ".pms", StringComparison.OrdinalIgnoreCase);
+            return this;
         }
 
         protected override void ParseStreamInto(LineBufferedReader stream, bool isPrimaryStream, Beatmap beatmap)
@@ -172,9 +188,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             genre = string.Empty;
             stage_file = string.Empty;
             back_bmp = string.Empty;
+            subartist = string.Empty;
+            preview_file = string.Empty;
             play_level = 0;
             difficulty = 0;
             rank = 2;
+            total = 100;
+            ln_type = 1;
+            bpm_values.Clear();
             current_mode = IsPms ? BmsMode.Popn9K : BmsMode.Beat5K;
             lane_count = 0;
             timelines.Clear();

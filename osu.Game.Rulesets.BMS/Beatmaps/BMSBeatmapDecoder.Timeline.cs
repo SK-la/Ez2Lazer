@@ -120,6 +120,24 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             beatmap.BeatmapInfo.Metadata.Artist = artist;
             beatmap.BeatmapInfo.Metadata.ArtistUnicode = artist;
             beatmap.BeatmapInfo.Metadata.Author.Username = "Ez2Lazer BMSDecoder";
+
+            if (beatmap is BMSBeatmap sourceBeatmap)
+            {
+                sourceBeatmap.HasScratch = hitObjects.OfType<BMSHitObject>().Any(hitObject => hitObject.IsScratch);
+                sourceBeatmap.Subtitle = subtitle;
+                sourceBeatmap.SubArtist = subartist;
+                sourceBeatmap.Genre = genre;
+                sourceBeatmap.PlayLevel = play_level;
+                sourceBeatmap.Rank = rank;
+                sourceBeatmap.Total = total;
+                sourceBeatmap.LnType = ln_type;
+                sourceBeatmap.PreviewFile = preview_file;
+                sourceBeatmap.MinBpm = bpm_values.Count > 0 ? bpm_values.Min() : initial_bpm;
+                sourceBeatmap.MaxBpm = bpm_values.Count > 0 ? bpm_values.Max() : initial_bpm;
+                sourceBeatmap.KeysoundFiles.AddRange(wav_list);
+                sourceBeatmap.HasStopSequence = stop_events.Count > 0;
+                sourceBeatmap.HasScrollChanges = chart_has_scroll_directive || scroll_events.Count > 0;
+            }
             beatmap.BeatmapInfo.Metadata.Source = "BMS Import";
             beatmap.BeatmapInfo.Ruleset = new BMSRuleset().RulesetInfo;
             beatmap.BeatmapInfo.DifficultyName = getDifficultyName();

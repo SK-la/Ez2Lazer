@@ -137,6 +137,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public int KeyCount { get; set; } = 7;
 
+        /// <summary>Whether the chart uses POPN 9-key semantics based on its .pms extension.</summary>
+        public bool IsPms { get; set; }
+
         /// <summary>
         /// Preferred backing audio file resolved from the chart.
         /// </summary>
@@ -156,6 +159,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Whether this chart has scratch lane.
         /// </summary>
         public bool HasScratch { get; set; }
+
 
         /// <summary>
         /// Whether this chart has long notes.

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -40,7 +41,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             BMSBeatmap beatmap = decode(chart);
 
             Assert.That(beatmap.TotalColumns, Is.EqualTo(6), "mode is inferred from populated channels, not the #PLAYER hint");
-            Assert.That(beatmap.HitObjects.OfType<BMSHitObject>(), Has.Count.EqualTo(1));
+            Assert.That(beatmap.HitObjects.OfType<BMSHitObject>().Count(), Is.EqualTo(1));
         }
 
         [Test]
@@ -142,6 +143,38 @@ namespace osu.Game.Rulesets.BMS.Tests
             BMSBeatmap beatmap = decode(chart);
 
             Assert.That(beatmap.ControlPointInfo.TimingPoints.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestConfiguredPmsPathUsesNineKeyMode()
+        {
+            const string chart = "#PLAYER 3\\n#WAV01 a.wav\\n#00111:01";
+            string directory = Path.Combine(Path.GetTempPath(), $"bms-pms-path-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(directory);
+            string chartPath = Path.Combine(directory, "chart.pms");
+
+            try
+            {
+                File.WriteAllText(chartPath, chart);
+                BMSBeatmap beatmap = BmsChartFileParser.TryParse(chartPath)!;
+
+                Assert.That(beatmap.TotalColumns, Is.EqualTo(9));
+            }
+            finally
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        [Test]
+        public void TestDefaultDecoderUsesOrdinaryBmsMode()
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("#PLAYER 3\\n#WAV01 a.wav\\n#00111:01"));
+            using var reader = new LineBufferedReader(stream);
+
+            BMSBeatmap beatmap = (BMSBeatmap)new BMSBeatmapDecoder().Decode(reader);
+
+            Assert.That(beatmap.TotalColumns, Is.EqualTo(6), "stream-only decoder cannot infer a .pms extension");
         }
 
         [Test]
