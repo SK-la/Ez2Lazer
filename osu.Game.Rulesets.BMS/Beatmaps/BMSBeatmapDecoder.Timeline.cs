@@ -15,7 +15,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             discardUnpairedLongNoteStarts();
 
             DecodedBeatmapObjects objects = collectBeatmapObjects();
-            populateBeatmapMetadata(beatmap);
+            populateBeatmapMetadata(beatmap, objects);
             populateTimingPoints(beatmap);
             populateBeatmapObjects(beatmap, objects);
             populateBmsBeatmap(beatmap, objects);
@@ -150,7 +150,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
         }
 
-        private void populateBeatmapMetadata(Beatmap beatmap)
+        private void populateBeatmapMetadata(Beatmap beatmap, DecodedBeatmapObjects objects)
         {
             beatmap.BeatmapInfo.Metadata.Title = title;
             beatmap.BeatmapInfo.Metadata.TitleUnicode = title;
@@ -160,7 +160,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (beatmap is BMSBeatmap sourceBeatmap)
             {
-                sourceBeatmap.HasScratch = hitObjects.OfType<BMSHitObject>().Any(hitObject => hitObject.IsScratch);
+                sourceBeatmap.HasScratch = objects.HitObjects.Any(hitObject => hitObject.IsScratch);
                 sourceBeatmap.Subtitle = subtitle;
                 sourceBeatmap.SubArtist = subArtist;
                 sourceBeatmap.Genre = genre;

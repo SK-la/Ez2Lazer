@@ -182,6 +182,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestLnModeDoesNotOverrideLongNoteEncoding()
+        {
+            const string chart = "#LNTYPE 2\n#LNMODE 3";
+
+            Assert.That(decode(chart).LnType, Is.EqualTo(2));
+        }
+
+        [Test]
         public void TestModeInferenceFromChannels()
         {
             Assert.That(decode("#WAV01 a.wav\n#00111:01").TotalColumns, Is.EqualTo(6), "default is 5K");
