@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.EzStylePro
     {
         private static readonly ConditionalWeakTable<EzResourceStore, SliderBodyTextureCache> caches = new ConditionalWeakTable<EzResourceStore, SliderBodyTextureCache>();
 
-        [Resolved]
+        [Resolved(canBeNull: true)]
         private EzResourceStore? resourceStore { get; set; }
 
         [BackgroundDependencyLoader(true)]

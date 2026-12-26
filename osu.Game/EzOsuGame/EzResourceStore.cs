@@ -5,6 +5,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
@@ -60,7 +61,7 @@ namespace osu.Game.EzOsuGame
         /// <summary>
         /// Gets the number of times resource caches have been invalidated.
         /// </summary>
-        public int ResourceVersion { get; private set; }
+        public int ResourceVersion => Volatile.Read(ref resourceVersion);
 
         /// <summary>
         /// 创建纹理加载器存储（实现 IStorageResourceProvider 接口）
@@ -75,6 +76,8 @@ namespace osu.Game.EzOsuGame
         #endregion
 
         #region 私有字段
+
+        private int resourceVersion;
 
         // 纹理加载器链（对应EzTextureUsage）
         private readonly TextureStore textureStore;
@@ -350,7 +353,7 @@ namespace osu.Game.EzOsuGame
             refCountedTextureStore.ClearFailedCache();
             thumbnailStore.ClearFailedCache();
 
-            ResourceVersion++;
+            Interlocked.Increment(ref resourceVersion);
         }
 
         #endregion
