@@ -11,6 +11,27 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private void buildBeatmap(Beatmap beatmap)
         {
+            buildTimelines();
+            discardUnpairedLongNoteStarts();
+
+            DecodedBeatmapObjects objects = collectBeatmapObjects();
+            populateBeatmapMetadata(beatmap);
+            populateTimingPoints(beatmap);
+            populateBeatmapObjects(beatmap, objects);
+            populateBmsBeatmap(beatmap, objects);
+            applyDifficulty(beatmap);
+        }
+
+        private sealed class DecodedBeatmapObjects
+        {
+            public readonly List<BMSHitObject> HitObjects = new List<BMSHitObject>();
+            public List<BmsBackgroundSoundEvent> BackgroundEvents = new List<BmsBackgroundSoundEvent>();
+            public readonly List<BmsMineNote> MineNotes = new List<BmsMineNote>();
+            public readonly List<BmsHiddenNote> HiddenNotes = new List<BmsHiddenNote>();
+        }
+
+        private void buildTimelines()
+        {
             List<SectionData> sections = buildSections();
             laneCount = getKeyCount(currentMode);
             lnLists = new List<TimelineNote>?[laneCount];
@@ -25,7 +46,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             foreach (SectionData section in sections)
                 makeTimeLines(section, currentMode);
+        }
 
+        private void discardUnpairedLongNoteStarts()
+        {
             // Unpaired LN starts are discarded at chart end (same as jbms-parser's lnendstatus cleanup).
             for (int lane = 0; lane < laneCount; lane++)
             {
@@ -37,79 +61,97 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (tryGetTimeline(start.Section, out Timeline? timeline))
                     timeline!.Notes[lane] = null;
             }
+        }
 
-            var hitObjects = new List<BMSHitObject>();
-            var backgroundEvents = new List<BmsBackgroundSoundEvent>();
-            var mineNotes = new List<BmsMineNote>();
-            var hiddenNotes = new List<BmsHiddenNote>();
+        private DecodedBeatmapObjects collectBeatmapObjects()
+        {
+            var objects = new DecodedBeatmapObjects();
 
             foreach (KeyValuePair<double, TimelineCache> entry in timelines)
             {
                 Timeline timeline = entry.Value.Timeline;
                 double time = timeline.TimeMicro / 1000.0;
 
-                for (int lane = 0; lane < laneCount; lane++)
-                {
-                    TimelineNote? note = timeline.Notes[lane];
-                    int column = KeyToColumn(lane, currentMode);
-                    bool isScratch = IsScratchKey(lane, currentMode);
-
-                    if (note != null)
-                    {
-                        switch (note.Kind)
-                        {
-                            case TimelineNoteKind.Normal:
-                                hitObjects.Add(new BMSNote
-                                {
-                                    Column = column,
-                                    IsScratch = isScratch,
-                                    StartTime = time,
-                                    Samples = createSamples(note.WavIndex),
-                                });
-                                break;
-
-                            case TimelineNoteKind.Long:
-                                if (note.Pair != null && note.Section < note.Pair.Section)
-                                {
-                                    double endTime = note.Pair.TimeMicro / 1000.0;
-                                    hitObjects.Add(new BMSHoldNote
-                                    {
-                                        Column = column,
-                                        IsScratch = isScratch,
-                                        StartTime = time,
-                                        Duration = endTime - time,
-                                        Samples = createSamples(note.WavIndex),
-                                    });
-                                }
-
-                                break;
-
-                            case TimelineNoteKind.Mine:
-                                mineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch));
-                                break;
-                        }
-                    }
-
-                    TimelineNote? hidden = timeline.HiddenNotes[lane];
-
-                    if (hidden != null)
-                        hiddenNotes.Add(new BmsHiddenNote(time, column, resolveWavFilename(hidden.WavIndex), isScratch));
-                }
-
-                foreach (TimelineNote background in timeline.BackgroundNotes)
-                {
-                    string? filename = resolveWavFilename(background.WavIndex);
-
-                    if (string.IsNullOrEmpty(filename))
-                        continue;
-
-                    backgroundEvents.Add(new BmsBackgroundSoundEvent(time, filename, background.IsPrimaryBgm));
-                }
+                collectTimelineObjects(timeline, time, objects);
             }
 
-            backgroundEvents = backgroundEvents.OrderBy(e => e.Time).ToList();
+            objects.BackgroundEvents = objects.BackgroundEvents.OrderBy(e => e.Time).ToList();
+            return objects;
+        }
 
-            // Metadata
+        private void collectTimelineObjects(Timeline timeline, double time, DecodedBeatmapObjects objects)
+        {
+            for (int lane = 0; lane < laneCount; lane++)
+                collectLaneObjects(timeline, time, lane, objects);
+
+            foreach (TimelineNote background in timeline.BackgroundNotes)
+            {
+                string? filename = resolveWavFilename(background.WavIndex);
+
+                if (!string.IsNullOrEmpty(filename))
+                    objects.BackgroundEvents.Add(new BmsBackgroundSoundEvent(time, filename, background.IsPrimaryBgm));
+            }
+        }
+
+        private void collectLaneObjects(Timeline timeline, double time, int lane, DecodedBeatmapObjects objects)
+        {
+            int column = KeyToColumn(lane, currentMode);
+            bool isScratch = IsScratchKey(lane, currentMode);
+            TimelineNote? note = timeline.Notes[lane];
+
+            if (note != null)
+                appendNoteObject(note, time, column, isScratch, objects);
+
+            TimelineNote? hidden = timeline.HiddenNotes[lane];
+
+            if (hidden != null)
+                objects.HiddenNotes.Add(new BmsHiddenNote(time, column, resolveWavFilename(hidden.WavIndex), isScratch));
+        }
+
+        private void appendNoteObject(TimelineNote note, double time, int column, bool isScratch, DecodedBeatmapObjects objects)
+        {
+            switch (note.Kind)
+            {
+                case TimelineNoteKind.Normal:
+                    objects.HitObjects.Add(new BMSNote
+                    {
+                        Column = column,
+                        IsScratch = isScratch,
+                        StartTime = time,
+                        Samples = createSamples(note.WavIndex),
+                    });
+                    break;
+
+                case TimelineNoteKind.Long:
+                    if (note.Pair != null && note.Section < note.Pair.Section)
+                    {
+                        double endTime = note.Pair.TimeMicro / 1000.0;
+                        objects.HitObjects.Add(new BMSHoldNote
+                        {
+                            Column = column,
+                            IsScratch = isScratch,
+                            StartTime = time,
+                            Duration = endTime - time,
+                            Samples = createSamples(note.WavIndex),
+                        });
+                    }
+
+                    break;
+
+                case TimelineNoteKind.Mine:
+                    objects.MineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch));
+                    break;
+
+                case TimelineNoteKind.Hidden:
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(note), note.Kind, null);
+            }
+        }
+
+        private void populateBeatmapMetadata(Beatmap beatmap)
+        {
             beatmap.BeatmapInfo.Metadata.Title = title;
             beatmap.BeatmapInfo.Metadata.TitleUnicode = title;
             beatmap.BeatmapInfo.Metadata.Artist = artist;
@@ -142,7 +184,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (!string.IsNullOrEmpty(backgroundFile))
                 beatmap.BeatmapInfo.Metadata.BackgroundFile = backgroundFile;
+        }
 
+        private void populateTimingPoints(Beatmap beatmap)
+        {
             // Timing points: initial BPM plus every effective BPM change from the decoded timelines.
             // Changes landing on the same time collapse to the last one, and changes that repeat the
             // current BPM are omitted (matching jbms-parser's per-timeline BPM values).
@@ -178,24 +223,30 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             beatmap.BeatmapInfo.BPM = bpmByTime[0];
+        }
 
-            beatmap.HitObjects.AddRange(hitObjects);
-            beatmap.BeatmapInfo.Metadata.Tags = buildFeatureTags(hitObjects);
+        private void populateBeatmapObjects(Beatmap beatmap, DecodedBeatmapObjects objects)
+        {
+            beatmap.HitObjects.AddRange(objects.HitObjects);
+            beatmap.BeatmapInfo.Metadata.Tags = buildFeatureTags(objects.HitObjects);
+        }
 
+        private void populateBmsBeatmap(Beatmap beatmap, DecodedBeatmapObjects objects)
+        {
             if (beatmap is BMSBeatmap bmsBeatmap)
             {
                 bmsBeatmap.TotalColumns = laneCount;
-                bmsBeatmap.BackgroundSoundEvents.AddRange(backgroundEvents);
+                bmsBeatmap.BackgroundSoundEvents.AddRange(objects.BackgroundEvents);
                 bmsBeatmap.BgaEvents.AddRange(bgaEvents.OrderBy(e => e.Time));
                 bmsBeatmap.ScrollEvents.AddRange(buildEffectiveScrollEvents());
                 bmsBeatmap.StopEvents.AddRange(stopEvents.OrderBy(e => e.Time));
-                bmsBeatmap.MineNotes.AddRange(mineNotes);
-                bmsBeatmap.HiddenNotes.AddRange(hiddenNotes);
+                bmsBeatmap.MineNotes.AddRange(objects.MineNotes);
+                bmsBeatmap.HiddenNotes.AddRange(objects.HiddenNotes);
 
-                if (backgroundEvents.Count > 0)
+                if (objects.BackgroundEvents.Count > 0)
                 {
-                    beatmap.BeatmapInfo.Metadata.AudioFile = backgroundEvents[0].Filename;
-                    beatmap.BeatmapInfo.Metadata.PreviewTime = (int)Math.Max(0, backgroundEvents[0].Time);
+                    beatmap.BeatmapInfo.Metadata.AudioFile = objects.BackgroundEvents[0].Filename;
+                    beatmap.BeatmapInfo.Metadata.PreviewTime = (int)Math.Max(0, objects.BackgroundEvents[0].Time);
                 }
                 else if (wavList.Count > 0)
                 {
@@ -205,7 +256,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         beatmap.BeatmapInfo.Metadata.AudioFile = first;
                 }
             }
+        }
 
+        private void applyDifficulty(Beatmap beatmap)
+        {
             beatmap.Difficulty.CircleSize = laneCount;
             beatmap.Difficulty.OverallDifficulty = mapRankToOD(rank);
             beatmap.Difficulty.DrainRate = 7;
@@ -325,6 +379,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         case BmsChannelKind.Mine:
                             processMineChannel(line, section, channelInfo.Lane);
                             break;
+
+                        default:
+                            continue;
                     }
 
                     continue;
@@ -343,6 +400,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     case BmsChannelKind.BgaLayer:
                         processBgaChannel(line, section, BmsBgaLayer.Layer);
                         break;
+
+                    default:
+                        continue;
                 }
             }
         }
