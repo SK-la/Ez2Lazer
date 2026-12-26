@@ -959,6 +959,11 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         private readonly Cached filterReusesPanels = new Cached();
 
+        /// <summary>
+        /// Avoids constructing default panels while an external song-select view owns the visible list.
+        /// </summary>
+        internal bool SuppressPanelMaterialisation { get; set; }
+
         protected override void Update()
         {
             base.Update();
@@ -985,12 +990,25 @@ namespace osu.Game.Graphics.Carousel
                 selectionValid.Validate();
             }
 
-            var range = getDisplayRange();
-
-            if (range != displayedRange)
+            if (SuppressPanelMaterialisation)
             {
-                displayedRange = range;
-                updateDisplayedRange(range);
+                if (Scroll.Panels.Count > 0 || displayedRange != null)
+                {
+                    foreach (var panel in Scroll.Panels)
+                        expirePanel(panel);
+
+                    displayedRange = null;
+                }
+            }
+            else
+            {
+                var range = getDisplayRange();
+
+                if (range != displayedRange)
+                {
+                    displayedRange = range;
+                    updateDisplayedRange(range);
+                }
             }
 
             double selectedYPos = currentSelection.CarouselItem?.CarouselYPosition ?? 0;

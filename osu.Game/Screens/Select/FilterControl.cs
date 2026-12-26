@@ -140,7 +140,7 @@ namespace osu.Game.Screens.Select
 
             InternalChildren = new Drawable[]
             {
-                new Container
+                wedgeBackgroundContainer = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                     CornerRadius = CORNER_RADIUS,
