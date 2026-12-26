@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Mania;
 
@@ -13,7 +14,8 @@ namespace osu.Game.Rulesets.BMS
     public sealed class BMSStageLayout
     {
         /// <summary>
-        /// Total columns (mania lanes), derived from highest used column index + 1.
+        /// Total columns (mania lanes) in the source BMS mode, including empty keys or scratch columns.
+        /// For non-BMS inputs this falls back to the highest used column index + 1.
         /// </summary>
         public int TotalColumns { get; }
 
@@ -31,9 +33,9 @@ namespace osu.Game.Rulesets.BMS
         public static BMSStageLayout FromBeatmap(IBeatmap beatmap)
         {
             var bmsObjects = beatmap.HitObjects.OfType<BMSHitObject>().ToList();
-            int totalColumns = bmsObjects.Count == 0
-                ? 1
-                : bmsObjects.Max(h => h.Column) + 1;
+            int totalColumns = beatmap is BMSBeatmap bmsBeatmap
+                ? bmsBeatmap.TotalColumns
+                : bmsObjects.Count == 0 ? 1 : bmsObjects.Max(h => h.Column) + 1;
 
             var scratches = bmsObjects
                             .Where(h => h.IsScratch)

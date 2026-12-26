@@ -93,7 +93,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(converted.KeysoundManager, Is.SameAs(manager),
                 "the mania wrapper must keep the source manager so BmsPlayer can drive BGM and the skin can resolve keysounds");
-            Assert.That(converted.Skin, Is.TypeOf<BMSSkin>());
+            Assert.That(converted.Skin, Is.TypeOf<BMSExternalSampleSkin>());
         }
 
         private (BMSWorkingBeatmap working, BmsKeysoundManager manager) createWorkingBeatmapWithManager()

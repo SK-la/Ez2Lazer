@@ -8,6 +8,9 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Localization;
+using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Objects.Types;
+using FileInfo = System.IO.FileInfo;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -250,7 +253,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     Hash = BmsContentHash.ComputeFile(chart.FullPath).PreferredScoreHash,
                     MD5Hash = indexed.Identity.PathKey,
                     TotalObjectCount = chart.TotalNotes,
-                    EndTimeObjectCount = chart.LongNoteCount,
+                    EndTimeObjectCount = chart.EndTimeObjectCount,
                     BeatmapSet = beatmapSet,
                     Difficulty =
                     {
@@ -699,30 +702,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return string.Join(' ', tags);
         }
 
-        private static bool isNoteChannel(string channel)
-        {
-            if (channel.Length != 2) return false;
-
-            char first = channel[0];
-            char second = channel[1];
-
-            if (first == '1' && second >= '1' && second <= '9') return true;
-            if (first == '2' && second >= '1' && second <= '9') return true;
-            if (first == '5' && second >= '1' && second <= '9') return true;
-            if (first == '6' && second >= '1' && second <= '9') return true;
-
-            return false;
-        }
-
-        private static bool isScratchChannel(string channel) => channel == "16" || channel == "26" || channel == "56" || channel == "66";
-
-        private static bool isLongNoteChannel(string channel)
-        {
-            if (channel.Length != 2) return false;
-
-            return channel[0] == '5' || channel[0] == '6';
-        }
-
         private static List<string> normaliseRootPaths(IEnumerable<string> paths)
         {
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -739,84 +718,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             return result;
-        }
-
-        private static bool isBackgroundSoundChannel(string channel)
-        {
-            if (isNoteChannel(channel))
-                return false;
-
-            return channel is not "02" and not "03" and not "04" and not "06" and not "07" and not "08" and not "09";
-        }
-
-        private static int countNotes(string data)
-        {
-            int count = 0;
-
-            for (int i = 0; i + 1 < data.Length; i += 2)
-            {
-                if (data.Substring(i, 2) != "00")
-                    count++;
-            }
-
-            return count;
-        }
-
-        private static (string Key, double Position)? findFirstObjectKey(string data)
-        {
-            int objectCount = data.Length / 2;
-
-            if (objectCount <= 0)
-                return null;
-
-            for (int i = 0; i + 1 < data.Length; i += 2)
-            {
-                string key = data.Substring(i, 2);
-
-                if (key == "00")
-                    continue;
-
-                return (key, (double)i / 2 / objectCount);
-            }
-
-            return null;
-        }
-
-        private static int determineKeyCount(HashSet<string> noteChannels)
-        {
-            bool hasPlayerTwo = noteChannels.Any(c => c[0] is '2' or '6');
-
-            if (hasPlayerTwo)
-            {
-                int playerOneKeys = noteChannels.Count(c => c[0] is '1' or '5' && c[1] is not '6' and not '7');
-                int playerTwoKeys = noteChannels.Count(c => c[0] is '2' or '6' && c[1] is not '6' and not '7');
-                return playerOneKeys + playerTwoKeys;
-            }
-
-            if (noteChannels.Contains("11") && noteChannels.Contains("12") && noteChannels.Contains("13") && noteChannels.Contains("14") && noteChannels.Contains("15")
-                && noteChannels.Contains("18") && noteChannels.Contains("19"))
-                return 7;
-
-            return noteChannels.Count(c => c[0] is '1' or '5' && c[1] is not '6' and not '7');
-        }
-
-        private static string[] readBmsLines(string filePath)
-        {
-            try
-            {
-                return BmsChartTextEncoding.SplitLines(BmsChartTextEncoding.DecodeFile(filePath));
-            }
-            catch
-            {
-                try
-                {
-                    return File.ReadAllLines(filePath);
-                }
-                catch
-                {
-                    return Array.Empty<string>();
-                }
-            }
         }
 
         private static string? findImageFile(string folderPath, params string[] patterns)
@@ -863,171 +764,41 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 // Content hash is required for difficulty tables; leave empty and continue metadata parse.
             }
 
-            string[] lines = readBmsLines(filePath);
-            var keysoundFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var wavDefinitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var noteChannels = new HashSet<string>();
-            var bpmValues = new List<double>();
-            bool hasLongNotes = false;
-            bool hasScratch = false;
-            bool hasStopSequence = false;
-            bool hasScrollChanges = false;
-            bool hasBgaLayer = false;
-            int noteCount = 0;
-            int longNoteCount = 0;
-            int maxMeasure = 0;
-            string? previewAudioFile = null;
-            string? explicitPreviewFile = null;
-            int previewMeasure = int.MaxValue;
-            double previewPosition = double.MaxValue;
-            double baseBpm = 130;
+            token.ThrowIfCancellationRequested();
+            BMSBeatmap? decodedChart = BmsChartFileParser.TryParse(filePath, token);
 
-            foreach (string line in lines)
-            {
-                token.ThrowIfCancellationRequested();
+            if (decodedChart == null)
+                return null;
 
-                if (!line.StartsWith('#')) continue;
+            cache.Title = decodedChart.BeatmapInfo.Metadata.Title;
+            cache.SubTitle = decodedChart.Subtitle;
+            cache.Artist = decodedChart.BeatmapInfo.Metadata.Artist;
+            cache.SubArtist = decodedChart.SubArtist;
+            cache.Genre = decodedChart.Genre;
+            cache.PlayLevel = decodedChart.PlayLevel;
+            cache.Rank = decodedChart.Rank;
+            cache.Total = decodedChart.Total;
+            cache.Bpm = decodedChart.BeatmapInfo.BPM;
+            cache.MinBpm = decodedChart.MinBpm;
+            cache.MaxBpm = decodedChart.MaxBpm;
+            cache.KeyCount = decodedChart.TotalColumns;
+            cache.HasScratch = decodedChart.HasScratch;
+            cache.HasLongNotes = decodedChart.HitObjects.OfType<BMSHoldNote>().Any();
+            cache.HasStopSequence = decodedChart.StopEvents.Count > 0;
+            cache.HasScrollChanges = decodedChart.ScrollEvents.Count > 0;
+            cache.HasBgaLayer = decodedChart.BgaEvents.Count > 0;
+            cache.TotalNotes = decodedChart.HitObjects.OfType<BMSHitObject>().Count();
+            cache.LongNoteCount = decodedChart.HitObjects.OfType<BMSHoldNote>().Count();
+            cache.EndTimeObjectCount = cache.LongNoteCount;
+            cache.LnType = decodedChart.LnType;
+            cache.KeysoundFiles = decodedChart.KeysoundFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            cache.PreviewFile = sanitiseAudioReference(decodedChart.PreviewFile, cache.FolderPath);
+            cache.AudioFile = sanitiseAudioReference(decodedChart.BeatmapInfo.Metadata.AudioFile, cache.FolderPath);
+            cache.PreviewTime = decodedChart.BeatmapInfo.Metadata.PreviewTime;
 
-                string upperLine = line.ToUpperInvariant();
-
-                if (upperLine.StartsWith("#TITLE ", StringComparison.Ordinal))
-                    cache.Title = line.Substring(7).Trim();
-                else if (upperLine.StartsWith("#SUBTITLE ", StringComparison.Ordinal))
-                    cache.SubTitle = line.Substring(10).Trim();
-                else if (upperLine.StartsWith("#ARTIST ", StringComparison.Ordinal))
-                    cache.Artist = line.Substring(8).Trim();
-                else if (upperLine.StartsWith("#SUBARTIST ", StringComparison.Ordinal))
-                    cache.SubArtist = line.Substring(11).Trim();
-                else if (upperLine.StartsWith("#GENRE ", StringComparison.Ordinal))
-                    cache.Genre = line.Substring(7).Trim();
-                else if (upperLine.StartsWith("#PLAYLEVEL ", StringComparison.Ordinal))
-                {
-                    if (int.TryParse(line.Substring(11).Trim(), out int level))
-                        cache.PlayLevel = level;
-                }
-                else if (upperLine.StartsWith("#RANK ", StringComparison.Ordinal))
-                {
-                    if (int.TryParse(line.Substring(6).Trim(), out int rank))
-                        cache.Rank = rank;
-                }
-                else if (upperLine.StartsWith("#TOTAL ", StringComparison.Ordinal))
-                {
-                    if (double.TryParse(line.Substring(7).Trim(), out double total))
-                        cache.Total = total;
-                }
-                else if (upperLine.StartsWith("#BPM ", StringComparison.Ordinal) && !upperLine.StartsWith("#BPM0", StringComparison.Ordinal))
-                {
-                    if (double.TryParse(line.Substring(5).Trim(), out double bpm))
-                    {
-                        baseBpm = bpm;
-                        bpmValues.Add(bpm);
-                    }
-                }
-                else if (upperLine.StartsWith("#BPM", StringComparison.Ordinal))
-                {
-                    int spaceIdx = line.IndexOf(' ');
-
-                    if (spaceIdx > 4 && double.TryParse(line.Substring(spaceIdx + 1).Trim(), out double bpmVal))
-                    {
-                        string key = line.Substring(4, spaceIdx - 4);
-                        bpmValues.Add(bpmVal);
-                    }
-                }
-                else if (upperLine.StartsWith("#WAV", StringComparison.Ordinal))
-                {
-                    int spaceIdx = line.IndexOf(' ');
-
-                    if (spaceIdx > 4)
-                    {
-                        string key = line.Substring(4, spaceIdx - 4).Trim();
-                        string soundFile = line.Substring(spaceIdx + 1).Trim();
-
-                        if (!string.IsNullOrEmpty(soundFile))
-                        {
-                            keysoundFiles.Add(soundFile);
-
-                            if (!string.IsNullOrEmpty(key))
-                                wavDefinitions[key] = soundFile;
-                        }
-                    }
-                }
-                else if (upperLine.StartsWith("#LNTYPE ", StringComparison.Ordinal) || upperLine.StartsWith("#LNOBJ ", StringComparison.Ordinal))
-                {
-                    hasLongNotes = true;
-
-                    if (upperLine.StartsWith("#LNTYPE ", StringComparison.Ordinal)
-                        && int.TryParse(line.Substring(8).Trim(), out int lnType))
-                        cache.LnType = lnType;
-                }
-                else if (upperLine.StartsWith("#PREVIEW ", StringComparison.Ordinal))
-                    explicitPreviewFile = line.Substring(9).Trim();
-                else if (upperLine.StartsWith("#SCROLL", StringComparison.Ordinal))
-                    hasScrollChanges = true;
-                else if (line.Length > 6 && line[6] == ':')
-                {
-                    if (int.TryParse(line.AsSpan(1, 3), out int measureNum) && measureNum > maxMeasure)
-                        maxMeasure = measureNum;
-
-                    string channelStr = line.Substring(4, 2);
-
-                    if (isNoteChannel(channelStr))
-                    {
-                        noteChannels.Add(channelStr);
-                        string data = line.Substring(7);
-                        int notesInChannel = countNotes(data);
-                        noteCount += notesInChannel;
-
-                        if (isScratchChannel(channelStr))
-                            hasScratch = true;
-
-                        if (isLongNoteChannel(channelStr))
-                        {
-                            hasLongNotes = true;
-                            longNoteCount += notesInChannel;
-                        }
-                    }
-                    else if (isBackgroundSoundChannel(channelStr))
-                    {
-                        var firstObject = findFirstObjectKey(line.Substring(7));
-
-                        if (firstObject.HasValue
-                            && wavDefinitions.TryGetValue(firstObject.Value.Key, out string? audioFile)
-                            && (measureNum < previewMeasure || measureNum == previewMeasure && firstObject.Value.Position < previewPosition))
-                        {
-                            previewMeasure = measureNum;
-                            previewPosition = firstObject.Value.Position;
-                            previewAudioFile = audioFile;
-                        }
-                    }
-
-                    if (channelStr == "09")
-                        hasStopSequence = true;
-                    else if (channelStr is "04" or "06" or "07")
-                        hasBgaLayer = true;
-                }
-            }
-
-            cache.Bpm = baseBpm;
-            cache.MinBpm = bpmValues.Count > 0 ? bpmValues.Min() : baseBpm;
-            cache.MaxBpm = bpmValues.Count > 0 ? bpmValues.Max() : baseBpm;
-            cache.TotalNotes = noteCount;
-            cache.LongNoteCount = longNoteCount;
-            cache.HasScratch = hasScratch;
-            cache.HasLongNotes = hasLongNotes;
-            cache.HasStopSequence = hasStopSequence;
-            cache.HasScrollChanges = hasScrollChanges;
-            cache.HasBgaLayer = hasBgaLayer;
-            cache.KeysoundFiles = keysoundFiles.ToList();
-            cache.AudioFile = sanitiseAudioReference(previewAudioFile, cache.FolderPath);
-            cache.PreviewFile = sanitiseAudioReference(explicitPreviewFile, cache.FolderPath);
-
-            if (baseBpm > 0 && maxMeasure > 0)
-                cache.Duration = (maxMeasure + 1) * 4.0 * 60000.0 / baseBpm;
-
-            if (baseBpm > 0 && previewMeasure != int.MaxValue)
-                cache.PreviewTime = (int)Math.Max(0, (previewMeasure * 4 + previewPosition * 4) * 60000.0 / baseBpm);
-
-            cache.KeyCount = Math.Max(1, determineKeyCount(noteChannels));
+            double lastObjectTime = decodedChart.HitObjects.Select(hitObject => hitObject is IHasDuration timedObject ? timedObject.EndTime : hitObject.StartTime).DefaultIfEmpty(0).Max();
+            double lastBackgroundTime = decodedChart.BackgroundSoundEvents.Select(evt => evt.Time).DefaultIfEmpty(0).Max();
+            cache.Duration = Math.Max(lastObjectTime, lastBackgroundTime);
             return cache;
         }
     }

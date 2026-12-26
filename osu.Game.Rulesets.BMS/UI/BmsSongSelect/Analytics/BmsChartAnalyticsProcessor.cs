@@ -113,7 +113,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
             if (chart.TotalNotes > 0)
             {
                 bmsBeatmap.BeatmapInfo.TotalObjectCount = chart.TotalNotes;
-                bmsBeatmap.BeatmapInfo.EndTimeObjectCount = chart.TotalNotes;
+                bmsBeatmap.BeatmapInfo.EndTimeObjectCount = chart.EndTimeObjectCount;
             }
 
             if (!string.IsNullOrEmpty(chart.Md5Hash))

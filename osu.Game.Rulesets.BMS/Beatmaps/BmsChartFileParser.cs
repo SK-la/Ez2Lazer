@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Game.IO;
-
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     /// <summary>
@@ -19,9 +17,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                using var stream = File.OpenRead(chartPath);
-                using var reader = new LineBufferedReader(stream);
-                return new BMSBeatmapDecoder().Decode(reader) as BMSBeatmap;
+                IEnumerable<string> lines = BmsChartTextEncoding.SplitLines(BmsChartTextEncoding.DecodeFile(chartPath));
+                var beatmap = new BMSBeatmap();
+                var decoder = new BMSBeatmapDecoder().ConfigureForPath(chartPath);
+                decoder.ParseLines(lines, beatmap);
+                return beatmap;
             }
             catch (OperationCanceledException)
             {

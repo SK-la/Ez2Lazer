@@ -49,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             // The manager is needed even when preloading is disabled: note keysounds resolve lazily
             // through BMSSkin / BMSExternalSampleSkin, and BmsPlayer drives the BGM timeline from it.
-            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath);
+            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath, SourceBeatmap.ResourceProvider);
 
             if (preloadKeysounds)
             {
@@ -81,18 +81,24 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (bmsBeatmap is ManiaBeatmap existing)
                 return existing;
 
-            var usedColumns = bmsBeatmap.HitObjects
-                                        .OfType<BMSHitObject>()
-                                        .Select(h => h.Column)
-                                        .Distinct()
-                                        .OrderBy(c => c)
-                                        .ToList();
+            BMSBeatmap? sourceBmsBeatmap = bmsBeatmap as BMSBeatmap;
+            List<BMSHitObject> bmsHitObjects = bmsBeatmap.HitObjects.OfType<BMSHitObject>().ToList();
+            int usedColumnCount = bmsHitObjects.Select(hitObject => hitObject.Column).DefaultIfEmpty(-1).Max() + 1;
+            int columnCount = Math.Max(1, Math.Max(sourceBmsBeatmap?.TotalColumns ?? 0, usedColumnCount));
 
             var columnRemap = new Dictionary<int, int>();
-            for (int i = 0; i < usedColumns.Count; i++)
-                columnRemap[usedColumns[i]] = i;
 
-            int columnCount = usedColumns.Count > 0 ? usedColumns.Count : 1;
+            if (sourceBmsBeatmap == null)
+            {
+                List<int> usedColumns = bmsHitObjects
+                                        .Select(hitObject => hitObject.Column)
+                                        .Distinct()
+                                        .OrderBy(column => column)
+                                        .ToList();
+
+                for (int i = 0; i < usedColumns.Count; i++)
+                    columnRemap[usedColumns[i]] = i;
+            }
 
             var maniaBeatmap = new ManiaBeatmap(new StageDefinition(columnCount))
             {
@@ -106,9 +112,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ControlPointInfo = bmsBeatmap.ControlPointInfo.DeepClone()
             };
 
-            foreach (var hitObject in bmsBeatmap.HitObjects.OfType<BMSHitObject>())
+            foreach (var hitObject in bmsHitObjects)
             {
-                int column = columnRemap.GetValueOrDefault(hitObject.Column, 0);
+                int column = sourceBmsBeatmap == null
+                    ? columnRemap.GetValueOrDefault(hitObject.Column, 0)
+                    : hitObject.Column;
 
                 var samples = hitObject.Samples.ToList();
 
@@ -227,7 +235,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (KeysoundManager == null)
                 return null!;
 
-            return new BMSSkin(KeysoundManager);
+            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath) => SourceBeatmap.GetStream(storagePath);

@@ -30,6 +30,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         // Each base covers the next 9 channels (1..9 offset), mirroring jbms-parser's NOTE_CHANNELS.
         private static readonly int[] note_channel_bases = { 37, 73, 109, 145, 181, 217, 469, 505 };
 
+        /// <summary>
+        /// Counts BMS chart lanes. PMS mode must be provided by extension because its 9K mode has no unique note-channel signature.
+        /// </summary>
         public static int CountLanes(ReadOnlySpan<byte> chart, string? extension)
         {
             if (string.Equals(extension?.TrimStart('.'), "pms", StringComparison.OrdinalIgnoreCase))

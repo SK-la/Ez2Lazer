@@ -150,7 +150,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             AssetHashMap assetHashes = loadAssetHashes(connection, combinedAssetsId);
 
             return new BackbeatBmsChart(bundleId, description, extension, chartData,
-                path => openAsset(assetHashes, path));
+                path => openAsset(assetHashes, path), assetHashes.Paths);
         }
 
         public IReadOnlyList<BackbeatCollectionSummary> ListPacks(IReadOnlyDictionary<string, string>? filters = null)
@@ -350,7 +350,17 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 string basename = Path.GetFileName(normalized);
                 if (!string.Equals(basename, normalized, StringComparison.Ordinal))
-                    hash = findAssetHash(assetHashes, basename);
+                {
+                    string[] rootMatches = assetHashes.Paths.Where(path => string.Equals(path, basename, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (rootMatches.Length == 1)
+                        hash = findAssetHash(assetHashes, rootMatches[0]);
+                    else if (rootMatches.Length == 0)
+                    {
+                        string[] basenameMatches = assetHashes.Paths.Where(path => string.Equals(Path.GetFileName(path), basename, StringComparison.OrdinalIgnoreCase)).ToArray();
+                        if (basenameMatches.Length == 1)
+                            hash = findAssetHash(assetHashes, basenameMatches[0]);
+                    }
+                }
             }
 
             if (hash == null)
@@ -380,6 +390,8 @@ namespace osu.Game.Rulesets.BMS.Audio
         {
             private readonly IReadOnlyDictionary<string, string> exactPaths;
             private readonly IReadOnlyDictionary<string, string?> caseInsensitivePaths;
+
+            public IReadOnlyList<string> Paths => exactPaths.Keys.ToArray();
 
             public AssetHashMap(IReadOnlyDictionary<string, string> exactPaths)
             {

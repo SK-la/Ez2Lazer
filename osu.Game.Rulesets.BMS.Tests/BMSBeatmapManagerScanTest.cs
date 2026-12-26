@@ -39,6 +39,13 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(repository.ScanRevision, Is.EqualTo(1));
                 Assert.That(repository.ChartCount, Is.EqualTo(2));
                 Assert.That(repository.GetPendingSyncChanges(20), Has.Count.EqualTo(2));
+                Assert.That(repository.TryLoadChart(firstChart, out BMSChartCache indexedFirst), Is.True);
+                Assert.That(indexedFirst.KeyCount, Is.EqualTo(6));
+                Assert.That(indexedFirst.TotalNotes, Is.EqualTo(1), "library metadata must come from the gameplay decoder's resolved objects");
+                Assert.That(indexedFirst.EndTimeObjectCount, Is.EqualTo(0), "ordinary notes do not count as end-time objects");
+                Assert.That(indexedFirst.HasScratch, Is.False, "a fixed 5K lane layout does not mean the chart has a scratch object");
+                Assert.That(indexedFirst.AudioFile, Is.EqualTo("kick.wav"));
+                Assert.That(indexedFirst.KeysoundFiles, Is.EqualTo(new[] { "kick.wav" }));
 
                 BmsRealmSyncChange firstChange = manager.GetPendingRealmSyncChanges(10).Single(change => change.ChartPath == firstChart);
                 Assert.That(manager.TryGetRealmSyncSet(firstChange.SetId, out BmsRealmSyncSet syncSet), Is.True);
@@ -61,10 +68,14 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(deltaChanges[^2].Kind, Is.EqualTo(BmsLibraryIndexRepository.SyncChangeKind.Upsert));
                 Assert.That(deltaChanges[^1].Kind, Is.EqualTo(BmsLibraryIndexRepository.SyncChangeKind.Delete));
 
-                string offlineChart = createBmsFile(secondRoot, "song-c", "c.bms", "Offline");
+                string offlineChart = createBmsFile(secondRoot, "song-c", "c.pms", "Offline");
                 await manager.ScanLibraryAsync(new[] { firstRoot, secondRoot }).ConfigureAwait(false);
                 Assert.That(repository.ScanRevision, Is.EqualTo(4));
                 Assert.That(repository.ChartCount, Is.EqualTo(2));
+                Assert.That(repository.TryLoadChart(offlineChart, out BMSChartCache pmsChart), Is.True);
+                Assert.That(pmsChart.KeyCount, Is.EqualTo(9), "PMS library metadata must use the same 9K mode as chart loading");
+                var pmsInfo = new BMSWorkingBeatmap(offlineChart, null!).Beatmap;
+                Assert.That(((BMSBeatmap)pmsInfo).TotalColumns, Is.EqualTo(9));
 
                 Directory.Delete(secondRoot, true);
                 await manager.ScanLibraryAsync(new[] { firstRoot, secondRoot }).ConfigureAwait(false);
@@ -195,7 +206,8 @@ namespace osu.Game.Rulesets.BMS.Tests
                                          #ARTIST Test
                                          #BPM 120
                                          #PLAYLEVEL 1
-                                         #00111:0100
+                                         #WAV01 kick.wav
+                                         #00111:01
                                          """);
             return filePath;
         }

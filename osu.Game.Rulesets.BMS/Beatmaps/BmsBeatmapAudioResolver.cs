@@ -49,6 +49,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return BMSExternalPath.TryGetContentRoot(beatmapSet, out folder);
         }
 
+        public static bool HasSelectedContentSource(IBeatmapInfo? beatmapInfo)
+            => beatmapInfo is BeatmapInfo info && TryResolveContentSource(info, out _, out _);
+
         public static BmsKeysoundManager? TryPrepare(IWorkingBeatmap workingBeatmap, AudioManager audioManager, bool preloadKeysounds)
         {
             BeatmapInfo? info = workingBeatmap.BeatmapInfo as BeatmapInfo;

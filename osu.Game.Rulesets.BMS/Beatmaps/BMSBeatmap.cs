@@ -11,23 +11,90 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public class BMSBeatmap : Beatmap
     {
         /// <summary>
-        /// Total number of columns in this beatmap.
+        /// Total number of columns in the inferred chart mode.
         /// </summary>
         public int TotalColumns { get; set; } = 8;
 
         /// <summary>
-        /// Whether this beatmap includes a scratch lane.
+        /// Whether this beatmap includes a scratch object in the resolved hit objects.
         /// </summary>
-        public bool HasScratch => TotalColumns == 6 || TotalColumns == 8 || TotalColumns == 12 || TotalColumns == 16;
+        public bool HasScratch { get; set; }
 
         /// <summary>
-        /// Whether this is a Double Play beatmap (14K).
+        /// Whether this is a Double Play beatmap (10K or 14K).
         /// </summary>
-        public bool IsDoublePlay => TotalColumns > 9;
+        public bool IsDoublePlay => TotalColumns is 12 or 16;
+
+        /// <summary>Whether this chart contains at least one STOP event.</summary>
+        public bool HasStopSequence { get; set; }
+
+        /// <summary>Whether this chart contains a SCROLL change.</summary>
+        public bool HasScrollChanges { get; set; }
+
+        /// <summary>Chart subtitle used as the difficulty label source.</summary>
+        public string Subtitle { get; set; } = string.Empty;
+
+        /// <summary>Chart subartist metadata.</summary>
+        public string SubArtist { get; set; } = string.Empty;
+
+        /// <summary>Chart genre metadata.</summary>
+        public string Genre { get; set; } = string.Empty;
+
+        /// <summary>Chart difficulty number from <c>#PLAYLEVEL</c>.</summary>
+        public int PlayLevel { get; set; }
+
+        /// <summary>BMS judge rank from <c>#RANK</c>.</summary>
+        public int Rank { get; set; } = 2;
+
+        /// <summary>BMS gauge total from <c>#TOTAL</c>.</summary>
+        public double Total { get; set; } = 100;
+
+        /// <summary>Long-note encoding from <c>#LNTYPE</c> when present.</summary>
+        public int LnType { get; set; } = 1;
+
+        /// <summary>Long-note judgment mode from the <c>#LNMODE</c> header (0=default, 1=LN, 2=CN, 3=HCN).</summary>
+        public int LnMode { get; set; }
+
+        /// <summary>Optional preview audio path from <c>#PREVIEW</c>.</summary>
+        public string? PreviewFile { get; set; }
+
+        /// <summary>Minimum BPM observed in chart definitions and timing events.</summary>
+        public double MinBpm { get; set; }
+
+        /// <summary>Maximum BPM observed in chart definitions and timing events.</summary>
+        public double MaxBpm { get; set; }
+
+        /// <summary>All WAV files declared by the chart.</summary>
+        public List<string> KeysoundFiles { get; } = new List<string>();
 
         /// <summary>
         /// Background sound events (non-note audio).
         /// </summary>
         public List<BmsBackgroundSoundEvent> BackgroundSoundEvents { get; } = new List<BmsBackgroundSoundEvent>();
+
+        /// <summary>
+        /// Decoded BGA references (channels 04 / 06 / 07). Decoded for parity; not consumed yet.
+        /// </summary>
+        public List<BmsBgaEvent> BgaEvents { get; } = new List<BmsBgaEvent>();
+
+        /// <summary>
+        /// Decoded SCROLL speed changes.
+        /// </summary>
+        public List<BmsScrollEvent> ScrollEvents { get; } = new List<BmsScrollEvent>();
+
+        /// <summary>
+        /// Decoded STOP sequences (channel 09).
+        /// </summary>
+        public List<BmsStopEvent> StopEvents { get; } = new List<BmsStopEvent>();
+
+        /// <summary>
+        /// Decoded mine notes (channels D1-D9 / E1-E9). Not playable hit objects.
+        /// </summary>
+        public List<BmsMineNote> MineNotes { get; } = new List<BmsMineNote>();
+
+        /// <summary>
+        /// Decoded invisible notes (channels 31-39 / 41-49). Not playable hit objects.
+        /// </summary>
+        public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
     }
 }

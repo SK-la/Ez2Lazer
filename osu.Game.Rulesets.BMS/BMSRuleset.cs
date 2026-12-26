@@ -96,7 +96,8 @@ namespace osu.Game.Rulesets.BMS
             if (beatmap.BeatmapInfo.BeatmapSet != null && !beatmap.BeatmapInfo.BeatmapSet.IsExternallyHosted)
                 return ReferenceEquals(inner, skin) ? null : inner;
 
-            return new BMSExternalSampleSkin(inner);
+            bool hasSelectedExternalSource = BmsBeatmapAudioResolver.HasSelectedContentSource(beatmap.BeatmapInfo);
+            return new BMSExternalSampleSkin(inner, null, hasSelectedExternalSource);
         }
 
         private ISkin? createInnerSkinTransformer(ISkin skin, IBeatmap beatmap)

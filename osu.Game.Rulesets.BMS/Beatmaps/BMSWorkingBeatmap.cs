@@ -43,6 +43,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public string FolderPath { get; }
 
+        /// <summary>
+        /// The single selected asset source for this chart. A null provider means the chart is loaded from its local folder.
+        /// </summary>
+        public IBmsChartResourceProvider? ResourceProvider => resourceProvider;
+
         public BmsKeysoundManager? KeysoundManager { get; private set; }
 
         /// <summary>
@@ -170,7 +175,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 MD5Hash = chartCache?.Md5Hash ?? string.Empty,
                 Hash = File.Exists(bmsFilePath) ? BmsContentHash.ComputeFile(bmsFilePath).PreferredScoreHash : chartCache?.Md5Hash ?? string.Empty,
                 TotalObjectCount = chartCache?.TotalNotes ?? -1,
-                EndTimeObjectCount = chartCache?.TotalNotes ?? -1,
+                EndTimeObjectCount = chartCache?.EndTimeObjectCount ?? -1,
                 BeatmapSet = new BeatmapSetInfo
                 {
                     OnlineID = -1,
@@ -273,7 +278,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
-                var decoder = new BMSBeatmapDecoder();
+                var decoder = new BMSBeatmapDecoder().ConfigureForPath(bmsFilePath);
                 var result = decoder.Decode(reader);
 
                 if (result is BMSBeatmap bmsBeatmap)
@@ -379,7 +384,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         protected override ISkin GetSkin()
         {
             KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
-            return new BMSSkin(KeysoundManager);
+            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath)
@@ -387,11 +392,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (resourceProvider != null)
                 return resourceProvider.OpenStream(storagePath);
 
-            string fullPath = Path.Combine(FolderPath, storagePath);
-            if (File.Exists(fullPath))
-                return File.OpenRead(fullPath);
-
-            return null;
+            return new BmsFolderChartResourceProvider(bmsFilePath).OpenStream(storagePath);
         }
 
         internal static string? ResolveAudioPath(string folderPath, string? relativePath)
