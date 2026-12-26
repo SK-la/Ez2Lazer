@@ -84,6 +84,18 @@ namespace osu.Game.Rulesets.BMS
 
         public override ScoreProcessor CreateScoreProcessor() => new BMSScoreProcessor();
 
+        public override ScoreRankScheme CreateScoreRankScheme(int judgeMode) => new ScoreRankScheme(new[]
+        {
+            new ScoreRankGrade("AAA", 8d / 9),
+            new ScoreRankGrade("AA", 7d / 9),
+            new ScoreRankGrade("A", 6d / 9),
+            new ScoreRankGrade("B", 5d / 9),
+            new ScoreRankGrade("C", 4d / 9),
+            new ScoreRankGrade("D", 3d / 9),
+            new ScoreRankGrade("E", 2d / 9),
+            new ScoreRankGrade("F", 0),
+        });
+
         public override HealthProcessor CreateHealthProcessor(double drainStartTime) => new BMSNoFailHealthProcessor(drainStartTime);
 
         public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => new BMSBeatmapConverter(beatmap, this);
