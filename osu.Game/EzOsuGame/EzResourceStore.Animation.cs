@@ -5,7 +5,9 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
@@ -47,6 +49,82 @@ namespace osu.Game.EzOsuGame
         /// <param name="path">EzResources 相对路径，末段即资源名。</param>
         public Drawable? GetAnimation(string path, bool looping = true, bool startAtCurrentTime = true, double? frameLength = null, bool isPlaying = true)
             => GetAnimation(new EzAnimationRequest { Path = path }, looping, startAtCurrentTime, frameLength, isPlaying);
+
+        internal Drawable? GetRankAnimation(string directory, bool looping = true, double? frameLength = null)
+        {
+            Texture[] frames = getRankFrames(directory);
+
+            if (frames.Length == 0)
+                return null;
+
+            if (frames.Length == 1)
+                return new Sprite { Texture = frames[0] };
+
+            var animation = new TextureAnimation(startAtCurrentTime: true)
+            {
+                DefaultFrameLength = frameLength ?? default_frame_length,
+                Loop = looping,
+                IsPlaying = true,
+            };
+
+            animation.AddFrames(frames);
+            return animation;
+        }
+
+        internal Texture? GetRankLastFrame(string directory)
+        {
+            EzResourceDirectory indexedDirectory = directoryIndex.Get(EzResourcePath.Normalise(directory));
+
+            if (indexedDirectory.ImageKeys.Count == 0)
+                return null;
+
+            string? key = GetLastRankFrameKey(indexedDirectory.ImageKeys);
+            return key == null ? null : Get(key, EzTextureUsage.AnimationSafe);
+        }
+
+        private Texture[] getRankFrames(string directory)
+        {
+            EzResourceDirectory indexedDirectory = directoryIndex.Get(EzResourcePath.Normalise(directory));
+
+            if (indexedDirectory.ImageKeys.Count == 0)
+                return Array.Empty<Texture>();
+
+            string[] keys = OrderRankFrameKeys(indexedDirectory.ImageKeys);
+
+            return keys.Select(key => Get(key, EzTextureUsage.AnimationSafe)).OfType<Texture>().ToArray();
+        }
+
+        internal static string[] OrderRankFrameKeys(IEnumerable<string> imageKeys)
+        {
+            var numberedFrames = new SortedDictionary<int, string>();
+
+            string[] orderedImageKeys = imageKeys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
+
+            foreach (string key in orderedImageKeys)
+            {
+                string fileName = key[(key.LastIndexOf('/') + 1)..];
+                string stem = EzResourcePath.Stem(fileName);
+                int digitsStart = stem.Length;
+
+                while (digitsStart > 0 && char.IsAsciiDigit(stem[digitsStart - 1]))
+                    digitsStart--;
+
+                if (digitsStart == stem.Length || !int.TryParse(stem.AsSpan(digitsStart), NumberStyles.None, CultureInfo.InvariantCulture, out int frameIndex))
+                    continue;
+
+                numberedFrames.TryAdd(frameIndex, key);
+            }
+
+            return numberedFrames.Count > 0
+                ? numberedFrames.Values.ToArray()
+                : orderedImageKeys.Take(1).ToArray();
+        }
+
+        internal static string? GetLastRankFrameKey(IEnumerable<string> imageKeys)
+        {
+            string[] keys = OrderRankFrameKeys(imageKeys);
+            return keys.Length == 0 ? null : keys[^1];
+        }
 
         /// <summary>
         /// Loads the video, image, or frame sequence named by <see cref="EzModifyPath.GAMEPLAY_FAIL_NAME"/> under <see cref="EzModifyPath.GAMEPLAY_FAIL_PATH"/>.

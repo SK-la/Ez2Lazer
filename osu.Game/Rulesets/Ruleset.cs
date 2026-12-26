@@ -264,6 +264,13 @@ namespace osu.Game.Rulesets
         public virtual ScoreProcessor CreateScoreProcessor() => new ScoreProcessor(this);
 
         /// <summary>
+        /// Creates the rank scheme used to display scores played with the specified judgement mode.
+        /// </summary>
+        /// <param name="judgeMode">The ruleset-specific judgement mode stored on a score.</param>
+        /// <returns>A rank scheme, or <see langword="null"/> to use the standard score rank.</returns>
+        public virtual ScoreRankScheme? CreateScoreRankScheme(int judgeMode) => null;
+
+        /// <summary>
         /// Creates a <see cref="HealthProcessor"/> for this <see cref="Ruleset"/>.
         /// </summary>
         /// <returns>The health processor.</returns>
