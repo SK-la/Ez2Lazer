@@ -103,12 +103,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     internal sealed class BmsProviderResourceStore : IResourceStore<byte[]>
     {
         private readonly IBmsChartResourceProvider provider;
-        private readonly Lazy<IReadOnlyDictionary<string, string[]>> normalizedResourceIndex;
+        private readonly Lazy<NormalizedResourceIndex> normalizedResourceIndex;
 
         public BmsProviderResourceStore(IBmsChartResourceProvider provider)
         {
             this.provider = provider;
-            normalizedResourceIndex = new Lazy<IReadOnlyDictionary<string, string[]>>(buildNormalizedResourceIndex, LazyThreadSafetyMode.ExecutionAndPublication);
+            normalizedResourceIndex = new Lazy<NormalizedResourceIndex>(buildNormalizedResourceIndex, LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         public byte[] Get(string name)
@@ -146,7 +146,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return exact;
 
             string normalized = name.Replace('\\', '/').TrimStart('/');
-            if (normalizedResourceIndex.Value.TryGetValue(normalized, out string[]? pathMatches))
+            NormalizedResourceIndex resourceIndex = normalizedResourceIndex.Value;
+
+            if (resourceIndex.ByPath.TryGetValue(normalized, out string[]? pathMatches))
             {
                 if (pathMatches.Length == 1)
                     return provider.OpenStream(pathMatches[0]);
@@ -155,19 +157,37 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             string basename = Path.GetFileName(normalized);
-            string[] basenameMatches = normalizedResourceIndex.Value
-                .Where(pair => string.Equals(Path.GetFileName(pair.Key), basename, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(pair => pair.Value)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            return basenameMatches.Length == 1 ? provider.OpenStream(basenameMatches[0]) : null;
+            return resourceIndex.ByBasename.TryGetValue(basename, out string[]? basenameMatches) && basenameMatches.Length == 1
+                ? provider.OpenStream(basenameMatches[0])
+                : null;
         }
 
-        private IReadOnlyDictionary<string, string[]> buildNormalizedResourceIndex()
-            => provider.GetAvailableResources()
-                       .Select(path => path.Replace('\\', '/').TrimStart('/'))
-                       .GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
-                       .ToDictionary(group => group.Key, group => group.Distinct(StringComparer.Ordinal).ToArray(), StringComparer.OrdinalIgnoreCase);
+        private NormalizedResourceIndex buildNormalizedResourceIndex()
+        {
+            string[] paths = provider.GetAvailableResources()
+                                     .Select(path => path.Replace('\\', '/').TrimStart('/'))
+                                     .ToArray();
+
+            IReadOnlyDictionary<string, string[]> byPath = paths.GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
+                                                                .ToDictionary(group => group.Key, group => group.Distinct(StringComparer.Ordinal).ToArray(), StringComparer.OrdinalIgnoreCase);
+
+            IReadOnlyDictionary<string, string[]> byBasename = paths.GroupBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+                                                                    .ToDictionary(group => group.Key, group => group.Distinct(StringComparer.Ordinal).ToArray(), StringComparer.OrdinalIgnoreCase);
+
+            return new NormalizedResourceIndex(byPath, byBasename);
+        }
+
+        private sealed class NormalizedResourceIndex
+        {
+            public readonly IReadOnlyDictionary<string, string[]> ByPath;
+            public readonly IReadOnlyDictionary<string, string[]> ByBasename;
+
+            public NormalizedResourceIndex(IReadOnlyDictionary<string, string[]> byPath, IReadOnlyDictionary<string, string[]> byBasename)
+            {
+                ByPath = byPath;
+                ByBasename = byBasename;
+            }
+        }
 
         public void Dispose()
         {

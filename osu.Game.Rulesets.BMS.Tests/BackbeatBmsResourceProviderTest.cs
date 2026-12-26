@@ -95,6 +95,24 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestAudioStoreCachesBasenameIndexAcrossFallbackLookups()
+        {
+            byte[] expected = { 2, 3, 5, 7 };
+            var source = new FakeSource(Array.Empty<byte>(), new Dictionary<string, byte[]>
+            {
+                ["assets/hit.ogg"] = expected,
+            });
+            using var store = new BmsProviderAudioResourceStore(source);
+
+            using Stream? firstAsset = store.GetStream("first/hit.wav");
+            using Stream? secondAsset = store.GetStream("second/hit.wav");
+
+            Assert.That(readAll(firstAsset!), Is.EqualTo(expected));
+            Assert.That(readAll(secondAsset!), Is.EqualTo(expected));
+            Assert.That(source.AvailableResourceRequests, Is.EqualTo(1), "the path and basename indexes should be created together once");
+        }
+
+        [Test]
         public void TestAudioStorePrefersExactExtensionMatch()
         {
             byte[] wav = { 1 };
@@ -211,6 +229,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
 
             public List<string> Lookups { get; } = new List<string>();
+            public int AvailableResourceRequests { get; private set; }
 
             public Stream OpenChartStream() => new MemoryStream(chart, writable: false);
 
@@ -220,7 +239,11 @@ namespace osu.Game.Rulesets.BMS.Tests
                 return assets.TryGetValue(path, out byte[]? asset) ? new MemoryStream(asset, writable: false) : null;
             }
 
-            public IReadOnlyList<string> GetAvailableResources() => assets.Keys.ToArray();
+            public IReadOnlyList<string> GetAvailableResources()
+            {
+                AvailableResourceRequests++;
+                return assets.Keys.ToArray();
+            }
         }
     }
 }
