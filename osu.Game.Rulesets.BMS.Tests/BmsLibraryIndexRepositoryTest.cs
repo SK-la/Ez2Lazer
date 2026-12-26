@@ -36,8 +36,9 @@ namespace osu.Game.Rulesets.BMS.Tests
                     Artist = "Artist",
                     KeyCount = 7,
                     TotalNotes = 10,
-                    Bpm = 140,
-                };
+                Bpm = 140,
+                EndTimeObjectCount = 2,
+            };
 
                 string chartPath = chart.FullPath;
                 string pathKey = BmsPathKeys.ComputeChartPathKey(chartPath);
@@ -71,7 +72,8 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(snapshots.ContainsKey(chartPath), Is.True);
                 Assert.That(repository.ChartCount, Is.EqualTo(2));
                 Assert.That(repository.SongCount, Is.EqualTo(1));
-                Assert.That(repository.TryLoadChart(chartPath, out _), Is.True);
+                Assert.That(repository.TryLoadChart(chartPath, out BMSChartCache loadedChart), Is.True);
+                Assert.That(loadedChart.EndTimeObjectCount, Is.EqualTo(2), "end-time count must survive SQLite round-trip");
                 Assert.That(repository.TryGetSourceReference(beatmapId, out var reference), Is.True);
                 Assert.That(reference.ChartPath, Is.EqualTo(chartPath));
                 Assert.That(repository.TryGetChart(beatmapId, out var indexedById), Is.True);
@@ -192,7 +194,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
-                Assert.That(command.ExecuteScalar(), Is.EqualTo("3"));
+                Assert.That(command.ExecuteScalar(), Is.EqualTo("4"));
             }
             finally
             {
@@ -253,7 +255,7 @@ ALTER TABLE charts ADD COLUMN parse_version INTEGER NOT NULL DEFAULT 1;";
                 verify.Open();
                 using var meta = verify.CreateCommand();
                 meta.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
-                Assert.That(meta.ExecuteScalar(), Is.EqualTo("3"));
+                Assert.That(meta.ExecuteScalar(), Is.EqualTo("4"));
             }
             finally
             {

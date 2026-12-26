@@ -187,6 +187,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public int LnType { get; set; } = 1;
 
         /// <summary>
+        /// Number of hit objects with an end time (one per long-note object).
+        /// </summary>
+        public int EndTimeObjectCount { get; set; }
+
+        /// <summary>
         /// Total note count.
         /// </summary>
         public int TotalNotes { get; set; }

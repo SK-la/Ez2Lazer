@@ -43,6 +43,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(repository.TryLoadChart(firstChart, out BMSChartCache indexedFirst), Is.True);
                 Assert.That(indexedFirst.KeyCount, Is.EqualTo(6));
                 Assert.That(indexedFirst.TotalNotes, Is.EqualTo(1), "library metadata must come from the gameplay decoder's resolved objects");
+                Assert.That(indexedFirst.EndTimeObjectCount, Is.EqualTo(0), "ordinary notes do not count as end-time objects");
                 Assert.That(indexedFirst.HasScratch, Is.False, "a fixed 5K lane layout does not mean the chart has a scratch object");
                 Assert.That(indexedFirst.AudioFile, Is.EqualTo("kick.wav"));
                 Assert.That(indexedFirst.KeysoundFiles, Is.EqualTo(new[] { "kick.wav" }));

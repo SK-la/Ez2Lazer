@@ -255,7 +255,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     Hash = BmsContentHash.ComputeFile(chart.FullPath).PreferredScoreHash,
                     MD5Hash = indexed.Identity.PathKey,
                     TotalObjectCount = chart.TotalNotes,
-                    EndTimeObjectCount = chart.LongNoteCount * 2,
+                    EndTimeObjectCount = chart.EndTimeObjectCount,
                     BeatmapSet = beatmapSet,
                     Difficulty =
                     {
@@ -789,8 +789,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             cache.HasStopSequence = decodedChart.StopEvents.Count > 0;
             cache.HasScrollChanges = decodedChart.ScrollEvents.Count > 0;
             cache.HasBgaLayer = decodedChart.BgaEvents.Count > 0;
-            cache.TotalNotes = decodedChart.HitObjects.Count;
+            cache.TotalNotes = decodedChart.HitObjects.OfType<BMSHitObject>().Count();
             cache.LongNoteCount = decodedChart.HitObjects.OfType<BMSHoldNote>().Count();
+            cache.EndTimeObjectCount = cache.LongNoteCount;
             cache.LnType = decodedChart.LnType;
             cache.KeysoundFiles = decodedChart.KeysoundFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             cache.PreviewFile = sanitiseAudioReference(decodedChart.PreviewFile, cache.FolderPath);

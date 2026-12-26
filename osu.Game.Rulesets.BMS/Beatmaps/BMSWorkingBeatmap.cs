@@ -175,7 +175,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 MD5Hash = chartCache?.Md5Hash ?? string.Empty,
                 Hash = File.Exists(bmsFilePath) ? BmsContentHash.ComputeFile(bmsFilePath).PreferredScoreHash : chartCache?.Md5Hash ?? string.Empty,
                 TotalObjectCount = chartCache?.TotalNotes ?? -1,
-                EndTimeObjectCount = chartCache?.TotalNotes ?? -1,
+                EndTimeObjectCount = chartCache?.EndTimeObjectCount ?? -1,
                 BeatmapSet = new BeatmapSetInfo
                 {
                     OnlineID = -1,
