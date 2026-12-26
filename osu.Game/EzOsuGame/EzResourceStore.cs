@@ -308,6 +308,13 @@ namespace osu.Game.EzOsuGame
             return sampleStore.Get(name);
         }
 
+        internal ISample? GetFailScreenSample()
+        {
+            using Stream? stream = GetEzResourceStream($"Samples/{EzModifyPath.GAMEPLAY_FAIL_NAME}.ogg");
+
+            return stream == null ? null : GetSample(EzModifyPath.GAMEPLAY_FAIL_NAME);
+        }
+
         #endregion
 
         #region 工具方法

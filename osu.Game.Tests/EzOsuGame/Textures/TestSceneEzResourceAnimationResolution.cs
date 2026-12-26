@@ -5,11 +5,13 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Imaging;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Graphics.Video;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Configuration;
@@ -68,6 +70,79 @@ namespace osu.Game.Tests.EzOsuGame.Textures
                 Assert.That(direct.Height, Is.EqualTo(fromFrames.Height));
                 return true;
             });
+        }
+
+        [Test]
+        public void FailScreenBareFramesAreNonLooping()
+        {
+            AddStep("准备资源", createResourceStore);
+
+            AddStep("写入失败画面序列帧", () =>
+            {
+                writePng("EzResources/Modify/GameplayFail/GameplayFail/000.png", 20);
+                writePng("EzResources/Modify/GameplayFail/GameplayFail/001.png", 21);
+                writePng("EzResources/Modify/GameplayFail/GameplayFail/002.png", 22);
+            });
+
+            AddAssert("失败画面按顺序播放且不循环", () =>
+            {
+                var animation = resources!.GetFailScreen() as IAnimation;
+                Assert.That(animation, Is.Not.Null);
+                Assert.That(animation!.Loop, Is.False);
+                Assert.That((animation as IFramedAnimation)?.FrameCount, Is.EqualTo(3));
+                return true;
+            });
+        }
+
+        [Test]
+        public void FailScreenSingleImageIsAccepted()
+        {
+            AddStep("准备资源", createResourceStore);
+            AddStep("写入失败画面", () => writePng("EzResources/Modify/GameplayFail/GameplayFail.png", 32));
+            AddAssert("按失败画面名称读取单图", () =>
+            {
+                Drawable? drawable = resources!.GetFailScreen();
+                Assert.That(drawable, Is.TypeOf<Sprite>());
+                return true;
+            });
+        }
+
+        [Test]
+        public void FailScreenVideoTakesPriorityOverFrames()
+        {
+            AddStep("准备资源", createResourceStore);
+
+            AddStep("同时写入视频和序列帧", () =>
+            {
+                writePng("EzResources/Modify/GameplayFail/GameplayFail/000.png", 20);
+
+                using Stream source = TestResources.OpenResource("Videos/test-video.mp4");
+                using Stream target = LocalStorage.GetStream("EzResources/Modify/GameplayFail/GameplayFail.mp4", FileAccess.Write);
+                source.CopyTo(target);
+            });
+
+            AddAssert("视频优先于序列帧", () =>
+            {
+                Drawable? drawable = resources!.GetFailScreen();
+                Assert.That(drawable, Is.InstanceOf<Video>());
+                drawable!.Dispose();
+                return true;
+            });
+        }
+
+        [Test]
+        public void FailScreenSampleUsesGameplayFailName()
+        {
+            AddStep("准备资源", createResourceStore);
+
+            AddStep("写入 GameplayFail 音效", () =>
+            {
+                using Stream source = TestResources.OpenResource("Samples/test-sample.ogg");
+                using Stream target = LocalStorage.GetStream("EzResources/Samples/GameplayFail.ogg", FileAccess.Write);
+                source.CopyTo(target);
+            });
+
+            AddAssert("从 Samples/GameplayFail.ogg 读取音效", () => resources!.GetFailScreenSample() != null);
         }
 
         [Test]
@@ -409,6 +484,12 @@ namespace osu.Game.Tests.EzOsuGame.Textures
 
         private void createResourceStore()
         {
+            if (LocalStorage.ExistsDirectory("EzResources/Modify/GameplayFail"))
+                LocalStorage.DeleteDirectory("EzResources/Modify/GameplayFail");
+
+            if (LocalStorage.Exists("EzResources/Samples/GameplayFail.ogg"))
+                LocalStorage.Delete("EzResources/Samples/GameplayFail.ogg");
+
             ezConfig = new Ez2ConfigManager(LocalStorage);
             resources = new EzResourceStore(ezConfig, renderer, Audio, LocalStorage, null!);
         }
