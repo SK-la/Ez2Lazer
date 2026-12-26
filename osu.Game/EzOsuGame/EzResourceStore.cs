@@ -58,6 +58,11 @@ namespace osu.Game.EzOsuGame
         public RealmAccess RealmAccess { get; }
 
         /// <summary>
+        /// Gets the number of times resource caches have been invalidated.
+        /// </summary>
+        public int ResourceVersion { get; private set; }
+
+        /// <summary>
         /// 创建纹理加载器存储（实现 IStorageResourceProvider 接口）
         /// </summary>
         public IResourceStore<TextureUpload> CreateTextureLoaderStore(IResourceStore<byte[]> underlyingStore)
@@ -344,6 +349,8 @@ namespace osu.Game.EzOsuGame
 
             refCountedTextureStore.ClearFailedCache();
             thumbnailStore.ClearFailedCache();
+
+            ResourceVersion++;
         }
 
         #endregion

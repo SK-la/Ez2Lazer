@@ -5,7 +5,6 @@ using System;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Skinning.Default;
-using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK.Graphics;
 

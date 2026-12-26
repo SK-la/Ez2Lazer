@@ -18,6 +18,11 @@ namespace osu.Game.Rulesets.Osu.Skinning
         private readonly Color4[]? body;
         private readonly Color4[]? overlay;
 
+        /// <summary>
+        /// An optional two-dimensional texture for future path rendering.
+        /// </summary>
+        public Texture? Texture { get; init; }
+
         private SliderBodyTexture(Color4[]? body, Color4[]? overlay)
         {
             this.body = body;

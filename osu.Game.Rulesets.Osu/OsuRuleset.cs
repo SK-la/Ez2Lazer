@@ -40,6 +40,7 @@ using osu.Game.Rulesets.Osu.Replays;
 using osu.Game.Rulesets.Osu.Scoring;
 using osu.Game.Rulesets.Osu.Skinning.Argon;
 using osu.Game.Rulesets.Osu.Skinning.Default;
+using osu.Game.Rulesets.Osu.Skinning.EzStylePro;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Rulesets.Osu.Statistics;
 using osu.Game.Rulesets.Osu.UI;
@@ -308,6 +309,9 @@ namespace osu.Game.Rulesets.Osu
         {
             switch (skin)
             {
+                case EzStyleProSkin:
+                    return new OsuEzStyleProSkinTransformer(skin);
+
                 case LegacySkin:
                     return new OsuLegacySkinTransformer(skin);
 

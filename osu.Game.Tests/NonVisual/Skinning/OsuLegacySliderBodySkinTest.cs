@@ -1,8 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -28,11 +28,11 @@ namespace osu.Game.Tests.NonVisual.Skinning
         [TestCase("sliderbody.jpg")]
         [TestCase("sliderbody.jpeg")]
         [TestCase("sliderbodyoverlay.png")]
-        public void TestStripFileProvidesSliderBody(string fileName)
+        public void TestStripFileProvidesSliderBody(string filename)
         {
             using var skin = new TestSkin(new Dictionary<string, byte[]>
             {
-                [fileName] = createImageBytes(fileName.EndsWith(".png", StringComparison.Ordinal)),
+                [filename] = createImageBytes(filename.EndsWith(".png", StringComparison.Ordinal)),
             });
             var transformer = new OsuLegacySkinTransformer(skin);
 
@@ -53,13 +53,13 @@ namespace osu.Game.Tests.NonVisual.Skinning
         [Test]
         public void TestGetStreamReadsFallbackStore()
         {
-            const string fileName = "sliderbody.png";
+            const string filename = "sliderbody.png";
             using var skin = new TestSkin(new Dictionary<string, byte[]>
             {
-                [fileName] = createImageBytes(true),
+                [filename] = createImageBytes(true),
             });
 
-            using Stream? stream = skin.GetStream(fileName);
+            using Stream? stream = skin.GetStream(filename);
 
             Assert.That(stream, Is.Not.Null);
             Assert.That(stream!.CanRead, Is.True);
