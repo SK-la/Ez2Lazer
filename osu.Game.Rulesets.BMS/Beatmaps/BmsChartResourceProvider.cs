@@ -50,11 +50,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private readonly string chartPath;
         private readonly string contentRoot;
+        private readonly Lazy<IReadOnlyList<string>> availableResources;
 
         public BmsFolderChartResourceProvider(string chartPath)
         {
             this.chartPath = Path.GetFullPath(chartPath);
             contentRoot = Path.GetDirectoryName(this.chartPath) ?? throw new ArgumentException("Chart path must have a parent directory.", nameof(chartPath));
+            availableResources = new Lazy<IReadOnlyList<string>>(scanAvailableResources, LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         public Stream OpenChartStream() => File.OpenRead(chartPath);
@@ -85,7 +87,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return File.Exists(candidate) ? File.OpenRead(candidate) : null;
         }
 
-        public IReadOnlyList<string> GetAvailableResources()
+        public IReadOnlyList<string> GetAvailableResources() => availableResources.Value;
+
+        private IReadOnlyList<string> scanAvailableResources()
         {
             if (!Directory.Exists(contentRoot))
                 return Array.Empty<string>();
@@ -99,10 +103,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     internal sealed class BmsProviderResourceStore : IResourceStore<byte[]>
     {
         private readonly IBmsChartResourceProvider provider;
+        private readonly Lazy<IReadOnlyDictionary<string, string[]>> normalizedResourceIndex;
 
         public BmsProviderResourceStore(IBmsChartResourceProvider provider)
         {
             this.provider = provider;
+            normalizedResourceIndex = new Lazy<IReadOnlyDictionary<string, string[]>>(buildNormalizedResourceIndex, LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         public byte[] Get(string name)
@@ -140,18 +146,28 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 return exact;
 
             string normalized = name.Replace('\\', '/').TrimStart('/');
-            string[] resources = provider.GetAvailableResources().Select(path => path.Replace('\\', '/').TrimStart('/')).ToArray();
-            string[] pathMatches = resources.Where(path => string.Equals(path, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
-
-            if (pathMatches.Length == 1)
-                return provider.OpenStream(pathMatches[0]);
-            if (pathMatches.Length > 1)
-                return null;
+            if (normalizedResourceIndex.Value.TryGetValue(normalized, out string[]? pathMatches))
+            {
+                if (pathMatches.Length == 1)
+                    return provider.OpenStream(pathMatches[0]);
+                if (pathMatches.Length > 1)
+                    return null;
+            }
 
             string basename = Path.GetFileName(normalized);
-            string[] basenameMatches = resources.Where(path => string.Equals(Path.GetFileName(path), basename, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).ToArray();
+            string[] basenameMatches = normalizedResourceIndex.Value
+                .Where(pair => string.Equals(Path.GetFileName(pair.Key), basename, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(pair => pair.Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
             return basenameMatches.Length == 1 ? provider.OpenStream(basenameMatches[0]) : null;
         }
+
+        private IReadOnlyDictionary<string, string[]> buildNormalizedResourceIndex()
+            => provider.GetAvailableResources()
+                       .Select(path => path.Replace('\\', '/').TrimStart('/'))
+                       .GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
+                       .ToDictionary(group => group.Key, group => group.Distinct(StringComparer.Ordinal).ToArray(), StringComparer.OrdinalIgnoreCase);
 
         public void Dispose()
         {
