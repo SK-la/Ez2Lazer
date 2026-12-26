@@ -164,6 +164,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             base.LoadComplete();
 
+            SetExternalPreviewPlaybackSource(previewPlayer);
+
             ensureBeatmapInfoExistsInRealm();
             Scheduler.AddOnce(requestCarouselCriteriaRefresh);
             ensureBackbeatLibrarySynced();
@@ -317,6 +319,16 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             // External ruleset switch (e.g. via toolbar): exit out of BMS selection cleanly.
             this.Exit();
+        }
+
+        public override bool OnBackButton()
+        {
+            // Ruleset routing pushes this screen above a regular SoloSongSelect. Back should leave the selection flow entirely,
+            // while switching to another ruleset still allows the regular screen to resume.
+            if (this.GetParentScreen() is SoloSongSelect parent && parent.GetType() == typeof(SoloSongSelect))
+                parent.ValidForResume = false;
+
+            return base.OnBackButton();
         }
 
         private void updatePreview()

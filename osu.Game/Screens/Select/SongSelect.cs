@@ -1011,6 +1011,13 @@ namespace osu.Game.Screens.Select
             }
         }
 
+        /// <summary>
+        /// Connects a ruleset-owned playback source to the beatmap preview overlay.
+        /// </summary>
+        /// <param name="source">The playback source, or <see langword="null" /> to use the global music track.</param>
+        protected void SetExternalPreviewPlaybackSource(IExternalPreviewPlaybackSource? source)
+            => ezBeatmapPreviewOverlay.SetExternalPlaybackSource(source);
+
         private void updatePreviewSelectionFromModsChange(ValueChangedEvent<IReadOnlyList<Mod>> e)
         {
             previewOverlayModSettingTracker?.Dispose();

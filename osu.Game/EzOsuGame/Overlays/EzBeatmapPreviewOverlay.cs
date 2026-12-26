@@ -147,6 +147,8 @@ namespace osu.Game.EzOsuGame.Overlays
         [Resolved(CanBeNull = true)]
         private MusicController? musicController { get; set; }
 
+        private IExternalPreviewPlaybackSource? externalPlaybackSource;
+
         private IBeatmap? playableBeatmap;
         private RulesetInfo? currentRuleset;
 
@@ -414,6 +416,21 @@ namespace osu.Game.EzOsuGame.Overlays
                 previewClock.Stop();
             else
                 previewClock.Start();
+        }
+
+        /// <summary>
+        /// Uses a ruleset-owned playback source for preview timing, progress, and seeking.
+        /// </summary>
+        /// <param name="source">The playback source, or <see langword="null" /> to use the global music track.</param>
+        public void SetExternalPlaybackSource(IExternalPreviewPlaybackSource? source)
+        {
+            externalPlaybackSource = source;
+
+            if (source == null)
+                return;
+
+            syncPreviewClockToPlayback();
+            updateProgressDisplay(previewClock.CurrentTime);
         }
 
         private void expand()
@@ -689,7 +706,7 @@ namespace osu.Game.EzOsuGame.Overlays
             previewClock.Seek(playbackStartTime);
 
             // 动态模式以音乐控制器为时间源；音乐轨尚未加载时退回自由时钟。
-            if (dynamicMode && !syncPreviewClockToMusic())
+            if (dynamicMode && !syncPreviewClockToPlayback())
                 previewClock.Start();
 
             updateProgressDisplay(previewClock.CurrentTime);
@@ -808,19 +825,26 @@ namespace osu.Game.EzOsuGame.Overlays
             if (!expanded)
                 return;
 
+            if (externalPlaybackSource != null)
+            {
+                syncPreviewClockToPlayback();
+
+                if (!timeline.Seeking)
+                    updateProgressDisplay(previewClock.CurrentTime);
+            }
+            else if (dynamicMode && drawableRuleset != null)
+            {
+                // 由音乐轨位置驱动 ruleset 时钟：音乐暂停则预览冻结，绕回 PreviewTime 时画面同步归位。
+                syncPreviewClockToPlayback();
+
+                if (!timeline.Seeking && Math.Abs(previewClock.CurrentTime - lastProgressDisplayTime) >= 16)
+                    updateProgressDisplay(previewClock.CurrentTime);
+            }
+
             if (customManiaStaticMode && maniaStaticRenderer != null)
             {
                 maniaStaticRenderer.SetDensity((float)previewDensity.Value);
                 return;
-            }
-
-            if (dynamicMode && drawableRuleset != null)
-            {
-                // 由音乐轨位置驱动 ruleset 时钟：音乐暂停则预览冻结，绕回 PreviewTime 时画面同步归位。
-                syncPreviewClockToMusic();
-
-                if (!timeline.Seeking && Math.Abs(previewClock.CurrentTime - lastProgressDisplayTime) >= 16)
-                    updateProgressDisplay(previewClock.CurrentTime);
             }
         }
 
@@ -1113,9 +1137,13 @@ namespace osu.Game.EzOsuGame.Overlays
 
         private void seekTo(double time, bool preserveDynamicPlayback = false)
         {
-            double clamped = beatmapMaxTime <= beatmapMinTime
+            double endTime = externalPlaybackSource == null
+                ? beatmapMaxTime
+                : Math.Max(beatmapMinTime + 1, externalPlaybackSource.EndTime);
+
+            double clamped = endTime <= beatmapMinTime
                 ? Math.Max(0, time)
-                : Math.Clamp(time, beatmapMinTime, beatmapMaxTime);
+                : Math.Clamp(time, beatmapMinTime, endTime);
 
             if (preserveDynamicPlayback && dynamicMode && drawableRuleset != null)
             {
@@ -1130,7 +1158,9 @@ namespace osu.Game.EzOsuGame.Overlays
             }
 
             // 动态模式的拖动与滚动同时移动音乐轨，预览时钟会在下一帧跟随音乐轨归位。
-            if (dynamicMode)
+            if (externalPlaybackSource != null)
+                externalPlaybackSource.Seek(clamped);
+            else if (dynamicMode)
                 seekMusicTo(clamped);
 
             if (scrollMode)
@@ -1153,8 +1183,28 @@ namespace osu.Game.EzOsuGame.Overlays
         /// <summary>
         /// 用音乐控制器当前轨的位置驱动预览时钟。音乐轨不可用时返回 <c>false</c>，调用方退回自由时钟。
         /// </summary>
-        private bool syncPreviewClockToMusic()
+        private bool syncPreviewClockToPlayback()
         {
+            if (playbackSuspended)
+            {
+                previewClock.Stop();
+                return true;
+            }
+
+            if (externalPlaybackSource != null)
+            {
+                if (externalPlaybackSource.IsRunning != previewClock.IsRunning)
+                {
+                    if (externalPlaybackSource.IsRunning)
+                        previewClock.Start();
+                    else
+                        previewClock.Stop();
+                }
+
+                previewClock.Seek(externalPlaybackSource.CurrentTime);
+                return true;
+            }
+
             if (musicController == null || !musicController.TrackLoaded)
                 return false;
 
@@ -1259,6 +1309,9 @@ namespace osu.Game.EzOsuGame.Overlays
         /// </summary>
         private double getProgressEndTime()
         {
+            if (externalPlaybackSource != null)
+                return Math.Max(beatmapMinTime + 1, externalPlaybackSource.EndTime);
+
             if (dynamicMode && musicController != null && musicController.TrackLoaded)
             {
                 // 没有音频的谱面会拿到极短的虚拟轨；与谱面长度取大值避免进度条被压扁。
@@ -1502,7 +1555,7 @@ namespace osu.Game.EzOsuGame.Overlays
             playbackStartTime = Math.Clamp(previewClock.CurrentTime, beatmapMinTime, beatmapMaxTime);
             previewClock.Seek(playbackStartTime);
 
-            if (!syncPreviewClockToMusic())
+            if (!syncPreviewClockToPlayback())
                 previewClock.Start();
 
             updateProgressDisplay(previewClock.CurrentTime);

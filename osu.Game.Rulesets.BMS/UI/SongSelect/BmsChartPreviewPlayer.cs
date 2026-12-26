@@ -11,6 +11,7 @@ using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
+using osu.Game.EzOsuGame.Overlays;
 
 namespace osu.Game.Rulesets.BMS.UI.SongSelect
 {
@@ -28,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
     /// Samples are resolved from a prepared <see cref="BmsKeysoundManager"/> cache on the
     /// supplied <see cref="BMSWorkingBeatmap"/> — no runtime disk IO during preview.
     /// </summary>
-    public partial class BmsChartPreviewPlayer : CompositeDrawable
+    public partial class BmsChartPreviewPlayer : CompositeDrawable, IExternalPreviewPlaybackSource
     {
         /// <summary>
         /// Globally enable or disable this preview player. Mirrors <c>EzPreviewTrackManager.EnabledBindable</c>.
@@ -65,14 +66,47 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         private readonly List<TimedSample> timeline = new List<TimedSample>();
         private readonly List<ScheduledDelegate> scheduledTriggers = new List<ScheduledDelegate>();
         private readonly List<SampleChannel> activeChannels = new List<SampleChannel>();
+        private readonly Action loopRestartAction;
         private ScheduledDelegate? loopRestartDelegate;
 
         private bool playing;
+        private bool playbackClockRunning;
+        private double playbackPosition;
+        private double playbackStartClockTime;
+        private double loopStartTime;
 
         /// <summary>
         /// Set while the chart's samples are still being decoded off-thread; scheduling starts once they are ready.
         /// </summary>
         private Task? pendingPreload;
+
+        public BmsChartPreviewPlayer()
+        {
+            loopRestartAction = restartLoop;
+        }
+
+        /// <inheritdoc />
+        public double CurrentTime
+        {
+            get
+            {
+                if (currentBeatmap == null)
+                    return 0;
+
+                double time = playbackPosition;
+
+                if (playbackClockRunning)
+                    time += Clock.CurrentTime - playbackStartClockTime;
+
+                return Math.Clamp(time, 0, EndTime);
+            }
+        }
+
+        /// <inheritdoc />
+        public double EndTime => getPlaybackEndTime();
+
+        /// <inheritdoc />
+        public bool IsRunning => playing && playbackClockRunning && (Loop || CurrentTime < EndTime);
 
         /// <summary>
         /// Start a fresh preview for <paramref name="beatmap"/>. Stops any in-flight preview first.
@@ -106,6 +140,14 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             previewStartTime = OverridePreviewStartTime ?? beatmap.BeatmapInfo.Metadata.PreviewTime;
             if (previewStartTime < 0)
                 previewStartTime = 0;
+
+            double playbackEndTime = getPlaybackEndTime();
+
+            if (playbackEndTime > 0 && previewStartTime >= playbackEndTime)
+                previewStartTime = 0;
+
+            loopStartTime = previewStartTime;
+            seekPlaybackClock(loopStartTime);
 
             playing = true;
 
@@ -145,6 +187,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             playing = false;
             pendingPreload = null;
+            playbackClockRunning = false;
+            playbackPosition = 0;
+            playbackStartClockTime = 0;
 
             foreach (var d in scheduledTriggers)
                 d.Cancel();
@@ -162,6 +207,31 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             timeline.Clear();
             currentBeatmap = null;
             previewKeysoundManager = null;
+        }
+
+        /// <inheritdoc />
+        public void Seek(double time)
+        {
+            if (!playing || currentBeatmap == null)
+                return;
+
+            double endTime = getPlaybackEndTime();
+            double maxSeekTime = endTime > 0 ? Math.Max(0, endTime - 1) : Math.Max(0, time);
+            loopStartTime = Math.Clamp(time, 0, maxSeekTime);
+            seekPlaybackClock(loopStartTime);
+
+            foreach (var trigger in scheduledTriggers)
+                trigger.Cancel();
+
+            scheduledTriggers.Clear();
+            loopRestartDelegate?.Cancel();
+            loopRestartDelegate = null;
+            stopActiveChannels();
+
+            if (pendingPreload is { IsCompleted: false })
+                return;
+
+            scheduleAllSamples();
         }
 
         protected override void Dispose(bool isDisposing)
@@ -216,14 +286,15 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             loopRestartDelegate?.Cancel();
             loopRestartDelegate = null;
 
-            double horizonTime = previewStartTime + LoopAfter;
+            double horizonTime = Math.Min(loopStartTime + LoopAfter, getPlaybackEndTime());
             int scheduled = 0;
 
             for (int i = 0; i < timeline.Count; i++)
             {
                 TimedSample evt = timeline[i];
+                double currentTime = CurrentTime;
 
-                if (evt.Time < previewStartTime - 1)
+                if (evt.Time < currentTime - 1)
                     continue;
 
                 if (evt.Time > horizonTime)
@@ -232,15 +303,17 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 if (scheduled >= max_scheduled_samples_per_loop)
                     break;
 
-                double delay = Math.Max(0, evt.Time - previewStartTime);
+                double delay = Math.Max(0, evt.Time - currentTime);
                 var captured = evt;
 
                 scheduledTriggers.Add(Scheduler.AddDelayed(() => triggerSample(captured), delay));
                 scheduled++;
             }
 
+            startPlaybackClock();
+
             if (Loop)
-                loopRestartDelegate = Scheduler.AddDelayed(restartLoop, LoopAfter);
+                loopRestartDelegate = Scheduler.AddDelayed(loopRestartAction, Math.Max(1, horizonTime - CurrentTime));
         }
 
         private void triggerSample(TimedSample evt)
@@ -317,8 +390,6 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             if (!playing || currentBeatmap == null)
                 return;
 
-            BMSWorkingBeatmap b = currentBeatmap;
-
             // Cancel the current set of scheduled triggers and active channels, then restart.
             foreach (var d in scheduledTriggers)
                 d.Cancel();
@@ -326,9 +397,39 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             scheduledTriggers.Clear();
             stopActiveChannels();
 
+            loopStartTime = previewStartTime;
+            seekPlaybackClock(loopStartTime);
             scheduleAllSamples();
             // scheduleAllSamples re-arms loopRestartDelegate.
-            _ = b;
+        }
+
+        private double getPlaybackEndTime()
+        {
+            if (currentBeatmap == null)
+                return 0;
+
+            double beatmapLength = currentBeatmap.BeatmapInfo.Length;
+
+            if (beatmapLength > 0)
+                return beatmapLength;
+
+            double lastSampleTime = timeline.Count == 0 ? 0 : timeline[^1].Time;
+            return Math.Max(lastSampleTime, previewStartTime + LoopAfter);
+        }
+
+        private void seekPlaybackClock(double time)
+        {
+            playbackPosition = time;
+            playbackStartClockTime = Clock.CurrentTime;
+        }
+
+        private void startPlaybackClock()
+        {
+            if (playbackClockRunning)
+                return;
+
+            playbackStartClockTime = Clock.CurrentTime;
+            playbackClockRunning = true;
         }
 
         private readonly struct TimedSample
