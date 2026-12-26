@@ -962,6 +962,8 @@ namespace osu.Game.Screens.Select
             Beatmap.BindValueChanged(updateVariousState, true);
             Ruleset.BindValueChanged(updateBeatmapPreviewSelection);
             Mods.BindValueChanged(updatePreviewSelectionFromModsChange, true);
+
+            tryPushRulesetSoloSongSelect(Ruleset.Value);
         }
 
         private void updateVariousState(ValueChangedEvent<WorkingBeatmap> e)
@@ -981,8 +983,33 @@ namespace osu.Game.Screens.Select
             updateBeatmapPreviewSelection();
         }
 
-        private void updateBeatmapPreviewSelection(ValueChangedEvent<RulesetInfo> _)
-            => updateBeatmapPreviewSelection();
+        private void updateBeatmapPreviewSelection(ValueChangedEvent<RulesetInfo> change)
+        {
+            if (tryPushRulesetSoloSongSelect(change.NewValue))
+                return;
+
+            updateBeatmapPreviewSelection();
+        }
+
+        private bool tryPushRulesetSoloSongSelect(RulesetInfo ruleset)
+        {
+            if (!this.IsCurrentScreen() || GetType() != typeof(SoloSongSelect))
+                return false;
+
+            try
+            {
+                if (ruleset.CreateInstance() is not IRulesetSoloSongSelectFactory factory)
+                    return false;
+
+                this.Push(factory.CreateSoloSongSelect());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, $"Failed to create solo song select for ruleset '{ruleset.ShortName}'.");
+                return false;
+            }
+        }
 
         private void updatePreviewSelectionFromModsChange(ValueChangedEvent<IReadOnlyList<Mod>> e)
         {

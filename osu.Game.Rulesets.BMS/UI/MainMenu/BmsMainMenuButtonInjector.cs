@@ -46,7 +46,7 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
         /// Returns <see cref="BmsSoloSongSelect"/> — the standard song-select interface configured for BMS.
         /// Exposed as a static factory so tests can lock the click target type without exercising the full UI.
         /// </summary>
-        public static IScreen CreateBmsSongSelectScreen() => new BmsSoloSongSelect();
+        public static IScreen CreateBmsSongSelectScreen() => new BMSRuleset().CreateSoloSongSelect();
 
         // One MainMenu instance gets injected at most once. ConditionalWeakTable
         // means we don't keep MainMenus alive past their natural lifetime.
