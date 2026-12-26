@@ -20,6 +20,8 @@ namespace osu.Game.EzOsuGame
         /// </summary>
         public const string JUDGEMENT_LINE_PATH = @"EzResources/JudgementLine";
         public const string FULL_COMBO = @"EzResources/Modify/FullCombo";
+        public const string GAMEPLAY_FAIL_PATH = @"Modify/GameplayFail";
+        public const string GAMEPLAY_FAIL_NAME = @"GameplayFail";
 
         public const string VIDEO_PATH = @"EzResources/Video";
         public const string BG_PATH = @"EzResources/BG";

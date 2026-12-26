@@ -63,6 +63,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
             "osu.Game.Rulesets.Mania.Skinning",
             "osu.Game.Rulesets.Mania.Skinning.Scripted",
             "osu.Game.Rulesets.Scoring",
+            "osu.Game.Screens.Play",
             "osu.Game.Screens.Play.HUD",
             "osu.Game.Screens.Play.HUD.HitErrorMeters",
             "osu.Game.Screens.Play.HUD.JudgementCounter",

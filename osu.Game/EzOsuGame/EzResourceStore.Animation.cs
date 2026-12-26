@@ -5,11 +5,14 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Threading;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Graphics.Video;
+using osu.Game.Utils;
 
 namespace osu.Game.EzOsuGame
 {
@@ -44,6 +47,29 @@ namespace osu.Game.EzOsuGame
         /// <param name="path">EzResources 相对路径，末段即资源名。</param>
         public Drawable? GetAnimation(string path, bool looping = true, bool startAtCurrentTime = true, double? frameLength = null, bool isPlaying = true)
             => GetAnimation(new EzAnimationRequest { Path = path }, looping, startAtCurrentTime, frameLength, isPlaying);
+
+        /// <summary>
+        /// Loads the video, image, or frame sequence named by <see cref="EzModifyPath.GAMEPLAY_FAIL_NAME"/> under <see cref="EzModifyPath.GAMEPLAY_FAIL_PATH"/>.
+        /// </summary>
+        internal Drawable? GetFailScreen()
+        {
+            foreach (string extension in SupportedExtensions.VIDEO_EXTENSIONS)
+            {
+                Stream? videoStream = GetEzResourceStream($"{EzModifyPath.GAMEPLAY_FAIL_PATH}/{EzModifyPath.GAMEPLAY_FAIL_NAME}{extension}");
+
+                if (videoStream != null)
+                {
+                    return new Video(videoStream, startAtCurrentTime: false)
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        FillMode = FillMode.Fill,
+                        Loop = false,
+                    };
+                }
+            }
+
+            return GetAnimation($"{EzModifyPath.GAMEPLAY_FAIL_PATH}/{EzModifyPath.GAMEPLAY_FAIL_NAME}", looping: false, startAtCurrentTime: false);
+        }
 
         /// <summary>
         /// 取请求对应的帧纹理；无资源时返回空数组。同一请求只解析一次并复用帧纹理，

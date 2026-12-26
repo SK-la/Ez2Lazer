@@ -90,6 +90,18 @@ namespace osu.Game.Tests.Skins
         }
 
         [Test]
+        public void FailScreenLookupIsAvailableToScripts()
+        {
+            var script = ScriptedSkinCompilation.CreateScript("FailScreenLookup lookup = new FailScreenLookup();");
+            var errors = ScriptedSkinCompilation.ApplyCompilationDefaults(script.GetCompilation())
+                                                .GetDiagnostics()
+                                                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                                                .ToArray();
+
+            Assert.That(errors, Is.Empty, () => string.Join(Environment.NewLine, errors.Select(e => e.GetMessage())));
+        }
+
+        [Test]
         public async Task TestMainScriptLoadsWithSkinIni()
         {
             var runner = new SandboxedScriptRunner();
