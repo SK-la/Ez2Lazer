@@ -54,7 +54,7 @@ namespace osu.Game.Screens.Play
 
         private const float duration = 2500;
 
-        private SkinnableSound failSample = null!;
+        private SkinnableSound? failSample;
 
         private Drawable? customFailScreen;
         private IAnimation? customAnimation;
@@ -97,11 +97,12 @@ namespace osu.Game.Screens.Play
             // 观众席每个玩家用自己的谱面，全局谱面的音轨不一定已经加载。
             var working = beatmap.Value;
             track = working.TrackLoaded ? working.Track : working.LoadTrack();
-            AddInternal(failSample = new SkinnableSound(new SampleInfo("Gameplay/failsound")));
 
             customFailScreen = skinSource.GetDrawableComponent(new FailScreenLookup()) ?? ezResources.GetFailScreen();
 
-            if (customFailScreen != null)
+            if (customFailScreen == null)
+                AddInternal(failSample = new SkinnableSound(new SampleInfo("Gameplay/failsound")));
+            else
             {
                 customAnimation = customFailScreen as IAnimation;
 
@@ -179,7 +180,7 @@ namespace osu.Game.Screens.Play
                 customFailSample?.Play();
             }
             else
-                failSample.Play();
+                failSample?.Play();
 
             track.AddAdjustment(AdjustableProperty.Frequency, trackFreq);
             track.AddAdjustment(AdjustableProperty.Volume, volumeAdjustment);
@@ -215,7 +216,7 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public void Stop()
         {
-            failSample.Stop();
+            failSample?.Stop();
             customFailSample?.GetChannel().Stop();
             removeFilters();
         }
