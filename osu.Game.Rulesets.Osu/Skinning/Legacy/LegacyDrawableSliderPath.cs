@@ -17,7 +17,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         protected override Color4 ColourAt(float position)
         {
             if (BodyTexture != null && AccentColour.A != 0)
-                return BodyTexture.ColourAt(position, AccentColour);
+                // SmoothPath samples from the outer edge to the centre, while the strip is stored centre-to-edge.
+                return BodyTexture.ColourAt(1 - position, AccentColour);
 
             Color4 shadow = new Color4(0, 0, 0, 0.25f);
             Color4 outerColour = AccentColour.Darken(0.1f);
