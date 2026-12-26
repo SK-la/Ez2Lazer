@@ -101,20 +101,6 @@ namespace osu.Game.Screens.Play
             var working = beatmap.Value;
             track = working.TrackLoaded ? working.Track : working.LoadTrack();
 
-            customFailScreen = skinSource.GetDrawableComponent(new FailScreenLookup()) ?? ezResources.GetFailScreen();
-
-            if (customFailScreen == null)
-                AddInternal(failSample = new SkinnableSound(new SampleInfo("Gameplay/failsound")));
-            else
-            {
-                customAnimation = customFailScreen as IAnimation;
-
-                ISample? sample = ezResources.GetFailScreenSample();
-
-                if (sample != null)
-                    AddInternal(customFailSample = new DrawableSample(sample));
-            }
-
             AddRangeInternal(new Drawable[]
             {
                 filters = new Container
@@ -150,6 +136,7 @@ namespace osu.Game.Screens.Play
             if (filtersRemoved) throw new InvalidOperationException("Animation cannot be started after filters have been removed.");
 
             started = true;
+            customFailScreen = skinSource.GetDrawableComponent(new FailScreenLookup()) ?? ezResources.GetFailScreen();
             customFailScreenActive = customFailScreen != null;
 
             this.TransformBindableTo(trackFreq, 0, duration).OnComplete(_ =>
@@ -170,6 +157,13 @@ namespace osu.Game.Screens.Play
 
             if (customFailScreenActive)
             {
+                customAnimation = customFailScreen as IAnimation;
+
+                ISample? sample = ezResources.GetFailScreenSample();
+
+                if (sample != null)
+                    AddInternal(customFailSample = new DrawableSample(sample));
+
                 if (customFailScreen!.Parent == null)
                     Content.Add(customFailScreen);
 
@@ -183,7 +177,10 @@ namespace osu.Game.Screens.Play
                 customFailSampleChannel = customFailSample?.Play();
             }
             else
+            {
+                AddInternal(failSample = new SkinnableSound(new SampleInfo("Gameplay/failsound")));
                 failSample?.Play();
+            }
 
             track.AddAdjustment(AdjustableProperty.Frequency, trackFreq);
             track.AddAdjustment(AdjustableProperty.Volume, volumeAdjustment);

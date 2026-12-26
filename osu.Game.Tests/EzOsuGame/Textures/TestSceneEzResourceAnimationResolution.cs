@@ -124,7 +124,7 @@ namespace osu.Game.Tests.EzOsuGame.Textures
             AddAssert("视频优先于序列帧", () =>
             {
                 Drawable? drawable = resources!.GetFailScreen();
-                Assert.That(drawable, Is.TypeOf<Video>());
+                Assert.That(drawable, Is.InstanceOf<Video>());
                 drawable!.Dispose();
                 return true;
             });

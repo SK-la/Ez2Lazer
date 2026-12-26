@@ -59,7 +59,7 @@ namespace osu.Game.EzOsuGame
 
                 if (videoStream != null)
                 {
-                    return new Video(videoStream, startAtCurrentTime: false)
+                    return new GameplayFailVideo(videoStream)
                     {
                         RelativeSizeAxes = Axes.Both,
                         FillMode = FillMode.Fill,
@@ -69,6 +69,30 @@ namespace osu.Game.EzOsuGame
             }
 
             return GetAnimation($"{EzModifyPath.GAMEPLAY_FAIL_PATH}/{EzModifyPath.GAMEPLAY_FAIL_NAME}", looping: false, startAtCurrentTime: false);
+        }
+
+        private sealed partial class GameplayFailVideo : Video
+        {
+            private readonly Stream stream;
+
+            public GameplayFailVideo(Stream stream)
+                : base(stream, startAtCurrentTime: false)
+            {
+                this.stream = stream;
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                try
+                {
+                    base.Dispose(isDisposing);
+                }
+                finally
+                {
+                    if (isDisposing)
+                        stream.Dispose();
+                }
+            }
         }
 
         /// <summary>
