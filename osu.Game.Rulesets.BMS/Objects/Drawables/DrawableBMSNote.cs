@@ -99,7 +99,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                     break;
 
                 case ManiaJudgementResolutionKind.DispatchExtra:
-                    DispatchNewResult(resolution.Result);
+                    this.FindClosestParent<UI.BMSColumn>()?.MarkTransientPoor();
+                    drawableRuleset.ApplyPoorHitResult(Time.Current, timeOffset);
                     break;
             }
         }
@@ -121,10 +122,16 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         {
             if (e.Action == stageLayout.ActionFor(HitObject))
             {
+                var column = this.FindClosestParent<UI.BMSColumn>();
+
+                if (column?.TryRoutePostBadKPoor(e) == true)
+                    return true;
+
                 if (CheckHittable?.Invoke(this, Time.Current) == false)
                     return false;
 
-                return UpdateResult(true);
+                bool consumed = UpdateResult(true);
+                return consumed || column?.ConsumeTransientPoor() == true;
             }
 
             return false;

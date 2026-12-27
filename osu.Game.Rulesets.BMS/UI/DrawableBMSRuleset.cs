@@ -21,8 +21,10 @@ using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
+using osu.Game.Utils;
 
 namespace osu.Game.Rulesets.BMS.UI
 {
@@ -46,7 +48,15 @@ namespace osu.Game.Rulesets.BMS.UI
         private ManiaJudgementRound judgementRound = null!;
         private GameplayEnvironment gameplayEnvironment = null!;
 
+        [Resolved(canBeNull: true)]
+        private ScoreProcessor? scoreProcessor { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private HealthProcessor? healthProcessor { get; set; }
+
         internal ManiaJudgementRound JudgementRound => judgementRound;
+
+        internal bool EmptyPoorEnabled => judgementRound.EmptyPoorEnabled;
 
         [Resolved]
         private Ez2ConfigManager ezConfig { get; set; } = null!;
@@ -148,6 +158,33 @@ namespace osu.Game.Rulesets.BMS.UI
                 PressBpm = judgementRound.IsO2Jam ? judgementRound.O2PressBpm : null,
                 BmsState = state,
             });
+        }
+
+        internal bool TryRoutePostBadKPoor(IReadOnlyList<DrawableBMSNote> laneTargets, double inputTime)
+        {
+            var targets = laneTargets.Select(note => new ManiaJudgementLaneTarget(
+                note.HitObject,
+                note.Judged,
+                bmsRouteStates.GetValue(note, _ => new BmsJudgeModeJudgement.BmsRouteState()))).ToArray();
+
+            return ManiaJudgementFacade.TryRoutePostBadKPoor(
+                judgementRound,
+                targets,
+                inputTime,
+                Beatmap.Difficulty.OverallDifficulty,
+                Beatmap.BeatmapInfo.BPM,
+                (_, timeOffset) => ApplyPoorHitResult(inputTime, timeOffset));
+        }
+
+        internal void ApplyEmptyPoor(double time)
+            => ApplyPoorHitResult(time, 0);
+
+        internal void ApplyPoorHitResult(double time, double timeOffset)
+        {
+            if (!judgementRound.EmptyPoorEnabled)
+                return;
+
+            BmsEmptyPoorResult.Apply(scoreProcessor, healthProcessor, time, timeOffset, ModUtils.CalculateRateWithMods(Mods));
         }
 
         protected override Playfield CreatePlayfield() => new BMSPlayfield(layout);

@@ -1,8 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Scoring;
 
@@ -144,10 +149,77 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
     }
 
     /// <summary>
+    /// A note and its routing state for column-level BMS post-Bad KPoor selection.
+    /// </summary>
+    public readonly struct ManiaJudgementLaneTarget
+    {
+        /// <summary>The chart object represented by this lane target.</summary>
+        public HitObject HitObject { get; }
+
+        /// <summary>Whether this chart object has already received its final judgement.</summary>
+        public bool IsJudged { get; }
+
+        /// <summary>The BMS routing state associated with this chart object.</summary>
+        public BmsJudgeModeJudgement.BmsRouteState BmsState { get; }
+
+        /// <summary>Creates a lane target for shared BMS post-Bad KPoor routing.</summary>
+        public ManiaJudgementLaneTarget(HitObject hitObject, bool isJudged, BmsJudgeModeJudgement.BmsRouteState bmsState)
+        {
+            HitObject = hitObject;
+            IsJudged = isJudged;
+            BmsState = bmsState;
+        }
+    }
+
+    /// <summary>
     /// Entry point for rulesets adapting their drawable input to the Mania judgement strategies.
     /// </summary>
     public static class ManiaJudgementFacade
     {
+        /// <summary>
+        /// Routes an input to a previously Bad BMS object when Mania's shared BMS lane rules select it.
+        /// </summary>
+        /// <param name="round">The gameplay round created for the frozen environment.</param>
+        /// <param name="laneTargets">All press targets currently participating in this lane.</param>
+        /// <param name="inputTime">The gameplay time of the press.</param>
+        /// <param name="overallDifficulty">The beatmap's overall difficulty.</param>
+        /// <param name="bpm">The BPM used for BMS lane windows.</param>
+        /// <param name="applyExtraPoor">Called with the selected chart object and adjusted KPoor offset.</param>
+        /// <returns>Whether a previous Bad object consumed this input as KPoor.</returns>
+        public static bool TryRoutePostBadKPoor(
+            ManiaJudgementRound round,
+            IReadOnlyList<ManiaJudgementLaneTarget> laneTargets,
+            double inputTime,
+            double overallDifficulty,
+            double bpm,
+            Action<HitObject, double> applyExtraPoor)
+        {
+            if (!round.PoorEnabled || round.Strategy is not BmsJudgeModeJudgement bms)
+                return false;
+
+            var helper = new JudgeModeHelper(round.Environment.JudgeMode)
+            {
+                OverallDifficulty = overallDifficulty,
+                BPM = bpm,
+            };
+
+            double missEarly = helper.WindowFor(HitResult.Miss, true);
+            double missLate = helper.WindowFor(HitResult.Miss, false);
+            BmsJudgeModeJudgement.ExpandMissCollectionWindows(helper, 1, ref missEarly, ref missLate);
+            var unjudgedCandidates = laneTargets.Where(target =>
+                !target.IsJudged
+                && inputTime >= target.HitObject.StartTime - missEarly
+                && inputTime <= target.HitObject.StartTime + missLate);
+
+            return bms.TryRoutePostBadKPoor(
+                laneTargets,
+                unjudgedCandidates,
+                inputTime,
+                round.Environment.OffsetPlusMania,
+                helper,
+                (target, _, timeOffset) => applyExtraPoor(target, timeOffset));
+        }
+
         /// <summary>
         /// Evaluates a note using the mode strategy and round state selected by Mania.
         /// </summary>

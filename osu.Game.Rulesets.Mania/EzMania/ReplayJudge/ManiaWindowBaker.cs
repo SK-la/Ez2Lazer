@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
         {
             ArgumentNullException.ThrowIfNull(environment);
 
-            alignCore(beatmap, environment.JudgeMode, computePoorEnabled(environment));
+            alignCore(beatmap, environment.JudgeMode, computePoorEnabled(beatmap, environment));
         }
 
         /// <summary>
@@ -53,11 +53,13 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             if (environment.JudgeMode == EzEnumJudgeMode.O2Jam)
                 O2JudgeModeExtension.InitializeRuntime(beatmap);
 
-            alignCore(beatmap, environment.JudgeMode, computePoorEnabled(environment));
+            alignCore(beatmap, environment.JudgeMode, computePoorEnabled(beatmap, environment));
         }
 
-        private static bool computePoorEnabled(IGameplayEnvironment environment)
-            => HealthModeHelper.ComputeKPoorEnabled(environment.HealthMode, environment.BmsPoorHitResultEnable);
+        private static bool computePoorEnabled(IBeatmap beatmap, IGameplayEnvironment environment)
+            => beatmap.BeatmapInfo.Ruleset.ShortName == "bms"
+                ? environment.BmsPoorHitResultEnable
+                : HealthModeHelper.ComputeKPoorEnabled(environment.HealthMode, environment.BmsPoorHitResultEnable);
 
         private static void alignCore(IBeatmap beatmap, EzEnumJudgeMode judgeMode, bool? poorEnabled)
         {

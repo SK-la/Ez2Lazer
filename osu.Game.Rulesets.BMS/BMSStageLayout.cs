@@ -55,8 +55,12 @@ namespace osu.Game.Rulesets.BMS
         /// preventing off-by-one key requests when reusing mania visuals / key counters.
         /// </remarks>
         public BMSAction ActionFor(BMSHitObject hitObject)
+            => ActionForColumn(hitObject.Column);
+
+        /// <summary>Returns the BMS input action assigned to a column.</summary>
+        public BMSAction ActionForColumn(int column)
         {
-            int clamped = Math.Clamp(hitObject.Column, 0, 15);
+            int clamped = Math.Clamp(column, 0, 15);
             if (clamped <= 13)
                 return (BMSAction)((int)BMSAction.Key1 + clamped);
 

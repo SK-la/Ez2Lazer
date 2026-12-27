@@ -37,6 +37,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         internal bool HeadWasHit => head?.IsHit == true;
 
+        internal DrawableBMSHoldNoteHead? Head => head;
+
         internal bool HoldBroken => false;
 
         public DrawableBMSHoldNote()
@@ -170,6 +172,11 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
             if (e.Action == stageLayout.ActionFor(HitObject))
             {
+                var column = this.FindClosestParent<UI.BMSColumn>();
+
+                if (column?.TryRoutePostBadKPoor(e) == true)
+                    return true;
+
                 if (CheckHittable?.Invoke(this, Time.Current) == false)
                     return false;
 
@@ -182,7 +189,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
                 bool consumed = head.TriggerUpdate(true);
                 isHolding = head.IsHit;
-                return consumed;
+                return consumed || column?.ConsumeTransientPoor() == true;
             }
 
             return false;

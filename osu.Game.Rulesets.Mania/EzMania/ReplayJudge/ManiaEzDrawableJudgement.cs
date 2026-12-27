@@ -17,6 +17,7 @@ using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mania.UI;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -99,7 +100,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 return round;
 
             var ruleset = drawable?.FindClosestParent<DrawableRuleset>();
-            var env = GlobalConfigStore.EzConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ruleset?.ReplayScore?.ScoreInfo, ignoreOffset: ruleset?.ReplayScore != null, ruleset: ruleset?.Ruleset.RulesetInfo);
+            var env = GlobalConfigStore.EzConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ruleset?.ReplayScore?.ScoreInfo, ignoreOffset: ruleset?.ReplayScore != null,
+                ruleset: ruleset?.Ruleset.RulesetInfo);
             return ManiaJudgementRound.Create(env);
         }
 
@@ -423,17 +425,27 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
         }
 
         internal static void ApplyBmsAction(DrawableNote drawable, ManiaJudgementRound round, BmsJudgeModeJudgement.DrawableAction action, BmsJudgeModeJudgement.BmsRouteState state)
-            => applyBmsAction(drawable, r => drawable.EzApplyFinalResult(r, round.Environment.JudgeMode), drawable.EzDispatchExtraResult, action, state);
+            => applyBmsAction(drawable, round, r => drawable.EzApplyFinalResult(r, round.Environment.JudgeMode), drawable.EzDispatchExtraResult, action, state, null);
 
-        internal static void ApplyBmsAction(DrawableHoldNoteTail drawable, ManiaJudgementRound round, BmsJudgeModeJudgement.DrawableAction action, BmsJudgeModeJudgement.BmsRouteState state)
-            => applyBmsAction(drawable, r => drawable.EzApplyFinalResult(r, round.Environment.JudgeMode), drawable.EzDispatchExtraResult, action, state);
+        internal static void ApplyBmsAction(DrawableNote drawable, ManiaJudgementRound round, BmsJudgeModeJudgement.DrawableAction action, BmsJudgeModeJudgement.BmsRouteState state, double timeOffset)
+            => applyBmsAction(drawable, round, r => drawable.EzApplyFinalResult(r, round.Environment.JudgeMode), drawable.EzDispatchExtraResult, action, state, timeOffset);
+
+        internal static void ApplyBmsAction(DrawableHoldNoteTail drawable,
+                                            ManiaJudgementRound round,
+                                            BmsJudgeModeJudgement.DrawableAction action,
+                                            BmsJudgeModeJudgement.BmsRouteState state,
+                                            double timeOffset)
+            => applyBmsAction(drawable, round, r => drawable.EzApplyFinalResult(r, round.Environment.JudgeMode), drawable.EzDispatchExtraResult, action, state, timeOffset);
 
         private static void applyBmsAction<T>(
-            T _,
+            T drawable,
+            ManiaJudgementRound round,
             Action<HitResult> applyFinal,
             Action<HitResult> dispatchExtra,
             BmsJudgeModeJudgement.DrawableAction action,
-            BmsJudgeModeJudgement.BmsRouteState state)
+            BmsJudgeModeJudgement.BmsRouteState state,
+            double? timeOffset)
+            where T : DrawableHitObject
         {
             if (!action.Handled)
                 return;
@@ -442,7 +454,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
             var result = BmsJudgeModeJudgement.MapTo(action.Judge);
 
-            if (action.DispatchExtra)
+            if (action.DispatchExtra && round.IsBmsBeatmap && result == HitResult.Poor)
+                drawable.FindClosestParent<DrawableManiaRuleset>()?.ApplyBmsEmptyPoor(
+                    drawable.Time.Current,
+                    timeOffset ?? drawable.Time.Current - drawable.HitObject.GetEndTime() + round.Environment.OffsetPlusMania);
+            else if (action.DispatchExtra)
                 dispatchExtra(result);
             else if (action.ApplyFinal)
                 applyFinal(result);
@@ -498,7 +514,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             });
 
             publishO2RuntimeState(round);
-            return applyNoteEvaluation(drawable, round, result, bmsState, userTriggered);
+            return applyNoteEvaluation(drawable, round, result, bmsState, userTriggered, timeOffset);
         }
 
         internal static bool TryApplyEzHoldTailCheckForResult(DrawableHoldNoteTail drawable, bool userTriggered, double timeOffset)
@@ -564,7 +580,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 if (!userTriggered && result.BmsAction.ApplyFinal)
                     applyBmsAutoMissFinal(drawable, round, result.BmsAction, bmsState!);
                 else
-                    ApplyBmsAction(drawable, round, result.BmsAction, bmsState!);
+                    ApplyBmsAction(drawable, round, result.BmsAction, bmsState!, timeOffset);
 
                 return true;
             }
@@ -613,7 +629,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             ManiaJudgementRound round,
             ManiaJudgementKernel.NoteEvaluationResult result,
             BmsJudgeModeJudgement.BmsRouteState? bmsState,
-            bool userTriggered)
+            bool userTriggered,
+            double timeOffset)
         {
             switch (result.Kind)
             {
@@ -627,7 +644,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                     if (!userTriggered && result.BmsAction.ApplyFinal)
                         applyBmsAutoMissFinal(drawable, round, result.BmsAction, bmsState!);
                     else
-                        ApplyBmsAction(drawable, round, result.BmsAction, bmsState!);
+                        ApplyBmsAction(drawable, round, result.BmsAction, bmsState!, timeOffset);
 
                     return true;
 

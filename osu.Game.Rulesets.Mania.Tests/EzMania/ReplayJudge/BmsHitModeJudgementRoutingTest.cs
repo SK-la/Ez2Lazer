@@ -38,6 +38,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             };
 
             HitResult? routedResult = null;
+            double routedOffset = double.NaN;
 
             bool routed = BmsJudgeModeJudgement.Instance.TryRoutePostBadKPoor(
                 laneStates,
@@ -45,10 +46,15 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
                 inputTime: 1180,
                 offsetPlusMania: 0,
                 helper,
-                (_, result) => routedResult = result);
+                (_, result, offset) =>
+                {
+                    routedResult = result;
+                    routedOffset = offset;
+                });
 
             Assert.That(routed, Is.True);
             Assert.That(routedResult, Is.EqualTo(BmsJudgeModeJudgement.MapTo(BmsJudge.KPoor)));
+            Assert.That(routedOffset, Is.EqualTo(180));
             Assert.That(laneStates[0].BmsRoute.HasLateKPoor, Is.True);
             Assert.That(laneStates[0].BmsRoute.CanRouteToKPoor, Is.False);
         }

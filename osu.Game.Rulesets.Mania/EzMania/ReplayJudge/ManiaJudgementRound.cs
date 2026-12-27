@@ -24,6 +24,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
         public bool PoorEnabled { get; }
 
+        public bool IsBmsBeatmap { get; }
+
+        public bool EmptyPoorEnabled { get; }
+
         public bool PillModeEnabled { get; }
 
         public EzEnumJudgePrecedence JudgePrecedence { get; }
@@ -47,6 +51,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             Environment = environment;
             Strategy = strategy;
             PoorEnabled = poorEnabled;
+            IsBmsBeatmap = beatmap?.BeatmapInfo.Ruleset.ShortName == "bms";
+            EmptyPoorEnabled = IsBmsBeatmap && environment.BmsPoorHitResultEnable;
             PillModeEnabled = pillModeEnabled;
             JudgePrecedence = environment.JudgePrecedence;
             MutableState = mutableState;
@@ -57,7 +63,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
         public static ManiaJudgementRound Create(GameplayEnvironment environment, IBeatmap? beatmap = null)
         {
             var strategy = ManiaJudgementRegistry.GetJudgeModeJudgement(environment.JudgeMode);
-            bool poorEnabled = HealthModeHelper.ComputeKPoorEnabled(environment.HealthMode, environment.BmsPoorHitResultEnable);
+            bool isBmsBeatmap = beatmap?.BeatmapInfo.Ruleset.ShortName == "bms";
+            bool poorEnabled = isBmsBeatmap
+                ? environment.BmsPoorHitResultEnable
+                : HealthModeHelper.ComputeKPoorEnabled(environment.HealthMode, environment.BmsPoorHitResultEnable);
             bool pillModeEnabled = environment.HealthMode.ToString().Contains("O2Jam");
 
             return new ManiaJudgementRound(

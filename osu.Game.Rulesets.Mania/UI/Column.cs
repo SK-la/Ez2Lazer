@@ -650,7 +650,12 @@ namespace osu.Game.Rulesets.Mania.UI
                 var entry = LaneController.SelectPressEntry(time, precedence);
 
                 if (entry != null)
-                    applyRoutedPress(entry.RoutedObject, time, e);
+                {
+                    if (!applyRoutedPress(entry.RoutedObject, time, e) && drawableRuleset.JudgementRound is { EmptyPoorEnabled: true })
+                        drawableRuleset.ApplyBmsEmptyPoor(time);
+                }
+                else if (drawableRuleset.JudgementRound is { EmptyPoorEnabled: true })
+                    drawableRuleset.ApplyBmsEmptyPoor(time);
             }
 
             return false;

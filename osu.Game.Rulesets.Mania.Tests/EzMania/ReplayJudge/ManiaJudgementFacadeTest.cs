@@ -4,11 +4,15 @@
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
+using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Tests.Beatmaps;
 
 namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
 {
@@ -98,13 +102,52 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             Assert.That(resolution.Result, Is.EqualTo(HitResult.Perfect));
         }
 
+        [Test]
+        public void TestPostBadKPoorRoutesThroughSharedFacade()
+        {
+            var round = createBmsRound();
+            Assert.That(round.PoorEnabled, Is.True);
+            var windows = createBmsWindows();
+            var target = new Note { StartTime = 1000, HitWindows = windows };
+            var routeState = new BmsJudgeModeJudgement.BmsRouteState { CanRouteToKPoor = true };
+            var helper = new JudgeModeHelper(round.Environment.JudgeMode)
+            {
+                OverallDifficulty = 5,
+                BPM = 180,
+            };
+            double baseMissLate = helper.WindowFor(HitResult.Miss, false);
+            double expandedMissEarly = helper.WindowFor(HitResult.Miss, true);
+            double expandedMissLate = baseMissLate;
+            BmsJudgeModeJudgement.ExpandMissCollectionWindows(helper, 1, ref expandedMissEarly, ref expandedMissLate);
+            Assert.That(expandedMissLate, Is.GreaterThan(baseMissLate));
+            double inputTime = target.StartTime + baseMissLate + 1;
+            double routedOffset = double.NaN;
+
+            bool routed = ManiaJudgementFacade.TryRoutePostBadKPoor(
+                round,
+                new[] { new ManiaJudgementLaneTarget(target, true, routeState) },
+                inputTime,
+                5,
+                180,
+                (_, offset) => routedOffset = offset);
+
+            Assert.That(routed, Is.True);
+            Assert.That(routeState.CanRouteToKPoor, Is.False);
+            Assert.That(routeState.HasLateKPoor, Is.True);
+            Assert.That(routedOffset, Is.EqualTo(inputTime - target.StartTime).Within(1e-10));
+        }
+
         private static ManiaJudgementRound createBmsRound()
-            => ManiaJudgementRound.Create(new GameplayEnvironment
+        {
+            var beatmap = new TestBeatmap(new RulesetInfo("bms", "BMS", string.Empty, -1), withHitObjects: false);
+
+            return ManiaJudgementRound.Create(new GameplayEnvironment
             {
                 JudgeMode = EzEnumJudgeMode.IIDX_HD,
-                HealthMode = EzEnumHealthMode.IIDX_HD,
+                HealthMode = EzEnumHealthMode.Lazer,
                 BmsPoorHitResultEnable = true,
-            });
+            }, beatmap);
+        }
 
         private static ManiaHitWindows createBmsWindows()
         {
