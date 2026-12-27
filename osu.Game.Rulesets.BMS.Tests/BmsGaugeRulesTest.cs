@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
@@ -226,6 +227,24 @@ namespace osu.Game.Rulesets.BMS.Tests
             var death = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.Class, HitResult.Meh, 0.03, 400, 1000);
             Assert.That(death.Health, Is.Zero);
             Assert.That(death.Failed, Is.True);
+        }
+
+        [Test]
+        public void TestHealthModeSelectsGaugeUnlessAnExplicitGaugeWasProvided()
+        {
+            var processor = new BMSNoFailHealthProcessor(0);
+            processor.ApplyBeatmap(new BMSBeatmap());
+            processor.ApplyHealthMode(EzEnumHealthMode.LR2_HD);
+
+            Assert.That(processor.GaugeType, Is.EqualTo(BmsGaugeType.Hard));
+            Assert.That(processor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Hard)));
+
+            var easyProcessor = new BMSNoFailHealthProcessor(0, BmsGaugeType.Easy);
+            easyProcessor.ApplyBeatmap(new BMSBeatmap());
+            easyProcessor.ApplyHealthMode(EzEnumHealthMode.LR2_HD);
+
+            Assert.That(easyProcessor.GaugeType, Is.EqualTo(BmsGaugeType.Easy));
+            Assert.That(easyProcessor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Easy)));
         }
     }
 }

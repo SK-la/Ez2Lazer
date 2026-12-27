@@ -84,6 +84,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             gameplayEnvironment = ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: new ManiaRuleset().RulesetInfo);
             judgementRound = ManiaJudgementRound.Create(gameplayEnvironment, Beatmap);
+            healthProcessor?.ApplyHealthMode(gameplayEnvironment.HealthMode);
             ManiaWindowBaker.AlignForLive(Beatmap, gameplayEnvironment);
 
             var maniaConfig = rulesetConfigCache.GetConfigFor(new ManiaRuleset()) as ManiaRulesetConfigManager;
