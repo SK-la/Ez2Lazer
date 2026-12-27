@@ -303,6 +303,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             if (context.HitWindows is not ManiaHitWindows maniaWindows)
                 return BmsJudge.None;
 
+            if (maniaWindows.TryGetBmsWindows(out var configured))
+                return configured.JudgeRelease(context.TimeOffsetForJudgement);
+
             double badLate = WindowFor(maniaWindows, BmsJudge.Bad, false);
             var judge = FromHitResult(maniaWindows.ResultFor(context.TimeOffsetForJudgement));
 
@@ -348,7 +351,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
         }
 
         private static bool shouldAutoMiss(ManiaHitWindows windows, double timeOffset, double badLate)
-            => windows.ResultFor(timeOffset) == HitResult.None && IsLateOutsideBad(timeOffset, badLate);
+            => windows.TryGetBmsWindows(out var configured)
+                ? configured.IsPastMissWindow(timeOffset)
+                : windows.ResultFor(timeOffset) == HitResult.None && IsLateOutsideBad(timeOffset, badLate);
 
         private enum BmsPressCoreKind
         {
@@ -388,6 +393,25 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
                     return new BmsPressCoreResult { Kind = BmsPressCoreKind.ApplyFinal, Judge = BmsJudge.Poor };
 
                 return new BmsPressCoreResult { Kind = BmsPressCoreKind.Ignore };
+            }
+
+            if (windows.TryGetBmsWindows(out var configured))
+            {
+                var configuredJudge = configured.JudgePress(timeOffset);
+                return configuredJudge switch
+                {
+                    BmsJudge.None => new BmsPressCoreResult { Kind = BmsPressCoreKind.Ignore },
+                    BmsJudge.KPoor => new BmsPressCoreResult
+                    {
+                        Kind = poorEnabled ? BmsPressCoreKind.DispatchExtra : BmsPressCoreKind.Ignore,
+                        Judge = BmsJudge.KPoor,
+                    },
+                    _ => new BmsPressCoreResult
+                    {
+                        Kind = BmsPressCoreKind.ApplyFinal,
+                        Judge = forcePoorOnTailHoldBreak ? BmsJudge.Poor : configuredJudge,
+                    },
+                };
             }
 
             if (checkCanRouteOnPress && state != null && poorEnabled && state.CanRouteToKPoor)
@@ -470,6 +494,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
         private static BmsJudge resolvePressedJudge(ManiaHitWindows windows, double timeOffset, double badLate)
         {
+            if (windows.TryGetBmsWindows(out var configured))
+                return configured.JudgePress(timeOffset);
+
             var judge = FromHitResult(windows.ResultFor(timeOffset));
 
             if (judge != BmsJudge.None)

@@ -5,6 +5,7 @@ using System;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
+using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Objects.EzCurrentHitObject;
 using osu.Game.Rulesets.Scoring;
 
@@ -174,6 +175,33 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// </summary>
         public EzEnumJudgeMode ActiveJudgeMode { get; private set; }
 
+        private BmsJudgeWindows? bmsWindows;
+
+        /// <summary>
+        /// Supplies unscaled chart rules without changing the selected JM. Existing mania
+        /// presets remain unchanged until a caller explicitly supplies these rules.
+        /// </summary>
+        public void SetBmsWindows(BmsJudgeWindows? windows)
+        {
+            bmsWindows = windows;
+            HasReset = false;
+            updateWindows();
+        }
+
+        public bool TryGetBmsWindows(out BmsJudgeWindows windows)
+        {
+            ensureWindows();
+
+            if (bmsWindows is { } && helper.BmsWindows is { } configured && configured.IsForJudgeMode(ActiveJudgeMode))
+            {
+                windows = configured;
+                return true;
+            }
+
+            windows = default;
+            return false;
+        }
+
         // 模式的唯一来源是本对象的 ActiveJudgeMode（构造参数 / SetJudgeMode）。默认用 Lazer 起步只为满足字段初始化，
         // 构造体随后立刻用 ActiveJudgeMode 覆盖；不要让默认值再去回读全局配置。
         private readonly JudgeModeHelper helper = new JudgeModeHelper(EzEnumJudgeMode.Lazer);
@@ -251,6 +279,7 @@ namespace osu.Game.Rulesets.Mania.Scoring
             helper.JudgeMode = ActiveJudgeMode;
             helper.OverallDifficulty = overallDifficulty;
             helper.TotalMultiplier = totalMultiplier;
+            helper.BmsWindows = bmsWindows?.WithMultiplier(totalMultiplier);
 
             if (ActiveJudgeMode == EzEnumJudgeMode.O2Jam)
                 helper.BPM = BPM;
@@ -306,7 +335,21 @@ namespace osu.Game.Rulesets.Mania.Scoring
         {
             windowsPending = false;
 
-            if (setJudgeMode() && !HasReset)
+            bool usesJudgeModeWindows = setJudgeMode();
+
+            if (usesJudgeModeWindows && bmsWindows.HasValue && helper.BmsWindows is { } configured && configured.IsForJudgeMode(ActiveJudgeMode))
+            {
+                perfect = helper.WindowFor(HitResult.Perfect, false);
+                great = helper.WindowFor(HitResult.Great, false);
+                good = helper.WindowFor(HitResult.Good, false);
+                ok = good;
+                meh = helper.WindowFor(HitResult.Meh, false);
+                miss = helper.WindowFor(HitResult.Miss, false);
+                refreshMissDirectionWindows();
+                return;
+            }
+
+            if (usesJudgeModeWindows && !HasReset)
             {
                 perfect = perfectRange;
                 great = greatRange;
@@ -318,7 +361,7 @@ namespace osu.Game.Rulesets.Mania.Scoring
                 return;
             }
 
-            if (ClassicModActive && !ScoreV2Active)
+            if (!usesJudgeModeWindows && ClassicModActive && !ScoreV2Active)
             {
                 if (IsConvert)
                 {
@@ -364,6 +407,9 @@ namespace osu.Game.Rulesets.Mania.Scoring
         public override double WindowFor(HitResult result)
         {
             ensureWindows();
+
+            if (bmsWindows.HasValue && helper.BmsWindows is { } configured && configured.IsForJudgeMode(ActiveJudgeMode) && modOverride == null)
+                return helper.WindowFor(result, false);
 
             if (modOverride is { } mo)
             {
@@ -418,15 +464,25 @@ namespace osu.Game.Rulesets.Mania.Scoring
         /// </summary>
         protected virtual double WindowForDirection(HitResult result, bool isEarly)
         {
+            ensureWindows();
+
             if (result == HitResult.Miss)
+            {
+                if (bmsWindows.HasValue && helper.BmsWindows is { } configured && configured.IsForJudgeMode(ActiveJudgeMode) && modOverride == null)
+                    return helper.WindowFor(result, isEarly);
+
                 return isEarly ? MissEarlyWindow : MissLateWindow;
+            }
 
             return helper.WindowFor(result, isEarly);
         }
 
+        public override HitResult ResultFor(double timeOffset) => ResultFor(timeOffset, null);
+
         public virtual HitResult ResultFor(double timeOffset, bool? useHelper = null)
         {
-            bool shouldUseHelper = useHelper ?? ActiveJudgeMode != EzEnumJudgeMode.Lazer;
+            ensureWindows();
+            bool shouldUseHelper = useHelper ?? (ActiveJudgeMode != EzEnumJudgeMode.Lazer || bmsWindows.HasValue);
             return shouldUseHelper ? helper.ResultFor(timeOffset) : base.ResultFor(timeOffset);
         }
 

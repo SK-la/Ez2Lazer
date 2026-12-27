@@ -10,6 +10,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public double Total { get; }
         public int TotalNotes { get; }
         public bool HasExplicitTotal { get; }
+        public int Rank { get; }
 
         /// <summary>
         /// STOP intervals copied from the BMS source chart. Gameplay scrolling freezes during these intervals.
@@ -22,13 +23,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
 
-
-        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal)
+        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal, int rank)
             : base(defaultStage)
         {
             Total = total;
             TotalNotes = totalNotes;
             HasExplicitTotal = hasExplicitTotal;
+            Rank = rank;
         }
     }
 }

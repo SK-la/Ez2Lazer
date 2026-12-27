@@ -104,7 +104,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 new StageDefinition(columnCount),
                 sourceBmsBeatmap?.Total ?? 100,
                 bmsHitObjects.Count,
-                sourceBmsBeatmap?.HasExplicitTotal == true)
+                sourceBmsBeatmap?.HasExplicitTotal == true,
+                sourceBmsBeatmap?.Rank ?? 2)
             {
                 BeatmapInfo = bmsBeatmap.BeatmapInfo,
                 Difficulty = new BeatmapDifficulty(bmsBeatmap.Difficulty)
