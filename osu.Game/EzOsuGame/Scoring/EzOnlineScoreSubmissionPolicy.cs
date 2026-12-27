@@ -42,6 +42,12 @@ namespace osu.Game.EzOsuGame.Scoring
         {
             blockReason = string.Empty;
 
+            if (score.Ruleset.ShortName == "bms" && score.GameplayEnvironmentSnapshot?.BmsPoorHitResultEnable != true)
+            {
+                blockReason = "BMS KPoor is disabled or missing from the gameplay snapshot";
+                return false;
+            }
+
             if (score.Ruleset.OnlineID == 3)
             {
                 if (!score.TryGetManiaGameplayModes(out int judgeMode, out int healthMode))

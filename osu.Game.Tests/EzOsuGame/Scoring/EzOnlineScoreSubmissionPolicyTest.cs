@@ -104,6 +104,31 @@ namespace osu.Game.Tests.EzOsuGame.Scoring
             Assert.That(EzOnlineScoreSubmissionPolicy.AllowsOfficialSubmission(score), Is.True);
         }
 
+        [Test]
+        public void TestBlocksBmsScoreWhenPoorHitResultIsDisabled()
+        {
+            var score = createBmsScore(false);
+
+            Assert.That(EzOnlineScoreSubmissionPolicy.AllowsOfficialSubmission(score, out string blockReason), Is.False);
+            Assert.That(blockReason, Does.Contain("KPoor"));
+        }
+
+        [Test]
+        public void TestAllowsBmsScoreWhenPoorHitResultIsEnabled()
+        {
+            var score = createBmsScore(true);
+
+            Assert.That(EzOnlineScoreSubmissionPolicy.AllowsOfficialSubmission(score), Is.True);
+        }
+
+        [Test]
+        public void TestBlocksBmsScoreWithoutGameplaySnapshot()
+        {
+            var score = new ScoreInfo { Ruleset = createBmsRuleset() };
+
+            Assert.That(EzOnlineScoreSubmissionPolicy.AllowsOfficialSubmission(score), Is.False);
+        }
+
         private static ScoreInfo createManiaScore(int judgeMode, int healthMode) => new ScoreInfo
         {
             Ruleset = new ManiaRuleset().RulesetInfo,
@@ -116,5 +141,16 @@ namespace osu.Game.Tests.EzOsuGame.Scoring
             Ruleset = new OsuRuleset().RulesetInfo,
             JudgeMode = judgeMode,
         };
+
+        private static ScoreInfo createBmsScore(bool poorHitResultEnabled) => new ScoreInfo
+        {
+            Ruleset = createBmsRuleset(),
+            GameplayEnvironmentSnapshot = new GameplayEnvironment
+            {
+                BmsPoorHitResultEnable = poorHitResultEnabled,
+            },
+        };
+
+        private static osu.Game.Rulesets.RulesetInfo createBmsRuleset() => new osu.Game.Rulesets.RulesetInfo("bms", "BMS", string.Empty, -1);
     }
 }
