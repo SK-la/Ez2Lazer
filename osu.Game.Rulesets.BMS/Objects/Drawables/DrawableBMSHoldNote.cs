@@ -33,6 +33,12 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         private DrawableBMSHoldNoteBody? body;
         private DrawableBMSHoldNoteTail? tail;
 
+        internal bool IsHolding => isHolding;
+
+        internal bool HeadWasHit => head?.IsHit == true;
+
+        internal bool HoldBroken => false;
+
         public DrawableBMSHoldNote()
             : this(null!)
         {
@@ -192,7 +198,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                 if (!isHolding || tail == null)
                     return;
 
-                tail.TriggerUpdate(false);
+                tail.TriggerRelease(isHolding);
                 isHolding = false;
             }
         }
@@ -235,6 +241,9 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
     public partial class DrawableBMSHoldNoteTail : DrawableBMSNote
     {
+        private bool pendingRelease;
+        private bool wasHoldingOnRelease;
+
         public DrawableBMSHoldNoteTail(BMSHoldNoteTail hitObject)
             : base(hitObject)
         {
@@ -242,6 +251,22 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
 
         public bool TriggerUpdate(bool userTriggered) => UpdateResult(userTriggered);
+
+        public bool TriggerRelease(bool wasHolding)
+        {
+            pendingRelease = true;
+            wasHoldingOnRelease = wasHolding;
+            return UpdateResult(false);
+        }
+
+        internal bool TryConsumeRelease(out bool wasHolding)
+        {
+            bool release = pendingRelease;
+            wasHolding = wasHoldingOnRelease;
+            pendingRelease = false;
+            wasHoldingOnRelease = false;
+            return release;
+        }
     }
 
     public partial class DrawableBMSHoldNoteBody : DrawableBMSHitObject<BMSHoldNoteBody>
