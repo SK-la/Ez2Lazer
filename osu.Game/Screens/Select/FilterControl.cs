@@ -96,6 +96,26 @@ namespace osu.Game.Screens.Select
         /// </summary>
         public Action<FilterCriteria>? ApplyRequiredCriteria { get; set; }
 
+        private FilterControlKeyModeOverride? keyModeFilterOverride;
+
+        /// <summary>
+        /// Optional replacement for the CS / keys chips in this filter control.
+        /// </summary>
+        public FilterControlKeyModeOverride? KeyModeFilterOverride
+        {
+            get => keyModeFilterOverride;
+            set
+            {
+                keyModeFilterOverride = value;
+
+                if (csSelector != null)
+                    csSelector.ApplyOverride(value);
+
+                if (IsLoaded)
+                    updateCriteria();
+            }
+        }
+
         [Resolved]
         private ISongSelect? songSelect { get; set; }
 
@@ -477,6 +497,7 @@ namespace osu.Game.Screens.Select
             localUserFavouriteBeatmapSets.BindCollectionChanged((_, _) => updateCriteria());
             ScopedBeatmapSet.BindValueChanged(_ => updateCriteria(clearScopedSet: false));
 
+            csSelector.ApplyOverride(keyModeFilterOverride);
             csSelector.Current.BindValueChanged(_ => updateCriteria());
             ezAnalysisFilterButton.Active.BindValueChanged(_ => updateCriteria());
 
@@ -488,6 +509,13 @@ namespace osu.Game.Screens.Select
 
         private void updateEzControlVisibility()
         {
+            if (keyModeFilterOverride != null)
+            {
+                csSelector.Show();
+                updateSkillAxisDropdownVisibility();
+                return;
+            }
+
             int id = ruleset.Value.OnlineID;
 
             if (id == 3)
