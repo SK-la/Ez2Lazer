@@ -149,6 +149,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 destinationBeatmap.Status = BeatmapOnlineStatus.LocallyModified;
                 destinationBeatmap.BeatmapSet = destinationSet;
                 applyVirtualBeatmapToRealm(destinationBeatmap, targetBeatmap);
+                registerExternalBackgroundFile(realmFileStore, realm, destinationSet, chartPath, contentRoot, destinationBeatmap.Metadata.BackgroundFile);
                 updatedBeatmaps++;
             }
 
@@ -166,6 +167,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (fileUsage != null && destinationSet.Beatmaps.All(beatmap => !string.Equals(beatmap.Hash, fileUsage.File.Hash, StringComparison.Ordinal)))
                     destinationSet.Files.Remove(fileUsage);
             }
+
+            pruneUnusedSetFiles(realm, destinationSet);
 
             if (isNewSet)
                 realm.Add(destinationSet, update: true);
@@ -379,6 +382,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (!string.Equals(existingBeatmap.Metadata.BackgroundFile, targetBeatmap.Metadata.BackgroundFile, StringComparison.OrdinalIgnoreCase))
                     return false;
 
+                if (!string.IsNullOrEmpty(targetBeatmap.Metadata.BackgroundFile) && existingSet.GetFile(targetBeatmap.Metadata.BackgroundFile) == null)
+                    return false;
+
                 if (!string.Equals(existingBeatmap.Metadata.Tags, targetBeatmap.Metadata.Tags, StringComparison.Ordinal))
                     return false;
 
@@ -414,11 +420,63 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (string.IsNullOrEmpty(relativeFilename))
                 return string.Empty;
 
-            string contentHash = BmsContentHash.ComputeFile(chartPath).PreferredScoreHash;
+            registerExternalFile(realmFileStore, realm, set, chartPath, relativeFilename);
+            return relativeFilename;
+        }
+
+        private static void registerExternalBackgroundFile(
+            RealmFileStore realmFileStore,
+            Realm realm,
+            BeatmapSetInfo set,
+            string chartPath,
+            string contentRoot,
+            string? backgroundFile)
+        {
+            if (string.IsNullOrWhiteSpace(backgroundFile))
+                return;
+
+            string relativeFilename = backgroundFile.Trim().Replace('\\', '/');
+
+            if (!tryResolveBackgroundDiskPath(chartPath, contentRoot, relativeFilename, out string fullPath))
+                return;
+
+            // Filename must match Metadata.BackgroundFile so official GetFile / BackgroundEquals lookups succeed.
+            registerExternalFile(realmFileStore, realm, set, fullPath, relativeFilename);
+        }
+
+        private static bool tryResolveBackgroundDiskPath(string chartPath, string contentRoot, string backgroundFile, out string fullPath)
+        {
+            string chartFolder = Path.GetDirectoryName(chartPath) ?? string.Empty;
+            string relative = backgroundFile.Replace('/', Path.DirectorySeparatorChar);
+
+            fullPath = Path.Combine(chartFolder, relative);
+            if (File.Exists(fullPath))
+                return true;
+
+            string fileName = Path.GetFileName(relative);
+
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                fullPath = Path.Combine(chartFolder, fileName);
+                if (File.Exists(fullPath))
+                    return true;
+            }
+
+            fullPath = Path.Combine(contentRoot, relative);
+            if (File.Exists(fullPath))
+                return true;
+
+            fullPath = string.Empty;
+            return false;
+        }
+
+        private static void registerExternalFile(RealmFileStore realmFileStore, Realm realm, BeatmapSetInfo set, string diskPath, string relativeFilename)
+        {
+            string contentHash = BmsContentHash.ComputeFile(diskPath).PreferredScoreHash;
             RealmNamedFileUsage? existingUsage = set.GetFile(relativeFilename);
 
             if (existingUsage != null && string.Equals(existingUsage.File.Hash, contentHash, StringComparison.Ordinal))
-                return relativeFilename;
+                return;
 
             RealmFile? previousFile = existingUsage?.File;
             if (existingUsage != null)
@@ -429,8 +487,38 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (previousFile?.IsValid == true && !previousFile.Usages.Any())
                 realm.Remove(previousFile);
+        }
 
-            return relativeFilename;
+        private static void pruneUnusedSetFiles(Realm realm, BeatmapSetInfo set)
+        {
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (BeatmapInfo beatmap in set.Beatmaps)
+            {
+                if (!string.IsNullOrEmpty(beatmap.Path))
+                    keep.Add(beatmap.Path);
+
+                if (!string.IsNullOrEmpty(beatmap.Metadata.BackgroundFile))
+                    keep.Add(beatmap.Metadata.BackgroundFile);
+            }
+
+            foreach (RealmNamedFileUsage usage in set.Files)
+            {
+                if (set.Beatmaps.Any(beatmap => string.Equals(beatmap.Hash, usage.File.Hash, StringComparison.Ordinal)))
+                    keep.Add(usage.Filename);
+            }
+
+            foreach (RealmNamedFileUsage usage in set.Files.ToList())
+            {
+                if (keep.Contains(usage.Filename))
+                    continue;
+
+                RealmFile? file = usage.File;
+                set.Files.Remove(usage);
+
+                if (file.IsValid == true && !file.Usages.Any())
+                    realm.Remove(file);
+            }
         }
 
         private static void removeSet(Realm realm, BeatmapSetInfo set)

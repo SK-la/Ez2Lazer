@@ -72,6 +72,31 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestSetMatches_false_when_background_file_is_not_registered()
+        {
+            var ruleset = new RulesetInfo { ShortName = "bms", Name = "BMS" };
+            Guid beatmapId = Guid.NewGuid();
+            string chartPath = Path.Combine(content_root, "charts", "chart.bme");
+            var sourceMap = new Dictionary<Guid, BMSSourceReference>
+            {
+                [beatmapId] = new BMSSourceReference
+                {
+                    BeatmapId = beatmapId,
+                    FolderPath = content_root,
+                    ChartPath = chartPath,
+                    Md5Hash = BmsPathKeys.ComputeChartPathKey(chartPath),
+                },
+            };
+
+            var targetSet = buildVirtualSet(ruleset, beatmapId, chartPath);
+            targetSet.Beatmaps[0].Metadata.BackgroundFile = "title.png";
+            var existingSet = buildSyncedSet(ruleset, beatmapId, chartPath, relativeFilename: "charts/chart.bme");
+            existingSet.Beatmaps[0].Metadata.BackgroundFile = "title.png";
+
+            Assert.That(BMSOsuLibrarySynchronizer.SetMatchesForTesting(existingSet, targetSet, sourceMap), Is.False);
+        }
+
+        [Test]
         public void TestSetMatches_false_when_content_hash_changes()
         {
             var ruleset = new RulesetInfo { ShortName = "bms", Name = "BMS" };

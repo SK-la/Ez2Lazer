@@ -158,6 +158,16 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(manager.NeedsRealmSynchronization, Is.False);
 
                 executeSql(Path.Combine(storagePath, BmsStoragePaths.INDEX_DATABASE_FILE),
+                    "UPDATE meta SET value = $value WHERE key = $path;",
+                    BmsRealmSyncConstants.REALM_FILE_MAPPING_META_KEY,
+                    "1");
+                manager.LoadCache();
+                Assert.That(manager.NeedsRealmSynchronization, Is.True);
+
+                manager.MarkRealmSynchronized();
+                Assert.That(manager.NeedsRealmSynchronization, Is.False);
+
+                executeSql(Path.Combine(storagePath, BmsStoragePaths.INDEX_DATABASE_FILE),
                     "DELETE FROM meta WHERE key = $path;",
                     BmsRealmSyncConstants.REALM_CHART_BACKGROUND_META_KEY);
                 manager.LoadCache();
@@ -236,13 +246,15 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
         }
 
-        private static void executeSql(string dbPath, string sql, string chartPath)
+        private static void executeSql(string dbPath, string sql, string chartPath, string? value = null)
         {
             using var connection = new SqliteConnection($"Data Source={dbPath}");
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
             command.Parameters.AddWithValue("$path", chartPath);
+            if (value != null)
+                command.Parameters.AddWithValue("$value", value);
             Assert.That(command.ExecuteNonQuery(), Is.EqualTo(1));
         }
 

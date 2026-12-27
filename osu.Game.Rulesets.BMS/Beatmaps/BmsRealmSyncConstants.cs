@@ -11,8 +11,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         /// <summary>
         /// v1: chart files use paths relative to <see cref="osu.Game.Beatmaps.BeatmapSetInfo.ExternalContentRoot"/> (not bare file names).
+        /// v2: chart background images are also registered in Realm <c>Files</c> so official background hash comparison works.
         /// </summary>
-        public const int FILE_MAPPING_SCHEMA_VERSION = 1;
+        public const int FILE_MAPPING_SCHEMA_VERSION = 2;
 
         public const string REALM_FILE_MAPPING_META_KEY = "realm_file_mapping_version";
 
