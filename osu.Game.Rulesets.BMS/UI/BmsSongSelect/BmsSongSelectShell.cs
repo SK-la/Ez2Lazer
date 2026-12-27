@@ -36,6 +36,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float score_data_height = 124;
         private const float score_data_bottom_reserve = score_data_height + 24;
 
+        // #417 step 2: left grade/lamp panel above SCORE DATA.
+        private const float grade_lamp_height = 156;
+        private const float grade_lamp_gap = 8;
+        private const float left_panels_bottom_reserve = score_data_bottom_reserve + grade_lamp_gap + grade_lamp_height;
+
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
         private static readonly Colour4 panel_colour = new Colour4(0.035f, 0.065f, 0.075f, 0.92f);
@@ -62,6 +67,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container listPanel;
         private readonly Container detailPanel;
         private BmsScoreDataPanel scoreDataPanel = null!;
+        private BmsGradeLampPanel gradeLampPanel = null!;
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {
@@ -129,7 +135,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = score_data_bottom_reserve },
+                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = left_panels_bottom_reserve },
                         Children = new Drawable[]
                         {
                             sourcePanel = createPane(source_width, 0, BmsStrings.BMS_SELECT_LIBRARY, out sourceFlow),
@@ -145,6 +151,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Width = 0.30f,
                         Height = score_data_height,
                         Margin = new MarginPadding { Left = 20, Bottom = 12 },
+                    },
+                    gradeLampPanel = new BmsGradeLampPanel
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Width = 0.32f,
+                        Height = grade_lamp_height,
+                        Margin = new MarginPadding { Left = 20, Bottom = 12 + score_data_height + grade_lamp_gap },
                     },
                 },
             };
@@ -568,6 +583,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             updateDetail(navigator.GetDetailBar());
             updateScoreData();
+            updateGradeLamp();
         }
 
         public event Action? RequestPlay;
@@ -616,6 +632,72 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
 
             scoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
+        }
+
+        /// <summary>
+        /// #417 step 2: refresh the left grade/lamp panel above SCORE DATA.
+        /// The grade is the DJ LEVEL of the same local figures as SCORE DATA; the lamp is the best lamp in the lamp store.
+        /// The small slots show the stored lamps of the other difficulties of the selected song.
+        /// </summary>
+        private void updateGradeLamp()
+        {
+            int songsCount = navigator.ListBars.Count(bar => bar is BmsSongBar or BmsMissingChartBar or BmsSongPackBar);
+            BmsSongBar? song = navigator.GetSelectedSong();
+
+            if (song == null)
+            {
+                gradeLampPanel.SetSummary(BmsGradeLampSummary.NoChart(songsCount));
+                return;
+            }
+
+            ScoreInfo? bestScore = null;
+            int playCount = 0;
+
+            try
+            {
+                if (context.Realm != null)
+                {
+                    if (song.BackbeatBundleId != null)
+                    {
+                        bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
+                        playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
+                    }
+                    else
+                    {
+                        bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
+                        playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                bestScore = null;
+                playCount = 0;
+                Logger.Error(ex, "[BMS] grade lamp lookup failed");
+            }
+
+            BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
+            var scoreSummary = BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes);
+
+            var difficulties = navigator.DifficultyBars;
+            int selectedIndex = difficulties.ToList().FindIndex(d => d.BeatmapId == song.BeatmapId);
+            var slots = new List<BmsGradeLampSlot>();
+
+            if (selectedIndex >= 0)
+            {
+                foreach (int index in BmsGradeLampSummary.PickOtherDifficultyIndices(difficulties.Count, selectedIndex))
+                {
+                    BmsSongBar other = difficulties[index];
+                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId)));
+                }
+            }
+
+            gradeLampPanel.SetSummary(new BmsGradeLampSummary(
+                HasChart: true,
+                SongsCount: songsCount,
+                Grade: scoreSummary.DjLevel,
+                Lamp: context.LampStore.GetLamp(song.BeatmapId),
+                OtherDifficulties: slots));
         }
 
         private void updateDetail(BmsBar? bar)
