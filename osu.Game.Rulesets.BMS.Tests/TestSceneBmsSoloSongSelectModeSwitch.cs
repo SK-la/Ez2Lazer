@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
+using osu.Game.Audio;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
@@ -120,7 +121,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             public double EndTime { get; init; }
 
-            public bool IsRunning { get; init; }
+            public bool IsRunning { get; set; }
 
             public double LastSeekTime { get; private set; }
 
@@ -128,6 +129,10 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 CurrentTime = LastSeekTime = time;
             }
+
+            public void Restart() => Seek(0);
+
+            public void SetPlaying(bool playing) => IsRunning = playing;
         }
     }
 }

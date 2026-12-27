@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Beatmaps.Legacy;
@@ -48,6 +49,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("reset chart", () =>
             {
                 chart.Clear();
+                MusicController.SetPreviewPlaybackSource(null);
                 Ruleset.Value = new ManiaRuleset().RulesetInfo;
                 Beatmap.Value = new TestWorkingBeatmap(createBeatmap(), audioManager: Audio);
                 MusicController.AllowTrackControl.Value = true;
@@ -210,7 +212,8 @@ namespace osu.Game.Tests.Visual.EzOsuGame
                 moveToProgress(lineGraph, 0.75f);
                 InputManager.ReleaseButton(MouseButton.Left);
             });
-            AddUntilStep("line chart drag seeks preview", () => Math.Abs(MusicController.CurrentTrack.CurrentTime - Math.Min(chart.TimelineLengthMs * 0.75, MusicController.CurrentTrack.Length)) < 500);
+            AddUntilStep("line chart drag seeks preview",
+                () => Math.Abs(MusicController.CurrentTrack.CurrentTime - Math.Min(chart.TimelineLengthMs * 0.75, MusicController.CurrentTrack.Length)) < 500);
 
             AddStep("switch to bars", () => chart.GraphType.Value = EzNpsGraphType.Bars);
             AddStep("click bar chart at 35 percent", () =>
@@ -219,7 +222,43 @@ namespace osu.Game.Tests.Visual.EzOsuGame
                 InputManager.PressButton(MouseButton.Left);
                 InputManager.ReleaseButton(MouseButton.Left);
             });
-            AddUntilStep("bar chart click seeks preview", () => Math.Abs(MusicController.CurrentTrack.CurrentTime - Math.Min(chart.TimelineLengthMs * 0.35, MusicController.CurrentTrack.Length)) < 500);
+            AddUntilStep("bar chart click seeks preview",
+                () => Math.Abs(MusicController.CurrentTrack.CurrentTime - Math.Min(chart.TimelineLengthMs * 0.35, MusicController.CurrentTrack.Length)) < 500);
+        }
+
+        [Test]
+        public void TestExternalPreviewPlaybackProgressAndSeek()
+        {
+            var previewSource = new TestPreviewPlaybackSource(8000);
+
+            AddStep("use external preview transport with track controls disabled", () =>
+            {
+                MusicController.AllowTrackControl.Value = false;
+                MusicController.SetPreviewPlaybackSource(previewSource);
+                previewSource.Seek(2000);
+            });
+
+            AddUntilStep("progress follows external preview position",
+                () => Math.Abs(progressFill.DrawWidth - lineGraph.DrawWidth * (2000d / chart.TimelineLengthMs)) < 3);
+
+            AddStep("advance external preview position", () => previewSource.Seek(5000));
+            AddUntilStep("progress follows external clock updates",
+                () => Math.Abs(playhead.X - (lineGraph.X + lineGraph.DrawWidth * (5000d / chart.TimelineLengthMs))) < 3);
+
+            AddStep("seek through NPS HUD", () =>
+            {
+                moveToProgress(lineGraph, 0.75f);
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddUntilStep("NPS HUD seeks external preview transport",
+                () => Math.Abs(previewSource.CurrentTime - Math.Min(chart.TimelineLengthMs * 0.75, previewSource.EndTime)) < 1);
+
+            AddStep("release external preview transport", () =>
+            {
+                MusicController.SetPreviewPlaybackSource(null);
+                MusicController.AllowTrackControl.Value = true;
+            });
         }
 
         private void moveToProgress(Drawable graph, float fraction)
@@ -257,6 +296,24 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             beatmap.HitObjects.Add(new HoldNote { StartTime = 4000, Duration = 2000, Column = 1 });
 
             return beatmap;
+        }
+
+        private sealed class TestPreviewPlaybackSource : IExternalPreviewPlaybackSource
+        {
+            public double CurrentTime { get; private set; }
+
+            public double EndTime { get; }
+
+            public bool IsRunning { get; private set; } = true;
+
+            public TestPreviewPlaybackSource(double endTime)
+            {
+                EndTime = endTime;
+            }
+
+            public void Seek(double time) => CurrentTime = Math.Clamp(time, 0, EndTime);
+
+            public void SetPlaying(bool playing) => IsRunning = playing;
         }
     }
 }

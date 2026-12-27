@@ -4,12 +4,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Text;
 using NUnit.Framework;
 using osu.Framework.Audio;
+using osu.Game.Audio;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.BMS.Tests
 {
@@ -70,6 +73,21 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(TestReflectionHelpers.GetField<int>(manager, "nextBackgroundIndex"), Is.EqualTo(1),
                 "Update must consume the installed BGM timeline");
+        }
+
+        [Test]
+        public void TestPreviewEventsIncludeBackgroundAndNoteSamplesWithoutPreloading()
+        {
+            var (working, manager) = createWorkingBeatmapWithManager();
+
+            PreviewAudioEvent[] events = working.GetPreviewAudioEvents(working.Beatmap).ToArray();
+            string[] filenames = events.SelectMany(audioEvent => audioEvent.SampleInfos)
+                                       .OfType<ConvertHitObjectParser.FileHitSampleInfo>()
+                                       .Select(sampleInfo => sampleInfo.Filename)
+                                       .ToArray();
+
+            Assert.That(filenames, Does.Contain("bgm.wav").And.Contain("hit.wav"));
+            Assert.That(manager.PreloadTask, Is.Null, "building preview events must not decode the chart's entire sample set");
         }
 
         [Test]

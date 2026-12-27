@@ -30,7 +30,7 @@ namespace osu.Game.Screens.Edit
 
         private readonly Bindable<Track> track = new Bindable<Track>();
 
-        // 主音频和谱面长度取长者。
+        // 主音频、谱面和预览事件长度取长者。
         // TODO:未来应该实现可以自己加长谱面时长，来提高全key音谱面制作能力。
         public double TrackLength
         {
@@ -39,11 +39,33 @@ namespace osu.Game.Screens.Edit
                 double audioLength = track.Value?.IsLoaded == true ? track.Value.Length : 60000;
                 double beatmapLength = Beatmap.HitObjects.Any() ? Beatmap.GetLastObjectTime() : 0;
 
-                return Math.Max(audioLength, beatmapLength);
+                return Math.Max(PreviewEventEndTime, Math.Max(audioLength, beatmapLength));
             }
         }
 
         public AudioAdjustments AudioAdjustments { get; } = new AudioAdjustments();
+
+        private double previewEventEndTime;
+
+        internal double PreviewEventEndTime
+        {
+            get => previewEventEndTime;
+            set => previewEventEndTime = value;
+        }
+
+        internal void ExtendPreviewEventEndTime(double endTime)
+        {
+            double previousTrackLength = TrackLength;
+            previewEventEndTime = Math.Max(previewEventEndTime, endTime);
+
+            if (!playbackFinished || IsRunning || CurrentTime < previousTrackLength || CurrentTime >= TrackLength)
+                return;
+
+            // A newly resolved sample can outlive the editor track's old end. Resume from the current position when
+            // extending that completed timeline so the sample remains attached to the editor clock.
+            playbackFinished = false;
+            underlyingClock.Start();
+        }
 
         public ControlPointInfo ControlPointInfo => Beatmap.ControlPointInfo;
 

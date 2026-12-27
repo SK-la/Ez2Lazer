@@ -3,12 +3,14 @@
 
 using System;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Edit.Settings.Sections;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Overlays.Preview;
@@ -61,6 +63,11 @@ namespace osu.Game.EzOsuGame.Edit.Screens
         [Resolved]
         private IRulesetStore rulesets { get; set; } = null!;
 
+        [Resolved(canBeNull: true)]
+        private MusicController? musicController { get; set; }
+
+        private EditorPreviewAudioController? previewAudioController;
+
         public EzSkinEditorBeatmapComposePreviewScreen(IWorkingBeatmap? workingBeatmap, RulesetInfo? rulesetInfo, BindableBeatDivisor previewGridBeatDivisor)
         {
             this.workingBeatmap = workingBeatmap;
@@ -109,7 +116,34 @@ namespace osu.Game.EzOsuGame.Edit.Screens
         public override bool OnExiting(ScreenExitEvent e)
         {
             ComposeClock?.Stop();
+            previewAudioController?.SetActive(false);
+
+            if (musicController is { } music && ReferenceEquals(music.PreviewPlaybackSource, previewAudioController))
+                music.SetPreviewPlaybackSource(null);
+
             return base.OnExiting(e);
+        }
+
+        public override void OnSuspending(ScreenTransitionEvent e)
+        {
+            ComposeClock?.Stop();
+            previewAudioController?.SetActive(false);
+
+            if (musicController is { } music && ReferenceEquals(music.PreviewPlaybackSource, previewAudioController))
+                music.SetPreviewPlaybackSource(null);
+
+            base.OnSuspending(e);
+        }
+
+        public override void OnResuming(ScreenTransitionEvent e)
+        {
+            base.OnResuming(e);
+
+            if (previewAudioController != null)
+            {
+                previewAudioController.SetActive(true);
+                musicController?.SetPreviewPlaybackSource(previewAudioController);
+            }
         }
 
         public void SetSource(IWorkingBeatmap? beatmap, RulesetInfo? ruleset)
@@ -131,6 +165,7 @@ namespace osu.Game.EzOsuGame.Edit.Screens
         {
             ComposeClock?.Stop();
             ComposeClock = null;
+            previewAudioController = null;
             viewport.Clear();
 
             RulesetInfo? ruleset = resolveRulesetForRender(rulesetInfo, workingBeatmap);
@@ -162,6 +197,7 @@ namespace osu.Game.EzOsuGame.Edit.Screens
 
             var root = new ComposePreviewRoot(workingBeatmap, playableBeatmap, ruleset, previewGridBeatDivisor, colourProvider);
             root.OnClockReady = clock => ComposeClock = clock;
+            root.OnPreviewAudioControllerReady = controller => previewAudioController = controller;
             viewport.Add(root);
         }
 
@@ -185,6 +221,8 @@ namespace osu.Game.EzOsuGame.Edit.Screens
         {
             public Action<EditorClock>? OnClockReady { get; set; }
 
+            public Action<EditorPreviewAudioController>? OnPreviewAudioControllerReady { get; set; }
+
             public EditorClock EditorClock { get; private set; } = null!;
 
             private readonly IWorkingBeatmap workingBeatmap;
@@ -194,6 +232,7 @@ namespace osu.Game.EzOsuGame.Edit.Screens
             private readonly OverlayColourProvider colourProvider;
 
             private EditorBeatmap editorBeatmap = null!;
+            private EditorPreviewAudioController previewAudioController = null!;
 
             public ComposePreviewRoot(
                 IWorkingBeatmap workingBeatmap,
@@ -241,6 +280,8 @@ namespace osu.Game.EzOsuGame.Edit.Screens
                 dependencies.CacheAs<IBeatmap>(editorBeatmap);
                 dependencies.CacheAs<IBeatSnapProvider>(editorBeatmap);
                 dependencies.CacheAs(colourProvider);
+                dependencies.CacheAs<IBindable<WorkingBeatmap>>(new Bindable<WorkingBeatmap>(concrete));
+                dependencies.CacheAs(previewAudioController = new EditorPreviewAudioController());
 
                 return dependencies;
             }
@@ -252,7 +293,18 @@ namespace osu.Game.EzOsuGame.Edit.Screens
                 var composer = ruleset.CreateSkinEditorComposePreview();
 
                 if (composer != null)
-                    AddInternal(new EditorSkinProvidingContainer(editorBeatmap).WithChild(composer));
+                {
+                    AddInternal(new EditorSkinProvidingContainer(editorBeatmap).WithChild(new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Children = new Drawable[]
+                        {
+                            previewAudioController,
+                            composer,
+                        },
+                    }));
+                    OnPreviewAudioControllerReady?.Invoke(previewAudioController);
+                }
 
                 AddInternal(EditorClock);
                 AddInternal(new OsuSpriteText

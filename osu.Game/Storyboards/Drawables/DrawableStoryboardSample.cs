@@ -10,8 +10,10 @@ using osu.Framework.Bindables;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
+using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
 
 namespace osu.Game.Storyboards.Drawables
@@ -49,8 +51,15 @@ namespace osu.Game.Storyboards.Drawables
         [Resolved(canBeNull: true)]
         private DrawableRuleset? drawableRuleset { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private MusicController? musicController { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private Editor? editor { get; set; }
+
         private Bindable<double>? boundVolume;
         private IAdjustableAudioComponent? hitsoundChain;
+        private bool playbackDelegated;
 
         /// <summary>
         /// Whether this sample plays under the hitsound volume the notes in this beatmap play under.
@@ -115,6 +124,13 @@ namespace osu.Game.Storyboards.Drawables
 
         public override void Play()
         {
+            if (isPlaybackHandledByTimeline())
+            {
+                Stop();
+                playbackDelegated = true;
+                return;
+            }
+
             if (!backgroundMusicPlaying)
             {
                 base.Play();
@@ -165,8 +181,10 @@ namespace osu.Game.Storyboards.Drawables
                 bool wasPlaying = RequestedPlaying;
                 releaseBackgroundMusic();
 
-                if (wasPlaying)
+                if (wasPlaying && !isPlaybackHandledByTimeline())
                     playBackgroundMusic();
+                else if (wasPlaying)
+                    Stop();
             }
         }
 
@@ -270,6 +288,17 @@ namespace osu.Game.Storyboards.Drawables
         {
             base.Update();
 
+            if (isPlaybackHandledByTimeline())
+            {
+                if (!playbackDelegated)
+                    Stop();
+
+                playbackDelegated = true;
+                return;
+            }
+
+            playbackDelegated = false;
+
             // Check if we've yet to pass the sample start time.
             if (Time.Current < sampleInfo.StartTime)
             {
@@ -297,6 +326,12 @@ namespace osu.Game.Storyboards.Drawables
             LifetimeStart = double.MinValue;
             LifetimeEnd = sampleInfo.StartTime;
         }
+
+        private bool isPlaybackHandledByTimeline()
+            => musicController?.PreviewPlaybackSource?.HandlesStoryboardSamples == true
+               || editor != null
+               && editor.Mode.Value == EditorScreenMode.Compose
+               && drawableRuleset == null;
 
         protected override void Dispose(bool isDisposing)
         {

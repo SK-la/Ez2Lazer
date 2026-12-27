@@ -5,29 +5,14 @@ using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
-using osu.Framework.Threading;
-using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
-using osu.Game.Rulesets.Objects;
-using osu.Game.Rulesets.Objects.Legacy;
-using osu.Game.EzOsuGame.Overlays;
 
 namespace osu.Game.Rulesets.BMS.UI.SongSelect
 {
     /// <summary>
-    /// BMS-native chart preview player, written specifically for the BMS song-select screen.
-    ///
-    /// Design rationale: BMS has no separate "BGM track" — everything (notes and background) is just
-    /// a sample placed on a channel at a specific time. This player therefore treats hit-object
-    /// samples and <see cref="BmsBackgroundSoundEvent"/>s as a single ordered timeline of samples,
-    /// exactly the way the BMS standard intends, and schedules each sample independently via
-    /// <see cref="Scheduler.AddDelayed(Action, double, bool)"/>. That avoids the silent-miss problem of
-    /// <c>EzPreviewTrackManager</c>'s coarse 16ms / 5ms-tolerance update loop on dense BMS keysound
-    /// charts, where most note samples used to fall outside the trigger window.
-    ///
-    /// Samples are resolved from a prepared <see cref="BmsKeysoundManager"/> cache on the
-    /// supplied <see cref="BMSWorkingBeatmap"/> — no runtime disk IO during preview.
+    /// Supplies BMS chart events to the shared preview audio session.
     /// </summary>
     public partial class BmsChartPreviewPlayer : CompositeDrawable, IExternalPreviewPlaybackSource
     {
@@ -37,37 +22,25 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public BindableBool EnabledBindable { get; } = new BindableBool();
 
         /// <summary>
-        /// Override the preview start time (ms). When null, the chart's metadata <c>PreviewTime</c> is used,
-        /// or 0 if that's missing.
+        /// Override the preview start time in milliseconds. When null, the chart's metadata <c>PreviewTime</c> is used,
+        /// or zero if that is missing.
         /// </summary>
         public double? OverridePreviewStartTime { get; set; }
 
         /// <summary>
-        /// When true, the preview restarts at <see cref="OverridePreviewStartTime"/> after every event has
-        /// fired (or after <see cref="LoopAfter"/> has elapsed since start). True by default to mirror
-        /// osu.Game's looping song-select preview UX.
+        /// Whether playback restarts from the current preview start position after the loop duration.
         /// </summary>
         public bool Loop { get; set; } = true;
 
         /// <summary>
-        /// Maximum runtime per loop (ms). When the preview reaches this time it loops back to start.
-        /// Defaults to 30 seconds, like osu.Game's preview.
+        /// Maximum playback duration per loop in milliseconds.
         /// </summary>
         public double LoopAfter { get; set; } = 30_000;
 
-        /// <summary>
-        /// Cap one-shot scheduler tasks per loop so dense keysound charts do not flood the framework scheduler.
-        /// </summary>
-        private const int max_scheduled_samples_per_loop = 200;
-
         private BMSWorkingBeatmap? currentBeatmap;
-        private BmsKeysoundManager? previewKeysoundManager;
         private double previewStartTime;
-        private readonly List<TimedSample> timeline = new List<TimedSample>();
-        private readonly List<ScheduledDelegate> scheduledTriggers = new List<ScheduledDelegate>();
-        private readonly List<SampleChannel> activeChannels = new List<SampleChannel>();
-        private readonly Action loopRestartAction;
-        private ScheduledDelegate? loopRestartDelegate;
+        private PreviewAudioEvent[] timeline = Array.Empty<PreviewAudioEvent>();
+        private readonly PreviewAudioSession audioSession = new PreviewAudioSession();
 
         private bool playing;
         private bool playbackClockRunning;
@@ -75,15 +48,11 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         private double playbackStartClockTime;
         private double loopStartTime;
 
-        /// <summary>
-        /// Set while the chart's samples are still being decoded off-thread; scheduling starts once they are ready.
-        /// </summary>
-        private Task? pendingPreload;
+        /// <inheritdoc />
+        public bool IsActive => playing && currentBeatmap != null;
 
-        public BmsChartPreviewPlayer()
-        {
-            loopRestartAction = restartLoop;
-        }
+        /// <inheritdoc />
+        public bool HandlesHitObjectSamples => true;
 
         /// <inheritdoc />
         public double CurrentTime
@@ -109,8 +78,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public bool IsRunning => playing && playbackClockRunning && (Loop || CurrentTime < EndTime);
 
         /// <summary>
-        /// Start a fresh preview for <paramref name="beatmap"/>. Stops any in-flight preview first.
-        /// Returns true if the preview successfully started, false if disabled or no events were collected.
+        /// Starts a fresh preview for <paramref name="beatmap"/>. Returns false when preview is disabled or the chart
+        /// has no sample events.
         /// </summary>
         public bool StartPreview(BMSWorkingBeatmap beatmap)
         {
@@ -118,29 +87,24 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             StopPreview();
 
-            if (!EnabledBindable.Value)
-                return false;
-
-            if (BmsAnalyticsScanService.IsRunning)
+            if (!EnabledBindable.Value || BmsAnalyticsScanService.IsRunning)
                 return false;
 
             currentBeatmap = beatmap;
 
-            beatmap.PrepareAudio(preloadKeysounds: true);
-            previewKeysoundManager = beatmap.KeysoundManager;
+            // Install chart metadata without decoding the entire chart's sample set. The shared session resolves each
+            // referenced file when its event reaches the playback position.
+            timeline = beatmap.GetPreviewAudioEvents(beatmap.Beatmap).ToArray();
 
-            collectTimeline(beatmap);
-
-            if (timeline.Count == 0)
+            if (timeline.Length == 0)
             {
                 Logger.Log("[BMS] BmsChartPreviewPlayer: no preview events for chart, falling back to silent.", LoggingTarget.Runtime, LogLevel.Debug);
                 return false;
             }
 
-            previewStartTime = OverridePreviewStartTime ?? beatmap.BeatmapInfo.Metadata.PreviewTime;
-            if (previewStartTime < 0)
-                previewStartTime = 0;
+            audioSession.SetTimeline(timeline, resolveSample);
 
+            previewStartTime = Math.Max(0, OverridePreviewStartTime ?? beatmap.BeatmapInfo.Metadata.PreviewTime);
             double playbackEndTime = getPlaybackEndTime();
 
             if (playbackEndTime > 0 && previewStartTime >= playbackEndTime)
@@ -148,20 +112,11 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             loopStartTime = previewStartTime;
             seekPlaybackClock(loopStartTime);
-
+            audioSession.Seek(loopStartTime);
             playing = true;
+            startPlaybackClock();
+            audioSession.AdvanceTo(loopStartTime);
 
-            // Decoding a chart's whole sample set is too slow to do inline on the update thread, so wait for the
-            // background decode started by PrepareAudio rather than resolving samples one by one during the first loop.
-            Task? preload = previewKeysoundManager?.PreloadTask;
-
-            if (preload is { IsCompleted: false })
-            {
-                pendingPreload = preload;
-                return true;
-            }
-
-            scheduleAllSamples();
             return true;
         }
 
@@ -169,44 +124,37 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             base.Update();
 
-            if (pendingPreload == null)
+            if (!playing || !playbackClockRunning)
                 return;
 
-            if (!pendingPreload.IsCompleted)
-                return;
+            double currentTime = CurrentTime;
+            double playbackEndTime = getPlaybackEndTime();
+            double loopEndTime = Loop ? Math.Min(loopStartTime + Math.Max(1, LoopAfter), playbackEndTime) : playbackEndTime;
 
-            pendingPreload = null;
+            audioSession.AdvanceTo(Math.Min(currentTime, loopEndTime));
 
-            if (!playing || currentBeatmap == null)
-                return;
-
-            scheduleAllSamples();
+            if (Loop && currentTime >= loopEndTime)
+                restartLoop();
+            else if (!Loop && currentTime >= playbackEndTime)
+            {
+                playbackPosition = playbackEndTime;
+                playbackClockRunning = false;
+            }
         }
 
+        /// <summary>
+        /// Stops playback and releases active sample channels.
+        /// </summary>
         public void StopPreview()
         {
             playing = false;
-            pendingPreload = null;
             playbackClockRunning = false;
             playbackPosition = 0;
             playbackStartClockTime = 0;
+            audioSession.Stop();
 
-            foreach (var d in scheduledTriggers)
-                d.Cancel();
-
-            scheduledTriggers.Clear();
-
-            loopRestartDelegate?.Cancel();
-            loopRestartDelegate = null;
-
-            stopActiveChannels();
-
-            // Release the background decode so scrolling the carousel does not leave a preload running per chart.
-            previewKeysoundManager?.CancelPreload();
-
-            timeline.Clear();
+            timeline = Array.Empty<PreviewAudioEvent>();
             currentBeatmap = null;
-            previewKeysoundManager = null;
         }
 
         /// <inheritdoc />
@@ -215,174 +163,64 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             if (!playing || currentBeatmap == null)
                 return;
 
+            bool resumePlayback = playbackClockRunning;
             double endTime = getPlaybackEndTime();
             double maxSeekTime = endTime > 0 ? Math.Max(0, endTime - 1) : Math.Max(0, time);
             loopStartTime = Math.Clamp(time, 0, maxSeekTime);
             seekPlaybackClock(loopStartTime);
+            audioSession.Seek(loopStartTime);
 
-            foreach (var trigger in scheduledTriggers)
-                trigger.Cancel();
+            if (resumePlayback)
+            {
+                audioSession.AdvanceTo(loopStartTime);
+                startPlaybackClock();
+            }
+        }
 
-            scheduledTriggers.Clear();
-            loopRestartDelegate?.Cancel();
-            loopRestartDelegate = null;
-            stopActiveChannels();
-
-            if (pendingPreload is { IsCompleted: false })
+        /// <inheritdoc />
+        public void SetPlaying(bool shouldPlay)
+        {
+            if (!playing || currentBeatmap == null || playbackClockRunning == shouldPlay)
                 return;
 
-            scheduleAllSamples();
+            if (shouldPlay)
+            {
+                audioSession.ResumeSamples();
+                startPlaybackClock();
+                return;
+            }
+
+            playbackPosition = CurrentTime;
+            playbackClockRunning = false;
+            audioSession.PauseSamples();
         }
+
+        /// <inheritdoc />
+        public void Restart() => Seek(previewStartTime);
 
         protected override void Dispose(bool isDisposing)
         {
             StopPreview();
+
+            if (isDisposing)
+                audioSession.Dispose();
+
             base.Dispose(isDisposing);
         }
 
-        private void collectTimeline(BMSWorkingBeatmap beatmap)
+        private ISample? resolveSample(ISampleInfo sampleInfo)
         {
-            timeline.Clear();
-
-            // 1) Background channels — exposed directly on BMSBeatmap.
-            if (beatmap.Beatmap is BMSBeatmap bmsBeatmap)
-            {
-                foreach (BmsBackgroundSoundEvent evt in bmsBeatmap.BackgroundSoundEvents)
-                {
-                    if (string.IsNullOrEmpty(evt.Filename))
-                        continue;
-
-                    timeline.Add(new TimedSample(evt.Time, evt.Filename, isBackground: true));
-                }
-            }
-
-            // 2) Note key-sounds from the same decoded BMSBeatmap as BGM events, so both
-            //    streams share one time base. GetPlayableBeatmap conversion can shift note times.
-            addHitObjectSamples(beatmap.Beatmap.HitObjects);
-
-            timeline.Sort((a, b) => a.Time.CompareTo(b.Time));
-        }
-
-        private void addHitObjectSamples(IEnumerable<HitObject> hitObjects)
-        {
-            foreach (HitObject ho in hitObjects)
-            {
-                foreach (var sample in ho.Samples)
-                {
-                    if (sample is ConvertHitObjectParser.FileHitSampleInfo fileSample && !string.IsNullOrEmpty(fileSample.Filename))
-                        timeline.Add(new TimedSample(ho.StartTime, fileSample.Filename, isBackground: false));
-                }
-
-                if (ho.NestedHitObjects.Count > 0)
-                    addHitObjectSamples(ho.NestedHitObjects);
-            }
-        }
-
-        private void scheduleAllSamples()
-        {
-            if (currentBeatmap == null)
-                return;
-
-            loopRestartDelegate?.Cancel();
-            loopRestartDelegate = null;
-
-            double horizonTime = Math.Min(loopStartTime + LoopAfter, getPlaybackEndTime());
-            int scheduled = 0;
-
-            for (int i = 0; i < timeline.Count; i++)
-            {
-                TimedSample evt = timeline[i];
-                double currentTime = CurrentTime;
-
-                if (evt.Time < currentTime - 1)
-                    continue;
-
-                if (evt.Time > horizonTime)
-                    break;
-
-                if (scheduled >= max_scheduled_samples_per_loop)
-                    break;
-
-                double delay = Math.Max(0, evt.Time - currentTime);
-                var captured = evt;
-
-                scheduledTriggers.Add(Scheduler.AddDelayed(() => triggerSample(captured), delay));
-                scheduled++;
-            }
-
-            startPlaybackClock();
-
-            if (Loop)
-                loopRestartDelegate = Scheduler.AddDelayed(loopRestartAction, Math.Max(1, horizonTime - CurrentTime));
-        }
-
-        private void triggerSample(TimedSample evt)
-        {
-            if (!playing || previewKeysoundManager == null)
-                return;
-
             try
             {
-                var sample = previewKeysoundManager.GetPreparedSample(evt.Filename);
-
-                if (sample == null)
-                    return;
-
-                SampleChannel channel = sample.GetChannel();
-                channel.Play();
-                activeChannels.Add(channel);
-
-                pruneStoppedChannels();
+                if (currentBeatmap?.TryResolvePreviewSample(sampleInfo, out ISample? sample) == true)
+                    return sample;
             }
             catch (Exception ex)
             {
-                Logger.Log($"[BMS] BmsChartPreviewPlayer: failed to play sample '{evt.Filename}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
-            }
-        }
-
-        private void pruneStoppedChannels()
-        {
-            for (int i = activeChannels.Count - 1; i >= 0; i--)
-            {
-                SampleChannel ch = activeChannels[i];
-
-                if (ch.Playing)
-                    continue;
-
-                if (!ch.IsDisposed && !ch.ManualFree)
-                {
-                    try
-                    {
-                        ch.Dispose();
-                    }
-                    catch
-                    {
-                        // ignored — disposal race with audio thread is harmless here.
-                    }
-                }
-
-                activeChannels.RemoveAt(i);
-            }
-        }
-
-        private void stopActiveChannels()
-        {
-            foreach (SampleChannel ch in activeChannels)
-            {
-                try
-                {
-                    ch.Stop();
-
-                    if (!ch.IsDisposed && !ch.ManualFree)
-                        ch.Dispose();
-                }
-                catch
-                {
-                    // ignored — see pruneStoppedChannels.
-                }
+                Logger.Log($"[BMS] BmsChartPreviewPlayer: failed to resolve sample: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
             }
 
-            activeChannels.Clear();
+            return null;
         }
 
         private void restartLoop()
@@ -390,17 +228,10 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             if (!playing || currentBeatmap == null)
                 return;
 
-            // Cancel the current set of scheduled triggers and active channels, then restart.
-            foreach (var d in scheduledTriggers)
-                d.Cancel();
-
-            scheduledTriggers.Clear();
-            stopActiveChannels();
-
             loopStartTime = previewStartTime;
             seekPlaybackClock(loopStartTime);
-            scheduleAllSamples();
-            // scheduleAllSamples re-arms loopRestartDelegate.
+            audioSession.Seek(loopStartTime);
+            audioSession.AdvanceTo(loopStartTime);
         }
 
         private double getPlaybackEndTime()
@@ -410,11 +241,13 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             double beatmapLength = currentBeatmap.BeatmapInfo.Length;
 
-            if (beatmapLength > 0)
-                return beatmapLength;
+            double lastSampleTime = 0;
 
-            double lastSampleTime = timeline.Count == 0 ? 0 : timeline[^1].Time;
-            return Math.Max(lastSampleTime, previewStartTime + LoopAfter);
+            foreach (PreviewAudioEvent audioEvent in timeline)
+                lastSampleTime = Math.Max(lastSampleTime, audioEvent.Time);
+
+            double timelineEnd = Math.Max(Math.Max(beatmapLength, lastSampleTime), audioSession.LatestSampleEndTime);
+            return timelineEnd > 0 ? timelineEnd : previewStartTime + LoopAfter;
         }
 
         private void seekPlaybackClock(double time)
@@ -430,22 +263,6 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             playbackStartClockTime = Clock.CurrentTime;
             playbackClockRunning = true;
-        }
-
-        private readonly struct TimedSample
-        {
-            public TimedSample(double time, string filename, bool isBackground)
-            {
-                Time = time;
-                Filename = filename;
-                IsBackground = isBackground;
-            }
-
-            public double Time { get; }
-            public string Filename { get; }
-
-            // Currently informational only — consumers may want to weight or mute one of the streams in future.
-            public bool IsBackground { get; }
         }
     }
 }

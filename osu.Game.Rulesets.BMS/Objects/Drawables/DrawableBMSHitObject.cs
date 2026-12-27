@@ -76,12 +76,18 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         /// </summary>
         protected override void LoadSamples()
         {
+            if (SamplesHandledByPreviewTimeline)
+                return;
+
             if (playfield?.SampleChannels == null)
                 base.LoadSamples();
         }
 
         public override void PlaySamples()
         {
+            if (SamplesHandledByPreviewTimeline)
+                return;
+
             var pool = playfield?.SampleChannels;
 
             if (pool == null)

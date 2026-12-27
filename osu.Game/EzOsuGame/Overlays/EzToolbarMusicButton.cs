@@ -130,6 +130,7 @@ namespace osu.Game.EzOsuGame.Overlays
             beatmap.BindDisabledChanged(_ => Scheduler.AddOnce(updateEnabledStates));
 
             musicController.TrackChanged += trackChanged;
+            musicController.PreviewPlaybackSourceChanged += onPreviewPlaybackSourceChanged;
             updateEnabledStates();
         }
 
@@ -138,7 +139,8 @@ namespace osu.Game.EzOsuGame.Overlays
             base.Update();
 
             var track = musicController.CurrentTrack;
-            bool isRunning = !track.IsDummyDevice && track.IsRunning;
+            var preview = musicController.PreviewPlaybackSource;
+            bool isRunning = preview?.IsRunning ?? (!track.IsDummyDevice && track.IsRunning);
 
             if (lastIsRunning != isRunning)
             {
@@ -148,8 +150,9 @@ namespace osu.Game.EzOsuGame.Overlays
 
             if (CurrentStyle == EzToolbarMusicPlayerStyle.C && !progressBar.Seeking)
             {
-                progressBar.EndTime = track.IsDummyDevice ? 1 : Math.Max(1, track.Length);
-                progressBar.CurrentTime = track.IsDummyDevice ? 0 : track.CurrentTime;
+                double previewEndTime = preview == null ? 1 : Math.Max(1, preview.EndTime);
+                progressBar.EndTime = preview != null ? previewEndTime : track.IsDummyDevice ? 1 : Math.Max(1, track.Length);
+                progressBar.CurrentTime = preview != null ? Math.Clamp(preview.CurrentTime, 0, previewEndTime) : track.IsDummyDevice ? 0 : track.CurrentTime;
             }
         }
 
@@ -197,17 +200,20 @@ namespace osu.Game.EzOsuGame.Overlays
         {
             bool beatmapDisabled = beatmap.Disabled;
             bool trackControlDisabled = !allowTrackControl.Value;
+            bool previewAvailable = musicController.PreviewPlaybackSource != null;
 
             previousButton.Enabled.Value = !beatmapDisabled && !trackControlDisabled;
             nextButton.Enabled.Value = !beatmapDisabled && !trackControlDisabled;
-            playButton.Enabled.Value = !trackControlDisabled;
-            progressBar.InteractionEnabled = !beatmapDisabled && !trackControlDisabled && !musicController.CurrentTrack.IsDummyDevice;
+            playButton.Enabled.Value = !trackControlDisabled || previewAvailable;
+            progressBar.InteractionEnabled = !beatmapDisabled && (!trackControlDisabled || previewAvailable) && (previewAvailable || !musicController.CurrentTrack.IsDummyDevice);
         }
 
         private void trackChanged(WorkingBeatmap _, TrackChangeDirection __)
         {
             Scheduler.AddOnce(updateEnabledStates);
         }
+
+        private void onPreviewPlaybackSourceChanged() => Scheduler.AddOnce(updateEnabledStates);
 
         private void onSeek(double position)
         {
@@ -262,6 +268,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 return;
 
             musicController.TrackChanged -= trackChanged;
+            musicController.PreviewPlaybackSourceChanged -= onPreviewPlaybackSourceChanged;
         }
 
         private partial class MusicControlButton : ToolbarButton

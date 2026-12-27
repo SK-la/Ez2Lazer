@@ -53,6 +53,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private RulesetInfo bmsRulesetInfo = null!;
         private BmsDifficultyTableStore tableStore = null!;
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
+        private bool capturedMusicControllerState;
+        private bool savedAllowTrackControl;
 
         private BMSRulesetConfigManager? bmsConfig;
 
@@ -216,6 +218,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override void OnResuming(ScreenTransitionEvent e)
         {
             base.OnResuming(e);
+            clearPreviewPlaybackSource();
             stopGlobalMusic();
             onSelectionChanged();
         }
@@ -226,6 +229,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             cancelBackgroundWork();
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
             base.OnSuspending(e);
         }
 
@@ -233,6 +237,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             cancelBackgroundWork();
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
+            restoreGlobalMusicController();
             return base.OnExiting(e);
         }
 
@@ -331,6 +337,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void onSelectionChanged()
         {
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
 
             if (navigator.GetSelectedSong() is not BmsSongBar song)
             {
@@ -350,13 +357,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 chartBackground.SetFromWorking(working);
                 previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
-                previewPlayer.StartPreview(working);
+                if (previewPlayer.StartPreview(working))
+                    musicController?.SetPreviewPlaybackSource(previewPlayer);
             }
             catch (Exception ex)
             {
                 chartBackground.ClearChart();
                 Logger.Error(ex, "[BMS] Raja preview failed");
             }
+        }
+
+        private void clearPreviewPlaybackSource()
+        {
+            if (musicController is { } music && ReferenceEquals(music.PreviewPlaybackSource, previewPlayer))
+                music.SetPreviewPlaybackSource(null);
         }
 
         private void tryStartSelectedChart()
@@ -714,9 +728,25 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void stopGlobalMusic()
         {
+            if (musicController != null && !capturedMusicControllerState)
+            {
+                savedAllowTrackControl = musicController.AllowTrackControl.Value;
+                capturedMusicControllerState = true;
+            }
+
             musicController?.ResetTrackAdjustments();
             musicController?.Stop();
+            musicController?.SetPreviewPlaybackSource(null);
             musicController?.AllowTrackControl.Value = false;
+        }
+
+        private void restoreGlobalMusicController()
+        {
+            if (musicController == null || !capturedMusicControllerState)
+                return;
+
+            musicController.AllowTrackControl.Value = savedAllowTrackControl;
+            capturedMusicControllerState = false;
         }
     }
 }

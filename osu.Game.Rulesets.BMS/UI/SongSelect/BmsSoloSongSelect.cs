@@ -226,6 +226,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public override void OnResuming(ScreenTransitionEvent e)
         {
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
 
             // ManiaCompatibility gameplay pushes ManiaConvertedWorkingBeatmap into the global Beatmap bindable and
             // switches Ruleset to mania. Song select HUD (EzHUDRadarPanel, difficulty cache, …) may call
@@ -260,6 +261,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             cancelBackgroundWork();
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
             base.OnSuspending(e);
         }
 
@@ -267,6 +269,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             cancelBackgroundWork();
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
             restoreGlobalMusicController();
             return base.OnExiting(e);
         }
@@ -334,6 +337,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         private void updatePreview()
         {
             previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
 
             if (!this.IsCurrentScreen())
                 return;
@@ -355,12 +359,19 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
                 int previewTime = chartCache?.PreviewTime ?? -1;
                 previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
-                previewPlayer.StartPreview(bmsWorking);
+                if (previewPlayer.StartPreview(bmsWorking))
+                    musicController?.SetPreviewPlaybackSource(previewPlayer);
             }
             catch (Exception ex)
             {
                 Logger.Error(ex, "[BMS] preview start failed");
             }
+        }
+
+        private void clearPreviewPlaybackSource()
+        {
+            if (musicController is { } music && ReferenceEquals(music.PreviewPlaybackSource, previewPlayer))
+                music.SetPreviewPlaybackSource(null);
         }
 
         private bool tryResolveBmsSource(BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? provider) =>
@@ -460,6 +471,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             // Stop without flipping UserPauseRequested — we want main-menu auto-resume after exit.
             musicController.ResetTrackAdjustments();
             musicController.Stop();
+            musicController.SetPreviewPlaybackSource(null);
             musicController.AllowTrackControl.Value = false;
         }
 

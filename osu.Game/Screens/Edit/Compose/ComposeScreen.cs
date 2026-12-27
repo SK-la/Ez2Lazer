@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Audio;
 using osu.Game.Extensions;
 using osu.Game.IO.Serialization;
 using osu.Game.Rulesets;
@@ -37,6 +38,7 @@ namespace osu.Game.Screens.Edit.Compose
         private Bindable<string> clipboard { get; set; }
 
         private HitObjectComposer composer;
+        private EditorPreviewAudioController previewAudioController;
 
         public ComposeScreen()
             : base(EditorScreenMode.Compose)
@@ -51,6 +53,7 @@ namespace osu.Game.Screens.Edit.Compose
 
             ruleset = parent.Get<IBindable<WorkingBeatmap>>().Value.BeatmapInfo.Ruleset.CreateInstance();
             composer = ruleset?.CreateHitObjectComposer();
+            dependencies.CacheAs(previewAudioController = new EditorPreviewAudioController());
 
             // make the composer available to the timeline and other components in this screen.
             if (composer != null)
@@ -61,10 +64,18 @@ namespace osu.Game.Screens.Edit.Compose
 
         protected override Drawable CreateMainContent()
         {
-            if (ruleset == null || composer == null)
-                return new ScreenWhiteBox.UnderConstructionMessage(ruleset == null ? "This beatmap" : $"{ruleset.Description}'s composer");
+            if (ruleset == null)
+                return new ScreenWhiteBox.UnderConstructionMessage("This beatmap");
 
-            return wrapSkinnableContent(composer);
+            return wrapSkinnableContent(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    previewAudioController,
+                    composer != null ? composer : new ScreenWhiteBox.UnderConstructionMessage($"{ruleset.Description}'s composer")
+                }
+            });
         }
 
         protected override Drawable CreateTimelineContent()

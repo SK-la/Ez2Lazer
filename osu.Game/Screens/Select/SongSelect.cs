@@ -30,6 +30,7 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Configuration;
@@ -670,6 +671,10 @@ namespace osu.Game.Screens.Select
                 return;
 
             ezPreviewManager.StopPreview();
+            SetExternalPreviewPlaybackSource(null);
+
+            if (ReferenceEquals(music.PreviewPlaybackSource, ezPreviewManager))
+                music.SetPreviewPlaybackSource(null);
 
             music.CurrentTrack.Looping = isHandlingLooping = false;
 
@@ -685,10 +690,18 @@ namespace osu.Game.Screens.Select
             // BMS 用自己的 BmsChartPreviewPlayer（ControlGlobalMusic=false），那条路本来就无条件播，不走这里。
             bool storyboardCarriesMusic = ControlGlobalMusic && StoryboardSampleInfoExtensions.CarriesBackgroundMusicIn(beatmap);
 
-            if (!ezPreviewManager.StartPreview(beatmap,
-                    ignoreEnabled: storyboardCarriesMusic,
-                    preserveCurrentTrackPosition: preserveCurrentTrackPosition)
-                && keySoundPreview.Value == 0)
+            bool previewStarted = ezPreviewManager.StartPreview(beatmap,
+                ignoreEnabled: storyboardCarriesMusic,
+                preserveCurrentTrackPosition: preserveCurrentTrackPosition);
+
+            SetExternalPreviewPlaybackSource(previewStarted ? ezPreviewManager : null);
+
+            if (previewStarted)
+                music.SetPreviewPlaybackSource(ezPreviewManager);
+            else if (ReferenceEquals(music.PreviewPlaybackSource, ezPreviewManager))
+                music.SetPreviewPlaybackSource(null);
+
+            if (!previewStarted && keySoundPreview.Value == 0)
             {
                 ezPreviewManager.StopPreview();
             }
