@@ -297,6 +297,19 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString BMS_SELECT_ANALYTICS_NONE = new BmsLocalizationManager.BmsLocalisableString("尚无分析数据", "No analytics yet");
 
+        // #417 step 7: bottom control bar.
+        public static readonly LocalisableString BMS_SELECT_BAR_SELECT = new BmsLocalizationManager.BmsLocalisableString("选择", "Select");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_SORT = new BmsLocalizationManager.BmsLocalisableString("排序", "Sort");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_CONFIRM = new BmsLocalizationManager.BmsLocalisableString("确认", "Confirm");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_GAME_OPTIONS = new BmsLocalizationManager.BmsLocalisableString("游戏选项", "Change Game Options");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_KEY_MODE = new BmsLocalizationManager.BmsLocalisableString("键数", "Key Mode");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_CHANGE_DIFFICULTY = new BmsLocalizationManager.BmsLocalisableString("切换难度", "Change Difficulty");
+
         public static readonly LocalisableString BMS_SELECT_SAME_FOLDER_FILTER_TITLE = new BmsLocalizationManager.BmsLocalisableString("同文件夹", "SAME FOLDER");
 
         public static string BmsSelect_DetailArtist(string artist) => bms_select_detail_artist_template.Format(artist);

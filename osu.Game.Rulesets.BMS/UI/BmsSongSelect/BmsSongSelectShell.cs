@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -10,6 +11,7 @@ using osu.Framework.Logging;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -52,6 +54,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float song_header_width = 0.40f;
         private const float song_header_height = 64;
 
+        // #417 step 7: bottom control bar. Panes and the left panels stop above it.
+        private const float bottom_bar_reserve = BmsBottomControlBar.BAR_HEIGHT + 8;
+
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
         private static readonly Colour4 panel_colour = new Colour4(0.035f, 0.065f, 0.075f, 0.92f);
@@ -81,6 +86,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsGradeLampPanel gradeLampPanel = null!;
         private BmsSongHeaderPanel songHeaderPanel = null!;
         private BmsNotesRadarPanel notesRadarPanel = null!;
+        private BmsBottomControlBar bottomControlBar = null!;
+
+        [Resolved(canBeNull: true)]
+        private SettingsOverlay? settingsOverlay { get; set; }
         private CancellationTokenSource? notesRadarLoadCts;
         private int notesRadarLoadGeneration;
         private string? notesRadarChartPath;
@@ -151,7 +160,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 12 },
+                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 12 + bottom_bar_reserve },
                         Children = new Drawable[]
                         {
                             sourcePanel = createPane(source_width, 0, BmsStrings.BMS_SELECT_LIBRARY, out sourceFlow),
@@ -166,7 +175,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.X,
                         Width = 0.30f,
                         Height = score_data_height,
-                        Margin = new MarginPadding { Left = 20, Bottom = 12 },
+                        Margin = new MarginPadding { Left = 20, Bottom = 12 + bottom_bar_reserve },
                     },
                     songHeaderPanel = new BmsSongHeaderPanel
                     {
@@ -184,13 +193,29 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.X,
                         Width = 0.32f,
                         Height = grade_lamp_height,
-                        Margin = new MarginPadding { Left = 20, Bottom = 12 + score_data_height + grade_lamp_gap },
+                        Margin = new MarginPadding { Left = 20, Bottom = 12 + score_data_height + grade_lamp_gap + bottom_bar_reserve },
+                    },
+                    bottomControlBar = new BmsBottomControlBar
+                    {
+                        SelectPrevious = () => moveFocusedSelection(-1),
+                        SelectNext = () => moveFocusedSelection(1),
+                        Sort = cycleSort,
+                        Confirm = confirmSelection,
+                        OpenGameOptions = () => settingsOverlay?.Show(),
+                        CycleKeyMode = cycleKeyMode,
+                        ChangeDifficulty = changeDifficulty,
                     },
                 },
             };
 
             navigator.Changed += refresh;
             refresh();
+        }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            bottomControlBar.SetGameOptionsAvailable(settingsOverlay != null);
         }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
@@ -626,6 +651,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateGradeLamp();
             updateSongHeader();
             updateNotesRadar();
+            bottomControlBar.UpdateState(
+                context.SortPolicy.Mode.ToString().ToUpperInvariant(),
+                context.KeyModeFilter.Current.ToString().ToUpperInvariant(),
+                navigator.DifficultyBars.Count > 1);
         }
 
         public event Action? RequestPlay;
@@ -1140,44 +1169,92 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             _ => "·",
         };
 
+        /// <summary>Same movement as the Up and Down keys, shared with the bottom bar Select buttons.</summary>
+        private void moveFocusedSelection(int delta)
+        {
+            switch (navigator.FocusPane)
+            {
+                case BmsSongSelectFocusPane.Source:
+                    navigator.MoveSource(delta);
+                    break;
+
+                case BmsSongSelectFocusPane.Difficulty:
+                    navigator.MoveDifficulty(delta);
+                    break;
+
+                default:
+                    navigator.MoveList(delta);
+                    break;
+            }
+        }
+
+        /// <summary>Same as key 2 on the dedicated screen.</summary>
+        private void cycleSort()
+        {
+            context.SortPolicy.CycleNext();
+            navigator.Reset();
+        }
+
+        /// <summary>Same as key 1 on the dedicated screen.</summary>
+        private void cycleKeyMode()
+        {
+            context.KeyModeFilter.CycleNext();
+            navigator.Reset();
+        }
+
+        /// <summary>Focus the difficulty list and move to the next difficulty of the selected song.</summary>
+        private void changeDifficulty()
+        {
+            if (navigator.DifficultyBars.Count <= 1)
+                return;
+
+            navigator.FocusDifficulty();
+            navigator.MoveDifficulty(1);
+        }
+
+        /// <summary>Same as the Enter key, shared with the bottom bar Confirm button.</summary>
+        private void confirmSelection()
+        {
+            if (navigator.FocusPane == BmsSongSelectFocusPane.Source)
+            {
+                navigator.ActivateSource();
+            }
+            else if (navigator.FocusPane == BmsSongSelectFocusPane.Difficulty)
+            {
+                if (navigator.GetSelectedSong() != null)
+                    RequestPlay?.Invoke();
+            }
+            else
+            {
+                if (navigator.GetSelectedListBar() is BmsDirectoryBar)
+                {
+                    navigator.ActivateList();
+                    return;
+                }
+
+                if (navigator.DifficultyBars.Count > 1)
+                {
+                    navigator.FocusDifficulty();
+                    return;
+                }
+
+                if (navigator.GetSelectedSong() != null)
+                    RequestPlay?.Invoke();
+                else if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)
+                    RequestOpenDownload?.Invoke();
+            }
+        }
+
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             switch (e.Key)
             {
                 case Key.Up:
-                    switch (navigator.FocusPane)
-                    {
-                        case BmsSongSelectFocusPane.Source:
-                            navigator.MoveSource(-1);
-                            break;
-
-                        case BmsSongSelectFocusPane.Difficulty:
-                            navigator.MoveDifficulty(-1);
-                            break;
-
-                        default:
-                            navigator.MoveList(-1);
-                            break;
-                    }
-
+                    moveFocusedSelection(-1);
                     return true;
 
                 case Key.Down:
-                    switch (navigator.FocusPane)
-                    {
-                        case BmsSongSelectFocusPane.Source:
-                            navigator.MoveSource(1);
-                            break;
-
-                        case BmsSongSelectFocusPane.Difficulty:
-                            navigator.MoveDifficulty(1);
-                            break;
-
-                        default:
-                            navigator.MoveList(1);
-                            break;
-                    }
-
+                    moveFocusedSelection(1);
                     return true;
 
                 case Key.Left:
@@ -1222,35 +1299,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return true;
 
                 case Key.Enter:
-                    if (navigator.FocusPane == BmsSongSelectFocusPane.Source)
-                    {
-                        navigator.ActivateSource();
-                    }
-                    else if (navigator.FocusPane == BmsSongSelectFocusPane.Difficulty)
-                    {
-                        if (navigator.GetSelectedSong() != null)
-                            RequestPlay?.Invoke();
-                    }
-                    else
-                    {
-                        if (navigator.GetSelectedListBar() is BmsDirectoryBar)
-                        {
-                            navigator.ActivateList();
-                            return true;
-                        }
-
-                        if (navigator.DifficultyBars.Count > 1)
-                        {
-                            navigator.FocusDifficulty();
-                            return true;
-                        }
-
-                        if (navigator.GetSelectedSong() != null)
-                            RequestPlay?.Invoke();
-                        else if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)
-                            RequestOpenDownload?.Invoke();
-                    }
-
+                    confirmSelection();
                     return true;
 
                 case Key.PageDown:
