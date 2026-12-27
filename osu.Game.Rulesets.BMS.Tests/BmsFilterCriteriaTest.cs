@@ -30,5 +30,34 @@ namespace osu.Game.Rulesets.BMS.Tests
             beatmap.Difficulty.CircleSize = 7;
             Assert.That(filter.Matches(beatmap, criteria), Is.False);
         }
+
+        [Test]
+        public void RestrictToSongSelectModes_matches_indexed_lane_counts()
+        {
+            var filter = new BmsFilterCriteria();
+            var criteria = new FilterCriteria();
+
+            filter.RestrictToSongSelectModes(new[] { "7k", "14k" });
+
+            var sevenKey = new BeatmapInfo(new BMSRuleset().RulesetInfo, new BeatmapDifficulty { CircleSize = 8 }, new BeatmapMetadata())
+            {
+                TotalObjectCount = 100,
+                EndTimeObjectCount = 10,
+            };
+            var fourteenKey = new BeatmapInfo(new BMSRuleset().RulesetInfo, new BeatmapDifficulty { CircleSize = 16 }, new BeatmapMetadata())
+            {
+                TotalObjectCount = 100,
+                EndTimeObjectCount = 10,
+            };
+            var fiveKey = new BeatmapInfo(new BMSRuleset().RulesetInfo, new BeatmapDifficulty { CircleSize = 6 }, new BeatmapMetadata())
+            {
+                TotalObjectCount = 100,
+                EndTimeObjectCount = 10,
+            };
+
+            Assert.That(filter.Matches(sevenKey, criteria), Is.True);
+            Assert.That(filter.Matches(fourteenKey, criteria), Is.True);
+            Assert.That(filter.Matches(fiveKey, criteria), Is.False);
+        }
     }
 }

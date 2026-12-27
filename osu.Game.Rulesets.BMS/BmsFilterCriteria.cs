@@ -20,6 +20,26 @@ namespace osu.Game.Rulesets.BMS
         private readonly HashSet<int> includedKeyCounts = Enumerable.Range(1, LegacyBeatmapDecoder.MAX_MANIA_KEY_COUNT).ToHashSet();
         private FilterCriteria.OptionalRange<float> longNotePercentage;
 
+        /// <summary>
+        /// Restricts matches to the BMS modes selected on the song-select chips.
+        /// Empty selection leaves the current key-count set unchanged.
+        /// </summary>
+        public void RestrictToSongSelectModes(IReadOnlyCollection<string> selectedModeIds)
+        {
+            if (selectedModeIds.Count == 0)
+                return;
+
+            var allowed = new HashSet<int>();
+
+            foreach (string modeId in selectedModeIds)
+                allowed.UnionWith(BmsSongSelectModeFilter.KeyCountsFor(modeId));
+
+            if (allowed.Count == 0)
+                return;
+
+            includedKeyCounts.IntersectWith(allowed);
+        }
+
         public bool Matches(BeatmapInfo beatmapInfo, FilterCriteria criteria)
         {
             int keyCount = Math.Max(1, (int)Math.Round(beatmapInfo.Difficulty.CircleSize));

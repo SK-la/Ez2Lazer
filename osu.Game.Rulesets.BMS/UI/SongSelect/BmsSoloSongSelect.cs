@@ -159,8 +159,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 }
             }
 
-            // BMS does not use EzKeyModeSelector; ignore any residual CircleSize range from FilterControl.
-            FilterControl.ApplyRequiredCriteria = criteria => criteria.CircleSize = default;
+            FilterControl.KeyModeFilterOverride = BmsSongSelectModeFilter.CreateOverride(
+                bmsConfig?.GetBindable<string>(BMSRulesetSetting.SongSelectModeFilter));
 
             base.LoadComplete();
 

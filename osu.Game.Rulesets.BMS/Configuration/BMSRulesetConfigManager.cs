@@ -28,6 +28,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.GameplayRoute, BMSGameplayRoute.ManiaCompatibility);
             SetDefault(BMSRulesetSetting.BackbeatLibraryEnabled, false);
             SetDefault(BMSRulesetSetting.BackbeatStoreDirectory, string.Empty);
+            SetDefault(BMSRulesetSetting.SongSelectModeFilter, string.Empty);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -126,5 +127,6 @@ namespace osu.Game.Rulesets.BMS.Configuration
         GameplayRoute,
         BackbeatLibraryEnabled,
         BackbeatStoreDirectory,
+        SongSelectModeFilter,
     }
 }
