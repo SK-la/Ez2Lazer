@@ -8,6 +8,8 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.IO.Archives;
 using osu.Game.Replays;
+using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Replays;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Replays;
 using osu.Game.Rulesets.Osu.UI;
@@ -56,6 +58,41 @@ namespace osu.Game.Tests.EzOsuGame.Scoring
             Assert.That(replay.Frames[0].Time, Is.EqualTo(1000.5).Within(1e-6));
             Assert.That(replay.Frames[1].Time, Is.EqualTo(1100.25).Within(1e-6));
             Assert.That(legacyFrames[0].Time, Is.EqualTo(storedFirstTime));
+        }
+
+        [Test]
+        public void EzFramesRoundTripPreservesManiaKeyStates()
+        {
+            var ruleset = new ManiaRuleset();
+            var beatmap = new TestBeatmap(ruleset.RulesetInfo);
+            var score = new Score
+            {
+                ScoreInfo = TestResources.CreateTestScoreInfo(ruleset.RulesetInfo),
+                Replay = new Replay
+                {
+                    Frames =
+                    {
+                        new ManiaReplayFrame(1000.5, ManiaAction.Key1, ManiaAction.Key3),
+                        new ManiaReplayFrame(1100.25, ManiaAction.Key2),
+                    }
+                }
+            };
+
+            using var ms = new MemoryStream();
+            EzHighPrecisionReplayFrames.Write(ms, score, beatmap);
+            ms.Position = 0;
+
+            Assert.That(EzHighPrecisionReplayFrames.TryRead(ms, out var legacyFrames), Is.True);
+
+            var replay = new Replay();
+            EzHighPrecisionReplayFrames.PopulateReplay(replay, legacyFrames, ruleset, beatmap);
+
+            Assert.That(replay.Frames, Has.Count.EqualTo(2));
+            Assert.That(replay.Frames[0], Is.TypeOf<ManiaReplayFrame>());
+            Assert.That(((ManiaReplayFrame)replay.Frames[0]).Actions, Is.EqualTo(new[] { ManiaAction.Key1, ManiaAction.Key3 }));
+            Assert.That(((ManiaReplayFrame)replay.Frames[1]).Actions, Is.EqualTo(new[] { ManiaAction.Key2 }));
+            Assert.That(replay.Frames[0].Time, Is.EqualTo(1000.5).Within(1e-6));
+            Assert.That(replay.Frames[1].Time, Is.EqualTo(1100.25).Within(1e-6));
         }
 
         [TestCase(4, -1, 0)]

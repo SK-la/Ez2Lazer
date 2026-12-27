@@ -40,8 +40,10 @@ using osu.Game.Graphics.Containers;
 using osu.Game.IO.Archives;
 using osu.Game.Online.API;
 using osu.Game.Overlays;
+using osu.Game.Replays.Legacy;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Replays.Types;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
@@ -1601,13 +1603,21 @@ namespace osu.Game.Screens.Play
 
             ByteArrayArchiveReader replayReader = null;
 
-            if (score.ScoreInfo.Ruleset.IsLegacyRuleset())
+            if (canStoreReplayFrames(score))
             {
-                // Internal source of truth: absolute-time frames. Round .osr is produced only on user export.
-                using (var stream = new MemoryStream())
+                try
                 {
-                    EzHighPrecisionReplayFrames.Write(stream, score, GameplayState.Beatmap);
-                    replayReader = new ByteArrayArchiveReader(stream.ToArray(), EzHighPrecisionReplayFrames.FILENAME);
+                    // Internal source of truth: absolute-time frames. Round .osr is produced only on user export.
+                    using (var stream = new MemoryStream())
+                    {
+                        EzHighPrecisionReplayFrames.Write(stream, score, GameplayState.Beatmap);
+                        replayReader = new ByteArrayArchiveReader(stream.ToArray(), EzHighPrecisionReplayFrames.FILENAME);
+                    }
+                }
+                catch (Exception e) when (!score.ScoreInfo.Ruleset.IsLegacyRuleset())
+                {
+                    Logger.Error(e, @"Failed to store replay frames");
+                    replayReader = null;
                 }
             }
 
@@ -1659,6 +1669,24 @@ namespace osu.Game.Screens.Play
             // score lands. Fire-and-forget: the call only touches SQLite and returns, and it is idempotent, while
             // the startup warmup re-derives the Realm-side skill rows from whatever the slice now holds.
             ezLocalProfileService?.IngestSettledScore(score.ScoreInfo.ID);
+        }
+
+        // Legacy rulesets always persist frames. Other rulesets persist when every recorded frame can round-trip
+        // through the high-precision replay store (BMS mania-compatibility records ManiaReplayFrame).
+        private bool canStoreReplayFrames(Score score)
+        {
+            if (score.ScoreInfo.Ruleset.IsLegacyRuleset())
+                return true;
+
+            var frames = score.Replay?.Frames;
+
+            if (frames == null)
+                return false;
+
+            if (frames.Count == 0)
+                return GameplayState.Ruleset.CreateConvertibleReplayFrame() != null;
+
+            return frames.All(frame => frame is LegacyReplayFrame || frame is IConvertibleReplayFrame);
         }
 
         /// <summary>
