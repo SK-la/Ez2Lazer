@@ -98,5 +98,134 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(processor.Health.Value, Is.EqualTo(0.7).Within(1e-10));
         }
+
+        [Test]
+        public void TestLR2GaugeBoundsAndThresholds()
+        {
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Easy), Is.EqualTo(0.2));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Normal), Is.EqualTo(0.2));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Hard), Is.EqualTo(1.0));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.ExHard), Is.EqualTo(1.0));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Class), Is.EqualTo(1.0));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.ExClass), Is.EqualTo(1.0));
+            Assert.That(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.ExHardClass), Is.EqualTo(1.0));
+
+            Assert.That(BmsGaugeRules.GetMinimumHealth(Lr2GaugeType.Easy), Is.EqualTo(0.02));
+            Assert.That(BmsGaugeRules.GetMinimumHealth(Lr2GaugeType.Normal), Is.EqualTo(0.02));
+            Assert.That(BmsGaugeRules.GetMinimumHealth(Lr2GaugeType.Hard), Is.Zero);
+            Assert.That(BmsGaugeRules.GetMinimumHealth(Lr2GaugeType.ExHardClass), Is.Zero);
+
+            Assert.That(BmsGaugeRules.GetDeathThreshold(Lr2GaugeType.Easy), Is.Zero);
+            Assert.That(BmsGaugeRules.GetDeathThreshold(Lr2GaugeType.Normal), Is.Zero);
+            Assert.That(BmsGaugeRules.GetDeathThreshold(Lr2GaugeType.Hard), Is.EqualTo(0.02));
+            Assert.That(BmsGaugeRules.GetDeathThreshold(Lr2GaugeType.Class), Is.EqualTo(0.02));
+
+            Assert.That(BmsGaugeRules.GetClearBorder(Lr2GaugeType.Easy), Is.EqualTo(0.8));
+            Assert.That(BmsGaugeRules.GetClearBorder(Lr2GaugeType.Normal), Is.EqualTo(0.8));
+            Assert.That(BmsGaugeRules.GetClearBorder(Lr2GaugeType.Hard), Is.Zero);
+
+            Assert.That(BmsGaugeRules.IsCleared(Lr2GaugeType.Easy, 0.8, false), Is.True);
+            Assert.That(BmsGaugeRules.IsCleared(Lr2GaugeType.Normal, 0.7999, false), Is.False);
+            Assert.That(BmsGaugeRules.IsCleared(Lr2GaugeType.Hard, 0.9, false), Is.True);
+            Assert.That(BmsGaugeRules.IsCleared(Lr2GaugeType.Hard, 0.9, true), Is.False);
+            Assert.That(BmsGaugeRules.IsCleared(Lr2GaugeType.Class, 0, true), Is.False);
+        }
+
+        [Test]
+        public void TestLR2DamageMultiplier()
+        {
+            // fix1 = 10 / clamp(floor(165 / 16) - 5, 1, 10) = 2
+            // fix2 = 4 + (125 - 100) / 65 = 4.384615...
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(165, 100), Is.EqualTo(4 + 25 / 65.0).Within(1e-12));
+
+            // fix1 = clamp(floor(400 / 16) - 5, 1, 10) = 10 -> 1; fix2 for N >= 1000 is 1.
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 1000), Is.EqualTo(1));
+
+            // Very low TOTAL: fix1 hits its cap of 10.
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(0, 1000), Is.EqualTo(10));
+
+            // Piecewise fix2 boundaries.
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 20), Is.EqualTo(10));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 29), Is.EqualTo(8 + 0.2 * 1).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 30), Is.EqualTo(5 + 0.2 * 30 / 3).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 60), Is.EqualTo(5).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 125), Is.EqualTo(4).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 250), Is.EqualTo(3).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 500), Is.EqualTo(2).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 999), Is.EqualTo(1 + 0.002).Within(1e-12));
+            Assert.That(BmsGaugeRules.GetDamageMultiplier(400, 1000), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestLR2HardExHardDamageAndGuts()
+        {
+            // total=400, notes=1000 -> MODIFY_DAMAGE D = 1.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Hard, HitResult.Meh, 1.0, 400, 1000), Is.EqualTo(-0.06).Within(1e-10));
+
+            // Guts triggers strictly below 32% and only reduces damage.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Hard, HitResult.Meh, 0.32, 400, 1000), Is.EqualTo(-0.06).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Hard, HitResult.Meh, 0.31, 400, 1000), Is.EqualTo(-0.06 * 0.6).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Hard, HitResult.Good, 0.31, 400, 1000), Is.EqualTo(0.0005).Within(1e-10));
+
+            // Ex-Hard has doubled damage and no guts.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExHard, HitResult.Meh, 1.0, 400, 1000), Is.EqualTo(-0.12).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExHard, HitResult.Meh, 0.31, 400, 1000), Is.EqualTo(-0.12).Within(1e-10));
+
+            // Short chart with modifier > 1 amplifies damage.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Hard, HitResult.Meh, 1.0, 165, 100), Is.EqualTo(-0.06 * (4 + 25 / 65.0)).Within(1e-10));
+        }
+
+        [Test]
+        public void TestLR2SurvivalDeathThresholdAndZeroLock()
+        {
+            // A result below 2% is zeroed and fails.
+            var death = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.ExHard, HitResult.Meh, 0.10, 400, 1000);
+            Assert.That(death.Health, Is.Zero);
+            Assert.That(death.Failed, Is.True);
+
+            // Strict boundary: exactly 2% survives; any positive amount below 2% is zeroed.
+            var survive = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.ExHard, HitResult.Meh, 0.14, 400, 1000);
+            Assert.That(survive.Health, Is.EqualTo(0.02).Within(1e-10));
+            Assert.That(survive.Failed, Is.False);
+
+            var belowThreshold = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.ExHard, HitResult.Meh, 0.139999, 400, 1000);
+            Assert.That(belowThreshold.Health, Is.Zero);
+            Assert.That(belowThreshold.Failed, Is.True);
+
+            // Raw delta remains the full table/modifier result; final health change reflects death zeroing.
+            Assert.That(BmsGaugeRules.GetRawHealthChange(Lr2GaugeType.ExHard, HitResult.Meh, 0.10, 400, 1000), Is.EqualTo(-0.12).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExHard, HitResult.Meh, 0.10, 400, 1000), Is.EqualTo(-0.10).Within(1e-10));
+
+            // Once at zero, recovery is blocked.
+            var locked = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.Hard, HitResult.Perfect, 0, 400, 1000);
+            Assert.That(locked.Health, Is.Zero);
+            Assert.That(locked.Failed, Is.True);
+
+            // Easy / Normal never drop below 2% and never fail.
+            var normal = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.Normal, HitResult.Miss, 0.03, 400, 1000);
+            Assert.That(normal.Health, Is.EqualTo(0.02).Within(1e-10));
+            Assert.That(normal.Failed, Is.False);
+        }
+
+        [Test]
+        public void TestLR2CourseGaugeParameters()
+        {
+            // Course gauges use fixed values: no TOTAL scaling on recovery.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Class, HitResult.Perfect, 0.5, 400, 1000), Is.EqualTo(0.001).Within(1e-10));
+
+            // Course gauges have no MODIFY_DAMAGE scaling, even when the D multiplier would be > 1.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExClass, HitResult.Meh, 1.0, 165, 100), Is.EqualTo(-0.06).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExHardClass, HitResult.Meh, 1.0, 165, 100), Is.EqualTo(-0.12).Within(1e-10));
+
+            // Class / ExClass have guts below 32%; ExHardClass does not.
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.Class, HitResult.Meh, 0.31, 400, 1000), Is.EqualTo(-0.02 * 0.6).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExClass, HitResult.Meh, 0.31, 400, 1000), Is.EqualTo(-0.06 * 0.6).Within(1e-10));
+            Assert.That(BmsGaugeRules.GetHealthIncrease(Lr2GaugeType.ExHardClass, HitResult.Meh, 0.31, 400, 1000), Is.EqualTo(-0.12).Within(1e-10));
+
+            // Course gauges still use the 2% death threshold.
+            var death = BmsGaugeRules.ApplyJudgement(Lr2GaugeType.Class, HitResult.Meh, 0.03, 400, 1000);
+            Assert.That(death.Health, Is.Zero);
+            Assert.That(death.Failed, Is.True);
+        }
     }
 }
