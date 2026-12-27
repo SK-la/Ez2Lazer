@@ -11,7 +11,6 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
-using osu.Framework.Threading;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
@@ -25,28 +24,24 @@ using osu.Game.Storyboards;
 namespace osu.Game.EzOsuGame.Audio
 {
     /// <summary>
-    /// Song Select 增强预览：在 <see cref="osu.Game.Screens.Select.SongSelect"/> 中于 BGM（<c>MusicController</c>）之上
-    /// 调度谱面 note 音效与 storyboard 样本。主音乐轨仍由 MusicController 播放。
+    /// Song Select 非游戏预览。一个播放时钟驱动主音乐轨与谱面 note、storyboard 样本事件。
     /// </summary>
     /// <remarks>
     /// note 音效只播谱面自身的键音：皮肤兜底的默认命中音与 whistle / clap / finish 附加层都不属于 note 音，预览里不发声。
     /// </remarks>
-    public partial class EzPreviewTrackManager : CompositeDrawable
+    public partial class EzPreviewTrackManager : CompositeDrawable, IExternalPreviewPlaybackSource
     {
         public BindableBool EnabledBindable { get; } = new BindableBool();
 
         // 预览时，谱面包内 hitsound 音效文件达到阈值才启用 note 预览，避免把少量固定音效误判成 keysound。
         private const int hitsound_threshold = 10;
-        private const double tick_ms = 8; // 调度间隔与事件触发容差（~120fps）
         private const double loop_detection_threshold_ms = 200;
-        private const double minimum_track_loop_length_ms = loop_detection_threshold_ms + tick_ms * 2;
-        private const double preload_lookahead_ms = 2000;
+        private const double minimum_track_loop_length_ms = loop_detection_threshold_ms;
         private const int max_cached_beatmaps = 3; // LRU 缓存：最多保留最近 3 首谱面的调度表
 
         private readonly SampleSchedulerState sampleScheduler = new SampleSchedulerState();
         private readonly PlaybackState playback = new PlaybackState();
-        private readonly Action<ScheduledHitSound> triggerHitSoundAction;
-        private readonly Action<ScheduledStoryboardSample> triggerStoryboardSampleAction;
+        private readonly PreviewAudioSession audioSession = new PreviewAudioSession();
 
         private Track? currentTrack;
         private IWorkingBeatmap? currentBeatmap;
@@ -54,25 +49,103 @@ namespace osu.Game.EzOsuGame.Audio
         private IBindable<double> musicVolume = null!;
         private bool previewStoryboardCarriesMusic;
         private bool previewStoryboardIsNoteAudio;
-        private ScheduledDelegate? updateDelegate;
-        private readonly Queue<Action> pendingPreloadActions = new Queue<Action>();
-        private int prepareGeneration;
 
         // LRU 缓存：按 BeatmapID 缓存调度数据，避免跨难度复用。
         private readonly LinkedList<string> beatmapAccessOrder = new LinkedList<string>();
         private readonly Dictionary<string, BeatmapSampleCache> sampleCache = new Dictionary<string, BeatmapSampleCache>();
-
-        public EzPreviewTrackManager()
-        {
-            triggerHitSoundAction = triggerHitSound;
-            triggerStoryboardSampleAction = triggerStoryboardSample;
-        }
 
         /// <summary>
         /// 覆盖预览起点时间（毫秒）。若为 null，则使用谱面元数据的 PreviewTime。
         /// 供未来 Mod / 编辑器场景使用；SongSelect 默认不设置。
         /// </summary>
         public double? OverridePreviewStartTime { get; set; }
+
+        /// <inheritdoc />
+        public bool IsActive => playback.IsPlaying;
+
+        /// <inheritdoc />
+        public bool HandlesHitObjectSamples => true;
+
+        /// <inheritdoc />
+        public bool HandlesStoryboardSamples => true;
+
+        /// <inheritdoc />
+        public double CurrentTime => Math.Clamp(playback.ManuallyPaused ? playback.LogicalClockTime : getLogicalPlaybackTime(), 0, Math.Max(0, playback.PreviewEndTime));
+
+        /// <inheritdoc />
+        public double EndTime => Math.Max(0, playback.PreviewEndTime);
+
+        /// <inheritdoc />
+        public bool IsRunning
+        {
+            get
+            {
+                if (!playback.IsPlaying || playback.ManuallyPaused)
+                    return false;
+
+                return !previewMainAudioAvailable || playback.ShortBgmOneShotMode || currentTrack?.IsRunning == true;
+            }
+        }
+
+        /// <inheritdoc />
+        public void Seek(double time)
+        {
+            if (!playback.IsPlaying)
+                return;
+
+            double clamped = playback.PreviewEndTime > 0 ? Math.Clamp(time, 0, playback.PreviewEndTime) : Math.Max(0, time);
+
+            if (currentTrack != null && currentTrack.Length > 0)
+                currentTrack.Seek(clamped);
+
+            double trackTime = currentTrack?.CurrentTime ?? clamped;
+            playback.TrackLoopCount = 0;
+            playback.TrackTimeOffset = clamped - trackTime;
+            playback.LastTrackTime = trackTime;
+            playback.TrackPausedExternally = false;
+            playback.ShortBgmMutedAfterFirstLoop = false;
+            playback.ResetLogicalClock(clamped, Time.Current);
+
+            audioSession.Seek(clamped);
+
+            if (!playback.ManuallyPaused)
+                audioSession.AdvanceTo(clamped);
+        }
+
+        /// <inheritdoc />
+        public void SetPlaying(bool shouldPlay)
+        {
+            if (!playback.IsPlaying)
+                return;
+
+            if (shouldPlay)
+            {
+                if (playback.ManuallyPaused)
+                {
+                    playback.ManuallyPaused = false;
+                    playback.LastLogicalClockTime = Time.Current;
+                }
+
+                audioSession.ResumeSamples();
+
+                if (previewMainAudioAvailable && currentTrack?.IsRunning != true)
+                    currentTrack?.StartAsync();
+
+                return;
+            }
+
+            if (playback.ManuallyPaused)
+                return;
+
+            playback.LogicalClockTime = getLogicalPlaybackTime();
+            playback.LastLogicalClockTime = Time.Current;
+            playback.ManuallyPaused = true;
+            currentTrack?.StopAsync();
+            audioSession.PauseSamples();
+        }
+
+        /// <inheritdoc />
+        public void Restart() => Seek(playback.PreviewStartTime);
 
         private bool previewMainAudioAvailable;
         private bool previewHitSoundsEnabled;
@@ -93,6 +166,7 @@ namespace osu.Game.EzOsuGame.Audio
             {
                 EnabledBindable.UnbindAll();
                 sampleScheduler.Reset();
+                audioSession.Dispose();
                 sampleCache.Clear();
                 beatmapAccessOrder.Clear();
             }
@@ -109,6 +183,8 @@ namespace osu.Game.EzOsuGame.Audio
         /// </param>
         public bool StartPreview(IWorkingBeatmap beatmap, bool ignoreEnabled = false, bool preserveCurrentTrackPosition = false)
         {
+            StopPreview();
+
             if (!EnabledBindable.Value && !ignoreEnabled)
             {
                 var playable = EzPlayableBeatmapCache.GetShared(beatmap, beatmap.BeatmapInfo.Ruleset);
@@ -116,7 +192,6 @@ namespace osu.Game.EzOsuGame.Audio
                 return false;
             }
 
-            StopPreview();
             currentBeatmap = beatmap;
             currentTrack = prepareTrack(beatmap);
             var playableBeatmapForLoop = EzPlayableBeatmapCache.GetShared(beatmap, beatmap.BeatmapInfo.Ruleset);
@@ -141,8 +216,7 @@ namespace osu.Game.EzOsuGame.Audio
             if (!previewHitSoundsEnabled && !previewStoryboardEnabled)
                 return false;
 
-            startEnhancedPreview(beatmap, playableBeatmap, preserveCurrentTrackPosition);
-            return true;
+            return startEnhancedPreview(beatmap, playableBeatmap, preserveCurrentTrackPosition);
         }
 
         private void prepareTrackLoop(IWorkingBeatmap beatmap, IBeatmap playableBeatmap)
@@ -164,17 +238,14 @@ namespace osu.Game.EzOsuGame.Audio
 
         public void StopPreview() => stopPreviewInternal();
 
-        private void stopPreviewInternal()
+        private void stopPreviewInternal(bool saveCache = true)
         {
             playback.IsPlaying = false;
-            updateDelegate?.Cancel();
-            updateDelegate = null;
-
-            prepareGeneration++;
-
-            stopActiveChannels();
+            audioSession.Stop();
             clearSampleCaches();
-            saveCurrentBeatmapToCache();
+
+            if (saveCache)
+                saveCurrentBeatmapToCache();
 
             currentBeatmap = null;
             currentTrack = null;
@@ -228,7 +299,7 @@ namespace osu.Game.EzOsuGame.Audio
             return false;
         }
 
-        private void startEnhancedPreview(IWorkingBeatmap beatmap, IBeatmap playableBeatmap, bool preserveCurrentTrackPosition)
+        private bool startEnhancedPreview(IWorkingBeatmap beatmap, IBeatmap playableBeatmap, bool preserveCurrentTrackPosition)
         {
             try
             {
@@ -255,12 +326,12 @@ namespace osu.Game.EzOsuGame.Audio
                 }
 
                 double trackLoopLength = Math.Max(1, trackTimelineEndTime - playback.PreviewStartTime);
-                double scheduleWindowStart = playback.PreviewStartTime - tick_ms;
+                double scheduleWindowStart = playback.PreviewStartTime;
                 double longestHitTimeEstimate = playableBeatmap.GetLastObjectTime();
                 double longestStoryboardTimeEstimate = beatmap.Storyboard?.LatestEventTime ?? 0;
                 double scheduleWindowEnd = Math.Max(
                     Math.Max(playback.PreviewStartTime + trackLoopLength, longestHitTimeEstimate),
-                    longestStoryboardTimeEstimate) + tick_ms;
+                    longestStoryboardTimeEstimate);
 
                 clearSampleCaches();
                 bool cacheHit = restoreFromCache(beatmap);
@@ -290,8 +361,6 @@ namespace osu.Game.EzOsuGame.Audio
                     }
                 }
 
-                resetScheduledTriggers();
-
                 double longestEventTime = Math.Max(
                     previewHitSoundsEnabled ? sampleScheduler.LongestHitTime : 0,
                     previewStoryboardEnabled ? sampleScheduler.LongestStoryboardTime : 0);
@@ -312,11 +381,11 @@ namespace osu.Game.EzOsuGame.Audio
 
                 if (sampleScheduler.ScheduledHitSounds.Count == 0 && sampleScheduler.ScheduledStoryboardSamples.Count == 0)
                 {
-                    clearEnhancedElements();
-                    return;
+                    stopPreviewInternal();
+                    return false;
                 }
 
-                sampleScheduler.ResetIndices(playback.PreviewStartTime);
+                audioSession.SetTimeline(createAudioEvents(), resolvePreviewSample, configurePreviewSample);
 
                 bool preservePlayingMainAudio = preserveCurrentTrackPosition
                                                 && previewMainAudioAvailable
@@ -331,15 +400,23 @@ namespace osu.Game.EzOsuGame.Audio
                     currentTrack.Looping = true;
                 }
 
+                audioSession.Seek(playback.PreviewStartTime);
                 playback.IsPlaying = true;
-                updateDelegate = Scheduler.AddDelayed(updateSamples, tick_ms, true);
                 updateSamples();
+                return playback.IsPlaying;
             }
             catch (Exception ex)
             {
                 Logger.Log($"EzPreviewTrackManager: startEnhancedPreview error: {ex}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
-                clearEnhancedElements();
+                stopPreviewInternal(saveCache: false);
+                return false;
             }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            updateSamples();
         }
 
         private void prepareHitSounds(IBeatmap beatmap, double windowStart, double windowEnd)
@@ -348,8 +425,6 @@ namespace osu.Game.EzOsuGame.Audio
 
             foreach (var ho in beatmap.HitObjects)
                 schedule(ho);
-
-            sampleScheduler.ScheduledHitSounds.Sort((a, b) => a.Time.CompareTo(b.Time));
 
             void schedule(HitObject ho)
             {
@@ -363,7 +438,6 @@ namespace osu.Game.EzOsuGame.Audio
                         {
                             Time = ho.StartTime,
                             Samples = samples,
-                            HasTriggered = false
                         });
                     }
                 }
@@ -390,138 +464,86 @@ namespace osu.Game.EzOsuGame.Audio
                         {
                             Time = s.StartTime,
                             Sample = s,
-                            HasTriggered = false
                         });
                     }
                 }
             }
-
-            sampleScheduler.ScheduledStoryboardSamples.Sort((a, b) => a.Time.CompareTo(b.Time));
         }
 
-        private void clearPendingPreloadActions()
+        private List<PreviewAudioEvent> createAudioEvents()
         {
-            pendingPreloadActions.Clear();
-            sampleScheduler.PreloadQueuedKeys.Clear();
+            var events = new List<PreviewAudioEvent>();
+
+            if (previewHitSoundsEnabled)
+            {
+                foreach (ScheduledHitSound hitSound in sampleScheduler.ScheduledHitSounds)
+                    events.Add(new PreviewAudioEvent(hitSound.Time, hitSound.Samples, PreviewAudioVolume.Hitsound, 1));
+            }
+
+            bool storyboardUsesHitsoundVolume = previewStoryboardIsNoteAudio && !previewStoryboardCarriesMusic;
+
+            if (previewStoryboardEnabled)
+            {
+                foreach (ScheduledStoryboardSample storyboardSample in sampleScheduler.ScheduledStoryboardSamples)
+                {
+                    PreviewAudioVolume volume = storyboardUsesHitsoundVolume || storyboardSample.Sample.IsHitsound
+                        ? PreviewAudioVolume.Hitsound
+                        : previewStoryboardCarriesMusic ? PreviewAudioVolume.Music : PreviewAudioVolume.Unadjusted;
+
+                    float sampleVolume = (float)Math.Clamp(storyboardSample.Sample.Volume / 100.0, 0, 1);
+                    events.Add(new PreviewAudioEvent(storyboardSample.Time, storyboardSample.Sample, volume, sampleVolume));
+                }
+            }
+
+            return events;
+        }
+
+        private ISample? resolvePreviewSample(ISampleInfo sampleInfo) => sampleInfo switch
+        {
+            HitSampleInfo hitSample => resolveHitSample(hitSample),
+            StoryboardSampleInfo storyboardSample => resolveStoryboardSample(storyboardSample),
+            _ => currentBeatmap?.Skin.GetSample(sampleInfo),
+        };
+
+        private void configurePreviewSample(SampleChannel channel, PreviewAudioEvent audioEvent, ISampleInfo sampleInfo)
+        {
+            if (currentTrack != null)
+            {
+                channel.AddAdjustment(AdjustableProperty.Frequency, currentTrack.AggregateFrequency);
+                channel.AddAdjustment(AdjustableProperty.Tempo, currentTrack.AggregateTempo);
+            }
+
+            if (sampleInfo is HitSampleInfo hitSample)
+                channel.Volume.Value = (float)Math.Clamp(Math.Max(hitSample.Volume, DrawableHitObject.MINIMUM_SAMPLE_VOLUME) / 100.0, 0, 1);
+
+            switch (audioEvent.Volume)
+            {
+                case PreviewAudioVolume.Hitsound:
+                    channel.AddAdjustment(AdjustableProperty.Volume, hitsoundVolume);
+                    break;
+
+                case PreviewAudioVolume.Music:
+                    channel.AddAdjustment(AdjustableProperty.Volume, musicVolume);
+                    break;
+            }
         }
 
         private void clearSampleCaches()
         {
             sampleScheduler.HitSampleCache.Clear();
             sampleScheduler.StoryboardSampleCache.Clear();
-            clearPendingPreloadActions();
-        }
-
-        private void enqueueLookaheadPreload(double logicalTime)
-        {
-            double windowEnd = logicalTime + preload_lookahead_ms;
-            int generation = prepareGeneration;
-
-            if (previewHitSoundsEnabled)
-            {
-                int index = findNextValidIndex(
-                    sampleScheduler.ScheduledHitSounds,
-                    sampleScheduler.NextHitSoundIndex,
-                    logicalTime - tick_ms);
-
-                while (index < sampleScheduler.ScheduledHitSounds.Count)
-                {
-                    var hs = sampleScheduler.ScheduledHitSounds[index];
-
-                    if (hs.Time > windowEnd)
-                        break;
-
-                    foreach (var info in hs.Samples)
-                    {
-                        if (!isNoteSample(info))
-                            continue;
-
-                        string? key = getHitSampleCacheKey(info);
-
-                        if (string.IsNullOrEmpty(key))
-                            continue;
-
-                        if (sampleScheduler.HitSampleCache.ContainsKey(key) || !sampleScheduler.PreloadQueuedKeys.Add(key))
-                            continue;
-
-                        var captured = info;
-                        pendingPreloadActions.Enqueue(() =>
-                        {
-                            if (generation == prepareGeneration)
-                                resolveHitSample(captured);
-                        });
-                    }
-
-                    index++;
-                }
-            }
-
-            if (previewStoryboardEnabled)
-            {
-                int index = findNextValidIndex(
-                    sampleScheduler.ScheduledStoryboardSamples,
-                    sampleScheduler.NextStoryboardSampleIndex,
-                    logicalTime - tick_ms);
-
-                while (index < sampleScheduler.ScheduledStoryboardSamples.Count)
-                {
-                    var sb = sampleScheduler.ScheduledStoryboardSamples[index];
-
-                    if (sb.Time > windowEnd)
-                        break;
-
-                    string key = sb.Sample.Path.Replace('\\', '/');
-
-                    if (sampleScheduler.StoryboardSampleCache.ContainsKey(key) || !sampleScheduler.PreloadQueuedKeys.Add(key))
-                    {
-                        index++;
-                        continue;
-                    }
-
-                    var captured = sb.Sample;
-                    pendingPreloadActions.Enqueue(() =>
-                    {
-                        if (generation == prepareGeneration)
-                            resolveStoryboardSample(captured);
-                    });
-
-                    index++;
-                }
-            }
-        }
-
-        private void processPreloadQueue()
-        {
-            if (pendingPreloadActions.Count == 0)
-                return;
-
-            try
-            {
-                int count = 0;
-
-                while (count < 3 && pendingPreloadActions.Count > 0)
-                {
-                    pendingPreloadActions.Dequeue().Invoke();
-                    count++;
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"EzPreviewTrackManager: Preload error {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
-                clearPendingPreloadActions();
-            }
         }
 
         private void updateSamples()
         {
-            if (!playback.IsPlaying || currentTrack == null)
+            if (!playback.IsPlaying || playback.ManuallyPaused)
                 return;
 
-            double physicalTime = currentTrack.CurrentTime;
+            double physicalTime = currentTrack?.CurrentTime ?? playback.LogicalClockTime;
 
-            if (!currentTrack.IsRunning)
+            if (currentTrack?.IsRunning != true)
             {
-                if (currentTrack.IsDisposed)
+                if (currentTrack?.IsDisposed == true)
                 {
                     StopPreview();
                     return;
@@ -529,23 +551,26 @@ namespace osu.Game.EzOsuGame.Audio
 
                 if (!playback.TrackPausedExternally)
                 {
-                    stopActiveChannels();
+                    audioSession.PauseSamples();
                     playback.TrackPausedExternally = true;
                 }
 
                 if (!previewMainAudioAvailable || playback.ShortBgmOneShotMode)
                 {
+                    audioSession.ResumeSamples();
                     advanceLogicalClock();
                     schedulePreviewEventsAt(playback.LogicalClockTime);
                     playback.LastTrackTime = physicalTime;
                     return;
                 }
 
+                playback.LastLogicalClockTime = Time.Current;
                 playback.LastTrackTime = physicalTime;
                 return;
             }
 
             playback.TrackPausedExternally = false;
+            audioSession.ResumeSamples();
 
             advanceLogicalClock();
 
@@ -566,8 +591,7 @@ namespace osu.Game.EzOsuGame.Audio
                     }
                 }
 
-                double trackTime = playback.PreviewStartTime + playback.TrackLoopCount * playback.TrackLoopLength
-                                                             + Math.Max(0, physicalTime - playback.PreviewStartTime);
+                double trackTime = physicalTime + playback.TrackTimeOffset + playback.TrackLoopCount * playback.TrackLoopLength;
 
                 logicalTime = Math.Max(trackTime, playback.LogicalClockTime);
             }
@@ -580,6 +604,25 @@ namespace osu.Game.EzOsuGame.Audio
             playback.LastTrackTime = physicalTime;
         }
 
+        private double getLogicalPlaybackTime()
+        {
+            if (!playback.IsPlaying)
+                return 0;
+
+            if (playback.ManuallyPaused)
+                return playback.LogicalClockTime;
+
+            double logicalTime = playback.LogicalClockTime;
+
+            if (previewMainAudioAvailable && currentTrack != null)
+            {
+                double trackTime = currentTrack.CurrentTime + playback.TrackTimeOffset + playback.TrackLoopCount * playback.TrackLoopLength;
+                logicalTime = Math.Max(logicalTime, trackTime);
+            }
+
+            return logicalTime;
+        }
+
         private void advanceLogicalClock()
         {
             double schedulerTime = Time.Current;
@@ -590,170 +633,39 @@ namespace osu.Game.EzOsuGame.Audio
 
         private void schedulePreviewEventsAt(double logicalTime)
         {
-            if (logicalTime > playback.PreviewEndTime + tick_ms)
+            if (logicalTime > playback.PreviewEndTime)
             {
-                restartPreviewCycle();
+                audioSession.AdvanceTo(playback.PreviewEndTime);
+                extendPreviewEndTimeForSamples();
+
+                if (logicalTime > playback.PreviewEndTime)
+                    restartPreviewCycle();
+                else
+                    audioSession.AdvanceTo(logicalTime);
+
                 return;
             }
 
-            enqueueLookaheadPreload(logicalTime);
-            processPreloadQueue();
-
-            if (previewHitSoundsEnabled)
-                processScheduledEvents(sampleScheduler.ScheduledHitSounds, ref sampleScheduler.NextHitSoundIndex, logicalTime, triggerHitSoundAction);
-
-            if (previewStoryboardEnabled)
-                processScheduledEvents(sampleScheduler.ScheduledStoryboardSamples, ref sampleScheduler.NextStoryboardSampleIndex, logicalTime, triggerStoryboardSampleAction);
-
-            cleanupInactiveChannels();
+            audioSession.AdvanceTo(logicalTime);
+            extendPreviewEndTimeForSamples();
         }
 
-        private void processScheduledEvents<T>(List<T> list, ref int nextIndex, double logicalTime, Action<T> trigger)
-            where T : struct, ITimedScheduleEntry
+        private void extendPreviewEndTimeForSamples()
         {
-            nextIndex = findNextValidIndex(list, nextIndex, logicalTime - tick_ms);
-
-            while (nextIndex < list.Count)
-            {
-                var entry = list[nextIndex];
-
-                if (entry.HasTriggered)
-                {
-                    nextIndex++;
-                    continue;
-                }
-
-                if (entry.Time > logicalTime + tick_ms)
-                    break;
-
-                if (Math.Abs(entry.Time - logicalTime) <= tick_ms)
-                {
-                    trigger(entry);
-                    entry.HasTriggered = true;
-                    list[nextIndex] = entry;
-                    nextIndex++;
-                }
-                else if (entry.Time < logicalTime - tick_ms)
-                {
-                    entry.HasTriggered = true;
-                    list[nextIndex] = entry;
-                    nextIndex++;
-                }
-                else
-                {
-                    break;
-                }
-            }
-        }
-
-        private void cleanupInactiveChannels()
-        {
-            for (int i = sampleScheduler.ActiveChannels.Count - 1; i >= 0; i--)
-            {
-                var channel = sampleScheduler.ActiveChannels[i];
-
-                if (channel.Playing)
-                    continue;
-
-                if (sampleScheduler.ActiveChannelStartTimes.TryGetValue(channel, out double startedAt)
-                    && Time.Current - startedAt < tick_ms + 2)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    if (!channel.IsDisposed && !channel.ManualFree)
-                        channel.Dispose();
-                }
-                catch
-                {
-                    // Ignore disposal errors.
-                }
-
-                sampleScheduler.ActiveChannels.RemoveAt(i);
-                sampleScheduler.ActiveChannelStartTimes.Remove(channel);
-            }
-        }
-
-        private void stopActiveChannels()
-        {
-            foreach (var channel in sampleScheduler.ActiveChannels)
-            {
-                channel.Stop();
-
-                if (!channel.IsDisposed && !channel.ManualFree)
-                    channel.Dispose();
-            }
-
-            sampleScheduler.ActiveChannels.Clear();
-            sampleScheduler.ActiveChannelStartTimes.Clear();
-        }
-
-        private void resetScheduledTriggers(bool stopChannels = false)
-        {
-            if (stopChannels)
-                stopActiveChannels();
-
-            for (int i = 0; i < sampleScheduler.ScheduledHitSounds.Count; i++)
-            {
-                var scheduled = sampleScheduler.ScheduledHitSounds[i];
-                scheduled.HasTriggered = false;
-                sampleScheduler.ScheduledHitSounds[i] = scheduled;
-            }
-
-            for (int i = 0; i < sampleScheduler.ScheduledStoryboardSamples.Count; i++)
-            {
-                var scheduled = sampleScheduler.ScheduledStoryboardSamples[i];
-                scheduled.HasTriggered = false;
-                sampleScheduler.ScheduledStoryboardSamples[i] = scheduled;
-            }
+            playback.PreviewEndTime = Math.Max(playback.PreviewEndTime, audioSession.LatestSampleEndTime);
         }
 
         private void restartPreviewCycle()
         {
-            if (currentTrack == null)
-                return;
-
-            resetScheduledTriggers(stopChannels: true);
-            sampleScheduler.ResetIndices(playback.PreviewStartTime);
+            audioSession.Seek(playback.PreviewStartTime);
             playback.ResetPlaybackProgress();
             playback.ResetLogicalClock(playback.PreviewStartTime, Time.Current);
 
-            currentTrack.Volume.Value = 1f;
-            currentTrack.Looping = true;
-            currentTrack.Seek(playback.PreviewStartTime);
-        }
-
-        private void triggerHitSound(ScheduledHitSound scheduled)
-        {
-            if (scheduled.Samples.Length == 0)
-                return;
-
-            try
+            if (currentTrack != null)
             {
-                foreach (var info in scheduled.Samples)
-                {
-                    var sample = resolveHitSample(info);
-
-                    if (sample == null)
-                        continue;
-
-                    var channel = sample.GetChannel();
-
-                    double vol = Math.Clamp(Math.Max(info.Volume, DrawableHitObject.MINIMUM_SAMPLE_VOLUME) / 100.0, 0, 1);
-                    channel.Volume.Value = (float)vol;
-                    channel.AddAdjustment(AdjustableProperty.Volume, hitsoundVolume);
-
-                    channel.Play();
-                    sampleScheduler.ActiveChannels.Add(channel);
-                    sampleScheduler.ActiveChannelStartTimes[channel] = Time.Current;
-                    break;
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"EzPreviewTrackManager: triggerHitSound error: {ex}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
+                currentTrack.Volume.Value = 1f;
+                currentTrack.Looping = true;
+                currentTrack.Seek(playback.PreviewStartTime);
             }
         }
 
@@ -809,46 +721,16 @@ namespace osu.Game.EzOsuGame.Audio
             return sample;
         }
 
-        private void triggerStoryboardSample(ScheduledStoryboardSample scheduled) => triggerStoryboardSample(scheduled.Sample);
-
-        private void triggerStoryboardSample(StoryboardSampleInfo sampleInfo)
-        {
-            try
-            {
-                var sample = resolveStoryboardSample(sampleInfo);
-
-                if (sample == null)
-                    return;
-
-                var channel = sample.GetChannel();
-
-                channel.Volume.Value = (float)Math.Clamp(sampleInfo.Volume / 100.0, 0, 1);
-
-                bool noteAudio = previewStoryboardIsNoteAudio && !previewStoryboardCarriesMusic;
-
-                if (noteAudio || sampleInfo.IsHitsound)
-                    channel.AddAdjustment(AdjustableProperty.Volume, hitsoundVolume);
-                else if (previewStoryboardCarriesMusic)
-                    channel.AddAdjustment(AdjustableProperty.Volume, musicVolume);
-
-                channel.Play();
-                sampleScheduler.ActiveChannels.Add(channel);
-                sampleScheduler.ActiveChannelStartTimes[channel] = Time.Current;
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"EzPreviewTrackManager: triggerStoryboardSample error: {ex}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Debug);
-            }
-        }
-
         private ISample? resolveStoryboardSample(StoryboardSampleInfo info)
         {
             string normalizedPath = info.Path.Replace('\\', '/');
+            bool resolvesThroughHitsoundStore = info.IsHitsound || previewStoryboardCarriesMusic || previewStoryboardIsNoteAudio;
+            string cacheKey = $"{normalizedPath}|{resolvesThroughHitsoundStore}";
 
-            if (sampleScheduler.StoryboardSampleCache.TryGetValue(normalizedPath, out var cached))
+            if (sampleScheduler.StoryboardSampleCache.TryGetValue(cacheKey, out var cached))
             {
                 if (cached is AudioComponent { IsDisposed: true })
-                    sampleScheduler.StoryboardSampleCache.Remove(normalizedPath);
+                    sampleScheduler.StoryboardSampleCache.Remove(cacheKey);
                 else
                     return cached;
             }
@@ -857,31 +739,15 @@ namespace osu.Game.EzOsuGame.Audio
                 ? info
                 : new HitsoundClassifiedStoryboardSampleInfo(info);
             ISample? sample = currentBeatmap?.Skin.GetSample(sampleInfo);
-            sampleScheduler.StoryboardSampleCache[normalizedPath] = sample;
+            sampleScheduler.StoryboardSampleCache[cacheKey] = sample;
             return sample;
-        }
-
-        private sealed class HitsoundClassifiedStoryboardSampleInfo : StoryboardSampleInfo
-        {
-            private readonly StoryboardSampleInfo inner;
-
-            public HitsoundClassifiedStoryboardSampleInfo(StoryboardSampleInfo inner)
-                : base(inner.Source, inner.Path, inner.StartTime, inner.Volume)
-            {
-                this.inner = inner;
-            }
-
-            public override bool IsHitsound => true;
-
-            public override int Volume => inner.Volume;
-
-            public override IEnumerable<string> LookupNames => inner.LookupNames;
         }
 
         private void clearEnhancedElements()
         {
-            stopActiveChannels();
+            audioSession.Stop();
             sampleScheduler.Reset();
+            playback.IsPlaying = false;
             playback.ShortBgmOneShotMode = false;
             playback.ShortBgmMutedAfterFirstLoop = false;
         }
@@ -905,6 +771,8 @@ namespace osu.Game.EzOsuGame.Audio
             cache.ScheduledHitSounds = sampleScheduler.ScheduledHitSounds.ToArray();
             cache.ScheduledStoryboardSamples = sampleScheduler.ScheduledStoryboardSamples.ToArray();
             cache.PreviewStartTime = playback.PreviewStartTime;
+            cache.HitSoundsEnabled = previewHitSoundsEnabled;
+            cache.StoryboardEnabled = previewStoryboardEnabled;
             cache.LongestHitTime = sampleScheduler.LongestHitTime;
             cache.LongestStoryboardTime = sampleScheduler.LongestStoryboardTime;
 
@@ -930,7 +798,10 @@ namespace osu.Game.EzOsuGame.Audio
             if (string.IsNullOrEmpty(beatmapCacheKey))
                 return false;
 
-            if (!sampleCache.TryGetValue(beatmapCacheKey, out var cache) || cache.PreviewStartTime != playback.PreviewStartTime)
+            if (!sampleCache.TryGetValue(beatmapCacheKey, out var cache)
+                || cache.PreviewStartTime != playback.PreviewStartTime
+                || cache.HitSoundsEnabled != previewHitSoundsEnabled
+                || cache.StoryboardEnabled != previewStoryboardEnabled)
                 return false;
 
             sampleScheduler.ScheduledHitSounds.Clear();
@@ -962,59 +833,16 @@ namespace osu.Game.EzOsuGame.Audio
             return beatmapInfo.GetDisplayTitle();
         }
 
-        private interface ITimedScheduleEntry
-        {
-            double Time { get; }
-            bool HasTriggered { get; set; }
-        }
-
-        private struct ScheduledHitSound : ITimedScheduleEntry
+        private struct ScheduledHitSound
         {
             public double Time;
             public HitSampleInfo[] Samples;
-            public bool HasTriggered;
-
-            double ITimedScheduleEntry.Time => Time;
-
-            bool ITimedScheduleEntry.HasTriggered
-            {
-                get => HasTriggered;
-                set => HasTriggered = value;
-            }
         }
 
-        private struct ScheduledStoryboardSample : ITimedScheduleEntry
+        private struct ScheduledStoryboardSample
         {
             public double Time;
             public StoryboardSampleInfo Sample;
-            public bool HasTriggered;
-
-            double ITimedScheduleEntry.Time => Time;
-
-            bool ITimedScheduleEntry.HasTriggered
-            {
-                get => HasTriggered;
-                set => HasTriggered = value;
-            }
-        }
-
-        private static int findNextValidIndex<T>(List<T> list, int startIndex, double minTime)
-            where T : ITimedScheduleEntry
-        {
-            int low = startIndex, high = list.Count - 1;
-
-            while (low <= high)
-            {
-                int mid = (low + high) / 2;
-                double time = list[mid].Time;
-
-                if (time < minTime)
-                    low = mid + 1;
-                else
-                    high = mid - 1;
-            }
-
-            return low;
         }
 
         private sealed class PlaybackState
@@ -1029,21 +857,25 @@ namespace osu.Game.EzOsuGame.Audio
 
             public double TrackLoopLength;
             public int TrackLoopCount;
+            public double TrackTimeOffset;
 
             public double LogicalClockTime;
             public double LastLogicalClockTime;
 
             public bool ShortBgmOneShotMode;
             public bool ShortBgmMutedAfterFirstLoop;
+            public bool ManuallyPaused;
 
             public void ResetPlaybackProgress()
             {
                 LastTrackTime = 0;
                 TrackLoopCount = 0;
+                TrackTimeOffset = 0;
                 LogicalClockTime = 0;
                 LastLogicalClockTime = 0;
                 ShortBgmMutedAfterFirstLoop = false;
                 TrackPausedExternally = false;
+                ManuallyPaused = false;
             }
 
             public void ResetLogicalClock(double previewStartTime, double schedulerTime)
@@ -1059,34 +891,18 @@ namespace osu.Game.EzOsuGame.Audio
             public readonly List<ScheduledStoryboardSample> ScheduledStoryboardSamples = new List<ScheduledStoryboardSample>();
             public readonly Dictionary<string, ISample?> HitSampleCache = new Dictionary<string, ISample?>();
             public readonly Dictionary<string, ISample?> StoryboardSampleCache = new Dictionary<string, ISample?>();
-            public readonly HashSet<string> PreloadQueuedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            public readonly List<SampleChannel> ActiveChannels = new List<SampleChannel>();
-            public readonly Dictionary<SampleChannel, double> ActiveChannelStartTimes = new Dictionary<SampleChannel, double>();
-
-            public int NextHitSoundIndex;
-            public int NextStoryboardSampleIndex;
 
             public double LongestHitTime;
             public double LongestStoryboardTime;
 
-            public void ResetIndices(double startTime)
-            {
-                NextHitSoundIndex = findNextValidIndex(ScheduledHitSounds, 0, startTime);
-                NextStoryboardSampleIndex = findNextValidIndex(ScheduledStoryboardSamples, 0, startTime);
-            }
-
             public void Reset()
             {
-                ActiveChannels.Clear();
-                ActiveChannelStartTimes.Clear();
                 ScheduledHitSounds.Clear();
                 ScheduledStoryboardSamples.Clear();
                 HitSampleCache.Clear();
                 StoryboardSampleCache.Clear();
-                PreloadQueuedKeys.Clear();
                 LongestHitTime = 0;
                 LongestStoryboardTime = 0;
-                ResetIndices(0);
             }
         }
 
@@ -1095,6 +911,8 @@ namespace osu.Game.EzOsuGame.Audio
             public ScheduledHitSound[] ScheduledHitSounds { get; set; } = Array.Empty<ScheduledHitSound>();
             public ScheduledStoryboardSample[] ScheduledStoryboardSamples { get; set; } = Array.Empty<ScheduledStoryboardSample>();
             public double PreviewStartTime { get; set; }
+            public bool HitSoundsEnabled { get; set; }
+            public bool StoryboardEnabled { get; set; }
             public double LongestHitTime { get; set; }
             public double LongestStoryboardTime { get; set; }
         }
@@ -1125,7 +943,7 @@ namespace osu.Game.EzOsuGame.Audio
         }
 
         private bool shouldTreatMainAudioAsOneShot(IWorkingBeatmap beatmap, double mainAudioLengthMs, IBeatmap playableBeatmap)
-            => mainAudioLengthMs > 0 && mainAudioLengthMs + tick_ms < getEffectivePreviewEndTime(beatmap, playableBeatmap);
+            => mainAudioLengthMs > 0 && mainAudioLengthMs < getEffectivePreviewEndTime(beatmap, playableBeatmap);
 
         private double getVirtualTimelineLength(IWorkingBeatmap beatmap)
         {
