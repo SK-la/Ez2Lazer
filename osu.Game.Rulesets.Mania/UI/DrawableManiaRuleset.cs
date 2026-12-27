@@ -43,6 +43,7 @@ using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
+using osu.Game.Utils;
 using osuTK.Input;
 
 #if DEBUG
@@ -103,6 +104,9 @@ namespace osu.Game.Rulesets.Mania.UI
         private ScoreProcessor? scoreProcessor { get; set; }
 
         [Resolved(canBeNull: true)]
+        private HealthProcessor? healthProcessor { get; set; }
+
+        [Resolved(canBeNull: true)]
         private GameplayState? gameplayState { get; set; }
 
         [Resolved(canBeNull: true)]
@@ -139,6 +143,14 @@ namespace osu.Game.Rulesets.Mania.UI
         /// 本局冻结的判定上下文；热路径读取此实例，禁止再解析全局配置。
         /// </summary>
         public ManiaJudgementRound? JudgementRound { get; private set; }
+
+        internal void ApplyBmsEmptyPoor(double time, double timeOffset = 0)
+        {
+            if (JudgementRound?.EmptyPoorEnabled != true)
+                return;
+
+            BmsEmptyPoorResult.Apply(scoreProcessor, healthProcessor, time, timeOffset, ModUtils.CalculateRateWithMods(Mods));
+        }
 
         /// <summary>
         /// stable classic 长条持有期连击增量的落点；仅局内且档位为 stable classic 时非空。
@@ -377,6 +389,10 @@ namespace osu.Game.Rulesets.Mania.UI
             JudgementRound = ManiaJudgementRound.Create(
                 ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: Ruleset.RulesetInfo),
                 Beatmap);
+
+            if (JudgementRound.IsBmsBeatmap)
+                healthProcessor?.ApplyHealthMode(JudgementRound.Environment.HealthMode);
+
             // 本局实例的 JudgeMode 绑定。仿真一律在 ManiaSimulationBeatmapProvider 产出的独立副本上绑定
             // （见 ManiaReplaySessionService），所以这里不再需要「本局实例」登记。
             ManiaBeatmapBinding.BindForLive(Beatmap, JudgementRound.Environment);

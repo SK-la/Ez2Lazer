@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -17,8 +18,8 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// <remarks>
     /// <para>
     /// End-user behaviour matches <see cref="osu.Game.Rulesets.Mods.ModNoFail"/> for failure:
-    /// <see cref="HealthProcessor.Health"/> follows the selected LR2 Easy/Normal gauge and has a
-    /// 2% minimum. The HUD reflects the gauge, but the run is never aborted for an empty-gauge
+    /// <see cref="HealthProcessor.Health"/> follows the selected BMS gauge. Easy and Normal have
+    /// a 2% minimum, while Hard can reach zero. The run is never aborted for an empty-gauge
     /// condition. Play continues to the end of the chart and the score is settled normally.
     /// </para>
     /// <para>
@@ -38,14 +39,38 @@ namespace osu.Game.Rulesets.BMS.Scoring
         private double total = 100;
         private int totalNotes;
 
-        public BmsGaugeType GaugeType { get; }
+        private readonly bool gaugeTypeExplicitlySelected;
 
-        public bool IsCleared => BmsGaugeRules.IsCleared(Health.Value);
+        public BmsGaugeType GaugeType { get; private set; }
 
-        public BMSNoFailHealthProcessor(double drainStartTime, BmsGaugeType gaugeType = BmsGaugeType.Normal)
+        public bool IsCleared => BmsGaugeRules.IsCleared(GaugeType, Health.Value);
+
+        public BMSNoFailHealthProcessor(double drainStartTime, BmsGaugeType? gaugeType = null)
         {
             _ = drainStartTime;
+            gaugeTypeExplicitlySelected = gaugeType.HasValue;
+            GaugeType = gaugeType ?? BmsGaugeType.Normal;
+        }
+
+        public override void ApplyEzGameplayEnvironment()
+            => ApplyHealthMode(GlobalConfigStore.EzConfig.Get<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode));
+
+        public override void ApplyHealthMode(EzEnumHealthMode healthMode)
+        {
+            if (gaugeTypeExplicitlySelected)
+                return;
+
+            BmsGaugeType gaugeType = healthMode switch
+            {
+                EzEnumHealthMode.LR2_HD => BmsGaugeType.Hard,
+                _ => BmsGaugeType.Normal,
+            };
+
+            if (GaugeType == gaugeType)
+                return;
+
             GaugeType = gaugeType;
+            Health.Value = BmsGaugeRules.GetInitialHealth(GaugeType);
         }
 
         public override void ApplyBeatmap(IBeatmap beatmap)
@@ -79,7 +104,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         protected override void Reset(bool storeResults)
         {
             base.Reset(storeResults);
-            Health.Value = BmsGaugeRules.INITIAL_HEALTH;
+            Health.Value = BmsGaugeRules.GetInitialHealth(GaugeType);
         }
     }
 }

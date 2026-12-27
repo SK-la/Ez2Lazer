@@ -249,17 +249,27 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// </summary>
         public static double GetHealthIncrease(BmsGaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes)
         {
-            Lr2GaugeType lr2Gauge = gauge switch
+            return GetHealthIncrease(toLr2Gauge(gauge), result, currentHealth, total, totalNotes);
+        }
+
+        public static double GetInitialHealth(BmsGaugeType gauge)
+            => GetInitialHealth(toLr2Gauge(gauge));
+
+        public static double GetMinimumHealth(BmsGaugeType gauge)
+            => GetMinimumHealth(toLr2Gauge(gauge));
+
+        public static bool IsCleared(BmsGaugeType gauge, double health)
+            => IsCleared(toLr2Gauge(gauge), health, failed: false);
+
+        public static bool IsCleared(double health) => health > 0 && health >= CLEAR_BORDER;
+
+        private static Lr2GaugeType toLr2Gauge(BmsGaugeType gauge)
+            => gauge switch
             {
                 BmsGaugeType.Easy => Lr2GaugeType.Easy,
                 BmsGaugeType.Hard or BmsGaugeType.PHard => Lr2GaugeType.Hard,
                 BmsGaugeType.ExHard or BmsGaugeType.PExHard => Lr2GaugeType.ExHard,
                 _ => Lr2GaugeType.Normal,
             };
-
-            return GetHealthIncrease(lr2Gauge, result, currentHealth, total, totalNotes);
-        }
-
-        public static bool IsCleared(double health) => health > 0 && health >= CLEAR_BORDER;
     }
 }

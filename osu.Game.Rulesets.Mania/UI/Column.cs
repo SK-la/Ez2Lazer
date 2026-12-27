@@ -276,8 +276,7 @@ namespace osu.Game.Rulesets.Mania.UI
             visualAlpha = alpha;
             HitObjectArea.Alpha = alpha;
 
-            if (keyArea != null)
-                keyArea.Alpha = alpha;
+            keyArea?.Alpha = alpha;
 
             BackgroundContainer.Alpha = alpha;
             TopLevelContainer.Alpha = alpha;
@@ -650,7 +649,12 @@ namespace osu.Game.Rulesets.Mania.UI
                 var entry = LaneController.SelectPressEntry(time, precedence);
 
                 if (entry != null)
-                    applyRoutedPress(entry.RoutedObject, time, e);
+                {
+                    if (!applyRoutedPress(entry.RoutedObject, time, e) && drawableRuleset.JudgementRound is { EmptyPoorEnabled: true })
+                        drawableRuleset.ApplyBmsEmptyPoor(time);
+                }
+                else if (drawableRuleset.JudgementRound is { EmptyPoorEnabled: true })
+                    drawableRuleset.ApplyBmsEmptyPoor(time);
             }
 
             return false;

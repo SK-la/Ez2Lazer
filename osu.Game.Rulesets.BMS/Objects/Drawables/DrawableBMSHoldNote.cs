@@ -28,10 +28,16 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         private Drawable noteHead = null!;
         private Drawable noteTail = null!;
 
-        private bool isHolding;
-        private DrawableBMSHoldNoteHead? head;
         private DrawableBMSHoldNoteBody? body;
         private DrawableBMSHoldNoteTail? tail;
+
+        internal bool IsHolding { get; private set; }
+
+        internal bool HeadWasHit => Head?.IsHit == true;
+
+        internal DrawableBMSHoldNoteHead? Head { get; private set; }
+
+        internal bool HoldBroken => false;
 
         public DrawableBMSHoldNote()
             : this(null!)
@@ -136,7 +142,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
             switch (hitObject)
             {
                 case DrawableBMSHoldNoteHead nestedHead:
-                    head = nestedHead;
+                    Head = nestedHead;
                     break;
 
                 case DrawableBMSHoldNoteBody nestedBody:
@@ -152,7 +158,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         protected override void ClearNestedHitObjects()
         {
             base.ClearNestedHitObjects();
-            head = null;
+            Head = null;
             body = null;
             tail = null;
         }
@@ -164,19 +170,24 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
             if (e.Action == stageLayout.ActionFor(HitObject))
             {
+                var column = this.FindClosestParent<UI.BMSColumn>();
+
+                if (column?.TryRoutePostBadKPoor(e) == true)
+                    return true;
+
                 if (CheckHittable?.Invoke(this, Time.Current) == false)
                     return false;
 
-                if (head == null || tail == null)
+                if (Head == null || tail == null)
                     return false;
 
                 // Do not begin holds deep into the tail miss-lenience window.
                 if (Time.Current > tail.HitObject.StartTime && !tail.HitObject.HitWindows.CanBeHit(Time.Current - tail.HitObject.StartTime))
                     return false;
 
-                bool consumed = head.TriggerUpdate(true);
-                isHolding = head.IsHit;
-                return consumed;
+                bool consumed = Head.TriggerUpdate(true);
+                IsHolding = Head.IsHit;
+                return consumed || column?.ConsumeTransientPoor() == true;
             }
 
             return false;
@@ -189,18 +200,18 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
             if (e.Action == stageLayout.ActionFor(HitObject))
             {
-                if (!isHolding || tail == null)
+                if (!IsHolding || tail == null)
                     return;
 
-                tail.TriggerUpdate(false);
-                isHolding = false;
+                tail.TriggerRelease(IsHolding);
+                IsHolding = false;
             }
         }
 
         public override void MissForcefully()
         {
-            isHolding = false;
-            head?.MissForcefully();
+            IsHolding = false;
+            Head?.MissForcefully();
             body?.MissForcefully();
             tail?.MissForcefully();
             base.MissForcefully();
@@ -235,6 +246,9 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
     public partial class DrawableBMSHoldNoteTail : DrawableBMSNote
     {
+        private bool pendingRelease;
+        private bool wasHoldingOnRelease;
+
         public DrawableBMSHoldNoteTail(BMSHoldNoteTail hitObject)
             : base(hitObject)
         {
@@ -242,6 +256,22 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
 
         public bool TriggerUpdate(bool userTriggered) => UpdateResult(userTriggered);
+
+        public bool TriggerRelease(bool wasHolding)
+        {
+            pendingRelease = true;
+            wasHoldingOnRelease = wasHolding;
+            return UpdateResult(false);
+        }
+
+        internal bool TryConsumeRelease(out bool wasHolding)
+        {
+            bool release = pendingRelease;
+            wasHolding = wasHoldingOnRelease;
+            pendingRelease = false;
+            wasHoldingOnRelease = false;
+            return release;
+        }
     }
 
     public partial class DrawableBMSHoldNoteBody : DrawableBMSHitObject<BMSHoldNoteBody>

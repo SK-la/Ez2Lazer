@@ -92,11 +92,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             ManiaReplayTimelineRecorder? timelineRecorder,
             CancellationToken cancellationToken)
         {
-            bool poorEnabled = HealthModeHelper.ComputeKPoorEnabled(environment.HealthMode, environment.BmsPoorHitResultEnable);
-
             bool pillModeEnabled = environment.HealthMode.ToString().Contains("O2Jam");
             var bms = noteStrategy as BmsJudgeModeJudgement;
             var judgementRound = createJudgementRound(environment, beatmap);
+            bool poorEnabled = judgementRound.PoorEnabled;
 
             var hitWindowHelper = new JudgeModeHelper(environment.JudgeMode)
             {
@@ -310,8 +309,14 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                     }
 
                     var perColumnDict = input.IsPress ? pressColumns : releaseColumns;
+
                     if (!perColumnDict.TryGetValue(input.Column, out var laneStates))
+                    {
+                        if (input.IsPress && judgementRound.EmptyPoorEnabled)
+                            applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
+
                         return;
+                    }
 
                     // 局内只在按下时刷新 press-time BPM（Column.OnPressed）；松手沿用按下那一刻的值，
                     // 尾判取的是同一份 BPM。
@@ -322,23 +327,27 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
                     var candidates = collectCandidatesForInput(laneStates, beatmap, input.Time, hitWindowHelper, environment.JudgeMode).ToList();
 
+                    bool routedPostBadPoor = false;
+
                     if (input.IsPress && bms != null && poorEnabled)
                     {
-                        bms.TryRoutePostBadKPoor(
+                        routedPostBadPoor = bms.TryRoutePostBadKPoor(
                             laneStates,
                             candidates,
                             input.Time,
                             environment.OffsetPlusMania,
                             hitWindowHelper,
-                            (target, result) => ApplyTransientResult(
-                                scoreProcessor,
-                                target,
-                                result,
-                                ComputeStoredTimeOffset(input.Time, target),
-                                input.Time,
-                                gameplayRate,
-                                timelineRecorder));
+                            (target, result, timeOffset) =>
+                            {
+                                if (judgementRound.IsBmsBeatmap && result == HitResult.Poor)
+                                    applyBmsEmptyPoor(scoreProcessor, input.Time, timeOffset, gameplayRate, timelineRecorder);
+                                else
+                                    ApplyTransientResult(scoreProcessor, target, result, timeOffset, input.Time, gameplayRate, timelineRecorder);
+                            });
                     }
+
+                    if (routedPostBadPoor)
+                        return;
 
                     LaneTargetState? activeTail = null;
                     HeadNote? releasingHoldHead = null;
@@ -370,6 +379,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                         // [parity] 松手落在候选窗口外也可能断连（局内断连不受窗口限制）。
                         if (!input.IsPress)
                             tryApplyEarlyHoldBreakBody(releasingHoldHead, input.Time, environment, holdStrategy, holdByHead, releaseColumns, scoreProcessor, gameplayRate, timelineRecorder);
+                        else if (judgementRound.EmptyPoorEnabled && !routedPostBadPoor)
+                            applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
 
                         return;
                     }
@@ -385,7 +396,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                             tryApplyEarlyHoldBreakBody(releasingHoldHead, input.Time, environment, holdStrategy, holdByHead, releaseColumns, scoreProcessor, gameplayRate, timelineRecorder);
                         }
                         else
+                        {
                             tryApplyEz2AcHoldRepress(input.Column, holdByHead, headWasHit, headByTail, releaseColumns, ez2AcHoldStates, environment);
+                            if (judgementRound.EmptyPoorEnabled && !routedPostBadPoor)
+                                applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
+                        }
 
                         return;
                     }
@@ -496,18 +511,31 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                         var sessionOutcome = bms.EvaluateSessionPress(bmsWindows, timeOffsetForJudgement, selected.BmsRoute, poorEnabled);
 
                         if (sessionOutcome.Kind == BmsJudgeModeJudgement.SessionPressKind.None)
+                        {
+                            if (input.IsPress && judgementRound.EmptyPoorEnabled)
+                                applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
+
                             return;
+                        }
 
                         if (sessionOutcome.Kind == BmsJudgeModeJudgement.SessionPressKind.DispatchExtra)
                         {
-                            ApplyTransientResult(
-                                scoreProcessor,
-                                target,
-                                BmsJudgeModeJudgement.MapTo(sessionOutcome.Judge),
-                                ComputeStoredTimeOffset(input.Time, target),
-                                input.Time,
-                                gameplayRate,
-                                timelineRecorder);
+                            HitResult extraResult = BmsJudgeModeJudgement.MapTo(sessionOutcome.Judge);
+
+                            if (judgementRound.IsBmsBeatmap && extraResult == HitResult.Poor)
+                                applyBmsEmptyPoor(scoreProcessor, input.Time, ComputeStoredTimeOffset(input.Time, target), gameplayRate, timelineRecorder);
+                            else
+                            {
+                                ApplyTransientResult(
+                                    scoreProcessor,
+                                    target,
+                                    extraResult,
+                                    ComputeStoredTimeOffset(input.Time, target),
+                                    input.Time,
+                                    gameplayRate,
+                                    timelineRecorder);
+                            }
+
                             return;
                         }
 
@@ -1672,6 +1700,24 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             JudgementResultTimingHelper.ApplyTiming(judgementResult, timeOffset, gameplayRate);
 
             scoreProcessor.ApplyResult(judgementResult);
+            timelineRecorder?.Record(scoreProcessor, eventTime, gameplayRate);
+        }
+
+        private static void applyBmsEmptyPoor(
+            ScoreProcessor scoreProcessor,
+            double eventTime,
+            double gameplayRate,
+            ManiaReplayTimelineRecorder? timelineRecorder)
+            => applyBmsEmptyPoor(scoreProcessor, eventTime, 0, gameplayRate, timelineRecorder);
+
+        private static void applyBmsEmptyPoor(
+            ScoreProcessor scoreProcessor,
+            double eventTime,
+            double timeOffset,
+            double gameplayRate,
+            ManiaReplayTimelineRecorder? timelineRecorder)
+        {
+            BmsEmptyPoorResult.Apply(scoreProcessor, null, eventTime, timeOffset, gameplayRate);
             timelineRecorder?.Record(scoreProcessor, eventTime, gameplayRate);
         }
 

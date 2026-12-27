@@ -5,6 +5,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Pooling;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Game.Extensions;
 using osu.Game.Rulesets.BMS.Objects.Drawables;
@@ -24,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.UI
     /// (<see cref="skinDependencyColumn"/>): <see cref="Mania.UI.Column.Index"/> matches this lane,
     /// <see cref="Mania.UI.Column.IsSpecial"/> mirrors BMS scratch, and <see cref="Mania.UI.Column.Action"/> follows <see cref="BMSStageLayout.ManiaSkinActionForColumn"/>.
     /// </summary>
-    public partial class BMSColumn : ScrollingPlayfield
+    public partial class BMSColumn : ScrollingPlayfield, IKeyBindingHandler<BMSAction>
     {
         public readonly int ColumnIndex;
 
@@ -40,6 +42,15 @@ namespace osu.Game.Rulesets.BMS.UI
         private readonly Container explosionContainer;
         private readonly DrawablePool<PoolableHitExplosion> hitExplosionPool;
         private readonly BMSOrderedHitPolicy hitPolicy;
+        private bool transientPoorHandled;
+        private KeyBindingPressEvent<BMSAction>? postBadRouteEvent;
+        private bool postBadRouteResult;
+
+        [Resolved]
+        private BMSStageLayout stageLayout { get; set; } = null!;
+
+        [Resolved]
+        private DrawableBMSRuleset drawableRuleset { get; set; } = null!;
 
         public BMSColumn(int columnIndex, bool isScratch)
         {
@@ -110,6 +121,13 @@ namespace osu.Game.Rulesets.BMS.UI
             base.Dispose(isDisposing);
         }
 
+        protected override void Update()
+        {
+            base.Update();
+            transientPoorHandled = false;
+            postBadRouteEvent = null;
+        }
+
         private void onOrderedHitNewResult(DrawableHitObject judgedObject, JudgementResult result)
         {
             if (result.IsHit)
@@ -119,6 +137,38 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             explosionContainer.Add(hitExplosionPool.Get(e => e.Apply(result)));
+        }
+
+        internal void MarkTransientPoor() => transientPoorHandled = true;
+
+        internal bool ConsumeTransientPoor()
+        {
+            if (!transientPoorHandled)
+                return false;
+
+            transientPoorHandled = false;
+            return true;
+        }
+
+        internal bool TryRoutePostBadKPoor(KeyBindingPressEvent<BMSAction> e)
+        {
+            if (ReferenceEquals(e, postBadRouteEvent))
+                return postBadRouteResult;
+
+            postBadRouteEvent = e;
+            double inputTime = Time.Current;
+            var laneTargets = new List<DrawableBMSNote>();
+
+            foreach (var drawable in HitObjectContainer.AliveObjects)
+            {
+                if (drawable is DrawableBMSHoldNote hold && hold.Head is { } head)
+                    laneTargets.Add(head);
+                else if (drawable is DrawableBMSNote note && note is not DrawableBMSHoldNoteTail)
+                    laneTargets.Add(note);
+            }
+
+            postBadRouteResult = drawableRuleset.TryRoutePostBadKPoor(laneTargets, inputTime);
+            return postBadRouteResult;
         }
 
         protected override void OnNewDrawableHitObject(DrawableHitObject drawableHitObject)
@@ -146,6 +196,22 @@ namespace osu.Game.Rulesets.BMS.UI
                 7 => new Color4(255, 255, 255, 255),
                 _ => new Color4(200, 200, 200, 255),
             };
+        }
+
+        public bool OnPressed(KeyBindingPressEvent<BMSAction> e)
+        {
+            if (e.Action != stageLayout.ActionForColumn(ColumnIndex))
+                return false;
+
+            if (ConsumeTransientPoor())
+                return true;
+
+            drawableRuleset.ApplyEmptyPoor(Time.Current);
+            return false;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<BMSAction> e)
+        {
         }
     }
 }

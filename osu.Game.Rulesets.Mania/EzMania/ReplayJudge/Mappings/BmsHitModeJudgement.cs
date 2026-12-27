@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Scoring;
@@ -179,33 +178,90 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             double inputTime,
             double offsetPlusMania,
             JudgeModeHelper hitWindowHelper,
-            Action<HitObject, HitResult> applyTransient)
+            Action<HitObject, HitResult, double> applyTransient)
+            => tryRoutePostBadKPoor(
+                laneStates,
+                unjudgedCandidates,
+                static state => state.Target,
+                static state => state.Judged,
+                static state => state.BmsRoute,
+                inputTime,
+                offsetPlusMania,
+                hitWindowHelper,
+                applyTransient);
+
+        public bool TryRoutePostBadKPoor(
+            IReadOnlyList<ManiaJudgementLaneTarget> laneTargets,
+            IEnumerable<ManiaJudgementLaneTarget> unjudgedCandidates,
+            double inputTime,
+            double offsetPlusMania,
+            JudgeModeHelper hitWindowHelper,
+            Action<HitObject, HitResult, double> applyTransient)
+            => tryRoutePostBadKPoor(
+                laneTargets,
+                unjudgedCandidates,
+                static state => state.HitObject,
+                static state => state.IsJudged,
+                static state => state.BmsState,
+                inputTime,
+                offsetPlusMania,
+                hitWindowHelper,
+                applyTransient);
+
+        private static bool tryRoutePostBadKPoor<T>(
+            IReadOnlyList<T> laneTargets,
+            IEnumerable<T> unjudgedCandidates,
+            Func<T, HitObject> getTarget,
+            Func<T, bool> isJudged,
+            Func<T, BmsRouteState> getBmsRoute,
+            double inputTime,
+            double offsetPlusMania,
+            JudgeModeHelper hitWindowHelper,
+            Action<HitObject, HitResult, double> applyTransient)
         {
-            var postBadCandidate = laneStates
-                                   .Where(s => s.Judged && s.BmsRoute.CanRouteToKPoor && isWithinMissWindow(hitWindowHelper, s.Target.StartTime, inputTime))
-                                   .OrderBy(s => distanceToNonBadWindow(s.Target.StartTime, inputTime, hitWindowHelper))
-                                   .ThenBy(s => s.Target.StartTime)
-                                   .FirstOrDefault();
+            bool hasPostBadCandidate = false;
+            T postBadCandidate = default!;
+            double postBadDistance = double.PositiveInfinity;
 
-            if (postBadCandidate == null)
+            foreach (var state in laneTargets)
+            {
+                HitObject target = getTarget(state);
+
+                if (!isJudged(state) || !getBmsRoute(state).CanRouteToKPoor || !isWithinMissWindow(hitWindowHelper, target.StartTime, inputTime))
+                    continue;
+
+                double distance = distanceToNonBadWindow(target.StartTime, inputTime, hitWindowHelper);
+
+                if (!hasPostBadCandidate || distance < postBadDistance || (distance == postBadDistance && target.StartTime < getTarget(postBadCandidate).StartTime))
+                {
+                    hasPostBadCandidate = true;
+                    postBadCandidate = state;
+                    postBadDistance = distance;
+                }
+            }
+
+            if (!hasPostBadCandidate)
                 return false;
 
-            double postBadDistance = distanceToNonBadWindow(postBadCandidate.Target.StartTime, inputTime, hitWindowHelper);
+            HitObject postBadTarget = getTarget(postBadCandidate);
+            double unjudgedDistance = double.PositiveInfinity;
 
-            double unjudgedDistance = unjudgedCandidates
-                                      .Where(s => !s.Judged)
-                                      .Select(s => distanceToNonBadWindow(s.Target.StartTime, inputTime, hitWindowHelper))
-                                      .DefaultIfEmpty(double.PositiveInfinity)
-                                      .Min();
+            foreach (var state in unjudgedCandidates)
+            {
+                if (!isJudged(state))
+                    unjudgedDistance = Math.Min(unjudgedDistance, distanceToNonBadWindow(getTarget(state).StartTime, inputTime, hitWindowHelper));
+            }
 
-            if (postBadDistance > unjudgedDistance || postBadCandidate.BmsRoute.HasLateKPoor)
+            BmsRouteState route = getBmsRoute(postBadCandidate);
+
+            if (postBadDistance > unjudgedDistance || route.HasLateKPoor)
                 return false;
 
-            postBadCandidate.BmsRoute.HasLateKPoor = true;
-            postBadCandidate.BmsRoute.CanRouteToKPoor = false;
+            route.HasLateKPoor = true;
+            route.CanRouteToKPoor = false;
 
-            double offset = inputTime - postBadCandidate.Target.StartTime + offsetPlusMania;
-            applyTransient(postBadCandidate.Target, MapTo(BmsJudge.KPoor));
+            double offset = inputTime - postBadTarget.StartTime + offsetPlusMania;
+            applyTransient(postBadTarget, MapTo(BmsJudge.KPoor), offset);
             return true;
         }
 
@@ -435,6 +491,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
         {
             double early = hitWindowHelper.WindowFor(HitResult.Miss, true);
             double late = hitWindowHelper.WindowFor(HitResult.Miss, false);
+
+            ExpandMissCollectionWindows(hitWindowHelper, 1, ref early, ref late);
             return inputTime >= noteTime - early && inputTime <= noteTime + late;
         }
 
