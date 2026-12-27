@@ -105,7 +105,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBmsBeatmap?.Total ?? 100,
                 bmsHitObjects.Count,
                 sourceBmsBeatmap?.HasExplicitTotal == true,
-                sourceBmsBeatmap?.Mode ?? BmsMode.SP)
+                sourceBmsBeatmap?.Mode ?? BmsMode.SP,
+                sourceBmsBeatmap?.Rank ?? 2)
             {
                 BeatmapInfo = bmsBeatmap.BeatmapInfo,
                 Difficulty = new BeatmapDifficulty(bmsBeatmap.Difficulty)

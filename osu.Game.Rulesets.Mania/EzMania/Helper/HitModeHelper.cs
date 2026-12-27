@@ -64,6 +64,24 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
         public (double early, double late) RangeKPR { get; private set; }
         public (double early, double late) RangeBD { get; private set; }
 
+        private BmsJudgeWindows? bmsWindows;
+
+        /// <summary>
+        /// Explicit chart-specific LR2 / IIDX rules. A null value retains the existing mania JM
+        /// presets. Selecting and supplying chart rules is the caller's responsibility.
+        /// </summary>
+        public BmsJudgeWindows? BmsWindows
+        {
+            get => bmsWindows;
+            set
+            {
+                bmsWindows = value;
+                updateRanges();
+            }
+        }
+
+        private bool usesBmsWindows => bmsWindows is { } windows && windows.IsForJudgeMode(judgeMode);
+
         private EzEnumJudgeMode judgeMode = EzEnumJudgeMode.Lazer;
 
         public EzEnumJudgeMode JudgeMode
@@ -131,6 +149,20 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
         {
             RangeBD = (0, 0);
             RangeKPR = (0, 0);
+
+            if (usesBmsWindows)
+            {
+                var windows = bmsWindows!.Value;
+                Range305 = windows.WindowFor(HitResult.Perfect, false);
+                Range300 = windows.WindowFor(HitResult.Great, false);
+                Range200 = windows.WindowFor(HitResult.Good, false);
+                Range100 = Range200;
+                Range050 = windows.WindowFor(HitResult.Meh, false);
+                Range000 = windows.MissLate;
+                RangeBD = (windows.WindowFor(HitResult.Meh, true), windows.WindowFor(HitResult.Meh, false));
+                RangeKPR = (windows.SearchEarly, windows.WindowFor(HitResult.Poor, false));
+                return;
+            }
 
             switch (judgeMode)
             {
@@ -251,6 +283,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
 
         public HitResult ResultFor(double timeOffset)
         {
+            if (usesBmsWindows)
+            {
+                var judge = bmsWindows!.Value.JudgePress(timeOffset);
+                return judge == BmsJudge.KPoor ? HitResult.None : BmsJudgeModeJudgement.MapTo(judge);
+            }
+
             if (judgeMode == EzEnumJudgeMode.StableClassic) return ResultForClassic(timeOffset);
 
             double absOffset = Math.Abs(timeOffset);
@@ -286,6 +324,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.Helper
 
         public double WindowFor(HitResult result, bool? isEarly = null)
         {
+            if (usesBmsWindows)
+                return bmsWindows!.Value.WindowFor(result, isEarly ?? false);
+
             switch (result)
             {
                 case HitResult.Perfect: return Range305;
