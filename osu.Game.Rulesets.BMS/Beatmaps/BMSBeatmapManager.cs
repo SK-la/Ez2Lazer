@@ -64,7 +64,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public bool NeedsRealmSynchronization => realmSyncRequired
                                                  || PendingRealmSyncSetCount > 0
-                                                 || LastSynchronizedRealmFileMappingVersion != BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION;
+                                                 || LastSynchronizedRealmFileMappingVersion != BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION
+                                                 || !indexRepository.RealmChartBackgroundReady;
 
         public bool HasIndexedCharts => ChartCount > 0;
 
@@ -132,6 +133,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             LastSynchronizedScanRevision = LastScanRevision;
             LastSynchronizedRealmFileMappingVersion = BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION;
             indexRepository.WriteRealmFileMappingVersion(BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION);
+            indexRepository.WriteRealmChartBackgroundReady();
             realmSyncRequired = false;
         }
 
@@ -143,7 +145,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public void PrepareRealmSynchronization()
         {
-            if (LastSynchronizedRealmFileMappingVersion != BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION)
+            if (LastSynchronizedRealmFileMappingVersion != BmsRealmSyncConstants.FILE_MAPPING_SCHEMA_VERSION
+                || !indexRepository.RealmChartBackgroundReady)
                 indexRepository.EnqueueAllChartsForSync();
         }
 
@@ -240,7 +243,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     Source = "BMS",
                     Tags = buildTags(chart),
                     AudioFile = string.Empty,
-                    BackgroundFile = song.StageFilePath ?? string.Empty,
+                    BackgroundFile = BMSWorkingBeatmap.ResolveChartBackgroundFile(chart.FullPath) ?? string.Empty,
                     PreviewTime = chart.PreviewTime,
                 };
 

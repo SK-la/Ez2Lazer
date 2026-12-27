@@ -9,8 +9,8 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
-using osu.Game.Beatmaps;
 using osu.Game.Audio;
+using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Objects;
@@ -31,7 +31,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private readonly string bmsFilePath;
         private readonly AudioManager audioManager;
         private readonly BMSChartCache? chartCache;
-        private readonly IBmsChartResourceProvider? resourceProvider;
 
         /// <summary>
         /// Per-instance texture store rooted at <see cref="FolderPath"/>. Each chart owns its own cache so
@@ -50,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>
         /// The single selected asset source for this chart. A null provider means the chart is loaded from its local folder.
         /// </summary>
-        public IBmsChartResourceProvider? ResourceProvider => resourceProvider;
+        public IBmsChartResourceProvider? ResourceProvider { get; }
 
         public BmsKeysoundManager? KeysoundManager { get; private set; }
 
@@ -64,7 +63,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </remarks>
         public void PrepareAudio(bool preloadKeysounds = true)
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
+            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, ResourceProvider);
 
             if (Beatmap is BMSBeatmap bmsBeatmap)
             {
@@ -168,7 +167,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             FolderPath = Path.GetDirectoryName(bmsFilePath) ?? string.Empty;
             this.audioManager = audioManager;
             this.chartCache = chartCache;
-            this.resourceProvider = resourceProvider;
+            ResourceProvider = resourceProvider;
 
             if (chartDescription != null)
             {
@@ -317,9 +316,63 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             return null;
         }
 
+        /// <summary>
+        /// Resolves the song-select background for a chart: declared <c>#STAGEFILE</c> / <c>#BACKBMP</c>, then folder fallbacks.
+        /// </summary>
+        public static string? ResolveChartBackgroundFile(string chartPath)
+        {
+            string folderPath = Path.GetDirectoryName(chartPath) ?? string.Empty;
+            return ResolveBackgroundFile(folderPath, readDeclaredBackgroundFile(chartPath));
+        }
+
+        private static string? readDeclaredBackgroundFile(string chartPath)
+        {
+            if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
+                return null;
+
+            try
+            {
+                string? stageFile = null;
+                string? backBmp = null;
+
+                foreach (string rawLine in BmsChartTextEncoding.SplitLines(BmsChartTextEncoding.DecodeFile(chartPath)))
+                {
+                    string line = rawLine.Trim();
+
+                    if (tryReadHeaderValue(line, "STAGEFILE", out string stageValue))
+                        stageFile = stageValue.Replace('\\', '/');
+                    else if (tryReadHeaderValue(line, "BACKBMP", out string backValue))
+                        backBmp = backValue.Replace('\\', '/');
+                }
+
+                if (!string.IsNullOrEmpty(stageFile))
+                    return stageFile;
+
+                return string.IsNullOrEmpty(backBmp) ? null : backBmp;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool tryReadHeaderValue(string line, string command, out string value)
+        {
+            value = string.Empty;
+
+            if (line.Length <= command.Length + 2 || line[0] != '#')
+                return false;
+
+            if (string.Compare(line, 1, command, 0, command.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                return false;
+
+            value = line.Substring(command.Length + 2).Trim();
+            return value.Length > 0;
+        }
+
         private string? resolveBackgroundFile(string? declaredFile)
         {
-            if (resourceProvider == null)
+            if (ResourceProvider == null)
                 return ResolveBackgroundFile(FolderPath, declaredFile);
 
             if (!string.IsNullOrWhiteSpace(declaredFile))
@@ -335,7 +388,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             try
             {
-                using Stream stream = resourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
+                using Stream stream = ResourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
                 var decoder = new BMSBeatmapDecoder().ConfigureForPath(bmsFilePath);
                 var result = decoder.Decode(reader);
@@ -373,7 +426,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             string? backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
 
-            if (resourceProvider != null)
+            if (ResourceProvider != null)
             {
                 if (string.IsNullOrEmpty(backgroundFile))
                 {
@@ -442,14 +495,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override ISkin GetSkin()
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, resourceProvider);
+            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, ResourceProvider);
             return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath)
         {
-            if (resourceProvider != null)
-                return resourceProvider.OpenStream(storagePath);
+            if (ResourceProvider != null)
+                return ResourceProvider.OpenStream(storagePath);
 
             return new BmsFolderChartResourceProvider(bmsFilePath).OpenStream(storagePath);
         }

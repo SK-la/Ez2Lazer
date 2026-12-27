@@ -52,6 +52,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 var targetSet = manager.BuildRealmSyncTarget(syncSet, new BMSRuleset().RulesetInfo);
                 Assert.That(targetSet.ID, Is.EqualTo(BmsChartIdentity.CreateSetId(Path.GetDirectoryName(firstChart)!)));
                 Assert.That(targetSet.Beatmaps.Single().ID, Is.EqualTo(BmsChartIdentity.CreateBeatmapId(firstChart)));
+                Assert.That(targetSet.Beatmaps.Single().Metadata.BackgroundFile, Is.Empty);
 
                 await manager.ScanLibraryAsync(new[] { firstRoot, secondRoot }).ConfigureAwait(false);
                 Assert.That(repository.ScanRevision, Is.EqualTo(2));
@@ -91,6 +92,76 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(repository.ScanRevision, Is.EqualTo(4));
                 Assert.That(repository.ChartCount, Is.EqualTo(2));
                 Assert.That(repository.TryGetChart(BmsChartIdentity.CreateBeatmapId(firstChart), out _), Is.True);
+            }
+            finally
+            {
+                try
+                {
+                    SqliteConnection.ClearAllPools();
+                }
+                catch
+                {
+                    // Best effort.
+                }
+
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public async Task TestRealmSyncTargetUsesPerChartStageFile()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-manager-background-{Guid.NewGuid():N}");
+            string storagePath = Path.Combine(tempDir, "storage");
+            string root = Path.Combine(tempDir, "library");
+            Directory.CreateDirectory(storagePath);
+            Directory.CreateDirectory(root);
+
+            try
+            {
+                string folderPath = Path.Combine(root, "song-a");
+                Directory.CreateDirectory(folderPath);
+                File.WriteAllText(Path.Combine(folderPath, "#TITLE 02.png"), "x");
+                File.WriteAllText(Path.Combine(folderPath, "#TITLE 03.png"), "y");
+
+                string normalChart = Path.Combine(folderPath, "normal.bms");
+                string hardChart = Path.Combine(folderPath, "hard.bms");
+                File.WriteAllText(normalChart, """
+                                               #TITLE Song
+                                               #STAGEFILE #TITLE 02.png
+                                               #WAV01 kick.wav
+                                               #00111:01
+                                               """);
+                File.WriteAllText(hardChart, """
+                                             #TITLE Song
+                                             #STAGEFILE #TITLE 03.png
+                                             #WAV01 kick.wav
+                                             #00111:01
+                                             """);
+
+                var manager = new BMSBeatmapManager(storagePath);
+                await manager.ScanLibraryAsync(new[] { root }).ConfigureAwait(false);
+
+                BmsRealmSyncChange change = manager.GetPendingRealmSyncChanges(10).First();
+                Assert.That(manager.TryGetRealmSyncSet(change.SetId, out BmsRealmSyncSet syncSet), Is.True);
+
+                var backgrounds = manager.BuildRealmSyncTarget(syncSet, new BMSRuleset().RulesetInfo)
+                                         .Beatmaps
+                                         .ToDictionary(beatmap => beatmap.DifficultyName, beatmap => beatmap.Metadata.BackgroundFile);
+
+                Assert.That(backgrounds.Values, Does.Contain("#TITLE 02.png"));
+                Assert.That(backgrounds.Values, Does.Contain("#TITLE 03.png"));
+
+                manager.AcknowledgeRealmSyncChanges(manager.GetPendingRealmSyncChanges(20).Select(pending => pending.Revision).ToList());
+                manager.MarkRealmSynchronized();
+                Assert.That(manager.NeedsRealmSynchronization, Is.False);
+
+                executeSql(Path.Combine(storagePath, BmsStoragePaths.INDEX_DATABASE_FILE),
+                    "DELETE FROM meta WHERE key = $path;",
+                    BmsRealmSyncConstants.REALM_CHART_BACKGROUND_META_KEY);
+                manager.LoadCache();
+                Assert.That(manager.NeedsRealmSynchronization, Is.True);
             }
             finally
             {

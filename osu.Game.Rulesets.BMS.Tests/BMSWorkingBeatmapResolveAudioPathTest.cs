@@ -83,6 +83,15 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(BMSWorkingBeatmap.ResolveBackgroundFile(tempDir, "title.png"), Is.EqualTo("title.png"));
                 Assert.That(BMSWorkingBeatmap.ResolveBackgroundFile(tempDir, "missing.bmp"), Is.EqualTo("bg.jpg"));
                 Assert.That(BMSWorkingBeatmap.ResolveBackgroundFile(tempDir, null), Is.EqualTo("bg.jpg"));
+
+                string chartPath = Path.Combine(tempDir, "chart.bms");
+                File.WriteAllText(chartPath, "#TITLE Test\n#STAGEFILE title.png\n#BACKBMP bg.jpg\n");
+                Assert.That(BMSWorkingBeatmap.ResolveChartBackgroundFile(chartPath), Is.EqualTo("title.png"));
+
+                File.WriteAllText(Path.Combine(tempDir, "#TITLE 05.png"), "z");
+                string hashChartPath = Path.Combine(tempDir, "hash-title.bms");
+                File.WriteAllText(hashChartPath, "#TITLE Test\n#STAGEFILE #TITLE 05.png\n");
+                Assert.That(BMSWorkingBeatmap.ResolveChartBackgroundFile(hashChartPath), Is.EqualTo("#TITLE 05.png"));
             }
             finally
             {

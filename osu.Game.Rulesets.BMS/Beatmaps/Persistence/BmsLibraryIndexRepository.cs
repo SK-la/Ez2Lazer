@@ -38,6 +38,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
 
         public int RealmFileMappingVersion => (int)readLongMeta(BmsRealmSyncConstants.REALM_FILE_MAPPING_META_KEY);
 
+        public bool RealmChartBackgroundReady => readLongMeta(BmsRealmSyncConstants.REALM_CHART_BACKGROUND_META_KEY) == 1;
+
         public int ChartCount => readCount(table_charts);
 
         public int SongCount => readCount(table_songs);
@@ -75,6 +77,17 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
 
                 using var connection = openConnection();
                 writeMeta(connection, BmsRealmSyncConstants.REALM_FILE_MAPPING_META_KEY, version.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        public void WriteRealmChartBackgroundReady()
+        {
+            lock (writeLock)
+            {
+                ensureInitialized();
+
+                using var connection = openConnection();
+                writeMeta(connection, BmsRealmSyncConstants.REALM_CHART_BACKGROUND_META_KEY, "1");
             }
         }
 
@@ -600,22 +613,22 @@ ORDER BY changes.revision;";
                 using var connection = openConnection();
                 using var transaction = connection.BeginTransaction();
 
-                using (var pending = connection.CreateCommand())
-                {
-                    pending.Transaction = transaction;
-                    pending.CommandText = $"SELECT 1 FROM {table_sync_changes} WHERE revision > $cursor LIMIT 1;";
-                    pending.Parameters.AddWithValue("$cursor", readLongMeta(connection, transaction, "sync_cursor"));
-
-                    if (pending.ExecuteScalar() != null)
-                        return;
-                }
-
+                long syncCursor = readLongMeta(connection, transaction, "sync_cursor");
                 var charts = new List<(string ChartPath, Guid BeatmapId, Guid SetId)>();
 
                 using (var select = connection.CreateCommand())
                 {
                     select.Transaction = transaction;
-                    select.CommandText = $"SELECT chart_path, beatmap_id, set_id FROM {table_charts};";
+                    select.CommandText = $@"
+SELECT chart_path, beatmap_id, set_id
+FROM {table_charts}
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM {table_sync_changes} pending
+    WHERE pending.beatmap_id = {table_charts}.beatmap_id
+      AND pending.revision > $cursor
+);";
+                    select.Parameters.AddWithValue("$cursor", syncCursor);
 
                     using var reader = select.ExecuteReader();
 

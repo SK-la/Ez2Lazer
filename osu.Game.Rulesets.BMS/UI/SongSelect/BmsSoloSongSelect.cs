@@ -21,6 +21,8 @@ using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
+using osu.Game.Screens;
+using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Select;
 
@@ -206,6 +208,19 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 if (replacement != null)
                     Beatmap.Value = beatmaps.GetWorkingBeatmap(replacement, true);
             }
+        }
+
+        protected override BackgroundScreen? CreateBackground()
+        {
+            BackgroundScreen? background = base.CreateBackground();
+
+            if (background is BackgroundScreenBeatmap)
+            {
+                background.Dispose();
+                return new BmsBackgroundScreenBeatmap(Beatmap.Value);
+            }
+
+            return background;
         }
 
         public override void OnEntering(ScreenTransitionEvent e)

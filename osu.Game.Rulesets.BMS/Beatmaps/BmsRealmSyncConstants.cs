@@ -15,5 +15,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public const int FILE_MAPPING_SCHEMA_VERSION = 1;
 
         public const string REALM_FILE_MAPPING_META_KEY = "realm_file_mapping_version";
+
+        /// <summary>
+        /// Set after Realm rows receive per-chart <c>BackgroundFile</c> values resolved from the BMS chart headers.
+        /// </summary>
+        public const string REALM_CHART_BACKGROUND_META_KEY = "realm_chart_background_ready";
     }
 }
