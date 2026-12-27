@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.IO;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -17,9 +18,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 {
     public class OsuLegacySkinTransformer : LegacySkinTransformer
     {
-        public override bool IsProvidingLegacyResources => base.IsProvidingLegacyResources || hasHitCircle.Value;
+        public override bool IsProvidingLegacyResources => base.IsProvidingLegacyResources || hasHitCircle.Value || sliderBodyTexture.Value != null;
 
         private readonly Lazy<bool> hasHitCircle;
+        private readonly Lazy<SliderBodyTexture?> sliderBodyTexture;
 
         /// <summary>
         /// On osu-stable, hitcircles have 5 pixels of transparent padding on each side to allow for shadows etc.
@@ -42,6 +44,29 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             : base(skin)
         {
             hasHitCircle = new Lazy<bool>(() => GetTexture("hitcircle") != null);
+            sliderBodyTexture = new Lazy<SliderBodyTexture?>(loadSliderBodyTexture);
+        }
+
+        private SliderBodyTexture? loadSliderBodyTexture()
+        {
+            if (Skin is not Skin rawSkin)
+                return null;
+
+            using Stream? body = getSliderBodyStream(rawSkin, "sliderbody");
+            using Stream? overlay = getSliderBodyStream(rawSkin, "sliderbodyoverlay");
+            return SliderBodyTexture.FromStreams(body, overlay);
+        }
+
+        private static Stream? getSliderBodyStream(Skin skin, string fileName)
+        {
+            foreach (string extension in new[] { "png", "jpg", "jpeg" })
+            {
+                Stream? stream = skin.GetStream($"{fileName}.{extension}");
+                if (stream != null)
+                    return stream;
+            }
+
+            return null;
         }
 
         public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
@@ -186,6 +211,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                             return null;
 
                         case OsuSkinComponents.SliderBody:
+                            if (sliderBodyTexture.Value is SliderBodyTexture bodyTexture)
+                                return new LegacySliderBody(bodyTexture);
+
                             if (hasHitCircle.Value)
                                 return new LegacySliderBody();
 
