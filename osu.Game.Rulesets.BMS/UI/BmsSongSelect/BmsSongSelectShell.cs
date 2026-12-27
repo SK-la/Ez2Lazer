@@ -45,6 +45,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float left_panels_bottom_reserve = score_data_bottom_reserve + grade_lamp_gap + grade_lamp_height;
 
         // #417 step 4: top-right header strip inside the 72px top band, so it covers neither the panes nor the song list.
+
+        // #417 step 6: center notes radar, placed in the center detail pane above the difficulty list so difficulty selection stays usable.
+        private const float notes_radar_height = 136;
+        private const float difficulty_list_min_height = 72;
         private const float song_header_width = 0.40f;
         private const float song_header_height = 64;
 
@@ -76,6 +80,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsScoreDataPanel scoreDataPanel = null!;
         private BmsGradeLampPanel gradeLampPanel = null!;
         private BmsSongHeaderPanel songHeaderPanel = null!;
+        private BmsNotesRadarPanel notesRadarPanel = null!;
+        private CancellationTokenSource? notesRadarLoadCts;
+        private int notesRadarLoadGeneration;
+        private string? notesRadarChartPath;
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {
@@ -332,9 +340,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             new Dimension(GridSizeMode.AutoSize),
                             new Dimension(GridSizeMode.AutoSize),
                             new Dimension(GridSizeMode.AutoSize),
-                            new Dimension(GridSizeMode.Absolute, 84),
+                            new Dimension(GridSizeMode.Absolute, 64),
+                            new Dimension(GridSizeMode.Absolute, notes_radar_height),
                             new Dimension(GridSizeMode.AutoSize),
-                            new Dimension(),
+                            new Dimension(GridSizeMode.Distributed, minSize: difficulty_list_min_height),
                             new Dimension(GridSizeMode.AutoSize),
                         },
                         Content = new[]
@@ -405,6 +414,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                         },
                                     },
                                 },
+                            },
+                            new Drawable[]
+                            {
+                                notesRadarPanel = new BmsNotesRadarPanel(),
                             },
                             new Drawable[]
                             {
@@ -612,6 +625,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateScoreData();
             updateGradeLamp();
             updateSongHeader();
+            updateNotesRadar();
         }
 
         public event Action? RequestPlay;
@@ -793,6 +807,93 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// #417 step 6: refresh the center notes radar for the selected chart by parsing its local chart file off the UI thread.
+        /// </summary>
+        private void updateNotesRadar()
+        {
+            BmsSongBar? song = navigator.GetSelectedDifficulty() ?? navigator.GetSelectedSong();
+
+            if (song == null)
+            {
+                cancelNotesRadarLoad();
+                notesRadarChartPath = null;
+                notesRadarPanel.SetSummary(BmsNotesRadarSummary.NoChart());
+                return;
+            }
+
+            string? chartPath = song.Summary.ChartPath;
+
+            if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
+            {
+                cancelNotesRadarLoad();
+                notesRadarChartPath = null;
+                notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+                return;
+            }
+
+            if (string.Equals(chartPath, notesRadarChartPath, StringComparison.Ordinal))
+                return;
+
+            cancelNotesRadarLoad();
+            notesRadarChartPath = chartPath;
+            int generation = ++notesRadarLoadGeneration;
+            var cts = new CancellationTokenSource();
+            notesRadarLoadCts = cts;
+            CancellationToken token = cts.Token;
+
+            notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+
+            Task.Run(() =>
+            {
+                BmsNotesRadarSummary summary;
+
+                try
+                {
+                    summary = BmsNotesRadarSummary.FromChartPath(chartPath, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "[BMS] notes radar chart parse failed");
+                    summary = BmsNotesRadarSummary.Unavailable();
+                }
+
+                if (token.IsCancellationRequested)
+                    return;
+
+                Schedule(() =>
+                {
+                    if (IsDisposed || generation != notesRadarLoadGeneration)
+                        return;
+
+                    notesRadarPanel.SetSummary(summary);
+                });
+            }, token);
+        }
+
+        private void cancelNotesRadarLoad()
+        {
+            notesRadarLoadGeneration++;
+
+            if (notesRadarLoadCts == null)
+                return;
+
+            try
+            {
+                notesRadarLoadCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            notesRadarLoadCts.Dispose();
+            notesRadarLoadCts = null;
         }
 
         private void updateDetail(BmsBar? bar)
@@ -1189,7 +1290,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
                 navigator.Changed -= refresh;
+                cancelNotesRadarLoad();
+            }
 
             base.Dispose(isDisposing);
         }
