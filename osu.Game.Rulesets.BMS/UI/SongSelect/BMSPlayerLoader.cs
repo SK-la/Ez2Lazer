@@ -237,6 +237,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 }
 
                 var playerLoader = new PlayerLoader(createPlayer);
+
+                // Gameplay returns through PlayerLoader. Remaining on this screen would require a second exit to reach song select.
+                ValidForResume = false;
                 this.Push(playerLoader);
             }
             catch (Exception ex)
