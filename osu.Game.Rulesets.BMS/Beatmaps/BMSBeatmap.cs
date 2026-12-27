@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.BMS.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -43,8 +44,23 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Chart difficulty number from <c>#PLAYLEVEL</c>.</summary>
         public int PlayLevel { get; set; }
 
-        /// <summary>BMS judge rank from <c>#RANK</c>.</summary>
+        /// <summary>Raw BMS judge rank from the last <c>#RANK</c>, including values below 0 and &gt;= 5. Default 2.</summary>
         public int Rank { get; set; } = 2;
+
+        /// <summary>
+        /// The last <c>#RANK</c> accepted by the reference parser (0..4). Out-of-range <c>#RANK</c> lines are ignored
+        /// for judgement, as in jbms-parser. Default 2.
+        /// </summary>
+        public int JudgementRank { get; set; } = 2;
+
+        /// <summary>The last accepted <c>#DEFEXRANK</c> percentage, or null when none was accepted.</summary>
+        public int? DefExRank { get; set; }
+
+        /// <summary>Which rank command was accepted last and therefore decides the judge rank.</summary>
+        public BmsJudgeRankSource JudgeRankSource { get; set; } = BmsJudgeRankSource.Default;
+
+        /// <summary>LR2-compatible judge percentage resolved from the chart's rank commands (EASY = 100).</summary>
+        public int Lr2JudgePercent => BmsLr2RankResolver.ResolveJudgePercent(JudgementRank, DefExRank, JudgeRankSource);
 
         /// <summary>BMS gauge total from <c>#TOTAL</c>.</summary>
         public double Total { get; set; } = 100;

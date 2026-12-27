@@ -82,6 +82,10 @@ namespace osu.Game.Rulesets.BMS.UI
         private void load(IRulesetConfigCache rulesetConfigCache)
         {
             gameplayEnvironment = ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: new ManiaRuleset().RulesetInfo);
+
+            // BMS plays with LR2-compatible judgement (#421): use the BMS judgement routing of the LR2 judge mode
+            // regardless of the mania judge mode setting. Hit windows themselves come from BmsLr2HitWindows.
+            gameplayEnvironment = gameplayEnvironment with { JudgeMode = EzEnumJudgeMode.LR2_HD };
             JudgementRound = ManiaJudgementRound.Create(gameplayEnvironment, Beatmap);
             healthProcessor?.ApplyHealthMode(gameplayEnvironment.HealthMode);
             ManiaWindowBaker.AlignForLive(Beatmap, gameplayEnvironment);

@@ -52,7 +52,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [TestCase(1, 8f)]
         [TestCase(2, 7f)]
         [TestCase(3, 5f)]
-        [TestCase(4, 3f)]
+        [TestCase(4, 7f)]
         public void TestRankMapsToExpectedOverallDifficulty(int rank, float expectedOd)
         {
             string chart = $"#RANK {rank}\n#WAV01 hit.wav\n#00111:01";

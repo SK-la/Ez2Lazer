@@ -37,6 +37,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             var converted = base.ConvertBeatmap(original, cancellationToken);
             converted.HitObjects = converted.HitObjects.Select(cloneBmsHitObject).ToList();
+
+            // The converted beatmap is a plain Beatmap<BMSHitObject>, so carry the resolved LR2 judge percentage on each object.
+            int judgePercent = original is BMSBeatmap bmsBeatmap
+                ? bmsBeatmap.Lr2JudgePercent
+                : Scoring.BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+            foreach (var hitObject in converted.HitObjects)
+                hitObject.Lr2JudgePercent = judgePercent;
+
             return converted;
         }
 
@@ -67,6 +76,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             clone.StartTime = source.StartTime;
             clone.Column = source.Column;
             clone.IsScratch = source.IsScratch;
+            clone.Lr2JudgePercent = source.Lr2JudgePercent;
             clone.Samples = source.Samples.ToList();
             return clone;
         }

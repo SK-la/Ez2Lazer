@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
@@ -93,6 +94,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private int playLevel;
         private int difficulty;
         private int rank = 2;
+        private int judgementRank = 2;
+        private int? defExRank;
+        private BmsJudgeRankSource judgeRankSource = BmsJudgeRankSource.Default;
         private double total = 100;
         private bool hasExplicitTotal;
         private int lnType = 1;
@@ -221,6 +225,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             playLevel = 0;
             difficulty = 0;
             rank = 2;
+            judgementRank = 2;
+            defExRank = null;
+            judgeRankSource = BmsJudgeRankSource.Default;
             total = 100;
             hasExplicitTotal = false;
             lnType = 1;

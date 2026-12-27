@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using osu.Game.Rulesets.BMS.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
@@ -121,8 +122,19 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     break;
 
                 case BmsHeaderCommand.RANK:
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedRank) && parsedRank >= 0 && parsedRank < 5)
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedRank))
+                    {
+                        // Keep the raw value, including values below 0 and >= 5, so the rule profile can decide the mapping.
                         rank = parsedRank;
+
+                        // Reference parser (jbms-parser) only accepts #RANK 0..4; other values are ignored for judgement,
+                        // leaving the previously accepted command in effect.
+                        if (parsedRank >= 0 && parsedRank < 5)
+                        {
+                            judgementRank = parsedRank;
+                            judgeRankSource = BmsJudgeRankSource.Rank;
+                        }
+                    }
                     break;
 
                 case BmsHeaderCommand.TOTAL:
@@ -182,8 +194,16 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     }
                     break;
 
-                // These fields are recognized for compatibility but are not retained by this decoder.
                 case BmsHeaderCommand.DEFEXRANK:
+                    // Reference parser accepts #DEFEXRANK >= 1. The last accepted #RANK / #DEFEXRANK command wins.
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedDefExRank) && parsedDefExRank >= 1)
+                    {
+                        defExRank = parsedDefExRank;
+                        judgeRankSource = BmsJudgeRankSource.DefExRank;
+                    }
+                    break;
+
+                // These fields are recognized for compatibility but are not retained by this decoder.
                 case BmsHeaderCommand.VOLWAV:
                 case BmsHeaderCommand.BANNER:
                 case BmsHeaderCommand.COMMENT:

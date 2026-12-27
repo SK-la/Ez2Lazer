@@ -44,6 +44,7 @@ namespace osu.Game.Rulesets.BMS.Objects
                 StartTime = StartTime,
                 Column = Column,
                 Samples = Samples,
+                Lr2JudgePercent = Lr2JudgePercent,
             });
 
             AddNested(Body = new BMSHoldNoteBody
@@ -57,6 +58,7 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = EndTime,
                 Column = Column,
+                Lr2JudgePercent = Lr2JudgePercent,
             });
         }
 

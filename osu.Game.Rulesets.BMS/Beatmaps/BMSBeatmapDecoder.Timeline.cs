@@ -166,6 +166,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBeatmap.Genre = genre;
                 sourceBeatmap.PlayLevel = playLevel;
                 sourceBeatmap.Rank = rank;
+                sourceBeatmap.JudgementRank = judgementRank;
+                sourceBeatmap.DefExRank = defExRank;
+                sourceBeatmap.JudgeRankSource = judgeRankSource;
                 sourceBeatmap.Total = total;
                 sourceBeatmap.HasExplicitTotal = hasExplicitTotal;
                 sourceBeatmap.LnType = lnType;

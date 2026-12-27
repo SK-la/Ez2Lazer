@@ -50,15 +50,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         // TODO: BMS后续要实现自己的计算方式，不需要OD概念。这里可以照常写OD属性，但实际游玩中不使用OD，而是使用BMS的判定窗口。
         private static float mapRankToOD(int bmsRank)
         {
-            // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy, 4=very easy
-            // Map to OD: higher OD = tighter windows
+            // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy. LR2-compatible rules have no RANK 4 (very easy);
+            // RANK 4 and any other out-of-range value fall back to normal, matching BMSBeatmapManager.
+            // OD is informational only: gameplay uses the LR2 judgement windows (BmsLr2HitWindows).
             return bmsRank switch
             {
                 0 => 9f,
                 1 => 8f,
                 2 => 7f,
                 3 => 5f,
-                4 => 3f,
                 _ => 7f,
             };
         }

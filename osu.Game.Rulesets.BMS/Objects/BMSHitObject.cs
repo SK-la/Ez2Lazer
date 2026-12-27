@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Bindables;
-using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
@@ -33,8 +32,14 @@ namespace osu.Game.Rulesets.BMS.Objects
         /// </summary>
         public bool IsScratch { get; set; }
 
+        /// <summary>
+        /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
+        /// Copied from the source <see cref="Beatmaps.BMSBeatmap"/> by the converter, since the converted beatmap is not a BMSBeatmap.
+        /// </summary>
+        public int Lr2JudgePercent { get; set; } = Scoring.BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
         /// <inheritdoc />
         /// <remarks>Borrows osu mania Ez hit-mode / window tables (<see cref="ManiaHitWindows"/>) via <c>ManiaWindowBaker</c> at binding time; no bespoke BMS skin timing. 转换期不读全局 JudgeMode（会被烘焙覆盖）。</remarks>
-        protected override HitWindows CreateHitWindows() => new ManiaHitWindows(EzEnumJudgeMode.Lazer);
+        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: this is BMSHoldNoteTail);
     }
 }
