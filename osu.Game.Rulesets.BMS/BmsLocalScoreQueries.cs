@@ -124,6 +124,55 @@ namespace osu.Game.Rulesets.BMS
                         .ToList();
             });
         }
+
+        /// <summary>
+        /// Number of locally saved (not deleted) BMS scores for the chart with the given path key.
+        /// Returns 0 when the realm is unavailable.
+        /// </summary>
+        public static int CountLocalScores(RealmAccess? realm, string beatmapPathKey)
+        {
+            if (realm == null || string.IsNullOrEmpty(beatmapPathKey))
+                return 0;
+
+            return realm.Run(r =>
+            {
+                var bmsRuleset = r.Find<RulesetInfo>(bms_ruleset_short_name);
+                if (bmsRuleset == null)
+                    return 0;
+
+                BeatmapInfo? bm = r.All<BeatmapInfo>()
+                                   .FirstOrDefault(b => b.MD5Hash == beatmapPathKey && b.Ruleset == bmsRuleset);
+                if (bm == null)
+                    return 0;
+
+                return r.All<ScoreInfo>()
+                        .Where(s => s.BeatmapHash == bm.Hash)
+                        .ToArray()
+                        .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending);
+            });
+        }
+
+        /// <summary>
+        /// Number of locally saved (not deleted) BMS scores for the beatmap with the given id (used for Backbeat charts).
+        /// Returns 0 when the realm is unavailable.
+        /// </summary>
+        public static int CountLocalScoresForBeatmapId(RealmAccess? realm, Guid beatmapId)
+        {
+            if (realm == null || beatmapId == Guid.Empty)
+                return 0;
+
+            return realm.Run(r =>
+            {
+                BeatmapInfo? beatmap = r.Find<BeatmapInfo>(beatmapId);
+                if (beatmap == null || beatmap.Ruleset.ShortName != bms_ruleset_short_name)
+                    return 0;
+
+                return r.All<ScoreInfo>()
+                        .Where(s => s.BeatmapHash == beatmap.Hash)
+                        .ToArray()
+                        .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending);
+            });
+        }
     }
 
     /// <summary>

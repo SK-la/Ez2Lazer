@@ -6,12 +6,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Framework.Logging;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
+using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Scoring;
@@ -29,6 +31,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float list_width = 0.49f;
         private const float pane_gap = 0.012f;
         private const float row_height = 34;
+
+        // #417 step 1: bottom-left SCORE DATA panel.
+        private const float score_data_height = 124;
+        private const float score_data_bottom_reserve = score_data_height + 24;
 
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
@@ -55,6 +61,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container sourcePanel;
         private readonly Container listPanel;
         private readonly Container detailPanel;
+        private BmsScoreDataPanel scoreDataPanel = null!;
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {
@@ -122,13 +129,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 14 },
+                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = score_data_bottom_reserve },
                         Children = new Drawable[]
                         {
                             sourcePanel = createPane(source_width, 0, BmsStrings.BMS_SELECT_LIBRARY, out sourceFlow),
                             listPanel = createPane(list_width, source_width + pane_gap, BmsStrings.BMS_SELECT_CHARTS, out listFlow, showColumns: true),
                             detailPanel = createDetailPane(out difficultyFlow),
                         },
+                    },
+                    scoreDataPanel = new BmsScoreDataPanel
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Width = 0.30f,
+                        Height = score_data_height,
+                        Margin = new MarginPadding { Left = 20, Bottom = 12 },
                     },
                 },
             };
@@ -551,11 +567,56 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             updateDetail(navigator.GetDetailBar());
+            updateScoreData();
         }
 
         public event Action? RequestPlay;
 
         public event Action? RequestOpenDownload;
+
+        /// <summary>
+        /// #417 step 1: refresh the bottom-left SCORE DATA panel from BMS local scores and the lamp store.
+        /// </summary>
+        private void updateScoreData()
+        {
+            BmsSongBar? song = navigator.GetSelectedSong();
+
+            if (song == null)
+            {
+                scoreDataPanel.ShowNoChart();
+                return;
+            }
+
+            ScoreInfo? bestScore = null;
+            int playCount = 0;
+
+            try
+            {
+                if (context.Realm != null)
+                {
+                    if (song.BackbeatBundleId != null)
+                    {
+                        bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
+                        playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
+                    }
+                    else
+                    {
+                        bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
+                        playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                bestScore = null;
+                playCount = 0;
+                Logger.Error(ex, "[BMS] score data lookup failed");
+            }
+
+            BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
+
+            scoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
+        }
 
         private void updateDetail(BmsBar? bar)
         {
