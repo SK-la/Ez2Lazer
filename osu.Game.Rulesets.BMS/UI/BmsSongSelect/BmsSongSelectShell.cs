@@ -28,9 +28,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     public partial class BmsSongSelectShell : CompositeDrawable
     {
         private const float source_width = 0.23f;
-        private const float list_width = 0.49f;
+        private const float list_width = 0.42f;
         private const float pane_gap = 0.012f;
         private const float row_height = 34;
+
+        // #417 step 5: dedicated song-list bars.
+        private const float song_list_bar_height = 38;
 
         // #417 step 1: bottom-left SCORE DATA panel.
         private const float score_data_height = 124;
@@ -140,11 +143,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = left_panels_bottom_reserve },
+                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 12 },
                         Children = new Drawable[]
                         {
                             sourcePanel = createPane(source_width, 0, BmsStrings.BMS_SELECT_LIBRARY, out sourceFlow),
-                            listPanel = createPane(list_width, source_width + pane_gap, BmsStrings.BMS_SELECT_CHARTS, out listFlow, showColumns: true),
+                            listPanel = createPane(list_width, 0, BmsStrings.BMS_SELECT_CHARTS, out listFlow, showColumns: true, songListPane: true),
                             detailPanel = createDetailPane(out difficultyFlow),
                         },
                     },
@@ -191,16 +194,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             refresh();
         }
 
-        private Container createPane(float width, float x, LocalisableString heading, out FillFlowContainer flow, bool showColumns = false)
+        private Container createPane(float width, float x, LocalisableString heading, out FillFlowContainer flow, bool showColumns = false, bool songListPane = false)
         {
             flow = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
+                Spacing = songListPane ? new Vector2(0, 3) : Vector2.Zero,
             };
 
-            float headerHeight = showColumns ? 64 : 48;
+
+            float headerHeight = showColumns ? (songListPane ? 24 : 64) : 48;
             var headerChildren = new List<Drawable>
             {
                 new OsuSpriteText
@@ -220,17 +225,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                     Colour = Colour4.White.Opacity(0.7f),
                 });
-                headerChildren.Add(createRowHeaders());
+                if (!songListPane)
+                    headerChildren.Add(createRowHeaders());
             }
 
-            return new Container
+            var pane = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Width = width,
                 X = x,
                 RelativePositionAxes = Axes.X,
-                Anchor = Anchor.TopLeft,
-                Origin = Anchor.TopLeft,
+                Anchor = songListPane ? Anchor.TopRight : Anchor.TopLeft,
+                Origin = songListPane ? Anchor.TopRight : Anchor.TopLeft,
+                // The right song list runs down past the bottom-left panels. The library pane stops above them.
+                Margin = songListPane ? new MarginPadding() : new MarginPadding { Bottom = left_panels_bottom_reserve - 12 },
                 Masking = true,
                 Children = new Drawable[]
                 {
@@ -270,6 +278,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Horizontal = 4, Vertical = 4 },
+                                    ScrollbarOverlapsContent = !songListPane,
                                     Child = flow,
                                 },
                             },
@@ -277,6 +286,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                 },
             };
+
+            return pane;
         }
 
         private Container createDetailPane(out FillFlowContainer flow)
@@ -291,10 +302,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Anchor = Anchor.TopRight,
-                Origin = Anchor.TopRight,
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
                 Width = 1f - source_width - list_width - pane_gap * 2,
-                X = 0,
+                X = source_width + pane_gap,
+                RelativePositionAxes = Axes.X,
+                Margin = new MarginPadding { Bottom = left_panels_bottom_reserve - 12 },
                 Masking = true,
                 Children = new Drawable[]
                 {
@@ -560,7 +573,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RequestPlay?.Invoke();
                     else if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)
                         RequestOpenDownload?.Invoke();
-                }, compact: false));
+                }, compact: false, songListStyle: true));
             }
 
             difficultyFlow.Clear();
@@ -873,7 +886,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             detailAnalytics.Text = BmsStrings.BMS_SELECT_CHART_FOR_ANALYTICS;
         }
 
-        private Drawable createRow(BmsBar bar, bool selected, Action onActivate, bool compact = false, Action? doubleActivate = null)
+        private Drawable createRow(BmsBar bar, bool selected, Action onActivate, bool compact = false, Action? doubleActivate = null, bool songListStyle = false)
         {
             if (bar is BmsSectionLabelBar section)
             {
@@ -930,9 +943,64 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 title = "▶ " + title;
             }
 
+            if (songListStyle)
+            {
+                if (bar.IsDirectory && title.StartsWith("▶ ", StringComparison.Ordinal))
+                    title = title.Substring(2);
+
+                return createSongListBar(bar, selected, level, title, textColour, lampState, onActivate, doubleActivate);
+            }
+
             return new BmsDenseListRow(selected, lamp, level, title, artist, textColour, lampColour, onActivate, doubleActivate, compact)
             {
                 Height = row_height,
+            };
+        }
+
+        /// <summary>
+        /// #417 step 5: a dedicated song-list bar. Folders and other directory bars are purple folder bars;
+        /// songs, song packs and missing table charts are dark song bars with a level marker and a thumbnail.
+        /// </summary>
+        private Drawable createSongListBar(BmsBar bar, bool selected, string level, string title, Colour4 textColour, BmsClearLamp lampState, Action onActivate, Action? doubleActivate)
+        {
+            BmsSongListBarKind kind = BmsSongListBarKind.Song;
+            string marker = level;
+            Colour4 markerColour = lampState == BmsClearLamp.NoPlay ? new Colour4(0.62f, 0.68f, 0.68f, 1) : BmsLampPalette.GetDefaultColour(lampState);
+            string? chartPath = null;
+            string? folderPath = null;
+
+            if (bar is BmsSongBar song)
+            {
+                chartPath = song.Summary.ChartPath;
+                folderPath = song.Summary.FolderPath;
+            }
+            else if (bar is BmsSongPackBar pack)
+            {
+                folderPath = pack.FolderPath;
+                chartPath = pack.Difficulties.Count > 0 ? pack.Difficulties[0].ChartPath : null;
+
+                if (pack.Difficulties.Count > 0)
+                {
+                    marker = pack.Difficulties[0].PlayLevel > 0 ? pack.Difficulties[0].PlayLevel.ToString() : string.Empty;
+                    lampState = context.LampStore.GetLamp(pack.Difficulties[0].BeatmapId);
+                    markerColour = lampState == BmsClearLamp.NoPlay ? new Colour4(0.62f, 0.68f, 0.68f, 1) : BmsLampPalette.GetDefaultColour(lampState);
+                }
+            }
+            else if (bar is BmsMissingChartBar)
+            {
+                kind = BmsSongListBarKind.Missing;
+                markerColour = new Colour4(0.96f, 0.54f, 0.40f, 1);
+            }
+            else if (bar.IsDirectory || bar is BmsRandomExecutableBar)
+            {
+                kind = BmsSongListBarKind.Folder;
+                marker = bar is BmsRandomExecutableBar ? "?" : "▶";
+                markerColour = Colour4.White;
+            }
+
+            return new BmsSongListBarRow(kind, selected, marker, markerColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate)
+            {
+                Height = song_list_bar_height,
             };
         }
 
@@ -1012,13 +1080,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return true;
 
                 case Key.Left:
+                    // Screen order is library, difficulty detail, then the song list on the right.
                     switch (navigator.FocusPane)
                     {
-                        case BmsSongSelectFocusPane.Difficulty:
-                            navigator.FocusList();
+                        case BmsSongSelectFocusPane.List:
+                            if (navigator.DifficultyBars.Count > 0)
+                                navigator.FocusDifficulty();
+                            else
+                                navigator.FocusSource();
                             break;
 
-                        case BmsSongSelectFocusPane.List:
+                        case BmsSongSelectFocusPane.Difficulty:
                             navigator.FocusSource();
                             break;
 
@@ -1035,12 +1107,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         case BmsSongSelectFocusPane.Source:
                             if (navigator.GetSelectedSourceBar() is BmsDirectoryBar)
                                 navigator.ActivateSource();
+                            else if (navigator.DifficultyBars.Count > 0)
+                                navigator.FocusDifficulty();
                             else
                                 navigator.FocusList();
                             break;
 
-                        case BmsSongSelectFocusPane.List:
-                            navigator.FocusDifficulty();
+                        case BmsSongSelectFocusPane.Difficulty:
+                            navigator.FocusList();
                             break;
                     }
 
