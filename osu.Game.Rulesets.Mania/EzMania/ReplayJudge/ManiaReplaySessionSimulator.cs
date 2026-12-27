@@ -525,6 +525,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                             if (judgementRound.IsBmsBeatmap && extraResult == HitResult.Poor)
                                 applyBmsEmptyPoor(scoreProcessor, input.Time, ComputeStoredTimeOffset(input.Time, target), gameplayRate, timelineRecorder);
                             else
+                            {
                                 ApplyTransientResult(
                                     scoreProcessor,
                                     target,
@@ -533,6 +534,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                                     input.Time,
                                     gameplayRate,
                                     timelineRecorder);
+                            }
 
                             return;
                         }

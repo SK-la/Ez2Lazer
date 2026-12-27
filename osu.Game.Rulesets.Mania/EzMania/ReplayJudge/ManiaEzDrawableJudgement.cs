@@ -455,9 +455,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
             var result = BmsJudgeModeJudgement.MapTo(action.Judge);
 
             if (action.DispatchExtra && round.IsBmsBeatmap && result == HitResult.Poor)
+            {
                 drawable.FindClosestParent<DrawableManiaRuleset>()?.ApplyBmsEmptyPoor(
                     drawable.Time.Current,
                     timeOffset ?? drawable.Time.Current - drawable.HitObject.GetEndTime() + round.Environment.OffsetPlusMania);
+            }
             else if (action.DispatchExtra)
                 dispatchExtra(result);
             else if (action.ApplyFinal)

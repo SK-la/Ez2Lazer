@@ -276,8 +276,7 @@ namespace osu.Game.Rulesets.Mania.UI
             visualAlpha = alpha;
             HitObjectArea.Alpha = alpha;
 
-            if (keyArea != null)
-                keyArea.Alpha = alpha;
+            keyArea?.Alpha = alpha;
 
             BackgroundContainer.Alpha = alpha;
             TopLevelContainer.Alpha = alpha;
