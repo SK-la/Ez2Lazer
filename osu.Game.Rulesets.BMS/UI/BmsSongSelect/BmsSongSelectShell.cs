@@ -41,6 +41,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float grade_lamp_gap = 8;
         private const float left_panels_bottom_reserve = score_data_bottom_reserve + grade_lamp_gap + grade_lamp_height;
 
+        // #417 step 4: top-right header strip inside the 72px top band, so it covers neither the panes nor the song list.
+        private const float song_header_width = 0.40f;
+        private const float song_header_height = 64;
+
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
         private static readonly Colour4 panel_colour = new Colour4(0.035f, 0.065f, 0.075f, 0.92f);
@@ -68,6 +72,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container detailPanel;
         private BmsScoreDataPanel scoreDataPanel = null!;
         private BmsGradeLampPanel gradeLampPanel = null!;
+        private BmsSongHeaderPanel songHeaderPanel = null!;
 
         public BmsSongSelectShell(BmsSongSelectNavigator navigator, BmsBarContext context)
         {
@@ -111,15 +116,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             {
                                 Position = new Vector2(14, 30),
                                 RelativeSizeAxes = Axes.X,
-                                Width = 0.48f,
+                                Width = 0.34f,
                                 Font = OsuFont.Default.With(size: 12),
                                 Colour = Colour4.White.Opacity(0.76f),
                             },
                             statusText = new OsuSpriteText
                             {
-                                Anchor = Anchor.TopRight,
-                                Origin = Anchor.TopRight,
-                                Position = new Vector2(0, 55),
+                                Anchor = Anchor.TopLeft,
+                                Origin = Anchor.TopLeft,
+                                Position = new Vector2(150, 6),
                                 Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                                 Colour = focus_colour,
                             },
@@ -151,6 +156,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Width = 0.30f,
                         Height = score_data_height,
                         Margin = new MarginPadding { Left = 20, Bottom = 12 },
+                    },
+                    songHeaderPanel = new BmsSongHeaderPanel
+                    {
+                        Anchor = Anchor.TopRight,
+                        Origin = Anchor.TopRight,
+                        RelativeSizeAxes = Axes.X,
+                        Width = song_header_width,
+                        Height = song_header_height,
+                        Margin = new MarginPadding { Top = 4, Right = 16 },
                     },
                     gradeLampPanel = new BmsGradeLampPanel
                     {
@@ -584,6 +598,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateDetail(navigator.GetDetailBar());
             updateScoreData();
             updateGradeLamp();
+            updateSongHeader();
         }
 
         public event Action? RequestPlay;
@@ -698,6 +713,73 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Grade: scoreSummary.DjLevel,
                 Lamp: context.LampStore.GetLamp(song.BeatmapId),
                 OtherDifficulties: slots));
+        }
+
+        /// <summary>
+        /// #417 step 4: refresh the top-right header.
+        /// SONG TITLE is the selected chart title, or the selected folder / list bar title when no chart is selected.
+        /// LEVEL is the selected chart play level; a table chart that is not installed shows its table level.
+        /// VERSION is the chart subtitle stored in the library index, or a dash when the chart has none.
+        /// NOTES RADAR is the current sort of the dedicated screen.
+        /// </summary>
+        private void updateSongHeader()
+        {
+            BmsSortMode sort = context.SortPolicy.Mode;
+            BmsSongBar? song = navigator.GetSelectedSong();
+            BmsBar? listBar = navigator.GetSelectedListBar();
+
+            if (song != null)
+            {
+                string title = string.IsNullOrWhiteSpace(song.Summary.Title) ? song.Summary.FileName : song.Summary.Title;
+                songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
+                    BmsSongHeaderSummary.SortLabel(sort),
+                    BmsSongHeaderSummary.TextOrDash(readChartSubtitle(song)),
+                    BmsSongHeaderSummary.LevelText(song.Summary.PlayLevel),
+                    BmsSongHeaderSummary.TextOrDash(title)));
+                return;
+            }
+
+            if (listBar is BmsMissingChartBar missing)
+            {
+                songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
+                    BmsSongHeaderSummary.SortLabel(sort),
+                    BmsSongHeaderSummary.DASH,
+                    BmsSongHeaderSummary.TableLevelText(missing.TableLevel),
+                    BmsSongHeaderSummary.TextOrDash(missing.Title)));
+                return;
+            }
+
+            BmsBar? bar = listBar ?? navigator.GetDetailBar();
+
+            if (bar == null)
+            {
+                songHeaderPanel.SetSummary(BmsSongHeaderSummary.Empty(sort));
+                return;
+            }
+
+            songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
+                BmsSongHeaderSummary.SortLabel(sort),
+                BmsSongHeaderSummary.DASH,
+                BmsSongHeaderSummary.DASH,
+                BmsSongHeaderSummary.TextOrDash(bar.Title)));
+        }
+
+        private string? readChartSubtitle(BmsSongBar song)
+        {
+            try
+            {
+                if (context.BeatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache byId))
+                    return byId.SubTitle;
+
+                if (!string.IsNullOrEmpty(song.PathKey) && context.BeatmapManager.TryGetChartByPathKey(song.PathKey, out BMSChartCache byPath))
+                    return byPath.SubTitle;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] song header subtitle lookup failed");
+            }
+
+            return null;
         }
 
         private void updateDetail(BmsBar? bar)

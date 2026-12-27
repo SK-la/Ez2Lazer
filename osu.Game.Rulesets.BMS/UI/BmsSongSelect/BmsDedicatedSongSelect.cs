@@ -150,9 +150,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
                         RelativeSizeAxes = Axes.X,
-                        Width = 0.24f,
+                        // #417 step 4: sit left of the top-right song header instead of covering it.
+                        RelativePositionAxes = Axes.X,
+                        X = -0.43f,
+                        Width = 0.15f,
                         Height = 40,
-                        Margin = new MarginPadding { Top = 12, Right = 20 },
+                        Margin = new MarginPadding { Top = 12 },
                         Masking = true,
                         Child = searchTextBox = new OsuTextBox
                         {
