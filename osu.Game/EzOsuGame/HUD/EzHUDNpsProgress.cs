@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Analysis;
@@ -684,7 +685,7 @@ namespace osu.Game.EzOsuGame.HUD
                 return;
             }
 
-            double currentTime = Math.Clamp(musicController.CurrentTrack.CurrentTime, 0, duration);
+            double currentTime = Math.Clamp(GetPlaybackTime(musicController.PreviewPlaybackSource, musicController.CurrentTrack.CurrentTime), 0, duration);
             currentProgress = currentTime / duration;
 
             float innerWidth = Math.Max(0, plotWidth - plot_inset * 2);
@@ -796,16 +797,16 @@ namespace osu.Game.EzOsuGame.HUD
             geometryDirty = true;
         }
 
-        private bool canSeek() => musicController?.TrackLoaded == true && musicController.AllowTrackControl.Value;
+        private bool canSeek() => musicController?.TrackLoaded == true
+                                  && (musicController.PreviewPlaybackSource?.IsActive == true || musicController.AllowTrackControl.Value);
 
         private void seekToProgress(double progress)
         {
             if (!canSeek())
                 return;
 
-            var track = musicController!.CurrentTrack;
             double targetTime = Math.Clamp(progress, 0, 1) * displayDurationMs;
-            track.Seek(Math.Clamp(targetTime, 0, track.Length));
+            musicController!.SeekTo(targetTime);
         }
 
         private double displayDurationMs
@@ -817,7 +818,7 @@ namespace osu.Game.EzOsuGame.HUD
                 duration = Math.Max(duration, chartPlayableEndTime);
 
                 if (musicController?.TrackLoaded == true)
-                    duration = Math.Max(duration, musicController.CurrentTrack.Length);
+                    duration = Math.Max(duration, GetPlaybackDuration(musicController.PreviewPlaybackSource, musicController.CurrentTrack.Length));
 
                 if (svSegments is { Count: > 0 })
                     duration = Math.Max(duration, svSegments[^1].EndTimeMs);
@@ -862,6 +863,12 @@ namespace osu.Game.EzOsuGame.HUD
                 rebuildGeometry();
             }
         }
+
+        internal static double GetPlaybackTime(IExternalPreviewPlaybackSource? previewSource, double trackTime)
+            => previewSource is { IsActive: true } ? previewSource.CurrentTime : trackTime;
+
+        internal static double GetPlaybackDuration(IExternalPreviewPlaybackSource? previewSource, double trackLength)
+            => previewSource is { IsActive: true } ? previewSource.EndTime : trackLength;
 
         private void rebuildGeometry()
         {
