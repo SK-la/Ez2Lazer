@@ -134,6 +134,16 @@ namespace osu.Game.Screens.Select
 
         private readonly bool sheared;
 
+        // Rank shown on this row. Rulesets with a custom rank scheme (BMS) are graded like the results screen,
+        // so the text can be a custom grade key such as "AA" that ScoreRank cannot represent.
+        private ScoreRank displayRankColour;
+        private string displayRankText = string.Empty;
+
+        /// <summary>
+        /// The rank text drawn on this leaderboard row.
+        /// </summary>
+        internal string DisplayedRankText => displayRankText;
+
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
         {
             var inputRectangle = DrawRectangle;
@@ -157,6 +167,8 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
+            (displayRankText, displayRankColour) = SongSelectScoreRank.ForScore(Score);
+
             foregroundColour = colourProvider.Background5;
             backgroundColour = colourProvider.Background3;
             totalScoreBackgroundGradient = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), backgroundColour);
@@ -374,7 +386,7 @@ namespace osu.Game.Screens.Select
                                     Child = new Box
                                     {
                                         RelativeSizeAxes = Axes.Both,
-                                        Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(Score.Rank)),
+                                        Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRankColour)),
                                     },
                                 },
                                 new Box
@@ -383,7 +395,7 @@ namespace osu.Game.Screens.Select
                                     Width = grade_width,
                                     Anchor = Anchor.TopRight,
                                     Origin = Anchor.TopRight,
-                                    Colour = OsuColour.ForRank(Score.Rank),
+                                    Colour = OsuColour.ForRank(displayRankColour),
                                 },
                                 new TrianglesV2
                                 {
@@ -393,7 +405,7 @@ namespace osu.Game.Screens.Select
                                     Origin = Anchor.TopRight,
                                     SpawnRatio = 2,
                                     Velocity = 0.7f,
-                                    Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(Score.Rank).Darken(0.2f)),
+                                    Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRankColour).Darken(0.2f)),
                                 },
                                 new Container
                                 {
@@ -407,9 +419,9 @@ namespace osu.Game.Screens.Select
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.Centre,
                                         Spacing = new Vector2(-2),
-                                        Colour = DrawableRank.GetRankLetterColour(Score.Rank),
+                                        Colour = DrawableRank.GetRankLetterColour(displayRankColour),
                                         Font = OsuFont.Numeric.With(size: 14),
-                                        Text = DrawableRank.GetRankLetter(Score.Rank),
+                                        Text = displayRankText,
                                         ShadowColour = Color4.Black.Opacity(0.3f),
                                         ShadowOffset = new Vector2(0, 0.08f),
                                         Shadow = true,
@@ -437,7 +449,7 @@ namespace osu.Game.Screens.Select
                                             new Box
                                             {
                                                 RelativeSizeAxes = Axes.Both,
-                                                Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(Score.Rank).Opacity(0.5f)),
+                                                Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRankColour).Opacity(0.5f)),
                                             },
                                             new FillFlowContainer
                                             {

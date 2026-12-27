@@ -9,7 +9,7 @@ using osu.Game.Scoring;
 
 namespace osu.Game.Online.Leaderboards
 {
-    public partial class UpdateableRank : ModelBackedDrawable<ScoreRank?>
+    public partial class UpdateableRank : ModelBackedDrawable<(ScoreRank? Rank, string? Text)>
     {
         private readonly bool animate;
 
@@ -18,15 +18,21 @@ namespace osu.Game.Online.Leaderboards
 
         public ScoreRank? Rank
         {
-            get => Model;
-            set => Model = value;
+            get => Model.Rank;
+            set => Model = (value, null);
         }
+
+        /// <summary>
+        /// Shows <paramref name="rank"/> as the badge colour, with <paramref name="text"/> instead of the normal
+        /// rank letter when it is not <see langword="null"/>. Used for rulesets with custom grade keys such as BMS "AA".
+        /// </summary>
+        public void SetRank(ScoreRank? rank, string? text) => Model = (rank, text);
 
         public UpdateableRank(ScoreRank? rank = null, bool animate = true)
         {
             this.animate = animate;
 
-            Rank = rank;
+            SetRank(rank, null);
         }
 
         protected override DelayedLoadWrapper CreateDelayedLoadWrapper(Func<Drawable> createContentFunc, double timeBeforeLoad)
@@ -39,11 +45,11 @@ namespace osu.Game.Online.Leaderboards
                        });
         }
 
-        protected override Drawable? CreateDrawable(ScoreRank? rank)
+        protected override Drawable? CreateDrawable((ScoreRank? Rank, string? Text) model)
         {
-            if (rank.HasValue)
+            if (model.Rank is ScoreRank rank)
             {
-                return new DrawableRank(rank.Value)
+                return new DrawableRank(rank, model.Text)
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,

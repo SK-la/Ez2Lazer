@@ -17,7 +17,12 @@ namespace osu.Game.Online.Leaderboards
 {
     public partial class DrawableRank : CompositeDrawable
     {
-        public DrawableRank(ScoreRank rank)
+        /// <param name="rank">The rank, which also decides the badge colours.</param>
+        /// <param name="rankText">
+        /// Text to show instead of the letter for <paramref name="rank"/>, for rulesets with custom grade keys
+        /// (for example BMS "AA"). <see langword="null"/> shows the normal rank letter.
+        /// </param>
+        public DrawableRank(ScoreRank rank, string? rankText = null)
         {
             RelativeSizeAxes = Axes.Both;
             FillMode = FillMode.Fit;
@@ -54,7 +59,7 @@ namespace osu.Game.Online.Leaderboards
                             Padding = new MarginPadding { Top = 5 },
                             Colour = GetRankLetterColour(rank),
                             Font = OsuFont.Numeric.With(size: 25),
-                            Text = GetRankLetter(rank),
+                            Text = rankText ?? GetRankLetter(rank),
                             ShadowColour = Color4.Black.Opacity(0.3f),
                             ShadowOffset = new Vector2(0, 0.08f),
                             Shadow = true,

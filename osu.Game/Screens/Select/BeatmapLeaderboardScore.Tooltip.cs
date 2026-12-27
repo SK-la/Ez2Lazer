@@ -428,10 +428,12 @@ namespace osu.Game.Screens.Select
                 {
                     set
                     {
+                        (string rankText, ScoreRank rankColour) = SongSelectScoreRank.ForScore(value);
+
                         rankBackground.Colour = ColourInfo.GradientVertical(
-                            OsuColour.ForRank(value.Rank).Opacity(0f),
-                            OsuColour.ForRank(value.Rank).Opacity(0.5f));
-                        rankContainer.Child = new DrawableRank(value.Rank);
+                            OsuColour.ForRank(rankColour).Opacity(0f),
+                            OsuColour.ForRank(rankColour).Opacity(0.5f));
+                        rankContainer.Child = new DrawableRank(rankColour, rankText);
                         totalScore.Current = scoreManager.GetBindableTotalScoreString(value);
                         bonusLines.SetScore(value);
                     }

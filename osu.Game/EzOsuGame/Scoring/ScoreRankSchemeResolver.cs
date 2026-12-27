@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
@@ -35,6 +36,29 @@ namespace osu.Game.EzOsuGame.Scoring
 
             scheme = null!;
             return false;
+        }
+
+        /// <summary>
+        /// The rank text and colour rank that song select should show for <paramref name="score"/>.
+        /// Rulesets with a custom <see cref="ScoreRankScheme"/> (for example BMS, whose grades include AA and AAA)
+        /// are graded from the score accuracy with that scheme, the same way the results screen does, and the
+        /// returned text is the custom grade key. Other rulesets keep their stored <see cref="IScoreInfo.Rank"/>.
+        /// </summary>
+        public static (string Text, ScoreRank ColourRank) GetSongSelectRank(IScoreInfo score)
+        {
+            if (TryResolve(score, out ScoreRankScheme scheme))
+            {
+                int gradeIndex = scheme.IndexForAccuracy(score.Accuracy);
+                string key = scheme.Grades[gradeIndex].Key;
+
+                ScoreRank colourRank = Enum.TryParse(key, ignoreCase: true, out ScoreRank parsed) && Enum.IsDefined(parsed)
+                    ? parsed
+                    : GetDisplayRank(gradeIndex, scheme.Grades.Count);
+
+                return (key, colourRank);
+            }
+
+            return (DrawableRank.GetRankLetter(score.Rank), score.Rank);
         }
 
         public static int GetJudgeMode(IScoreInfo score)
