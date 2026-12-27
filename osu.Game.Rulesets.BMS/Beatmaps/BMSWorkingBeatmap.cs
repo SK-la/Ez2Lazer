@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
@@ -9,9 +10,12 @@ using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
+using osu.Game.Audio;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
 using FileInfo = System.IO.FileInfo;
@@ -22,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// A WorkingBeatmap that loads directly from BMS files on disk,
     /// without importing into the osu! database.
     /// </summary>
-    public class BMSWorkingBeatmap : WorkingBeatmap
+    public class BMSWorkingBeatmap : WorkingBeatmap, IPreviewAudioEventProvider
     {
         private readonly string bmsFilePath;
         private readonly AudioManager audioManager;
@@ -71,6 +75,61 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
+        }
+
+        public IEnumerable<PreviewAudioEvent> GetPreviewAudioEvents(IBeatmap beatmap)
+        {
+            PrepareAudio(preloadKeysounds: false);
+
+            var events = new List<PreviewAudioEvent>();
+
+            foreach (HitObject hitObject in beatmap.HitObjects)
+                addHitObjectPreviewEvents(hitObject, events);
+
+            if (Beatmap is BMSBeatmap bmsBeatmap)
+            {
+                foreach (BmsBackgroundSoundEvent backgroundSound in bmsBeatmap.BackgroundSoundEvents)
+                {
+                    if (!string.IsNullOrEmpty(backgroundSound.Filename))
+                    {
+                        var sampleInfo = new ConvertHitObjectParser.FileHitSampleInfo(backgroundSound.Filename, 100);
+                        events.Add(new PreviewAudioEvent(backgroundSound.Time, sampleInfo, PreviewAudioVolume.Unadjusted, 1));
+                    }
+                }
+            }
+
+            return events;
+        }
+
+        public bool TryResolvePreviewSample(ISampleInfo sampleInfo, out ISample? sample)
+        {
+            if (sampleInfo is ConvertHitObjectParser.FileHitSampleInfo fileSample)
+            {
+                PrepareAudio(preloadKeysounds: false);
+                sample = KeysoundManager?.GetPreparedSample(fileSample.Filename);
+                return true;
+            }
+
+            sample = null;
+            return false;
+        }
+
+        private static void addHitObjectPreviewEvents(HitObject hitObject, ICollection<PreviewAudioEvent> events)
+        {
+            IEnumerable<HitSampleInfo> samples = hitObject.Samples;
+
+            if (hitObject is IBmsKeysoundProvider keysoundProvider && keysoundProvider.KeysoundSamples.Count > 0)
+                samples = keysoundProvider.KeysoundSamples;
+            else if (hitObject.AuxiliarySamples.Count > 0)
+                samples = hitObject.AuxiliarySamples;
+
+            ISampleInfo[] sampleInfos = samples.OfType<ConvertHitObjectParser.FileHitSampleInfo>().Cast<ISampleInfo>().ToArray();
+
+            if (sampleInfos.Length > 0)
+                events.Add(new PreviewAudioEvent(hitObject.StartTime, sampleInfos, PreviewAudioVolume.Unadjusted, 1));
+
+            foreach (HitObject nestedHitObject in hitObject.NestedHitObjects)
+                addHitObjectPreviewEvents(nestedHitObject, events);
         }
 
         /// <summary>
