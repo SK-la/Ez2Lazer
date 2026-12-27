@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -15,6 +16,15 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BmsGaugeRulesTest
     {
+        private static readonly HitResult[] mapping_results =
+        {
+            HitResult.Perfect,
+            HitResult.Good,
+            HitResult.Meh,
+            HitResult.Miss,
+            HitResult.Poor,
+        };
+
         [Test]
         public void TestLR2InitialHealthAndClearBorder()
         {
@@ -245,6 +255,32 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(easyProcessor.GaugeType, Is.EqualTo(BmsGaugeType.Easy));
             Assert.That(easyProcessor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Easy)));
+        }
+
+        [TestCase(BmsGaugeType.Hard)]
+        [TestCase(BmsGaugeType.PHard)]
+        [TestCase(BmsGaugeType.ExHard)]
+        [TestCase(BmsGaugeType.PExHard)]
+        public void TestBmsGaugeTypeUsesTheMatchingLr2Gauge(BmsGaugeType gauge)
+        {
+            Lr2GaugeType expected = gauge switch
+            {
+                BmsGaugeType.Hard or BmsGaugeType.PHard => Lr2GaugeType.Hard,
+                BmsGaugeType.ExHard or BmsGaugeType.PExHard => Lr2GaugeType.ExHard,
+                _ => throw new ArgumentOutOfRangeException(nameof(gauge), gauge, null),
+            };
+
+            Assert.That(BmsGaugeRules.GetInitialHealth(gauge), Is.EqualTo(BmsGaugeRules.GetInitialHealth(expected)));
+            Assert.That(BmsGaugeRules.GetMinimumHealth(gauge), Is.EqualTo(BmsGaugeRules.GetMinimumHealth(expected)));
+            Assert.That(BmsGaugeRules.IsCleared(gauge, 0.5), Is.EqualTo(BmsGaugeRules.IsCleared(expected, 0.5, false)));
+
+            foreach (HitResult result in mapping_results)
+            {
+                Assert.That(
+                    BmsGaugeRules.GetHealthIncrease(gauge, result, 0.5, 400, 1000),
+                    Is.EqualTo(BmsGaugeRules.GetHealthIncrease(expected, result, 0.5, 400, 1000)).Within(1e-10),
+                    $"{gauge} mapping for {result}");
+            }
         }
     }
 }
