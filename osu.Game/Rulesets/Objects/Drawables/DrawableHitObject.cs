@@ -19,10 +19,12 @@ using osu.Framework.Lists;
 using osu.Framework.Utils;
 using osu.Game.Audio;
 using osu.Game.Configuration;
+using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Diagnostics;
 using osu.Game.EzOsuGame.Timing;
 using osu.Game.Graphics;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Objects.Pooling;
 using osu.Game.Rulesets.Objects.Types;
@@ -172,6 +174,18 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         [Resolved(CanBeNull = true)]
         private Ez2ConfigManager ezConfig { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EditorPreviewAudioController editorPreviewAudioController { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private MusicController musicController { get; set; }
+
+        /// <summary>
+        /// Whether a preview timeline owns this object's sample playback.
+        /// </summary>
+        protected bool SamplesHandledByPreviewTimeline => editorPreviewAudioController?.IsActive == true
+                                                          || musicController?.PreviewPlaybackSource?.HandlesHitObjectSamples == true;
 
         private bool autoPlayPlusSampleTriggered;
         private bool autoPlayPlusSamplePlayed;
@@ -672,6 +686,9 @@ namespace osu.Game.Rulesets.Objects.Drawables
         /// </summary>
         public virtual void PlaySamples()
         {
+            if (SamplesHandledByPreviewTimeline)
+                return;
+
             if (Samples != null)
             {
                 Samples.Balance.Value = CalculateSamplePlaybackBalance(SamplePlaybackPosition);
@@ -744,13 +761,14 @@ namespace osu.Game.Rulesets.Objects.Drawables
             // - we would want to remove as much of the drawable overheads from samples as possible (currently two drawables per sample worst case)
             // - pool the rawest representation of samples possible (if required at that point).
             // - infer metadata at beatmap load to asynchronously preload the samples (into memory / bass).
-            if (!samplesLoaded)
+            if (!samplesLoaded && !SamplesHandledByPreviewTimeline)
             {
                 samplesLoaded = true;
                 LoadSamples();
             }
 
-            updateAutoPlayPlusSamplePlayback();
+            if (!SamplesHandledByPreviewTimeline)
+                updateAutoPlayPlusSamplePlayback();
 
             base.Update();
         }

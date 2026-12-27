@@ -17,6 +17,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Framework.Timing;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
@@ -1223,16 +1224,15 @@ namespace osu.Game.EzOsuGame.Overlays
         }
 
         /// <summary>
-        /// 把预览位置写回音乐轨。不经过 <see cref="MusicController.SeekTo"/> 的调度，拖动时可以逐帧跟随。
+        /// 把预览位置交给当前播放传输。拖动时直接执行，避免调度队列造成额外滞后。
         /// </summary>
         private void seekMusicTo(double time)
         {
-            if (musicController == null || !musicController.TrackLoaded || !musicController.AllowTrackControl.Value)
+            if (musicController == null || !musicController.TrackLoaded
+                                        || !musicController.AllowTrackControl.Value && musicController.PreviewPlaybackSource == null)
                 return;
 
-            var track = musicController.CurrentTrack;
-            double length = track.Length;
-            track.Seek(length > 0 ? Math.Clamp(time, 0, length) : Math.Max(0, time));
+            musicController.SeekToImmediately(time);
         }
 
         private void syncScrollRendererFromTime(double time)

@@ -29,14 +29,14 @@ namespace osu.Game.EzOsuGame.Playback
         /// <summary>The global music track (<see cref="MusicController"/>).</summary>
         Music,
 
-        /// <summary>The skin editor beatmap compose preview clock.</summary>
+        /// <summary>An editor clock, including skin editor beatmap compose preview.</summary>
         Editor,
     }
 
     /// <summary>
     /// Functional-layer transport shared by every playback UI (the editor progress bar, the visualizer ring).
-    /// Resolves the current control target automatically: an active gameplay screen wins, otherwise the global
-    /// music track. Exposes a read-only transport surface so components never touch clocks or tracks directly.
+    /// Resolves the current control target automatically: gameplay and editor clocks take precedence over the global
+    /// preview or music transport. Exposes a read-only transport surface so components never touch clocks or tracks directly.
     /// </summary>
     public partial class EzPlaybackController : Component
     {
@@ -112,6 +112,19 @@ namespace osu.Game.EzOsuGame.Playback
                 return;
             }
 
+            if (getCurrentScreen() is Editor { IsLoaded: true } editor)
+            {
+                EditorClock? editorClock = editor.ChildrenOfType<EditorClock>().FirstOrDefault();
+
+                if (editorClock != null)
+                {
+                    if (!ReferenceEquals(boundEditorClock, editorClock))
+                        boundEditorClock = editorClock;
+
+                    return;
+                }
+            }
+
             boundEditorClock = null;
         }
 
@@ -136,6 +149,17 @@ namespace osu.Game.EzOsuGame.Playback
                 minTime.Value = 0;
                 maxTime.Value = Math.Max(boundEditorClock.TrackLength, 1);
                 currentTime.Value = boundEditorClock.CurrentTime;
+                return;
+            }
+
+            if (musicController.PreviewPlaybackSource is { } previewSource)
+            {
+                activeTarget.Value = EzPlaybackTarget.Music;
+                isActive.Value = true;
+                isPlaying.Value = previewSource.IsRunning;
+                minTime.Value = 0;
+                maxTime.Value = Math.Max(previewSource.EndTime, 1);
+                currentTime.Value = previewSource.CurrentTime;
                 return;
             }
 

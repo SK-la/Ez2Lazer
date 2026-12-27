@@ -16,6 +16,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
+using osu.Game.Audio;
 using osu.Game.Audio.Effects;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
@@ -73,6 +74,42 @@ namespace osu.Game.Overlays
         private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
 
         public DrawableTrack CurrentTrack { get; private set; } = new DrawableTrack(new TrackVirtual(1000));
+
+        /// <summary>
+        /// The active chart preview transport, when preview audio is driven by a timestamped sample timeline.
+        /// </summary>
+        public IExternalPreviewPlaybackSource? PreviewPlaybackSource { get; private set; }
+
+        /// <summary>
+        /// Fired when the active preview transport changes.
+        /// </summary>
+        public event Action? PreviewPlaybackSourceChanged;
+
+        /// <summary>
+        /// Sets the transport used by global playback controls while a chart preview is active.
+        /// </summary>
+        public void SetPreviewPlaybackSource(IExternalPreviewPlaybackSource? source)
+        {
+            if (source is { IsActive: false })
+                source = null;
+
+            if (PreviewPlaybackSource == source)
+                return;
+
+            IExternalPreviewPlaybackSource? previousSource = PreviewPlaybackSource;
+            PreviewPlaybackSource = source;
+
+            previousSource?.SetPlaying(false);
+            PreviewPlaybackSourceChanged?.Invoke();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (PreviewPlaybackSource is { IsActive: false })
+                SetPreviewPlaybackSource(null);
+        }
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -159,12 +196,12 @@ namespace osu.Game.Overlays
         /// <summary>
         /// Returns whether the beatmap track is playing.
         /// </summary>
-        public bool IsPlaying => CurrentTrack.IsRunning;
+        public bool IsPlaying => PreviewPlaybackSource?.IsRunning ?? CurrentTrack.IsRunning;
 
         /// <summary>
         /// Returns whether the beatmap track is loaded.
         /// </summary>
-        public bool TrackLoaded => CurrentTrack.TrackLoaded;
+        public bool TrackLoaded => PreviewPlaybackSource != null || CurrentTrack.TrackLoaded;
 
         private ScheduledDelegate? seekDelegate;
 
@@ -173,11 +210,30 @@ namespace osu.Game.Overlays
             seekDelegate?.Cancel();
             seekDelegate = Schedule(() =>
             {
-                if (!AllowTrackControl.Value)
+                if (!AllowTrackControl.Value && PreviewPlaybackSource == null)
                     return;
 
-                CurrentTrack.Seek(position);
+                if (PreviewPlaybackSource is { } previewSource)
+                    previewSource.Seek(position);
+                else
+                    CurrentTrack.Seek(position);
             });
+        }
+
+        /// <summary>
+        /// Immediately seeks the active preview or global music track.
+        /// </summary>
+        public void SeekToImmediately(double position)
+        {
+            seekDelegate?.Cancel();
+
+            if (!AllowTrackControl.Value && PreviewPlaybackSource == null)
+                return;
+
+            if (PreviewPlaybackSource is { } previewSource)
+                previewSource.Seek(position);
+            else
+                CurrentTrack.Seek(position);
         }
 
         /// <summary>
@@ -187,6 +243,14 @@ namespace osu.Game.Overlays
         public void EnsurePlayingSomething()
         {
             if (UserPauseRequested) return;
+
+            if (PreviewPlaybackSource != null)
+            {
+                if (!IsPlaying)
+                    Play();
+
+                return;
+            }
 
             if (CurrentTrack.IsDummyDevice || beatmap.Value.BeatmapSetInfo.DeletePending)
             {
@@ -215,13 +279,20 @@ namespace osu.Game.Overlays
         /// <returns>Whether the operation was successful.</returns>
         public bool Play(bool restart = false, bool requestedByUser = false)
         {
-            if (requestedByUser && !AllowTrackControl.Value)
+            if (requestedByUser && !AllowTrackControl.Value && PreviewPlaybackSource == null)
                 return false;
 
             if (requestedByUser)
                 UserPauseRequested = false;
 
-            if (restart)
+            if (PreviewPlaybackSource is { } previewSource)
+            {
+                if (restart)
+                    previewSource.Restart();
+
+                previewSource.SetPlaying(true);
+            }
+            else if (restart)
                 CurrentTrack.RestartAsync();
             else if (!IsPlaying)
                 CurrentTrack.StartAsync();
@@ -239,11 +310,13 @@ namespace osu.Game.Overlays
         /// </param>
         public void Stop(bool requestedByUser = false)
         {
-            if (requestedByUser && !AllowTrackControl.Value)
+            if (requestedByUser && !AllowTrackControl.Value && PreviewPlaybackSource == null)
                 return;
 
             UserPauseRequested |= requestedByUser;
-            if (CurrentTrack.IsRunning)
+            if (PreviewPlaybackSource is { } previewSource)
+                previewSource.SetPlaying(false);
+            else if (CurrentTrack.IsRunning)
                 CurrentTrack.StopAsync();
         }
 
@@ -253,10 +326,10 @@ namespace osu.Game.Overlays
         /// <returns>Whether the operation was successful.</returns>
         public bool TogglePause()
         {
-            if (!AllowTrackControl.Value)
+            if (!AllowTrackControl.Value && PreviewPlaybackSource == null)
                 return false;
 
-            if (CurrentTrack.IsRunning)
+            if (IsPlaying)
                 Stop(true);
             else
                 Play(requestedByUser: true);
