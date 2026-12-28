@@ -22,7 +22,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
     /// <summary>
     /// LR2 / IIDX windows shared by mania and BMS. All times use milliseconds.
-    /// IIDX applies continuous 60 Hz reference windows, not frame-quantised input sampling.
+    /// IIDX values come from the original 60 Hz frame thresholds converted by t = F * 1000 / 60 + 0.25 ms,
+    /// rounded to 0.001 ms, and compared continuously rather than frame-quantised.
     /// </summary>
     public readonly struct BmsJudgeWindows
     {
@@ -31,6 +32,18 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             { 0, 8000, 15000, 18000, 21000 },
             { 0, 24000, 30000, 40000, 60000 },
             { 0, 40000, 60000, 100000, 120000 },
+        };
+
+        // IIDX 34 thresholds are sourced from the original 60 fps frame values:
+        // key [-15,-7,-2,-1,0,1,2,7,15], SP scratch [-17,-9,-4,-1,0,1,4,9,17],
+        // DP scratch [-19,-11,-6,-1,0,1,6,11,19]. Convert once using t = F * 1000 / 60 + 0.25 ms.
+        // Values are rounded to 0.001 ms by request. Runtime compares continuous millisecond offsets;
+        // this is a low-cost reference approximation, not 60 fps input quantisation.
+        private static readonly double[][] iidx_thresholds_ms =
+        {
+            new[] { -249.750, -116.417, -33.083, -16.417, 0.250, 16.917, 33.583, 116.917, 250.250 },
+            new[] { -283.083, -149.750, -66.417, -16.417, 0.250, 16.917, 66.917, 150.250, 283.583 },
+            new[] { -316.417, -183.083, -99.750, -16.417, 0.250, 16.917, 100.250, 183.583, 316.917 },
         };
 
         public BmsJudgeStyle Style { get; }
@@ -42,9 +55,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
         public double MissLate { get; }
 
         private readonly double thresholdShift;
+        private readonly double[]? iidxThresholds;
+        private readonly double iidxThresholdMultiplier;
 
         private BmsJudgeWindows(BmsJudgeStyle style, double perfect, double great, double good, double bad,
-                                double searchEarly, double missLate, double thresholdShift)
+                                double searchEarly, double missLate, double thresholdShift, double[]? iidxThresholds = null,
+                                double iidxThresholdMultiplier = 1)
         {
             Style = style;
             Perfect = perfect;
@@ -54,13 +70,17 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             SearchEarly = searchEarly;
             MissLate = missLate;
             this.thresholdShift = thresholdShift;
+            this.iidxThresholds = iidxThresholds;
+            this.iidxThresholdMultiplier = iidxThresholdMultiplier;
         }
 
         public static int ResolveLr2Rank(int rank) => rank switch
         {
             0 => 25,
             1 => 50,
+            2 => 75,
             3 => 100,
+            4 => 75,
             _ => 75,
         };
 
@@ -84,23 +104,18 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             if (!Enum.IsDefined(inputType))
                 throw new ArgumentOutOfRangeException(nameof(inputType));
 
-            int extraFrames = inputType switch
-            {
-                IidxInputType.Key => 0,
-                IidxInputType.SinglePlayScratch => 2,
-                IidxInputType.DoublePlayScratch => 4,
-                _ => throw new ArgumentOutOfRangeException(nameof(inputType)),
-            };
+            int profileIndex = (int)inputType;
+            double[] thresholds = iidx_thresholds_ms[profileIndex];
 
             return new BmsJudgeWindows(BmsJudgeStyle.Iidx,
-                1000.0 / 60, (2 + extraFrames) * 1000.0 / 60,
-                (7 + extraFrames) * 1000.0 / 60, (15 + extraFrames) * 1000.0 / 60,
-                350, 250, 0.25);
+                thresholds[5], thresholds[6], thresholds[7], thresholds[8],
+                350, 250, 0.25, thresholds);
         }
 
         /// <summary>
         /// Applies mania's speed / difficulty window multiplier once, including the IIDX
-        /// threshold shift and search bounds. The original value remains unchanged.
+        /// threshold shift and search bounds. The original value remains unchanged; threshold arrays
+        /// are shared and the multiplier is stored as a scalar to avoid per-object array allocations.
         /// </summary>
         public BmsJudgeWindows WithMultiplier(double multiplier)
         {
@@ -109,7 +124,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
             return new BmsJudgeWindows(Style, Perfect * multiplier, Great * multiplier,
                 Good * multiplier, Bad * multiplier, SearchEarly * multiplier,
-                MissLate * multiplier, thresholdShift * multiplier);
+                MissLate * multiplier, thresholdShift * multiplier, iidxThresholds, iidxThresholdMultiplier * multiplier);
         }
 
         /// <summary>Whether this profile belongs to the selected shared JM preset.</summary>
@@ -133,6 +148,20 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             if (!IsWithinSearchWindow(offset))
                 return BmsJudge.None;
 
+            if (Style == BmsJudgeStyle.Iidx && iidxThresholds is { } thresholds)
+            {
+                int count = countIidxThresholds(thresholds, offset, iidxThresholdMultiplier);
+                return count switch
+                {
+                    0 or 9 => BmsJudge.KPoor,
+                    1 or 8 => BmsJudge.Bad,
+                    2 or 7 => BmsJudge.Good,
+                    3 or 6 => BmsJudge.Great,
+                    4 or 5 => BmsJudge.Perfect,
+                    _ => BmsJudge.None,
+                };
+            }
+
             if (isInside(offset, Perfect)) return BmsJudge.Perfect;
             if (isInside(offset, Great)) return BmsJudge.Great;
             if (isInside(offset, Good)) return BmsJudge.Good;
@@ -153,11 +182,24 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             if (!double.IsFinite(offset))
                 return BmsJudge.None;
 
+            if (Style == BmsJudgeStyle.Iidx && iidxThresholds is { } thresholds)
+            {
+                int count = countIidxThresholds(thresholds, offset, iidxThresholdMultiplier);
+                return count switch
+                {
+                    0 => BmsJudge.Poor,
+                    1 or 8 => BmsJudge.Bad,
+                    2 or 7 or 3 or 6 or 4 or 5 => BmsJudge.Perfect,
+                    9 => BmsJudge.KPoor,
+                    _ => BmsJudge.Poor,
+                };
+            }
+
             // The three good release grades coincide, so their first reachable grade is PG.
             if (isInside(offset, Good)) return BmsJudge.Perfect;
             if (isInside(offset, Bad)) return BmsJudge.Bad;
 
-            return Style == BmsJudgeStyle.Iidx && offset > Bad + thresholdShift ? BmsJudge.KPoor : BmsJudge.Poor;
+            return BmsJudge.Poor;
         }
 
         /// <summary>
@@ -169,6 +211,25 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
         {
             if (result == HitResult.Poor)
                 return early ? SearchEarly : Style == BmsJudgeStyle.Lr2 ? 0 : MissLate;
+
+            if (result == HitResult.Miss)
+                return early ? SearchEarly : MissLate;
+
+            if (Style == BmsJudgeStyle.Iidx && iidxThresholds is { } thresholds)
+            {
+                int negativeIndex = result switch
+                {
+                    HitResult.Perfect => 3,
+                    HitResult.Great => 2,
+                    HitResult.Good or HitResult.Ok => 1,
+                    HitResult.Meh => 0,
+                    _ => throw new ArgumentOutOfRangeException(nameof(result)),
+                };
+
+                int positiveIndex = thresholds.Length - negativeIndex - 1;
+                double threshold = thresholds[early ? negativeIndex : positiveIndex] * iidxThresholdMultiplier;
+                return early ? -threshold : Math.Min(threshold, MissLate);
+            }
 
             if (result == HitResult.Miss)
                 return early ? SearchEarly : MissLate;
@@ -189,6 +250,19 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             => Style == BmsJudgeStyle.Iidx
                 ? offset > -width + thresholdShift && offset <= width + thresholdShift
                 : Math.Abs(offset) <= width;
+
+        private static int countIidxThresholds(double[] thresholds, double offset, double multiplier)
+        {
+            int count = 0;
+
+            for (int i = 0; i < thresholds.Length; i++)
+            {
+                if (thresholds[i] * multiplier < offset)
+                    count++;
+            }
+
+            return count;
+        }
 
         private static double scaleLr2(int row, int percentage)
         {
