@@ -31,7 +31,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             var bindings = ruleset.GetDefaultKeyBindings(12).ToList();
 
             Assert.That(bindings.Count, Is.EqualTo(12));
-            Assert.That(bindings.Any(b => b.Action.ToString() == "Key12"), Is.True);
+            Assert.That(bindings.Any(b => b.Action.ToString() == nameof(BMSAction.Key12)), Is.True);
         }
     }
 }
