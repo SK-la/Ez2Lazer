@@ -32,7 +32,6 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
-using osu.Game.Screens.Footer;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osuTK;
@@ -196,7 +195,6 @@ namespace osu.Game.EzOsuGame.Overlays
         public EzBeatmapPreviewOverlay()
         {
             RelativeSizeAxes = Axes.Both;
-            Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT };
 
             framedPreviewClock = new FramedClock(previewClock);
 
@@ -1376,7 +1374,7 @@ namespace osu.Game.EzOsuGame.Overlays
 
         private float getMaxPanelHeight()
         {
-            float bodyHeight = DrawHeight - ScreenFooter.HEIGHT - FilterControl.HEIGHT_FROM_SCREEN_TOP;
+            float bodyHeight = DrawHeight - FilterControl.HEIGHT_FROM_SCREEN_TOP;
             return Math.Max(0, bodyHeight) * max_panel_height_ratio;
         }
 
