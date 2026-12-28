@@ -196,6 +196,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             BmsPlayOutcomeCache.Clear();
 
             var scores = new List<ScoreInfo>();
+
             for (int i = 0; i < 80; i++)
             {
                 var score = new ScoreInfo { BeatmapHash = "hash_evict" };
