@@ -26,22 +26,36 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 
         public IBmsLampScheme Scheme { get; }
 
+        /// <summary>
+        /// Wire up a persistence backend. Loads every persisted record into memory synchronously.
+        /// </summary>
+        /// <remarks>
+        /// The repository is authoritative: rebinding (for example when the storage is switched) drops
+        /// records loaded from the previous repository instead of merging them into the new one.
+        /// </remarks>
         public void AttachRepository(IBmsLampRepository repo)
         {
-            repository = repo ?? throw new ArgumentNullException(nameof(repo));
+            ArgumentNullException.ThrowIfNull(repo);
 
             try
             {
                 var rows = repo.LoadAll();
 
-                foreach (var row in rows)
+                lock (persistLock)
                 {
-                    bestByBeatmap.AddOrUpdate(
-                        row.BeatmapId,
-                        row,
-                        (_, existing) => mergeRecords(existing, row));
+                    repository = repo;
+                    bestByBeatmap.Clear();
+                    bestByContentHash.Clear();
 
-                    indexByContentHash(bestByBeatmap[row.BeatmapId]);
+                    foreach (var row in rows)
+                    {
+                        bestByBeatmap.AddOrUpdate(
+                            row.BeatmapId,
+                            row,
+                            (_, existing) => mergeRecords(existing, row));
+
+                        indexByContentHash(bestByBeatmap[row.BeatmapId]);
+                    }
                 }
 
                 Logger.Log($"[BMS] Lamp store attached: loaded {rows.Count} record(s).", LoggingTarget.Database, LogLevel.Debug);
@@ -168,30 +182,40 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 ContentHash: beatmap.Hash);
 
+            string? previousHash = bestByBeatmap.TryGetValue(beatmap.ID, out var previous) ? previous.ContentHash : null;
+
             bestByBeatmap[beatmap.ID] = record;
-            indexByContentHash(record);
+
+            // SetLamp pins the lamp, including a downgrade, so the content-hash index is rebuilt from the
+            // ID entries instead of being merged (which would keep an older higher lamp).
+            rebuildContentHashIndex(previousHash);
+            rebuildContentHashIndex(record.ContentHash);
             persist(record);
         }
 
         public void Clear(bool alsoPersistent = false)
         {
-            if (alsoPersistent && repository != null)
+            // Serialised with background persists so a queued upsert cannot run between the delete and the clear.
+            lock (persistLock)
             {
-                foreach (var id in bestByBeatmap.Keys)
+                if (alsoPersistent && repository != null)
                 {
-                    try
+                    foreach (var id in bestByBeatmap.Keys)
                     {
-                        repository.Delete(id);
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Log($"[BMS] Lamp store delete failed for {id}: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
+                        try
+                        {
+                            repository.Delete(id);
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Log($"[BMS] Lamp store delete failed for {id}: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
+                        }
                     }
                 }
-            }
 
-            bestByBeatmap.Clear();
-            bestByContentHash.Clear();
+                bestByBeatmap.Clear();
+                bestByContentHash.Clear();
+            }
         }
 
         private static BmsLampRecord mergeRecords(BmsLampRecord existing, BmsLampRecord incoming)
@@ -240,6 +264,28 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 (_, existing) => mergeRecords(existing, record));
         }
 
+        /// <summary>
+        /// Recomputes the content-hash entry for <paramref name="contentHash"/> from the current ID entries.
+        /// </summary>
+        private void rebuildContentHashIndex(string? contentHash)
+        {
+            if (string.IsNullOrEmpty(contentHash))
+                return;
+
+            BmsLampRecord? merged = null;
+
+            foreach (var record in bestByBeatmap.Values)
+            {
+                if (string.Equals(record.ContentHash, contentHash, StringComparison.OrdinalIgnoreCase))
+                    merged = merged == null ? record : mergeRecords(merged.Value, record);
+            }
+
+            if (merged == null)
+                bestByContentHash.TryRemove(contentHash, out _);
+            else
+                bestByContentHash[contentHash] = merged.Value;
+        }
+
         private readonly Lock persistLock = new Lock();
 
         private void persist(BmsLampRecord record)
@@ -256,7 +302,13 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 {
                     lock (persistLock)
                     {
-                        BmsLampRecord latest = bestByBeatmap.GetValueOrDefault(id, record);
+                        // Skip records removed by Clear, or queued before the store was rebound to another repository.
+                        if (!ReferenceEquals(repository, repo))
+                            return;
+
+                        if (!bestByBeatmap.TryGetValue(id, out BmsLampRecord latest))
+                            return;
+
                         repo.Upsert(latest);
                     }
                 }

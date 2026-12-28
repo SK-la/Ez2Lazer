@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -153,6 +154,146 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             var items = ruleset.CreateStatisticsForScore(score, new BMSBeatmap());
             Assert.That(items.Any(i => i.Name.ToString() == "LR2 Summary"), Is.True);
+        }
+
+        private static BmsPlayOutcome outcome(double finalGauge) => new BmsPlayOutcome(
+            Mode: BmsPlayMode.LR2,
+            GaugeType: BmsGaugeType.Normal,
+            FinalGauge: finalGauge,
+            Cleared: true,
+            ExScore: 100,
+            MaxExScore: 200,
+            Bp: 3);
+
+        [Test]
+        public void TestOutcomeCacheFollowsScoreIdAcrossCloneAndLaterChanges()
+        {
+            BmsPlayOutcomeCache.Clear();
+
+            var played = new ScoreInfo { BeatmapHash = "hash_cache", TotalScore = 1000, MaxCombo = 50, Date = DateTimeOffset.UtcNow };
+            var sameSecondTwin = new ScoreInfo { BeatmapHash = "hash_cache", TotalScore = 1000, MaxCombo = 50, Date = played.Date };
+
+            BmsPlayOutcomeCache.Record(played, outcome(0.8));
+            BmsPlayOutcomeCache.Record(sameSecondTwin, outcome(0.2));
+
+            // Two identical plays in the same second stay separate.
+            Assert.That(BmsPlayOutcomeCache.TryGet(played, out var first), Is.True);
+            Assert.That(first.FinalGauge, Is.EqualTo(0.8));
+            Assert.That(BmsPlayOutcomeCache.TryGet(sameSecondTwin, out var second), Is.True);
+            Assert.That(second.FinalGauge, Is.EqualTo(0.2));
+
+            // Results receives a clone; later changes to score fields must not hide the outcome.
+            var clone = played.DeepClone();
+            clone.TotalScore = 1234;
+            clone.Date = played.Date.AddMinutes(5);
+            Assert.That(BmsPlayOutcomeCache.TryGet(clone, out var cloned), Is.True);
+            Assert.That(cloned.FinalGauge, Is.EqualTo(0.8));
+        }
+
+        [Test]
+        public void TestOutcomeCacheEvictsOldestPlays()
+        {
+            BmsPlayOutcomeCache.Clear();
+
+            var scores = new List<ScoreInfo>();
+            for (int i = 0; i < 80; i++)
+            {
+                var score = new ScoreInfo { BeatmapHash = "hash_evict" };
+                scores.Add(score);
+                BmsPlayOutcomeCache.Record(score, outcome(i / 100.0));
+            }
+
+            Assert.That(BmsPlayOutcomeCache.TryGet(scores[0], out _), Is.False);
+            Assert.That(BmsPlayOutcomeCache.TryGet(scores[^1], out var newest), Is.True);
+            Assert.That(newest.FinalGauge, Is.EqualTo(0.79).Within(1e-9));
+
+            int retained = scores.Count(s => BmsPlayOutcomeCache.TryGet(s, out _));
+            Assert.That(retained, Is.EqualTo(64));
+            BmsPlayOutcomeCache.Clear();
+        }
+
+        private sealed class MemoryLampRepository : IBmsLampRepository
+        {
+            public readonly Dictionary<Guid, BmsLampRecord> Rows = new Dictionary<Guid, BmsLampRecord>();
+
+            public IReadOnlyCollection<BmsLampRecord> LoadAll() => Rows.Values.ToList();
+
+            public void Upsert(BmsLampRecord record) => Rows[record.BeatmapId] = record;
+
+            public void Delete(Guid beatmapId) => Rows.Remove(beatmapId);
+
+            public void Dispose()
+            {
+            }
+        }
+
+        private static BmsLampContext clear(BmsGaugeType gauge) => new BmsLampContext(
+            HasPlayed: true, Cleared: true, Gauge: gauge,
+            MissCount: 0, GreatCount: 10, GoodCount: 0, BadCount: 0, PerfectGreatCount: 90,
+            TotalNotes: 100, UsedHighestJudgementWindow: false, EmptyPoorCount: 0, FinalGauge: 0.9);
+
+        [Test]
+        public void TestAttachRepositoryDropsRecordsOfPreviousRepository()
+        {
+            var shared = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_shared" };
+            var onlyInFirst = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_only_first" };
+
+            var first = new MemoryLampRepository();
+            var store = new BmsLampStore(new Lr2LampScheme());
+            store.AttachRepository(first);
+            store.ReportPlay(shared, clear(BmsGaugeType.Hard));
+            store.ReportPlay(onlyInFirst, clear(BmsGaugeType.Normal));
+            Assert.That(store.TryGetRecord(shared.ID, out var sharedRecord), Is.True);
+            first.Upsert(sharedRecord);
+            Assert.That(store.TryGetRecord(onlyInFirst.ID, out var onlyFirstRecord), Is.True);
+            first.Upsert(onlyFirstRecord);
+
+            var second = new MemoryLampRepository();
+            store.AttachRepository(second);
+
+            Assert.That(store.GetLamp(onlyInFirst), Is.EqualTo(BmsClearLamp.NoPlay));
+            Assert.That(store.GetLampByContentHash("hash_only_first"), Is.EqualTo(BmsClearLamp.NoPlay));
+            Assert.That(store.GetLamp(shared), Is.EqualTo(BmsClearLamp.NoPlay));
+        }
+
+        [Test]
+        public void TestSetLampDowngradeUpdatesContentHashIndex()
+        {
+            var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_downgrade" };
+            var store = new BmsLampStore(new Lr2LampScheme());
+            store.ReportPlay(beatmap, clear(BmsGaugeType.Hard));
+
+            BmsClearLamp higher = store.GetLamp(beatmap.ID);
+            Assert.That(higher, Is.Not.EqualTo(BmsClearLamp.Failed));
+
+            store.SetLamp(beatmap, BmsClearLamp.Failed);
+
+            Assert.That(store.GetLamp(beatmap.ID), Is.EqualTo(BmsClearLamp.Failed));
+            Assert.That(store.GetLampByContentHash("hash_downgrade"), Is.EqualTo(BmsClearLamp.Failed));
+
+            var reimported = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_downgrade" };
+            Assert.That(store.GetLamp(reimported), Is.EqualTo(BmsClearLamp.Failed));
+        }
+
+        [Test]
+        public void TestClearPersistentIsNotUndoneByQueuedPersist()
+        {
+            var repo = new MemoryLampRepository();
+            var store = new BmsLampStore(new Lr2LampScheme());
+            store.AttachRepository(repo);
+
+            for (int i = 0; i < 50; i++)
+            {
+                var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_clear_" + i };
+                store.ReportPlay(beatmap, clear(BmsGaugeType.Normal));
+                store.Clear(alsoPersistent: true);
+            }
+
+            // Let queued background persists run.
+            Thread.Sleep(500);
+
+            Assert.That(repo.Rows, Is.Empty);
+            Assert.That(store.TryGetRecord(Guid.Empty, out _), Is.False);
         }
     }
 }
