@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Scoring;
@@ -9,7 +10,8 @@ using osu.Game.Rulesets.Scoring;
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Hit windows for BMS objects. LR2 uses the chart rank curve. IIDX uses the existing
+    /// Hit windows for BMS objects. LR2 uses the chart rank curve, unless the LR2 judgement override
+    /// selects a fixed LR2 rank. IIDX uses the existing
     /// mania IIDX table, which does not scale with #RANK. Neither path uses OD.
     /// </summary>
     /// <remarks>
@@ -19,23 +21,27 @@ namespace osu.Game.Rulesets.BMS.Objects
     /// </remarks>
     public class BmsLr2HitWindows : ManiaHitWindows
     {
-        private readonly BmsLr2JudgeWindows windows;
+        // LR2 windows are resolved on each query so a changed judgement override applies without rebuilding objects.
 
         public int JudgePercent { get; }
 
         public bool IsLongNoteEnd { get; }
 
-        /// <param name="judgePercent">Resolved LR2 judge percentage (EASY = 100).</param>
+        /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
         public BmsLr2HitWindows(int judgePercent, bool longNoteEnd)
             : base(EzEnumJudgeMode.LR2_HD)
         {
             JudgePercent = judgePercent;
             IsLongNoteEnd = longNoteEnd;
-            windows = longNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(judgePercent) : BmsLr2JudgeWindows.ForNote(judgePercent);
         }
 
-        public BmsLr2JudgeWindows Windows => windows;
+        /// <summary>The LR2 judge percentage actually used: the chart percentage, or the fixed LR2 override while BMS Mode is LR2.</summary>
+        public int EffectiveJudgePercent => usesIidx
+            ? JudgePercent
+            : BmsJudgementOverrideState.ResolveLr2JudgePercent(JudgePercent, BmsPlayMode.LR2, BmsJudgementOverrideState.Current);
+
+        public BmsLr2JudgeWindows Windows => IsLongNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsLr2JudgeWindows.ForNote(EffectiveJudgePercent);
 
         /// <summary>
         /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through
@@ -86,21 +92,21 @@ namespace osu.Game.Rulesets.BMS.Objects
             switch (result)
             {
                 case HitResult.Perfect:
-                    return windows.Perfect * rateCompensation;
+                    return Windows.Perfect * rateCompensation;
 
                 case HitResult.Great:
-                    return windows.Great * rateCompensation;
+                    return Windows.Great * rateCompensation;
 
                 case HitResult.Good:
                 case HitResult.Ok:
-                    return windows.Good * rateCompensation;
+                    return Windows.Good * rateCompensation;
 
                 case HitResult.Meh:
                 case HitResult.Miss:
-                    return windows.Bad * rateCompensation;
+                    return Windows.Bad * rateCompensation;
 
                 case HitResult.Poor:
-                    return (isEarly ? windows.EmptyPoorEarly : windows.EmptyPoorLate) * rateCompensation;
+                    return (isEarly ? Windows.EmptyPoorEarly : Windows.EmptyPoorLate) * rateCompensation;
 
                 default:
                     return 0;

@@ -208,6 +208,12 @@ namespace osu.Game.Rulesets.BMS.UI
                     HintText = "Switches BMS judgement and gauge together. LR2 is the default.",
                     Current = bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode),
                 }),
+                new SettingsItemV2(new FormEnumDropdown<BmsJudgementOverride>
+                {
+                    Caption = BmsStrings.SETTINGS_JUDGEMENT_OVERRIDE,
+                    HintText = BmsStrings.SETTINGS_JUDGEMENT_OVERRIDE_HINT,
+                    Current = bmsConfig.GetBindable<BmsJudgementOverride>(BMSRulesetSetting.BmsJudgementOverride),
+                }),
             };
         }
 

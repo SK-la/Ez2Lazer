@@ -83,6 +83,12 @@ namespace osu.Game.Rulesets.BMS.Localization
             "ManiaCompatibility：复用 Mania 渲染与判定（推荐）。BmsNative：使用 BMS 原生流水线（实验性）。",
             "ManiaCompatibility: reuse Mania rendering and judgement (recommended). BmsNative: experimental native BMS pipeline.");
 
+        public static readonly LocalisableString SETTINGS_JUDGEMENT_OVERRIDE = new BmsLocalizationManager.BmsLocalisableString("判定覆盖", "Judgement override");
+
+        public static readonly LocalisableString SETTINGS_JUDGEMENT_OVERRIDE_HINT = new BmsLocalizationManager.BmsLocalisableString(
+            "默认使用谱面的 #RANK / #DEFEXRANK。选择固定的 LR2 档位后，LR2 判定改用该档位。固定档位只作用于 LR2；BMS Mode 为 IIDX 时，IIDX 仍使用固定判定窗口。",
+            "Chart rank uses the chart's #RANK / #DEFEXRANK. A fixed LR2 rank replaces the chart rank for LR2 judgement. The fixed ranks only apply to LR2; while BMS Mode is IIDX, IIDX keeps its fixed windows.");
+
         public static readonly LocalisableString SETTINGS_MANIA_SCROLL_NOTE = new BmsLocalizationManager.BmsLocalisableString("BMS 复用 mania 设置及快捷键（含 LAlt 加速步进）。",
             "BMS reuses mania scroll settings and shortcuts (including LAlt fast step).");
 

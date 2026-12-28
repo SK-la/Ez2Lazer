@@ -14,6 +14,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
             : base(settings, ruleset, variant)
         {
             BmsPlayModeState.Attach(this);
+            BmsJudgementOverrideState.Attach(this);
         }
 
         protected override void InitialiseDefaults()
@@ -31,6 +32,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.BackbeatStoreDirectory, string.Empty);
             SetDefault(BMSRulesetSetting.SongSelectModeFilter, string.Empty);
             SetDefault(BMSRulesetSetting.BmsPlayMode, BmsPlayMode.LR2);
+            SetDefault(BMSRulesetSetting.BmsJudgementOverride, BmsJudgementOverride.ChartRank);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -131,5 +133,6 @@ namespace osu.Game.Rulesets.BMS.Configuration
         BackbeatStoreDirectory,
         SongSelectModeFilter,
         BmsPlayMode,
+        BmsJudgementOverride,
     }
 }

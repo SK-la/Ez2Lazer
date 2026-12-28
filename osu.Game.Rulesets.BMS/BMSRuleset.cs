@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Audio.Track;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Bindings;
@@ -358,17 +359,26 @@ namespace osu.Game.Rulesets.BMS
             if (!Enum.IsDefined(bmsMode))
                 bmsMode = BmsPlayMode.LR2;
 
-            int judgePercent = resolveDisplayJudgePercent(beatmapInfo);
-            var hitWindows = new BmsLr2HitWindows(judgePercent, longNoteEnd: false);
+            int chartJudgePercent = resolveDisplayJudgePercent(beatmapInfo);
+            var hitWindows = new BmsLr2HitWindows(chartJudgePercent, longNoteEnd: false);
             hitWindows.SetJudgeMode(bmsMode == BmsPlayMode.IIDX ? EzEnumJudgeMode.IIDX_HD : EzEnumJudgeMode.LR2_HD);
 
-            string modeName = bmsMode == BmsPlayMode.IIDX ? "IIDX" : "LR2";
+            // LR2 shows the percentage actually judged, which a fixed LR2 override replaces. IIDX ignores the override.
+            var judgementOverride = BmsJudgementOverrideState.Current;
+            int judgePercent = bmsMode == BmsPlayMode.IIDX
+                ? chartJudgePercent
+                : BmsJudgementOverrideState.ResolveLr2JudgePercent(chartJudgePercent, bmsMode, judgementOverride);
+            bool fixedOverride = BmsJudgementOverrideState.IsFixedLr2OverrideActive(bmsMode, judgementOverride);
+
+            string modeName = bmsMode.GetDescription();
 
             yield return new RulesetBeatmapAttribute("Judge Rank", "RANK", judgePercent, judgePercent, 100)
             {
                 Description = bmsMode == BmsPlayMode.IIDX
-                    ? $"IIDX judgement windows. Chart judge percentage {judgePercent} is shown for reference; IIDX windows do not scale with #RANK."
-                    : $"LR2 judgement windows for the chart judge percentage {judgePercent}. OD is not used.",
+                    ? $"IIDX judgement windows. Chart judge percentage {judgePercent} is shown for reference; IIDX windows do not scale with #RANK, and the LR2 judgement override does not apply."
+                    : fixedOverride
+                        ? $"LR2 judgement windows for the fixed LR2 override {judgePercent}, replacing the chart judge percentage {chartJudgePercent}. OD is not used."
+                        : $"LR2 judgement windows for the chart judge percentage {judgePercent}. OD is not used.",
                 AdditionalMetrics = new[]
                 {
                     metric("PGREAT", HitResult.Perfect),
