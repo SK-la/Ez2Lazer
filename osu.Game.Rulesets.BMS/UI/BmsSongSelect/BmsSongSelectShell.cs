@@ -62,7 +62,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         // #417 step 1: bottom-left SCORE DATA panel.
         private const float score_data_width = 0.28f;
-        private const float score_data_height = 148;
+        private const float score_data_height = 112;
 
         // #417 step 3: score leaderboard beside SCORE DATA, lower than the grade/lamp panel.
         private const float leaderboard_height = 176;
@@ -1358,5 +1358,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
 
 

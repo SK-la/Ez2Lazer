@@ -53,11 +53,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             var defs = new (BmsSongFilterCategory Category, IconUsage Icon, string Label)[]
             {
-                (BmsSongFilterCategory.Custom, FontAwesome.Solid.FolderOpen, "CUSTOM"),
+                (BmsSongFilterCategory.Custom, FontAwesome.Solid.Cogs, "CUSTOM"),
                 (BmsSongFilterCategory.NotesRadar, FontAwesome.Solid.Compass, "NOTES RADAR"),
                 (BmsSongFilterCategory.Version, FontAwesome.Solid.LayerGroup, "VERSION"),
                 (BmsSongFilterCategory.Level, FontAwesome.Solid.TachometerAlt, "LEVEL"),
-                (BmsSongFilterCategory.SongTitle, FontAwesome.Solid.Music, "SONG TITLE"),
+                (BmsSongFilterCategory.SongTitle, FontAwesome.Solid.Headphones, "SONG TITLE"),
             };
 
             var tileDrawables = new Drawable[defs.Length];
@@ -283,3 +283,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
