@@ -195,12 +195,12 @@ namespace osu.Game.Rulesets.BMS.Tests
 
                 foreach (var w in windows)
                 {
-                    Assert.That(w.WindowFor(HitResult.Perfect), Is.EqualTo(16.67).Within(0.001), headers);
-                    Assert.That(w.WindowFor(HitResult.Great), Is.EqualTo(33.33).Within(0.001), headers);
-                    Assert.That(w.WindowFor(HitResult.Good), Is.EqualTo(116.67).Within(0.001), headers);
+                    Assert.That(w.WindowFor(HitResult.Perfect), Is.EqualTo(16.9166666667).Within(0.001), headers);
+                    Assert.That(w.WindowFor(HitResult.Great), Is.EqualTo(33.5833333333).Within(0.001), headers);
+                    Assert.That(w.WindowFor(HitResult.Good), Is.EqualTo(116.9166666667).Within(0.001), headers);
                     Assert.That(w.WindowFor(HitResult.Meh), Is.EqualTo(250).Within(0.001), headers);
-                    Assert.That(w.WindowFor(HitResult.Poor, true), Is.EqualTo(500).Within(0.001), headers);
-                    Assert.That(w.WindowFor(HitResult.Poor, false), Is.EqualTo(150).Within(0.001), headers);
+                    Assert.That(w.WindowFor(HitResult.Poor, true), Is.EqualTo(350).Within(0.001), headers);
+                    Assert.That(w.WindowFor(HitResult.Poor, false), Is.EqualTo(250).Within(0.001), headers);
                 }
             }
         }

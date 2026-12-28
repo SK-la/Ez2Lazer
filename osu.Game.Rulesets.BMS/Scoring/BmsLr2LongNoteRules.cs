@@ -43,7 +43,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (headTimeOffset < 0)
             {
                 double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
-                if (Math.Abs(headTimeOffset) <= emptyPoorEarly)
+                if (headTimeOffset > -emptyPoorEarly)
                     return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
             }
 

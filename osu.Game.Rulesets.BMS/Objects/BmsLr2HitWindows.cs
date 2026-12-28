@@ -4,6 +4,7 @@
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Scoring;
 
@@ -11,8 +12,8 @@ namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
     /// Hit windows for BMS objects. LR2 uses the chart rank curve, unless the LR2 judgement override
-    /// selects a fixed LR2 rank. IIDX uses the existing
-    /// mania IIDX table, which does not scale with #RANK. Neither path uses OD.
+    /// selects a fixed LR2 rank. IIDX uses millisecond thresholds derived from the IIDX 34 standard 60 fps
+    /// reference values; this is a continuous-time approximation and does not scale with #RANK. Neither path uses OD.
     /// </summary>
     /// <remarks>
     /// Mapping to osu results: Perfect = PGREAT, Great = GREAT, Good = GOOD, Meh = BAD, Miss = POOR (missed note),
@@ -26,14 +27,17 @@ namespace osu.Game.Rulesets.BMS.Objects
         public int JudgePercent { get; }
 
         public bool IsLongNoteEnd { get; }
+        public IidxInputType IidxInputType { get; }
 
         /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
-        public BmsLr2HitWindows(int judgePercent, bool longNoteEnd)
+        /// <param name="iidxInputType">IIDX keyboard or scratch profile used when IIDX mode is selected.</param>
+        public BmsLr2HitWindows(int judgePercent, bool longNoteEnd, IidxInputType iidxInputType = IidxInputType.Key)
             : base(EzEnumJudgeMode.LR2_HD)
         {
             JudgePercent = judgePercent;
             IsLongNoteEnd = longNoteEnd;
+            IidxInputType = iidxInputType;
         }
 
         /// <summary>The LR2 judge percentage actually used: the chart percentage, or the fixed LR2 override while BMS Mode is LR2.</summary>
@@ -51,15 +55,9 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         private bool usesIidx => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
 
-        // Existing mania IIDX table (JudgeModeHelper hit_range_bms row 0). Not scaled by #RANK.
-        private const double iidx_perfect = 16.67;
-        private const double iidx_great = 33.33;
-        private const double iidx_good = 116.67;
-        private const double iidx_bad = 250;
-        private const double iidx_empty_poor_early = 500;
-        private const double iidx_empty_poor_late = 150;
+        private BmsJudgeWindows IidxWindows => BmsJudgeWindows.ForIidx(IidxInputType).WithMultiplier(rateCompensation);
 
-        public override double WindowFor(HitResult result) => WindowForDirection(result, true);
+        public override double WindowFor(HitResult result) => WindowForDirection(result, false);
 
         protected override double WindowForDirection(HitResult result, bool isEarly)
         {
@@ -68,21 +66,13 @@ namespace osu.Game.Rulesets.BMS.Objects
                 switch (result)
                 {
                     case HitResult.Perfect:
-                        return iidx_perfect * rateCompensation;
-
                     case HitResult.Great:
-                        return iidx_great * rateCompensation;
-
                     case HitResult.Good:
                     case HitResult.Ok:
-                        return iidx_good * rateCompensation;
-
                     case HitResult.Meh:
                     case HitResult.Miss:
-                        return iidx_bad * rateCompensation;
-
                     case HitResult.Poor:
-                        return (isEarly ? iidx_empty_poor_early : iidx_empty_poor_late) * rateCompensation;
+                        return IidxWindows.WindowFor(result, isEarly);
 
                     default:
                         return 0;
@@ -118,10 +108,21 @@ namespace osu.Game.Rulesets.BMS.Objects
         /// For non-Lazer modes the mania overload uses the fixed judge-mode table, which ignores the chart rank.
         /// BMS objects judge with the active BMS mode windows, not the mania OD table.
         /// </summary>
-        public override HitResult ResultFor(double timeOffset, bool? useHelper = null) => ((HitWindows)this).ResultFor(timeOffset);
-
-        public override HitResult ResultFor(double timeOffset)
+        public override HitResult ResultFor(double timeOffset, bool? useHelper = null)
         {
+            if (usesIidx)
+            {
+                BmsJudge judge = IidxWindows.JudgePress(timeOffset);
+                return judge switch
+                {
+                    BmsJudge.Perfect => HitResult.Perfect,
+                    BmsJudge.Great => HitResult.Great,
+                    BmsJudge.Good => HitResult.Good,
+                    BmsJudge.Bad => HitResult.Meh,
+                    _ => HitResult.None,
+                };
+            }
+
             double offset = Math.Abs(timeOffset);
 
             if (offset <= WindowFor(HitResult.Perfect))
@@ -138,5 +139,8 @@ namespace osu.Game.Rulesets.BMS.Objects
 
             return HitResult.None;
         }
+
+        public override HitResult ResultFor(double timeOffset)
+            => ResultFor(timeOffset, null);
     }
 }

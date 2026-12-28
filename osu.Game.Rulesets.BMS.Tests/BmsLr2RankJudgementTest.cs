@@ -235,12 +235,12 @@ namespace osu.Game.Rulesets.BMS.Tests
             var windows = new BmsLr2HitWindows(25, longNoteEnd: false);
             windows.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
 
-            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(16.67).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Great), Is.EqualTo(33.33).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Good), Is.EqualTo(116.67).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(16.9166666667).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Great), Is.EqualTo(33.5833333333).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Good), Is.EqualTo(116.9166666667).Within(0.001));
             Assert.That(windows.WindowFor(HitResult.Meh), Is.EqualTo(250).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(500).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(150).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(350).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(250).Within(0.001));
 
             var normal = new BmsLr2HitWindows(75, longNoteEnd: false);
             normal.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
