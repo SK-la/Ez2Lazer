@@ -836,20 +836,20 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                 modeSelBigStart = -1;
                 if (frame >= 0 && source.clip.Name == "mode_ifs/mode_sel")
                 {
-                    // 大卡段起点：帧内最后一张 x<500 的 standard 开卡；其后的命令均属大卡/左槽/箭头组
+                    // 大卡段起点：帧内最后一个宽度超过 300px 的 Standard/Step Up/Class 开卡；其后命令属于选中大卡组
                     for (int i = commands.Length - 1; i >= 0; i--)
                     {
                         NativeMenuCommand candidate = source.clip.Commands[commands[i]];
                         if (candidate.TextureIndex < 0)
                             continue;
                         string name = source.clip.Textures[candidate.TextureIndex];
-                        // 大卡判定按宽度：开卡贴片 601px 宽，右侧小卡 117-136px
+                        // 右侧小卡最宽约 248px；超过 300px 的开卡是当前选中大卡
                         if (!name.EndsWith("mode1_open_standard", StringComparison.OrdinalIgnoreCase) &&
                             !name.EndsWith("mode2_open_stepup", StringComparison.OrdinalIgnoreCase) &&
                             !name.EndsWith("mode3_open_dan", StringComparison.OrdinalIgnoreCase))
                             continue;
                         Vector4 b = candidate.Parameters.Bounds;
-                        if (b.Z > 400f)
+                        if (b.Z > 300f)
                         {
                             modeSelBigStart = i;
                             break;
@@ -961,6 +961,16 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                             parameters = RemapCard(parameters, 578.2f, 616.45f, 620f, 625f, 0.938f, 1.022f);
                         else
                             parameters = RemapCard(parameters, 554.15f, 599.65f, 587.5f, 563.5f, 0.857f, 0.839f);
+                    }
+                    else if (cx < 800f)
+                        parameters = RemapCard(parameters, 706.2f, 472.5f, 1109f, 537.5f, 1.282f, 1.372f);
+                    else if (cx < 950f)
+                        parameters = RemapCard(parameters, 879.3f, 440.35f, 1465f, 487.5f, 1.371f, 1.349f);
+                    else
+                    {
+                        parameters = RemapCard(parameters, 1013.6f, 415.65f, 1772.5f, 483.5f, 1.698f, 1.611f);
+                        if (frame < 60)
+                            drawLeftDuplicate = true; // 标准焦点左槽补 PREMIUM FREE
                     }
                     }
                     else if (cx < 800f)
