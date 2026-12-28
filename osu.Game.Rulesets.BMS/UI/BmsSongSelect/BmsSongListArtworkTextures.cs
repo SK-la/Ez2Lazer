@@ -17,6 +17,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     internal sealed class BmsSongListArtworkTextures : IDisposable
     {
         private readonly LargeTextureStore store;
+        private readonly Lock storeLock = new Lock();
         private bool disposed;
 
         public BmsSongListArtworkTextures(IRenderer renderer)
@@ -27,30 +28,38 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// <summary>
         /// Loads the artwork at an absolute path, or returns another reference to the texture already loaded for it.
         /// Each returned texture must be disposed by its consumer, which <see cref="osu.Framework.Graphics.Sprites.Sprite"/> does.
-        /// Must not be called after <see cref="Dispose"/>.
+        /// Returns null after <see cref="Dispose"/>.
+        /// <see cref="Get"/> runs on background loader threads while <see cref="Dispose"/> runs on the update thread,
+        /// so both take the same lock and a load can neither use nor outlive a disposed store.
         /// </summary>
         public Texture? Get(string path)
         {
-            if (disposed)
-                return null;
+            lock (storeLock)
+            {
+                if (disposed)
+                    return null;
 
-            try
-            {
-                return store.Get(path);
-            }
-            catch
-            {
-                return null;
+                try
+                {
+                    return store.Get(path);
+                }
+                catch
+                {
+                    return null;
+                }
             }
         }
 
         public void Dispose()
         {
-            if (disposed)
-                return;
+            lock (storeLock)
+            {
+                if (disposed)
+                    return;
 
-            disposed = true;
-            store.Dispose();
+                disposed = true;
+                store.Dispose();
+            }
         }
 
         /// <summary>
