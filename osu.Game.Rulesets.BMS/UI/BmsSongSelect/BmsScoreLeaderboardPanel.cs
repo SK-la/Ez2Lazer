@@ -11,7 +11,9 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Skinning;
 using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BMS.Localization;
@@ -19,7 +21,7 @@ using osuTK;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
-    internal enum BmsScoreLeaderboardTab
+    public enum BmsScoreLeaderboardTab
     {
         Local,
         Online,
@@ -31,8 +33,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// the BMS grade, clear state and player in the middle, and the score on the right.
     /// The header has the local/online tabs on the left, and the wedge sort dropdown plus the selected-mods toggle on the right.
     /// </summary>
-    internal partial class BmsScoreLeaderboardPanel : CompositeDrawable
+    public partial class BmsScoreLeaderboardPanel : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
+        public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.SongSelect;
+
+        public bool CanBePlaced(IEnumerable<ISerialisableDrawable> otherComponents) => otherComponents.All(component => component.GetType() != GetType());
+
         private const float header_height = 46;
         private const float row_height = 22;
 
@@ -62,6 +70,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsScoreLeaderboardPanel()
         {
+            Size = new Vector2(480, 176);
+
             InternalChildren = new Drawable[]
             {
                 new Box
@@ -173,7 +183,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             statusText.Alpha = 1;
         }
 
-        public void SetRows(IReadOnlyList<BmsScoreLeaderboardRow> rows, LocalisableString emptyText)
+        internal void SetRows(IReadOnlyList<BmsScoreLeaderboardRow> rows, LocalisableString emptyText)
         {
             rowsFlow.Clear();
 
@@ -288,3 +298,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+

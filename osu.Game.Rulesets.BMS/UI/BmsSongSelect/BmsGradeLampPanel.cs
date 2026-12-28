@@ -4,7 +4,9 @@
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
+using osu.Game.Skinning;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -17,8 +19,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// Shows the Songs count of the current list, a circular DECISION medal with the DJ LEVEL, the clear lamp name under it,
     /// and up to three small lamp slots for the other difficulties of the selected song.
     /// </summary>
-    internal partial class BmsGradeLampPanel : CompositeDrawable
+    public partial class BmsGradeLampPanel : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
+        public bool UsesFixedAnchor { get; set; }
+
+        public GlobalSkinnableContainers LayoutTarget => GlobalSkinnableContainers.SongSelect;
+
+        public bool CanBePlaced(IEnumerable<ISerialisableDrawable> otherComponents) => otherComponents.All(component => component.GetType() != GetType());
+
         private const float medal_size = 104;
 
         private static readonly Colour4 panel_colour = new Colour4(0.035f, 0.065f, 0.075f, 0.80f);
@@ -41,6 +49,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsGradeLampPanel()
         {
+            Size = new Vector2(620, 164);
+
             var slotFlow = new FillFlowContainer
             {
                 Anchor = Anchor.CentreLeft,
@@ -206,7 +216,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
         }
 
-        public void SetSummary(BmsGradeLampSummary summary)
+        internal void SetSummary(BmsGradeLampSummary summary)
         {
             songsCountText.Text = summary.SongsCount.ToString("D4");
 
@@ -310,3 +320,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
