@@ -337,7 +337,7 @@ namespace osu.Game.EzOsuGame.Edit
                 }
 
                 screen.Push(new SoloSongSelect());
-            }, new[] { typeof(SongSelect) });
+            }, new[] { typeof(SongSelect), typeof(IEzCustomSongSelectHudScreen) });
         }
 
         /// <summary>
