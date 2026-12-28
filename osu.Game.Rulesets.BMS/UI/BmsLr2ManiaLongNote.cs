@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
@@ -15,7 +13,6 @@ using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Rulesets.UI;
 
 namespace osu.Game.Rulesets.BMS.UI
 {
@@ -54,6 +51,14 @@ namespace osu.Game.Rulesets.BMS.UI
         public BmsLr2ManiaColumn(int index, bool isSpecial)
             : base(index, isSpecial)
         {
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // Column dependency loading replaces InternalChildren, which drops pools registered in the constructor.
+            // Register afterwards so BMS long notes get the LR2 drawables instead of a disposed pool.
             RegisterPool<BmsManiaHoldNote, BmsLr2DrawableManiaHoldNote>(10, 50);
             RegisterPool<BmsManiaHeadNote, BmsLr2DrawableManiaHoldHead>(10, 50);
             RegisterPool<BmsManiaTailNote, BmsLr2DrawableManiaHoldTail>(10, 50);
