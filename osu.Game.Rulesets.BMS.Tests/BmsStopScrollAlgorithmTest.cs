@@ -52,5 +52,37 @@ namespace osu.Game.Rulesets.BMS.Tests
             var algorithm = new BmsStopScrollAlgorithm(points, new List<BmsStopEvent>());
             Assert.That(algorithm.PositionAt(500, 0, 1000, 100), Is.EqualTo(50).Within(0.01));
         }
+
+        [Test]
+        public void TestLeadInBeforeStopAtTimeZeroKeepsScrolling()
+        {
+            var points = new List<MultiplierControlPoint>
+            {
+                new MultiplierControlPoint(0),
+            };
+
+            var stops = new List<BmsStopEvent>
+            {
+                new BmsStopEvent(0, 500),
+            };
+
+            var algorithm = new BmsStopScrollAlgorithm(points, stops);
+
+            const double time_range = 1000;
+            const float scroll_length = 100;
+
+            // Lead-in: current time is before the stop at 0, so scrolling advances normally.
+            Assert.That(algorithm.PositionAt(0, -1000, time_range, scroll_length), Is.EqualTo(100).Within(0.01));
+            Assert.That(algorithm.PositionAt(-500, -1000, time_range, scroll_length), Is.EqualTo(50).Within(0.01));
+
+            // During the stop the position stays frozen, then resumes.
+            Assert.That(algorithm.PositionAt(250, 0, time_range, scroll_length), Is.EqualTo(0).Within(0.01));
+            Assert.That(algorithm.PositionAt(600, 0, time_range, scroll_length), Is.EqualTo(10).Within(0.01));
+
+            // TimeAt before the first segment extrapolates with the base multiplier.
+            Assert.That(algorithm.TimeAt(-100, 0, time_range, scroll_length), Is.EqualTo(-1000).Within(0.01));
+            Assert.That(algorithm.GetDisplayStartTime(0, 0, time_range, scroll_length), Is.EqualTo(-1000).Within(0.01));
+            Assert.That(algorithm.GetDisplayStartTime(-1000, 0, time_range, scroll_length), Is.EqualTo(-2000).Within(0.01));
+        }
     }
 }

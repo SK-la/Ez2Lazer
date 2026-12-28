@@ -73,6 +73,11 @@ namespace osu.Game.Rulesets.BMS.UI
 
             Segment segment = segments[index];
 
+            // Before the first segment (for example a lead-in while a #STOP starts at time 0), extrapolate with
+            // the base control-point multiplier, matching SequentialScrollAlgorithm, instead of segment 0.
+            if (index == 0 && isBefore(target, segment.Position, baseMultiplier))
+                return extrapolateBeforeFirstSegment(target, segment, timeRange);
+
             if (segment.Multiplier == 0)
                 return segment.Time;
 
@@ -99,7 +104,31 @@ namespace osu.Game.Rulesets.BMS.UI
             }
 
             Segment segment = segments[index];
+
+            // Times before the first segment are not inside a stop (stops are clamped to start at 0 or later,
+            // and every stop boundary is a segment), so use the base control-point multiplier.
+            if (time < segment.Time)
+                return segment.Position + (time - segment.Time) / timeRange * baseMultiplier;
+
             return segment.Position + (time - segment.Time) / timeRange * segment.Multiplier;
+        }
+
+        /// <summary>
+        /// Multiplier in effect before the first segment, which is the earliest control point.
+        /// </summary>
+        private double baseMultiplier => controlPoints[0].Multiplier;
+
+        private static bool isBefore(double target, double position, double multiplier)
+            => multiplier < 0 ? target > position : target < position;
+
+        private double extrapolateBeforeFirstSegment(double target, Segment first, double timeRange)
+        {
+            double multiplier = baseMultiplier;
+
+            if (multiplier == 0)
+                return first.Time;
+
+            return first.Time + (target - first.Position) * timeRange / multiplier;
         }
 
         private void ensureSegments(double timeRange)
