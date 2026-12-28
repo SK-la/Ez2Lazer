@@ -23,8 +23,6 @@ using osu.Framework.Platform;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Input.Bindings;
-using osu.Game.Graphics;
-using osu.Game.Graphics.Sprites;
 using osu.Game.Screens.Menu;
 using osu.Game.Skinning;
 using osuTK;
@@ -180,33 +178,19 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                     FillMode = FillMode.Fit,
                     Texture = getNativeMenuTex("common_ifs", "sousa_side_1p"),
                 },
-                // 左：SP/DP 十键框 + 状态文字
+                // 左：素材包内的 SP/DP 十键图示
                 new Sprite
                 {
                     Position = new Vector2(612f, 36f),
                     Size = new Vector2(208f, 40f),
                     Texture = getNativeMenuTex("common_ifs", "sousa_10key_waku_spdp"),
                 },
-                new OsuSpriteText
-                {
-                    Position = new Vector2(742f, 46f),
-                    Text = "SP/DP Toggle",
-                    Font = OsuFont.Default.With(size: 15f, weight: FontWeight.SemiBold),
-                    Colour = Color4.White,
-                },
-                // 中：EFFECT ON/OFF 槽位 + 当前效果名
+                // 中：素材包内的 EFFECT ON/OFF 槽位
                 new Sprite
                 {
                     Position = new Vector2(851f, 36f),
                     Size = new Vector2(292f, 40f),
                     Texture = getNativeMenuTex("common_ifs", "sousa_parts_effect"),
-                },
-                new OsuSpriteText
-                {
-                    Position = new Vector2(995f, 46f),
-                    Text = "COMPRESSOR 1",
-                    Font = OsuFont.Default.With(size: 15f, weight: FontWeight.Bold),
-                    Colour = new Color4(199, 249, 70, 255),
                 },
                 // 右端：Confirm—键—转盘—Select（按原生参考约 0.6 比例排布）
                 new Sprite
@@ -240,13 +224,6 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                     Size = new Vector2(50f, 14f),
                     FillMode = FillMode.Fit,
                     Texture = getNativeMenuTex("common_a_ifs", "txt_sousa_select"),
-                },
-                new OsuSpriteText
-                {
-                    Position = new Vector2(1782f, 102f),
-                    Text = "CREDIT: 1",
-                    Font = OsuFont.Default.With(size: 14f, weight: FontWeight.Bold),
-                    Colour = Color4.White,
                 },
             },
         };
