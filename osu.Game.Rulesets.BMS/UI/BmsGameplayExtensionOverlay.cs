@@ -57,6 +57,7 @@ namespace osu.Game.Rulesets.BMS.UI
         private LargeTextureStore? textureStore;
         private BMSWorkingBeatmap? sourceBeatmap;
         private BmsKeysoundManager? keysounds;
+        private Playfield? subscribedPlayfield;
 
         private double poorStart = double.NaN;
         private List<BmsBgaEvent> poorSequence = new List<BmsBgaEvent>();
@@ -158,9 +159,23 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             base.LoadComplete();
 
-            var ruleset = this.FindClosestParent<DrawableRuleset>();
-            if (ruleset != null)
-                ruleset.Playfield.NewResult += onNewResult;
+            subscribedPlayfield = this.FindClosestParent<DrawableRuleset>()?.Playfield;
+            if (subscribedPlayfield != null)
+                subscribedPlayfield.NewResult += onNewResult;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (subscribedPlayfield != null)
+            {
+                subscribedPlayfield.NewResult -= onNewResult;
+                subscribedPlayfield = null;
+            }
+
+            textureStore?.Dispose();
+            textureStore = null;
+
+            base.Dispose(isDisposing);
         }
 
         private void onNewResult(DrawableHitObject drawable, JudgementResult result)
@@ -224,11 +239,8 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private static string? clearIfUndefined(BmsBgaEvent? evt)
         {
-            if (evt == null)
-                return null;
-
             // Undefined BMP ids, including the usual 00, clear the layer (lr2oraja stores them as -2).
-            return evt.Filename;
+            return evt?.Filename;
         }
 
         /// <summary>
@@ -305,6 +317,7 @@ namespace osu.Game.Rulesets.BMS.UI
             videos.Name = filename;
 
             Video? video = loadVideo(filename);
+
             if (video != null)
             {
                 video.RelativeSizeAxes = Axes.Both;
@@ -343,10 +356,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
                     if (texture == null)
                     {
-                        string stem = Path.ChangeExtension(filename, null) ?? filename;
+                        string stem = Path.ChangeExtension(filename, null);
+
                         foreach (string ext in image_extensions)
                         {
                             texture = textureStore.Get(stem + ext);
+
                             if (texture != null)
                                 break;
                         }
@@ -389,7 +404,8 @@ namespace osu.Game.Rulesets.BMS.UI
             if (File.Exists(path))
                 return File.OpenRead(path);
 
-            string stem = Path.Combine(sourceBeatmap.FolderPath, Path.ChangeExtension(filename, null) ?? filename);
+            string stem = Path.Combine(sourceBeatmap.FolderPath, Path.ChangeExtension(filename, null));
+
             foreach (string ext in video_extensions.Concat(image_extensions))
             {
                 if (File.Exists(stem + ext))
@@ -504,6 +520,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             double latestNoteTime = double.NegativeInfinity;
+
             foreach (var hit in playableBeatmap.HitObjects)
             {
                 if (hit.GetEndTime() > now && hit.StartTime > now)
