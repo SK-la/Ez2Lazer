@@ -244,6 +244,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
 
             songHeaderPanel.CategorySelected += selectFilterCategory;
+            gradeLampPanel.OtherDifficultyActivated += playOtherDifficulty;
             navigator.Changed += refresh;
             refresh();
         }
@@ -568,7 +569,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 foreach (int index in BmsGradeLampSummary.PickOtherDifficultyIndices(difficulties.Count, selectedIndex))
                 {
                     BmsSongBar other = difficulties[index];
-                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId), readDifficultyName(other.Summary.ChartPath)));
+                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId), readDifficultyName(other.Summary.ChartPath), other.BeatmapId));
                 }
             }
 
@@ -889,6 +890,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             navigator.FocusDifficulty();
             navigator.MoveDifficulty(1);
+        }
+
+        /// <summary>Component 2: clicking another difficulty of the selected song selects that difficulty and starts it.</summary>
+        private void playOtherDifficulty(Guid beatmapId)
+        {
+            if (!navigator.SelectDifficulty(beatmapId))
+                return;
+
+            if (navigator.GetSelectedSong()?.BeatmapId == beatmapId)
+                RequestPlay?.Invoke();
         }
 
         /// <summary>Same as the Enter key, shared with the bottom bar Confirm button.</summary>
@@ -1234,6 +1245,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (isDisposing)
             {
                 songHeaderPanel.CategorySelected -= selectFilterCategory;
+                gradeLampPanel.OtherDifficultyActivated -= playOtherDifficulty;
                 navigator.Changed -= refresh;
                 cancelNotesRadarLoad();
                 cancelLeaderboardOnlineRequest();

@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <param name="PlayLevel">Play level of that difficulty, used as the plate label when #DIFFICULTY is absent.</param>
     /// <param name="Lamp">Best stored lamp of that difficulty, <see cref="BmsClearLamp.NoPlay"/> when it has no record.</param>
     /// <param name="DifficultyName">BEGINNER/NORMAL/HYPER/ANOTHER/LEGGENDARIA from #DIFFICULTY, or null when the chart has no #DIFFICULTY.</param>
-    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lamp, string? DifficultyName = null)
+    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lamp, string? DifficultyName = null, Guid BeatmapId = default)
     {
         /// <summary>Plate text under the small trophy: the #DIFFICULTY name when known, otherwise LV plus the play level.</summary>
         public string Label => !string.IsNullOrEmpty(DifficultyName) ? DifficultyName : (PlayLevel > 0 ? $"LV {PlayLevel}" : "LV -");

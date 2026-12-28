@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -52,11 +53,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static readonly Colour4 block_border_colour = new Colour4(1f, 1f, 1f, 0.22f);
         private static readonly Colour4 label_colour = new Colour4(0.78f, 0.88f, 0.92f, 1f);
         private static readonly Colour4 muted_colour = new Colour4(0.72f, 0.76f, 0.78f, 1);
+        private static readonly Colour4 hover_border_colour = new Colour4(0.86f, 0.93f, 0.32f, 1f);
+        private static readonly Colour4 hover_fill_colour = new Colour4(1f, 1f, 1f, 0.24f);
 
         private readonly Box defaultBackground;
         private readonly Sprite backgroundSprite;
         private readonly TextureBox gradeBox;
         private readonly TextureBox[] slots = new TextureBox[BmsGradeLampSummary.MAX_OTHER_DIFFICULTIES];
+        private readonly Guid[] slotBeatmapIds = new Guid[BmsGradeLampSummary.MAX_OTHER_DIFFICULTIES];
+
+        /// <summary>Raised with the beatmap id when one of the other-difficulty slots is clicked.</summary>
+        public event Action<Guid>? OtherDifficultyActivated;
+
         private readonly OsuSpriteText songsCountText;
         private readonly OsuSpriteText gradeText;
         private readonly OsuSpriteText lampText;
@@ -90,6 +98,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             for (int i = 0; i < slots.Length; i++)
             {
                 slotColumns[i] = new Dimension();
+                int slotIndex = i;
                 slotCells[i] = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -97,6 +106,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Child = slots[i] = new TextureBox(10)
                     {
                         RelativeSizeAxes = Axes.Both,
+                        Interactive = true,
+                        Activated = () =>
+                        {
+                            if (slotBeatmapIds[slotIndex] != Guid.Empty)
+                                OtherDifficultyActivated?.Invoke(slotBeatmapIds[slotIndex]);
+                        },
                     },
                 };
             }
@@ -309,6 +324,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 dataGroup.Alpha = 0;
                 statusText.Alpha = 1;
+                Array.Clear(slotBeatmapIds);
                 return;
             }
 
@@ -327,9 +343,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             for (int i = 0; i < slots.Length; i++)
             {
                 if (i < others.Count)
+                {
                     slots[i].Set(others[i]);
+                    slotBeatmapIds[i] = others[i].BeatmapId;
+                }
                 else
+                {
                     slots[i].ClearSlot();
+                    slotBeatmapIds[i] = Guid.Empty;
+                }
             }
         }
 
@@ -347,6 +369,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             private readonly Box fill;
             private readonly Sprite sprite;
             private readonly Container content;
+
+            /// <summary>Whether this box reacts to hover and click (other-difficulty slots).</summary>
+            public bool Interactive { get; init; }
+
+            public Action? Activated { get; init; }
+
+            private bool hovered;
 
             protected override Container<Drawable> Content => content;
             private readonly OsuSpriteText? labelText;
@@ -420,6 +449,42 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             public void ClearSlot() => Alpha = 0;
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                if (!Interactive)
+                    return base.OnHover(e);
+
+                hovered = true;
+                updateHover();
+                return true;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                hovered = false;
+                updateHover();
+                base.OnHoverLost(e);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                if (!Interactive || Alpha <= 0)
+                    return base.OnClick(e);
+
+                Activated?.Invoke();
+                return true;
+            }
+
+            private void updateHover()
+            {
+                if (!Interactive)
+                    return;
+
+                BorderColour = hovered ? hover_border_colour : block_border_colour;
+                BorderThickness = hovered ? 3 : 1.5f;
+                fill.FadeColour(hovered ? hover_fill_colour : block_colour, 120, Easing.OutQuint);
+            }
         }
     }
 }
