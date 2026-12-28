@@ -7,6 +7,9 @@ using NUnit.Framework;
 using osu.Framework.Screens;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Replays;
+using osu.Framework.Configuration;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.UI;
@@ -59,6 +62,21 @@ namespace osu.Game.Rulesets.BMS.Tests
         /// <summary>
         /// Press at the head, release at the tail. The head only records the press; the tail carries the one judgement.
         /// </summary>
+        [Test]
+        public void TestBmsUsesLr2WhenGlobalManiaJudgeIsNotLr2()
+        {
+            AddStep("set global Mania judge to a different mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic));
+            performTest(new List<ReplayFrame>
+            {
+                new ManiaReplayFrame(time_head, ManiaAction.Key1),
+                new ManiaReplayFrame(time_tail),
+            });
+
+            AddAssert("BMS gameplay round uses LR2", () => ((BmsDrawableManiaRuleset)currentPlayer.DrawableRuleset).JudgementRound?.Environment.JudgeMode,
+                () => Is.EqualTo(EzEnumJudgeMode.LR2_HD));
+            AddStep("restore global Mania judge", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.Lazer));
+        }
+
         [Test]
         public void TestPressAndReleaseAtTailScoresOnce()
         {

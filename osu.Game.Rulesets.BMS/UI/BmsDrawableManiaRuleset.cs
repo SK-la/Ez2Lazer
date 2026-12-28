@@ -2,8 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Scoring;
+using osu.Game.Screens.Play;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania.Judgements;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Mania.UI;
@@ -17,12 +22,30 @@ namespace osu.Game.Rulesets.BMS.UI
     /// </summary>
     internal partial class BmsDrawableManiaRuleset : DrawableManiaRuleset
     {
-        public BmsDrawableManiaRuleset(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
-            : base(ruleset, beatmap, mods)
-        {
-        }
+        private readonly BmsJudgeRuleOverride? judgeRuleOverride;
 
         private IReadOnlyList<BmsStopEvent>? stopEvents => (Beatmap as BmsManiaBeatmap)?.StopEvents;
+
+        public BmsDrawableManiaRuleset(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod>? mods = null, BmsJudgeRuleOverride? judgeRuleOverride = null)
+            : base(ruleset, beatmap, mods)
+        {
+            this.judgeRuleOverride = judgeRuleOverride;
+        }
+
+        protected override GameplayEnvironment CreateGameplayEnvironment()
+        {
+            GameplayEnvironment environment = GameplayConfig.ResolveEnvironment(
+                ReplayRunPurpose.ForLive,
+                ReplayScore?.ScoreInfo,
+                ignoreOffset: ReplayScore != null,
+                ruleset: new BMSRuleset().RulesetInfo);
+
+            EzEnumJudgeMode judgeMode = judgeRuleOverride?.Profile == BmsJudgeProfile.Iidx
+                ? EzEnumJudgeMode.IIDX_HD
+                : EzEnumJudgeMode.LR2_HD;
+
+            return environment with { JudgeMode = judgeMode };
+        }
 
         protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages);
 

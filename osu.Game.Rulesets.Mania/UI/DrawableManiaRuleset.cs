@@ -378,17 +378,23 @@ namespace osu.Game.Rulesets.Mania.UI
             });
         }
 
+        /// <summary>
+        /// Creates the gameplay environment used to initialise the judgement round.
+        /// Rulesets embedding Mania may override this to provide their own judge mode without changing global settings.
+        /// </summary>
+        protected virtual GameplayEnvironment CreateGameplayEnvironment()
+            => ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: Ruleset.RulesetInfo);
+
+        protected Ez2ConfigManager GameplayConfig => ezConfig;
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
             createReplayInputNoteLayers();
 
-            gameplayJudgeMode = judgeModeBindable.Value;
-
-            JudgementRound = ManiaJudgementRound.Create(
-                ezConfig.ResolveEnvironment(ReplayRunPurpose.ForLive, ReplayScore?.ScoreInfo, ignoreOffset: ReplayScore != null, ruleset: Ruleset.RulesetInfo),
-                Beatmap);
+            JudgementRound = ManiaJudgementRound.Create(CreateGameplayEnvironment(), Beatmap);
+            gameplayJudgeMode = JudgementRound.Environment.JudgeMode;
 
             if (JudgementRound.IsBmsBeatmap)
                 healthProcessor?.ApplyHealthMode(JudgementRound.Environment.HealthMode);
