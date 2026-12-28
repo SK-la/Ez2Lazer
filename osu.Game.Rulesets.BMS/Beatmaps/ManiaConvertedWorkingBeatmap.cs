@@ -124,6 +124,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 var samples = hitObject.Samples.ToList();
 
+                int judgePercent = sourceBmsBeatmap != null
+                    ? sourceBmsBeatmap.Lr2JudgePercent
+                    : hitObject.Lr2JudgePercent;
+
                 ManiaHitObject maniaHitObject = hitObject switch
                 {
                     BMSHoldNote holdNote => new BmsManiaHoldNote
@@ -134,6 +138,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     },
                     _ => new BmsManiaNote
                     {
@@ -142,6 +147,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = hitObject.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     }
                 };
 
@@ -249,3 +255,4 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public BMSWorkingBeatmap SourceBeatmap { get; }
     }
 }
+
