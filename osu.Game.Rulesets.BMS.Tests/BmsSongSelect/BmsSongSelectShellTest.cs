@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Graphics;
@@ -41,7 +42,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
-        public void TestEmptyNavigatorInitialisesDetailsAndThreePaneFlows()
+        public void TestRootSourcesRenderInRightThirdListWithoutLeftLibraryColumn()
         {
             var manager = new BMSBeatmapManager(root);
             var context = new BmsBarContext
@@ -60,20 +61,23 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var shell = new BmsSongSelectShell(navigator, context);
             Type type = typeof(BmsSongSelectShell);
 
+            var listPanel = (Container)type.GetField("listPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var listFlow = (FillFlowContainer)type.GetField("listFlow", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+
             Assert.Multiple(() =>
             {
-                Assert.That(type.GetField("detailTitle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailMeta", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailResult", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailAnalytics", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
+                Assert.That(type.GetField("sourcePanel", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+                Assert.That(type.GetField("detailPanel", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
 
-                foreach (string name in new[] { "sourceFlow", "listFlow", "difficultyFlow" })
-                {
-                    var flow = (FillFlowContainer)type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-                    Assert.That(flow.Direction, Is.EqualTo(FillDirection.Vertical));
-                    Assert.That(flow.RelativeSizeAxes, Is.EqualTo(Axes.X));
-                    Assert.That(flow.AutoSizeAxes, Is.EqualTo(Axes.Y));
-                }
+                Assert.That(listPanel.Anchor, Is.EqualTo(Anchor.TopRight));
+                Assert.That(listPanel.Origin, Is.EqualTo(Anchor.TopRight));
+                Assert.That(listPanel.Width, Is.InRange(0.30f, 0.36f));
+
+                Assert.That(listFlow.Direction, Is.EqualTo(FillDirection.Vertical));
+                Assert.That(listFlow.RelativeSizeAxes, Is.EqualTo(Axes.X));
+                Assert.That(listFlow.AutoSizeAxes, Is.EqualTo(Axes.Y));
+                Assert.That(listFlow.Count, Is.EqualTo(navigator.SourceBars.Count));
+                Assert.That(listFlow.Children.OfType<BmsSongListBarRow>().Any(), Is.True);
             });
         }
     }

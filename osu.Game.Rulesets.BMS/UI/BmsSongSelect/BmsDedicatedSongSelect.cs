@@ -102,7 +102,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             lampStore = new BmsLampStore(lampScheme);
 
-            FooterContent.Value = ScreenFooterContent.Argon(leftButtons: CreateFooterButtons);
+            FooterContent.Value = ScreenFooterContent.None;
         }
 
         [BackgroundDependencyLoader]
@@ -152,8 +152,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.X,
                         // #417 step 4: sit left of the top-right song header instead of covering it.
                         RelativePositionAxes = Axes.X,
-                        X = -0.43f,
-                        Width = 0.15f,
+                        X = -0.37f,
+                        Width = 0.16f,
                         Height = 40,
                         Margin = new MarginPadding { Top = 12 },
                         Masking = true,
