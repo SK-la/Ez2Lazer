@@ -107,6 +107,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private Container blueprintHost = null!;
         private EzLayoutLayer? layoutLayer;
+        private EzLayoutContainer? hiddenCustomSongSelectContainer;
         private OsuScreen? liveScreen;
         private EzEditorSceneType scene = EzEditorSceneType.GameplayHud;
         private EzHUDLayer layer = EzHUDLayer.EzHud;
@@ -170,7 +171,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
         public void Apply(EzEditorSceneType scene, OsuScreen? screen, EzLayoutLayer? ezLayout, EzHUDLayer activeLayer)
         {
             if (!ReferenceEquals(liveScreen, screen))
+            {
                 resetSkinLayerTargetAlphas(liveScreen);
+                restoreCustomSongSelectContainerAlpha();
+            }
 
             if (!ReferenceEquals(layoutLayer, ezLayout))
             {
@@ -750,8 +754,35 @@ namespace osu.Game.EzOsuGame.Edit.Components
             // 全开/全关对标官方编辑器：只有「隐藏 HUD」层才整体隐藏，切层不影响其它层显隐。
             layoutLayer?.EditorHidden = !LayerVisible.Value;
 
-            if (CustomSongSelectContainer is { } customContainer)
-                customContainer.Alpha = LayerVisible.Value ? 1 : 0;
+            EzLayoutContainer? customContainer = CustomSongSelectContainer;
+
+            if (hiddenCustomSongSelectContainer != null && !ReferenceEquals(hiddenCustomSongSelectContainer, customContainer))
+                restoreCustomSongSelectContainerAlpha();
+
+            if (customContainer == null)
+                return;
+
+            if (LayerVisible.Value)
+            {
+                if (ReferenceEquals(hiddenCustomSongSelectContainer, customContainer))
+                    restoreCustomSongSelectContainerAlpha();
+                else
+                    customContainer.Alpha = 1;
+            }
+            else
+            {
+                hiddenCustomSongSelectContainer = customContainer;
+                customContainer.Alpha = 0;
+            }
+        }
+
+        private void restoreCustomSongSelectContainerAlpha()
+        {
+            if (hiddenCustomSongSelectContainer == null)
+                return;
+
+            hiddenCustomSongSelectContainer.Alpha = 1;
+            hiddenCustomSongSelectContainer = null;
         }
 
         private void applyHudLayerVisibility()
@@ -791,6 +822,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             disposeChangeHandler();
             clearAwaitingLoadTarget();
             resetDiscardPersistSuppression();
+            restoreCustomSongSelectContainerAlpha();
 
             if (layoutLayer != null)
             {
