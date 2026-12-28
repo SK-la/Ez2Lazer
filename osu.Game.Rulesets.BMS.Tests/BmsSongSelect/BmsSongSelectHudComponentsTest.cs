@@ -2,9 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
+using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Skinning;
 
@@ -18,6 +21,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             typeof(BmsScoreDataPanel),
             typeof(BmsGradeLampPanel),
             typeof(BmsScoreLeaderboardPanel),
+            typeof(BmsNotesRadarPanel),
         };
 
         [Test]
@@ -32,6 +36,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         [TestCase(typeof(BmsScoreDataPanel))]
         [TestCase(typeof(BmsGradeLampPanel))]
         [TestCase(typeof(BmsScoreLeaderboardPanel))]
+        [TestCase(typeof(BmsNotesRadarPanel))]
         public void TestHudComponentContractAndDefaultSize(Type type)
         {
             var instance = (Drawable)Activator.CreateInstance(type)!;
@@ -51,6 +56,16 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(instance.Width, Is.GreaterThan(0));
                 Assert.That(instance.Height, Is.GreaterThan(0));
             });
+        }
+
+        [Test]
+        public void TestNotesRadarReusesExistingEzRadarChart()
+        {
+            var panel = new BmsNotesRadarPanel();
+            var chart = panel.ChildrenOfType<EzRadarChart>().SingleOrDefault();
+
+            Assert.That(chart, Is.Not.Null);
+            Assert.That(chart!.AxisCount, Is.EqualTo(BmsNotesRadarSummary.AxisLabels.Count));
         }
     }
 }

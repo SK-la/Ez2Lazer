@@ -61,11 +61,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private const float song_list_bar_height = 38;
 
         // #417 step 1: bottom-left SCORE DATA panel.
-        private const float score_data_height = 124;
+        private const float score_data_width = 0.28f;
+        private const float score_data_height = 148;
 
-        // #417 step 2: left grade/lamp panel above SCORE DATA.
-        private const float grade_lamp_height = 156;
-        private const float grade_lamp_gap = 8;
+        // #417 step 3: score leaderboard beside SCORE DATA, lower than the grade/lamp panel.
+        private const float leaderboard_height = 176;
+
+        // #417 step 2: left grade/lamp panel above SCORE DATA and leaderboard.
+        private const float grade_lamp_width = 0.36f;
+        private const float grade_lamp_height = 164;
+        private const float grade_lamp_gap = 10;
 
         // #417 step 4: top-right header strip aligned above the right-third song list.
         private const float song_header_width = list_width;
@@ -93,6 +98,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsBottomControlBar bottomControlBar;
         private readonly BmsScoreLeaderboardPanel leaderboardPanel;
+        private readonly BmsNotesRadarPanel notesRadarPanel;
+
+        private CancellationTokenSource? notesRadarLoadCts;
+        private int notesRadarLoadGeneration;
+        private string? notesRadarChartPath;
 
         // #417 step 3: score leaderboard beside the bottom-left panels.
         [Resolved(canBeNull: true)]
@@ -186,7 +196,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                         RelativeSizeAxes = Axes.X,
-                        Width = 0.30f,
+                        Width = score_data_width,
                         Height = score_data_height,
                         Margin = new MarginPadding { Left = 20, Bottom = 12 + bottom_bar_reserve },
                     },
@@ -204,16 +214,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                         RelativeSizeAxes = Axes.X,
-                        Width = 0.32f,
+                        Width = grade_lamp_width,
                         Height = grade_lamp_height,
-                        Margin = new MarginPadding { Left = 20, Bottom = 12 + score_data_height + grade_lamp_gap + bottom_bar_reserve },
+                        Margin = new MarginPadding { Left = 20, Bottom = 12 + leaderboard_height + grade_lamp_gap + bottom_bar_reserve },
                     },
                     leaderboardPanel = new BmsScoreLeaderboardPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
-                        Height = score_data_height + grade_lamp_gap + grade_lamp_height,
+                        Height = leaderboard_height,
                         Margin = new MarginPadding { Bottom = 12 + bottom_bar_reserve },
+                    },
+                    notesRadarPanel = new BmsNotesRadarPanel
+                    {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopCentre,
+                        Y = 96,
                     },
                     bottomControlBar = new BmsBottomControlBar
                     {
@@ -253,11 +269,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.Update();
 
-            // Sit to the right of the left grade/lamp panel (the wider of the two left panels) and stop before the right song list.
-            float left = DrawWidth * 0.32f + 28;
+            // #417 layout: leaderboard sits to the right of SCORE DATA (lower than grade/lamp) and stops before the right song list.
+            float left = DrawWidth * score_data_width + 28;
             float songListLeft = DrawWidth - 20 - list_width * (DrawWidth - 40);
             leaderboardPanel.X = left;
-            leaderboardPanel.Width = Math.Max(0, songListLeft - 8 - left);
+            leaderboardPanel.Width = Math.Max(0, songListLeft - 10 - left);
+
+            // #417 step 6: center-upper radar between the left grade area and the right song list.
+            float radarLeft = DrawWidth * grade_lamp_width + 12;
+            notesRadarPanel.X = (radarLeft + songListLeft) * 0.5f;
         }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
@@ -420,6 +440,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateScoreData();
             updateGradeLamp();
             updateSongHeader();
+            updateNotesRadar();
             updateLeaderboard();
             bottomControlBar.UpdateState(
                 context.SortPolicy.Mode.ToString().ToUpperInvariant(),
@@ -1029,6 +1050,82 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             api.Queue(request);
         }
 
+        /// <summary>
+        /// #417 step 6: refresh the center notes radar for the selected chart by parsing its local chart file off the UI thread.
+        /// </summary>
+        private void updateNotesRadar()
+        {
+            BmsSongBar? song = navigator.GetSelectedDifficulty() ?? navigator.GetSelectedSong();
+
+            if (song == null)
+            {
+                cancelNotesRadarLoad();
+                notesRadarChartPath = null;
+                notesRadarPanel.SetSummary(BmsNotesRadarSummary.NoChart());
+                return;
+            }
+
+            string? chartPath = song.Summary.ChartPath;
+
+            if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
+            {
+                cancelNotesRadarLoad();
+                notesRadarChartPath = null;
+                notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+                return;
+            }
+
+            if (string.Equals(chartPath, notesRadarChartPath, StringComparison.Ordinal))
+                return;
+
+            cancelNotesRadarLoad();
+            notesRadarChartPath = chartPath;
+            int generation = ++notesRadarLoadGeneration;
+            var cts = new CancellationTokenSource();
+            notesRadarLoadCts = cts;
+            CancellationToken token = cts.Token;
+
+            notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+
+            Task.Run(() =>
+            {
+                BmsNotesRadarSummary summary;
+
+                try
+                {
+                    summary = BmsNotesRadarSummary.FromChartPath(chartPath, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "[BMS] notes radar chart parse failed");
+                    summary = BmsNotesRadarSummary.Unavailable();
+                }
+
+                if (token.IsCancellationRequested)
+                    return;
+
+                Schedule(() =>
+                {
+                    if (IsDisposed || generation != notesRadarLoadGeneration || !string.Equals(notesRadarChartPath, chartPath, StringComparison.Ordinal))
+                        return;
+
+                    notesRadarPanel.SetSummary(summary);
+                });
+            }, token);
+        }
+
+        private void cancelNotesRadarLoad()
+        {
+            notesRadarLoadGeneration++;
+            notesRadarLoadCts?.Cancel();
+            notesRadarLoadCts?.Dispose();
+            notesRadarLoadCts = null;
+        }
+
         private void cancelLeaderboardFetch()
         {
             leaderboardGeneration++;
@@ -1046,6 +1143,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (isDisposing)
             {
                 navigator.Changed -= refresh;
+                cancelNotesRadarLoad();
                 cancelLeaderboardOnlineRequest();
             }
 
@@ -1208,3 +1306,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
