@@ -204,12 +204,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void rebuildNavigator()
         {
             previewPlayer.StopPreview();
+            var previousLocation = navigator.CaptureLocation();
             navigator.Changed -= onSelectionChanged;
             rebuildBarContext();
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
             navigator.Changed += onSelectionChanged;
             shell.Rebind(navigator, barContext);
-            navigator.Reset();
+            navigator.RestoreLocation(previousLocation);
             ensureBackbeatLibrarySynced();
         }
 
@@ -257,14 +258,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (e.Key == Key.Number1)
             {
                 barContext.KeyModeFilter.CycleNext();
-                navigator.Reset();
+                navigator.ReloadPreservingLocation();
                 return true;
             }
 
             if (e.Key == Key.Number2)
             {
                 barContext.SortPolicy.CycleNext();
-                navigator.Reset();
+                navigator.ReloadPreservingLocation();
                 return true;
             }
 
@@ -485,6 +486,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     if (!this.IsCurrentScreen())
                         return;
 
+                    var previousLocation = navigator.CaptureLocation();
                     navigator.Changed -= onSelectionChanged;
                     rebuildBarContext();
                     tableStore.Invalidate();
@@ -492,7 +494,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     navigator.Changed += onSelectionChanged;
                     shell.Rebind(navigator, barContext);
                     refreshFilterDatabase();
-                    navigator.Reset();
+                    navigator.RestoreLocation(previousLocation);
                 },
                 screenWorkCts.Token);
         }
@@ -517,7 +519,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 onComplete: () => Schedule(() =>
                 {
                     if (this.IsCurrentScreen())
-                        navigator.Reset();
+                        navigator.ReloadPreservingLocation();
                 }),
                 cancellationToken: screenWorkCts.Token);
         }
@@ -562,7 +564,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Text = BmsStrings.SongSelect_TableSyncComplete(result.Succeeded, result.Failed, result.Skipped),
                     });
                     tableStore.Invalidate();
-                    navigator.Reset();
+                    navigator.ReloadPreservingLocation();
                 });
             }, token);
         }
@@ -610,7 +612,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                     notifications?.Post(new SimpleNotification { Text = BmsStrings.SongSelect_TableImported(table.Name) });
                     tableStore.Invalidate();
-                    navigator.Reset();
+                    navigator.ReloadPreservingLocation();
                 });
             }, token);
         }
@@ -651,7 +653,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         if (token.IsCancellationRequested || !this.IsCurrentScreen())
                             return;
 
-                        navigator.Reset();
+                        navigator.ReloadPreservingLocation();
                     });
                 }
                 catch (OperationCanceledException)

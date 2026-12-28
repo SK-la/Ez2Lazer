@@ -863,7 +863,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             context.SortPolicy.CycleNext();
             activeFilterCategory = BmsSongHeaderPanel.FromSortMode(context.SortPolicy.Mode, activeFilterCategory);
-            navigator.Reset();
+            navigator.ReloadPreservingLocation();
         }
 
         /// <summary>#417 step 4: selecting a category in the top-right filter bar updates the BMS sort/filter mode.</summary>
@@ -871,14 +871,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             activeFilterCategory = category;
             context.SortPolicy.SetMode(BmsSongHeaderPanel.ToSortMode(category));
-            navigator.Reset();
+            navigator.ReloadPreservingLocation();
         }
 
         /// <summary>Same as key 1 on the dedicated screen.</summary>
         private void cycleKeyMode()
         {
             context.KeyModeFilter.CycleNext();
-            navigator.Reset();
+            navigator.ReloadPreservingLocation();
         }
 
         /// <summary>Focus the difficulty list and move to the next difficulty of the selected song.</summary>
