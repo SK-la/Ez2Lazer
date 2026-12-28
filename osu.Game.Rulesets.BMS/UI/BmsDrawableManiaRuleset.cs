@@ -4,6 +4,7 @@
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.Mania.UI;
+using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BMS.UI
@@ -19,6 +20,8 @@ namespace osu.Game.Rulesets.BMS.UI
         }
 
         private IReadOnlyList<BmsStopEvent>? stopEvents => (Beatmap as BmsManiaBeatmap)?.StopEvents;
+
+        protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages);
 
         protected override void LoadComplete()
         {

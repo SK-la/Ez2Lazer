@@ -3,6 +3,7 @@
 
 using osu.Game.Audio;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Scoring;
 
@@ -75,6 +76,9 @@ namespace osu.Game.Rulesets.BMS.Objects
     public class BmsManiaHeadNote : HeadNote
     {
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+        // LR2 LNTYPE_LONGNOTE scores the long note once, at the end. The head only records the press.
+        public override Judgement CreateJudgement() => new IgnoreJudgement();
 
         protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: false);
     }

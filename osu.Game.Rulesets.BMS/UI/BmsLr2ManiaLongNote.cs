@@ -1,0 +1,294 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using osu.Framework.Graphics;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Mania.Objects.Drawables;
+using osu.Game.Rulesets.Mania.UI;
+using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.UI;
+
+namespace osu.Game.Rulesets.BMS.UI
+{
+    /// <summary>
+    /// Mania playfield whose columns apply LR2 LNTYPE_LONGNOTE on the default ManiaCompatibility route.
+    /// </summary>
+    internal partial class BmsLr2ManiaPlayfield : ManiaPlayfield
+    {
+        public BmsLr2ManiaPlayfield(List<StageDefinition> stages)
+            : base(stages)
+        {
+        }
+
+        protected override Stage CreateStage(int firstColumnIndex, StageDefinition stageDefinition, ref ManiaAction columnAction)
+            => new BmsLr2ManiaStage(firstColumnIndex, stageDefinition, ref columnAction);
+    }
+
+    internal partial class BmsLr2ManiaStage : Stage
+    {
+        public BmsLr2ManiaStage(int firstColumnIndex, StageDefinition definition, ref ManiaAction columnStartAction)
+            : base(firstColumnIndex, definition, ref columnStartAction)
+        {
+        }
+
+        protected override Column CreateColumn(int index, bool isSpecial) => new BmsLr2ManiaColumn(index, isSpecial);
+    }
+
+    /// <summary>
+    /// Reimplements column key handling so a BMS long note is judged once with LR2 LNTYPE_LONGNOTE rules.
+    /// Mania's own column press calls a non-virtual hold starter, so the base handler is skipped for those holds.
+    /// </summary>
+    internal partial class BmsLr2ManiaColumn : Column, IKeyBindingHandler<ManiaAction>
+    {
+        private BmsLr2DrawableManiaHoldNote? activeHold;
+
+        public BmsLr2ManiaColumn(int index, bool isSpecial)
+            : base(index, isSpecial)
+        {
+            RegisterPool<BmsManiaHoldNote, BmsLr2DrawableManiaHoldNote>(10, 50);
+            RegisterPool<BmsManiaHeadNote, BmsLr2DrawableManiaHoldHead>(10, 50);
+            RegisterPool<BmsManiaTailNote, BmsLr2DrawableManiaHoldTail>(10, 50);
+        }
+
+        bool IKeyBindingHandler<ManiaAction>.OnPressed(KeyBindingPressEvent<ManiaAction> e)
+        {
+            if (e.Action != Action.Value)
+                return false;
+
+            if (activeHold != null && activeHold.Lr2Holding)
+                return true;
+
+            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate();
+
+            if (hold == null)
+                return base.OnPressed(e);
+
+            return hold.TryBeginLr2Hold(Time.Current);
+        }
+
+        void IKeyBindingHandler<ManiaAction>.OnReleased(KeyBindingReleaseEvent<ManiaAction> e)
+        {
+            if (e.Action != Action.Value)
+                return;
+
+            if (activeHold != null && activeHold.Lr2Holding)
+            {
+                activeHold.ReleaseLr2Hold(Time.Current);
+                activeHold = null;
+                return;
+            }
+
+            base.OnReleased(e);
+        }
+
+        internal void SetActiveHold(BmsLr2DrawableManiaHoldNote hold) => activeHold = hold;
+
+        internal void ClearActiveHold(BmsLr2DrawableManiaHoldNote hold)
+        {
+            if (activeHold == hold)
+                activeHold = null;
+        }
+
+        private BmsLr2DrawableManiaHoldNote? findLongNoteCandidate()
+        {
+            DrawableHitObject? nearest = null;
+            double nearestDistance = double.MaxValue;
+            double now = Time.Current;
+
+            foreach (DrawableHitObject drawable in HitObjectContainer.Objects)
+            {
+                if (drawable.Judged || drawable.HitObject == null)
+                    continue;
+
+                if (drawable.HitObject is not Note && drawable.HitObject is not HoldNote)
+                    continue;
+
+                double distance = Math.Abs(now - drawable.HitObject.StartTime);
+
+                if (distance < nearestDistance)
+                {
+                    nearest = drawable;
+                    nearestDistance = distance;
+                }
+            }
+
+            if (nearest is not BmsLr2DrawableManiaHoldNote hold)
+                return null;
+
+            if (hold.Head.HitObject.HitWindows is not BmsLr2HitWindows windows)
+                return hold;
+
+            double offset = now - hold.Head.HitObject.StartTime;
+            double early = windows.WindowFor(HitResult.Poor, isEarly: true);
+            double late = windows.WindowFor(HitResult.Miss);
+
+            if (offset < -early || offset > late)
+                return null;
+
+            return hold;
+        }
+    }
+
+    internal partial class BmsLr2DrawableManiaHoldNote : DrawableHoldNote
+    {
+        public bool Lr2Holding { get; private set; }
+
+        public HitResult HeadJudgeResult { get; private set; } = HitResult.None;
+
+        public bool HeadWasHit { get; private set; }
+
+        public BmsLr2DrawableManiaHoldNote()
+        {
+        }
+
+        public BmsLr2DrawableManiaHoldNote(HoldNote hitObject)
+            : base(hitObject)
+        {
+        }
+
+        public bool TryBeginLr2Hold(double currentTime)
+        {
+            if (HeadWasHit || Tail.AllJudged)
+                return false;
+
+            if (Head.HitObject.HitWindows is not BmsLr2HitWindows headWindows)
+                return false;
+
+            double headOffset = currentTime - Head.HitObject.StartTime;
+            BmsLr2LongNoteHeadOutcome outcome = BmsLr2LongNoteRules.EvaluateHeadPress(headWindows, headOffset);
+
+            if (outcome.StartsHold)
+            {
+                HeadJudgeResult = outcome.HeadResult;
+                HeadWasHit = true;
+                Lr2Holding = true;
+                Result.ReportHoldState(currentTime, true);
+
+                if (Head is BmsLr2DrawableManiaHoldHead head)
+                    head.MarkHeld();
+
+                this.FindClosestParent<BmsLr2ManiaColumn>()?.SetActiveHold(this);
+                return true;
+            }
+
+            if (outcome.IsEmptyPoor && Head is BmsLr2DrawableManiaHoldHead poorHead)
+            {
+                poorHead.EmitEmptyPoor();
+                return true;
+            }
+
+            // Late BAD and presses outside the LN head window are ignored, and must not fall through to mania.
+            return true;
+        }
+
+        public void ReleaseLr2Hold(double currentTime)
+        {
+            if (!Lr2Holding || Tail.AllJudged)
+                return;
+
+            Lr2Holding = false;
+            Result.ReportHoldState(currentTime, false);
+            settle(currentTime - Tail.HitObject.StartTime);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (Tail.AllJudged)
+                return;
+
+            double tailOffset = Time.Current - Tail.HitObject.StartTime;
+
+            if (!HeadWasHit)
+            {
+                if (Tail.HitObject.HitWindows != null && (!Tail.HitObject.HitWindows.CanBeHit(tailOffset) || tailOffset >= 0))
+                    applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+
+                return;
+            }
+
+            if (Lr2Holding && tailOffset >= 0)
+            {
+                Lr2Holding = false;
+                Result.ReportHoldState(Time.Current, false);
+                settle(tailOffset);
+                this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+            }
+        }
+
+        private void settle(double releaseTimeOffset)
+        {
+            if (Tail.HitObject.HitWindows is not BmsLr2HitWindows tailWindows)
+                return;
+
+            applyTail(BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset));
+        }
+
+        private void applyTail(HitResult result)
+        {
+            if (Tail is BmsLr2DrawableManiaHoldTail tail)
+                tail.ApplyLr2Result(result);
+        }
+    }
+
+    internal partial class BmsLr2DrawableManiaHoldHead : DrawableHoldNoteHead
+    {
+        public BmsLr2DrawableManiaHoldHead()
+        {
+        }
+
+        public BmsLr2DrawableManiaHoldHead(HeadNote headNote)
+            : base(headNote)
+        {
+        }
+
+        public void MarkHeld()
+        {
+            if (!Judged)
+                ApplyResult(HitResult.IgnoreHit);
+        }
+
+        public void EmitEmptyPoor() => DispatchNewResult(HitResult.Poor);
+
+        protected override void CheckForResult(bool userTriggered, double timeOffset)
+        {
+            if (Judged)
+                return;
+
+            if (!userTriggered && HitObject.HitWindows != null && !HitObject.HitWindows.CanBeHit(timeOffset) && timeOffset > 0)
+                ApplyResult(HitResult.IgnoreHit);
+        }
+    }
+
+    internal partial class BmsLr2DrawableManiaHoldTail : DrawableHoldNoteTail
+    {
+        public BmsLr2DrawableManiaHoldTail()
+        {
+        }
+
+        public BmsLr2DrawableManiaHoldTail(TailNote tailNote)
+            : base(tailNote)
+        {
+        }
+
+        public void ApplyLr2Result(HitResult result)
+        {
+            if (!Judged)
+                ApplyResult(result);
+        }
+
+        protected override void CheckForResult(bool userTriggered, double timeOffset)
+        {
+        }
+    }
+}
