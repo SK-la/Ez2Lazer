@@ -95,7 +95,11 @@ namespace osu.Game.Rulesets.BMS.UI
             base.OnReleased(e);
         }
 
-        internal void SetActiveHold(BmsLr2DrawableManiaHoldNote hold) => activeHold = hold;
+        internal void SetActiveHold(BmsLr2DrawableManiaHoldNote hold)
+        {
+            activeHold = hold;
+            hold.ActiveColumn = this;
+        }
 
         internal void ClearActiveHold(BmsLr2DrawableManiaHoldNote hold)
         {
@@ -151,6 +155,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
         public bool HeadWasHit { get; private set; }
 
+        /// <summary>
+        /// Column that recorded this drawable as its active hold. Kept so the column can be cleared when the drawable
+        /// returns to the pool, at which point it is no longer in the hierarchy.
+        /// </summary>
+        internal BmsLr2ManiaColumn? ActiveColumn { get; set; }
+
         public BmsLr2DrawableManiaHoldNote()
         {
         }
@@ -158,6 +168,28 @@ namespace osu.Game.Rulesets.BMS.UI
         public BmsLr2DrawableManiaHoldNote(HoldNote hitObject)
             : base(hitObject)
         {
+        }
+
+        protected override void OnApply()
+        {
+            base.OnApply();
+            resetLr2HoldState();
+        }
+
+        protected override void OnFree()
+        {
+            // Pooled drawables are reused for later long notes, so LR2 hold state must not survive into the next note.
+            resetLr2HoldState();
+            base.OnFree();
+        }
+
+        private void resetLr2HoldState()
+        {
+            ActiveColumn?.ClearActiveHold(this);
+            ActiveColumn = null;
+            Lr2Holding = false;
+            HeadWasHit = false;
+            HeadJudgeResult = HitResult.None;
         }
 
         public bool TryBeginLr2Hold(double currentTime)
