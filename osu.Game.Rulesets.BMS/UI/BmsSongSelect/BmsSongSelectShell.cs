@@ -99,6 +99,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly BmsBottomControlBar bottomControlBar;
         private readonly BmsScoreLeaderboardPanel leaderboardPanel;
         private readonly BmsNotesRadarPanel notesRadarPanel;
+        private BmsSongFilterCategory activeFilterCategory = BmsSongFilterCategory.SongTitle;
 
         private CancellationTokenSource? notesRadarLoadCts;
         private int notesRadarLoadGeneration;
@@ -244,6 +245,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
+            songHeaderPanel.CategorySelected += selectFilterCategory;
             navigator.Changed += refresh;
             refresh();
         }
@@ -414,6 +416,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
             else
             {
+                // #417 step 5: show the active parent folder bar above child song difficulty rows.
+                string parentLabel = navigator.Breadcrumb;
+                if (!string.IsNullOrWhiteSpace(parentLabel))
+                {
+                    listFlow.Add(new BmsSongListBarRow(
+                        BmsSongListBarKind.Folder,
+                        selected: false,
+                        levelText: string.Empty,
+                        levelColour: Colour4.White,
+                        lampColour: Colour4.Transparent,
+                        title: parentLabel,
+                        titleColour: Colour4.White,
+                        artworkChartPath: null,
+                        artworkFolderPath: null,
+                        onActivate: () => navigator.GoBack(),
+                        doubleActivate: null)
+                    {
+                        Height = song_list_bar_height,
+                    });
+                }
+
                 for (int i = 0; i < navigator.ListBars.Count; i++)
                 {
                     int index = i;
@@ -437,6 +460,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
             }
 
+            activeFilterCategory = BmsSongHeaderPanel.FromSortMode(context.SortPolicy.Mode, activeFilterCategory);
+            songHeaderPanel.SetActiveCategory(activeFilterCategory);
             updateScoreData();
             updateGradeLamp();
             updateSongHeader();
@@ -707,8 +732,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private Drawable createSongListBar(BmsBar bar, bool selected, string level, string title, Colour4 textColour, BmsClearLamp lampState, Action onActivate, Action? doubleActivate)
         {
             BmsSongListBarKind kind = BmsSongListBarKind.Song;
-            string marker = level;
-            Colour4 markerColour = lampState == BmsClearLamp.NoPlay ? new Colour4(0.62f, 0.68f, 0.68f, 1) : BmsLampPalette.GetDefaultColour(lampState);
+            string levelLabel = level;
+            int numericLevel = 0;
             string? chartPath = null;
             string? folderPath = null;
 
@@ -716,6 +741,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 chartPath = song.Summary.ChartPath;
                 folderPath = song.Summary.FolderPath;
+                numericLevel = song.Summary.PlayLevel;
             }
             else if (bar is BmsSongPackBar pack)
             {
@@ -724,28 +750,44 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 if (pack.Difficulties.Count > 0)
                 {
-                    marker = pack.Difficulties[0].PlayLevel > 0 ? pack.Difficulties[0].PlayLevel.ToString() : string.Empty;
+                    numericLevel = pack.Difficulties[0].PlayLevel;
+                    levelLabel = numericLevel > 0 ? numericLevel.ToString() : string.Empty;
                     lampState = context.LampStore.GetLamp(pack.Difficulties[0].BeatmapId);
-                    markerColour = lampState == BmsClearLamp.NoPlay ? new Colour4(0.62f, 0.68f, 0.68f, 1) : BmsLampPalette.GetDefaultColour(lampState);
                 }
             }
             else if (bar is BmsMissingChartBar)
             {
                 kind = BmsSongListBarKind.Missing;
-                markerColour = new Colour4(0.96f, 0.54f, 0.40f, 1);
             }
             else if (bar.IsDirectory || bar is BmsRandomExecutableBar)
             {
                 kind = BmsSongListBarKind.Folder;
-                marker = bar is BmsRandomExecutableBar ? "?" : "▶";
-                markerColour = Colour4.White;
+                levelLabel = string.Empty;
             }
 
-            return new BmsSongListBarRow(kind, selected, marker, markerColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate)
+            Colour4 levelColour = kind == BmsSongListBarKind.Missing
+                ? new Colour4(0.96f, 0.54f, 0.40f, 1)
+                : difficultyLevelColour(numericLevel);
+
+            Colour4 lampStripColour = lampState == BmsClearLamp.NoPlay
+                ? new Colour4(0.22f, 0.28f, 0.30f, 0.90f)
+                : BmsLampPalette.GetDefaultColour(lampState);
+
+            return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate)
             {
                 Height = song_list_bar_height,
             };
         }
+
+        private static Colour4 difficultyLevelColour(int playLevel) => playLevel switch
+        {
+            <= 0 => new Colour4(0.68f, 0.74f, 0.76f, 1f),
+            <= 3 => new Colour4(0.42f, 0.92f, 0.52f, 1f),
+            <= 6 => new Colour4(0.32f, 0.84f, 0.98f, 1f),
+            <= 9 => new Colour4(0.98f, 0.78f, 0.26f, 1f),
+            <= 11 => new Colour4(0.98f, 0.44f, 0.32f, 1f),
+            _ => new Colour4(0.92f, 0.42f, 0.98f, 1f),
+        };
 
         private static string lampGlyph(BmsClearLamp clearLamp) => clearLamp switch
         {
@@ -780,6 +822,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void cycleSort()
         {
             context.SortPolicy.CycleNext();
+            activeFilterCategory = BmsSongHeaderPanel.FromSortMode(context.SortPolicy.Mode, activeFilterCategory);
+            navigator.Reset();
+        }
+
+        /// <summary>#417 step 4: selecting a category in the top-right filter bar updates the BMS sort/filter mode.</summary>
+        private void selectFilterCategory(BmsSongFilterCategory category)
+        {
+            activeFilterCategory = category;
+            context.SortPolicy.SetMode(BmsSongHeaderPanel.ToSortMode(category));
             navigator.Reset();
         }
 
@@ -1142,6 +1193,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (isDisposing)
             {
+                songHeaderPanel.CategorySelected -= selectFilterCategory;
                 navigator.Changed -= refresh;
                 cancelNotesRadarLoad();
                 cancelLeaderboardOnlineRequest();
@@ -1306,4 +1358,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
 
