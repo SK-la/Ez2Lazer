@@ -313,8 +313,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (selected)
                 {
                     // Each sprite disposes the texture it is given, so the bubble needs its own reference.
-                    bubbleSprite.Texture = artworkTextures.Get(path);
-                    bubble.FadeIn(150);
+                    Texture? bubbleTexture = artworkTextures.Get(path);
+
+                    if (bubbleTexture != null)
+                    {
+                        bubbleSprite.Texture = bubbleTexture;
+                        bubble.FadeIn(150);
+                    }
                 }
             });
         }
