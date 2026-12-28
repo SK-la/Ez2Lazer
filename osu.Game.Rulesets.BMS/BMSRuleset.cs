@@ -67,7 +67,7 @@ namespace osu.Game.Rulesets.BMS
             BmsRuntimeAudioContext.PreferNativeAutoplayReplay = false;
 
             ManiaBeatmap maniaBeatmap = beatmap as ManiaBeatmap ?? ManiaConvertedWorkingBeatmap.ConvertToManiaBeatmap(beatmap);
-            var maniaDrawableRuleset = new ManiaRuleset().CreateDrawableRulesetWith(maniaBeatmap, mods);
+            var maniaDrawableRuleset = new BmsDrawableManiaRuleset(new ManiaRuleset(), maniaBeatmap, mods);
 
             attachBmsRuntimeComponents(maniaDrawableRuleset);
 

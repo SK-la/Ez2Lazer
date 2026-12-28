@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override Beatmap<BMSHitObject> CreateBeatmap()
         {
-            var beatmap = new Beatmap<BMSHitObject>();
+            var beatmap = new BmsNativeBeatmap();
 
             return beatmap;
         }
@@ -45,6 +45,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             foreach (var hitObject in converted.HitObjects)
                 hitObject.Lr2JudgePercent = judgePercent;
+
+            if (original is BMSBeatmap source && converted is BmsNativeBeatmap native)
+            {
+                native.StopEvents.AddRange(source.StopEvents);
+                native.BgaEvents.AddRange(source.BgaEvents);
+                native.MineNotes.AddRange(source.MineNotes);
+                native.HiddenNotes.AddRange(source.HiddenNotes);
+            }
 
             return converted;
         }

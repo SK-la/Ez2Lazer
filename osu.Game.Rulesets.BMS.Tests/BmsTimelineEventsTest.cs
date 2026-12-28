@@ -51,7 +51,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestStopEventPausesScrollAndRestoresActiveScrollAfterStop()
+        public void TestStopEventIsCarriedToConvertedBeatmapWithoutSlowingScrollSpeed()
         {
             // At 120 BPM: 1 measure = 2000ms, 1 beat = 500ms, STOP 48 = 1 beat = 500ms.
             const string chart = @"
@@ -71,12 +71,15 @@ namespace osu.Game.Rulesets.BMS.Tests
             var stop = decoded.StopEvents[0];
             Assert.That(stop.DurationMs, Is.EqualTo(500.0).Within(0.5));
 
-            // Before stop: active #SCROLL 1.5
+            // ScrollSpeed cannot represent a full stop (minimum 0.01), so #STOP stays out of effect points.
             Assert.That(converted.ControlPointInfo.EffectPointAt(stop.Time - 10).ScrollSpeed, Is.EqualTo(1.5).Within(1e-4));
-            // During stop: paused at EffectControlPoint minimum (0.01)
-            Assert.That(converted.ControlPointInfo.EffectPointAt(stop.Time + 10).ScrollSpeed, Is.EqualTo(0.01).Within(1e-4));
-            // After stop: restored to 1.5
+            Assert.That(converted.ControlPointInfo.EffectPointAt(stop.Time + 10).ScrollSpeed, Is.EqualTo(1.5).Within(1e-4));
             Assert.That(converted.ControlPointInfo.EffectPointAt(stop.Time + stop.DurationMs + 10).ScrollSpeed, Is.EqualTo(1.5).Within(1e-4));
+
+            var mania = (BmsManiaBeatmap)converted;
+            Assert.That(mania.StopEvents, Has.Count.EqualTo(1));
+            Assert.That(mania.StopEvents[0].Time, Is.EqualTo(stop.Time).Within(0.5));
+            Assert.That(mania.StopEvents[0].DurationMs, Is.EqualTo(stop.DurationMs).Within(0.5));
 
             // Note in measure 2 includes the 500ms stop duration (2000 + 2000 + 500 = 4500ms).
             double lastNoteTime = decoded.HitObjects.Max(h => h.StartTime);

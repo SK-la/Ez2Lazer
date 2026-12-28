@@ -12,6 +12,7 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Input.Handlers;
 using osu.Game.Replays;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Scoring;
@@ -316,6 +317,20 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             BmsEmptyPoorResult.Apply(scoreProcessor, healthProcessor, time, timeOffset, ModUtils.CalculateRateWithMods(Mods));
+        }
+
+        private IReadOnlyList<BmsStopEvent>? stopEvents => (Beatmap as BmsNativeBeatmap)?.StopEvents;
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            BmsStopScrollInstaller.Ensure(ScrollingInfo, ControlPoints, stopEvents);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            BmsStopScrollInstaller.Ensure(ScrollingInfo, ControlPoints, stopEvents);
         }
 
         protected override Playfield CreatePlayfield() => new BMSPlayfield(layout);

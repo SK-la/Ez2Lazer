@@ -116,6 +116,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ControlPointInfo = bmsBeatmap.ControlPointInfo.DeepClone()
             };
 
+            if (sourceBmsBeatmap != null && maniaBeatmap is BmsManiaBeatmap bmsManiaBeatmap)
+            {
+                bmsManiaBeatmap.StopEvents.AddRange(sourceBmsBeatmap.StopEvents);
+                bmsManiaBeatmap.BgaEvents.AddRange(sourceBmsBeatmap.BgaEvents);
+                bmsManiaBeatmap.MineNotes.AddRange(sourceBmsBeatmap.MineNotes);
+                bmsManiaBeatmap.HiddenNotes.AddRange(sourceBmsBeatmap.HiddenNotes);
+            }
+
             foreach (var hitObject in bmsHitObjects)
             {
                 int column = sourceBmsBeatmap == null
