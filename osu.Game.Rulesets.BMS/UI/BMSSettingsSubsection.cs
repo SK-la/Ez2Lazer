@@ -37,6 +37,8 @@ namespace osu.Game.Rulesets.BMS.UI
         private BMSRulesetConfigManager bmsConfig = null!;
         private Bindable<string> libraryPathsBindable = null!;
         private Bindable<string> legacyRootPathBindable = null!;
+        private Bindable<BmsDefaultSongSelect> defaultSongSelectBindable = null!;
+        private SettingsButtonV2 defaultSongSelectButton = null!;
 
         // private OsuTextFlowContainer pathDisplay = null!;
         private SettingsNote cacheStatusNote = null!;
@@ -54,6 +56,9 @@ namespace osu.Game.Rulesets.BMS.UI
 
         [Resolved]
         private INotificationOverlay? notificationOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private IDialogOverlay? dialogOverlay { get; set; }
 
         [Resolved]
         private Storage storage { get; set; } = null!;
@@ -83,11 +88,17 @@ namespace osu.Game.Rulesets.BMS.UI
             bmsConfig = (BMSRulesetConfigManager)Config;
             libraryPathsBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsLibraryPaths);
             legacyRootPathBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsRootPath);
+            defaultSongSelectBindable = bmsConfig.GetBindable<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect);
 
             bindManiaScrollSettings();
 
             Children = new Drawable[]
             {
+                defaultSongSelectButton = new SettingsButtonV2
+                {
+                    Text = formatDefaultSongSelectButton(defaultSongSelectBindable.Value),
+                    Action = openDefaultSongSelectDialog,
+                },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT,
@@ -252,6 +263,7 @@ namespace osu.Game.Rulesets.BMS.UI
         protected override void LoadComplete()
         {
             base.LoadComplete();
+            defaultSongSelectBindable.BindValueChanged(e => defaultSongSelectButton.Text = formatDefaultSongSelectButton(e.NewValue), true);
 
             // The BMS index is a SQLite file. Open it off the update thread (RunAsync does not guarantee
             // a background thread) so the first reveal doesn't pay for the database open and counts.
@@ -289,7 +301,21 @@ namespace osu.Game.Rulesets.BMS.UI
             //     pathDisplay.Text = $"当前路径 ({paths.Count}):{Environment.NewLine}{string.Join(Environment.NewLine, paths.Select(path => $"- {path}"))}";
         }
 
-        private void openStandardBmsSongSelect() => openSongSelectScreen(new BmsUiSongSelect.BmsSoloSongSelect());
+        private void openDefaultSongSelectDialog()
+        {
+            if (dialogOverlay != null)
+            {
+                dialogOverlay.Push(new BmsDefaultSongSelectDialog(defaultSongSelectBindable));
+                return;
+            }
+
+            defaultSongSelectBindable.Value = (BmsDefaultSongSelect)(((int)defaultSongSelectBindable.Value + 1) % Enum.GetValues<BmsDefaultSongSelect>().Length);
+        }
+
+        private static string formatDefaultSongSelectButton(BmsDefaultSongSelect mode)
+            => $"默认选歌界面：{BmsDefaultSongSelectDialog.GetDisplayName(mode)}";
+
+        private void openStandardBmsSongSelect() => openSongSelectScreen(new BmsUiSongSelect.BmsSoloSongSelect(allowDefaultRedirect: false));
 
         private void openBmsSongSelect() => openSongSelectScreen(new BmsBmsSongSelect());
 

@@ -20,6 +20,7 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Select;
@@ -94,8 +95,14 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
 
-        public BmsSoloSongSelect()
+        private readonly bool allowDefaultRedirect;
+        private bool redirectedToDedicated;
+
+        internal bool AllowDefaultRedirect => allowDefaultRedirect;
+
+        public BmsSoloSongSelect(bool allowDefaultRedirect = true)
         {
+            this.allowDefaultRedirect = allowDefaultRedirect;
             lampStore = new BmsLampStore(lampScheme);
             lampAccentColourProvider = new BmsLampAccentColourProvider(lampStore);
 
@@ -213,6 +220,17 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             base.OnEntering(e);
             suspendGlobalMusicController();
 
+            if (allowDefaultRedirect && bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) == BmsDefaultSongSelect.Dedicated)
+            {
+                redirectedToDedicated = true;
+                Schedule(() =>
+                {
+                    if (this.IsCurrentScreen())
+                        this.Push(new BmsDedicatedSongSelect());
+                });
+                return;
+            }
+
             if (!beatmapManager.HasIndexedCharts)
             {
                 notifications?.Post(new SimpleNotification
@@ -225,6 +243,19 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            if (redirectedToDedicated)
+            {
+                redirectedToDedicated = false;
+                if (this.GetParentScreen() is SoloSongSelect parent && parent.GetType() == typeof(SoloSongSelect))
+                    parent.ValidForResume = false;
+                Schedule(() =>
+                {
+                    if (this.IsCurrentScreen())
+                        this.Exit();
+                });
+                return;
+            }
+
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
 
@@ -485,3 +516,4 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         }
     }
 }
+
