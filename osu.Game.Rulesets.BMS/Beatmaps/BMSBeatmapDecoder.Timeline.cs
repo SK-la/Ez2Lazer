@@ -140,7 +140,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     break;
 
                 case TimelineNoteKind.Mine:
-                    objects.MineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch));
+                    objects.MineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch, resolveWavFilename(note.WavIndex)));
                     break;
 
                 case TimelineNoteKind.Hidden:
