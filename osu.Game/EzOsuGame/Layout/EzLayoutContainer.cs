@@ -40,7 +40,22 @@ namespace osu.Game.EzOsuGame.Layout
         public EzResultsPageDirection ResultsPageDirection { get; }
 
         public EzLayoutContainer(EzConfigLayoutStore store, string layoutFile, RulesetInfo? ruleset)
-            : base(EzLayoutFiles.SkinLookup(layoutFile, ruleset)
+            : this(store, layoutFile, ruleset, null)
+        {
+        }
+
+        /// <summary>
+        /// Creates a layout container whose file is not one of the built-in layout files, for example the own
+        /// song select HUD of a custom song select screen. <paramref name="skinArea"/> is the skin area the
+        /// container reports as its lookup.
+        /// </summary>
+        public EzLayoutContainer(EzConfigLayoutStore store, string layoutFile, RulesetInfo? ruleset, GlobalSkinnableContainers skinArea)
+            : this(store, layoutFile, ruleset, (GlobalSkinnableContainers?)skinArea)
+        {
+        }
+
+        private EzLayoutContainer(EzConfigLayoutStore store, string layoutFile, RulesetInfo? ruleset, GlobalSkinnableContainers? skinArea)
+            : base((skinArea is GlobalSkinnableContainers area ? new GlobalSkinnableContainerLookup(area, ruleset) : EzLayoutFiles.SkinLookup(layoutFile, ruleset))
                    ?? throw new ArgumentException($"Ez layout file {layoutFile} is not a skin area.", nameof(layoutFile)))
         {
             Store = store;
