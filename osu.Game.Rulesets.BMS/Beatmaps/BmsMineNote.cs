@@ -8,12 +8,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// </summary>
     public sealed class BmsMineNote
     {
-        public BmsMineNote(double time, int column, double damage, bool isScratch = false)
+        public BmsMineNote(double time, int column, double damage, bool isScratch = false, string? filename = null)
         {
             Time = time;
             Column = column;
             Damage = damage;
             IsScratch = isScratch;
+            Filename = filename;
         }
 
         /// <summary>Time in milliseconds.</summary>
@@ -27,5 +28,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         /// <summary>Whether the mine lies on a scratch lane.</summary>
         public bool IsScratch { get; }
+
+        /// <summary>Keysound played when the mine is hit. lr2oraja uses WAV id 00.</summary>
+        public string? Filename { get; }
     }
 }

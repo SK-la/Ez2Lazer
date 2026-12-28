@@ -2,16 +2,23 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Audio;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Mania note with BMS keysound samples attached.
+    /// Mania note with BMS keysound samples and LR2 judgement windows attached.
     /// </summary>
     public class BmsManiaNote : Note, IBmsKeysoundProvider
     {
         public bool IsScratch { get; init; }
+
+        /// <summary>
+        /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
+        /// </summary>
+        public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
         // 私有字段 + init 属性：对外仍是初始化后不可替换，但 Clone() 能给副本换上自己的列表。
         private List<HitSampleInfo> keysoundSamples = new List<HitSampleInfo>();
@@ -25,6 +32,8 @@ namespace osu.Game.Rulesets.BMS.Objects
         IReadOnlyList<HitSampleInfo> IBmsKeysoundProvider.KeysoundSamples => KeysoundSamples;
 
         public override IList<HitSampleInfo> AuxiliarySamples => KeysoundSamples;
+
+        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: false);
 
         public override BmsManiaNote Clone()
         {

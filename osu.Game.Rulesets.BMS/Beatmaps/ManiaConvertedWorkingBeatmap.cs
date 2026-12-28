@@ -116,6 +116,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ControlPointInfo = bmsBeatmap.ControlPointInfo.DeepClone()
             };
 
+            if (sourceBmsBeatmap != null && maniaBeatmap is BmsManiaBeatmap bmsManiaBeatmap)
+            {
+                bmsManiaBeatmap.StopEvents.AddRange(sourceBmsBeatmap.StopEvents);
+                bmsManiaBeatmap.BgaEvents.AddRange(sourceBmsBeatmap.BgaEvents);
+                bmsManiaBeatmap.MineNotes.AddRange(sourceBmsBeatmap.MineNotes);
+                bmsManiaBeatmap.HiddenNotes.AddRange(sourceBmsBeatmap.HiddenNotes);
+            }
+
             foreach (var hitObject in bmsHitObjects)
             {
                 int column = sourceBmsBeatmap == null
@@ -123,6 +131,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     : hitObject.Column;
 
                 var samples = hitObject.Samples.ToList();
+
+                int judgePercent = sourceBmsBeatmap != null
+                    ? sourceBmsBeatmap.Lr2JudgePercent
+                    : hitObject.Lr2JudgePercent;
 
                 ManiaHitObject maniaHitObject = hitObject switch
                 {
@@ -134,6 +146,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     },
                     _ => new BmsManiaNote
                     {
@@ -142,6 +155,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = hitObject.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     }
                 };
 
@@ -249,3 +263,4 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public BMSWorkingBeatmap SourceBeatmap { get; }
     }
 }
+

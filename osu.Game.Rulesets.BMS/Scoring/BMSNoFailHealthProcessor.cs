@@ -3,8 +3,8 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
-using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.Judgements;
@@ -13,26 +13,16 @@ using osu.Game.Rulesets.Scoring;
 namespace osu.Game.Rulesets.BMS.Scoring
 {
     /// <summary>
-    /// BMS health processor that never fails by default and has no passive drain.
+    /// BMS groove-gauge health processor with no passive drain.
     /// Health changes only come from judgement results.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// End-user behaviour matches <see cref="osu.Game.Rulesets.Mods.ModNoFail"/> for failure:
-    /// <see cref="HealthProcessor.Health"/> follows the selected BMS gauge. Easy and Normal have
-    /// a 2% minimum, while Hard can reach zero. The run is never aborted for an empty-gauge
-    /// condition. Play continues to the end of the chart and the score is settled normally.
-    /// </para>
-    /// <para>
-    /// Layer 1: returning <c>false</c> from <see cref="CheckDefaultFailCondition"/> prevents
-    /// the default "health at or below minimum" path from calling
-    /// <see cref="HealthProcessor.TriggerFailure"/>.
-    /// </para>
-    /// <para>
-    /// Layer 2: <c>BmsPlayer.CheckModsAllowFailure</c> returns <c>false</c>, same idea as
-    /// <c>ModNoFail.PerformFail()</c>, so the <see cref="HealthProcessor.Failed"/> handler never
-    /// permits <see cref="HealthProcessor.HasFailed"/> even if a mod registers
-    /// <see cref="HealthProcessor.FailConditions"/>.
+    /// Matches LR2 / IIDX groove-gauge failure semantics:
+    /// Easy and Normal gauges clamp to a 2% floor and never fail mid-song; clearing requires
+    /// finishing at or above the 80% clear border.
+    /// Hard and Ex-Hard survival gauges start at 100% and fail immediately when health drops
+    /// below the 2% death threshold (zeroed to 0%), unless a NoFail mod overrides failure.
     /// </para>
     /// </remarks>
     public partial class BMSNoFailHealthProcessor : HealthProcessor
@@ -44,15 +34,24 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         public BmsGaugeType GaugeType { get; private set; }
 
+        /// <summary>
+        /// Whether a survival gauge (Hard / Ex-Hard) has dropped below its death threshold and zeroed out.
+        /// </summary>
+        public bool HasGaugeFailed { get; private set; }
+
+        public bool IsSurvivalGauge => BmsMode == BmsPlayMode.IIDX
+            ? BmsIidxGaugeRules.IsSurvivalGauge(toIidxGauge(GaugeType))
+            : BmsGaugeRules.IsSurvivalGauge(GaugeType);
+
         public bool IsCleared => BmsMode == BmsPlayMode.IIDX
-            ? BmsIidxGaugeRules.IsCleared(toIidxGauge(GaugeType), Health.Value, failed: false)
-            : BmsGaugeRules.IsCleared(GaugeType, Health.Value);
+            ? BmsIidxGaugeRules.IsCleared(toIidxGauge(GaugeType), Health.Value, failed: HasGaugeFailed || HasFailed)
+            : BmsGaugeRules.IsCleared(GaugeType, Health.Value, failed: HasGaugeFailed || HasFailed);
 
         public BMSNoFailHealthProcessor(double drainStartTime, BmsGaugeType? gaugeType = null)
         {
             _ = drainStartTime;
             gaugeTypeExplicitlySelected = gaugeType.HasValue;
-            GaugeType = gaugeType ?? BmsGaugeType.Normal;
+            GaugeType = gaugeType ?? readConfiguredGaugeType();
         }
 
         /// <summary>The BMS mode whose gauge rules this processor is using.</summary>
@@ -62,7 +61,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
             => ApplyBmsMode(readConfiguredMode());
 
         /// <summary>
-        /// Mania health mode does not select the BMS gauge. The combined BMS mode does.
+        /// Mania health mode does not select the BMS gauge. The BMS mode and BMS gauge settings do.
         /// </summary>
         public override void ApplyHealthMode(EzEnumHealthMode healthMode)
             => ApplyBmsMode(readConfiguredMode());
@@ -75,8 +74,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
             BmsMode = mode;
 
             if (!gaugeTypeExplicitlySelected)
-                GaugeType = BmsGaugeType.Normal;
+                GaugeType = readConfiguredGaugeType();
 
+            HasGaugeFailed = false;
             Health.Value = initialHealth();
         }
 
@@ -85,6 +85,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
             var mode = BmsPlayModeState.Current;
             return Enum.IsDefined(mode) ? mode : BmsPlayMode.LR2;
         }
+
+        private static BmsGaugeType readConfiguredGaugeType()
+            => BmsGaugeSelectionState.Current.ToGaugeType();
 
         private double initialHealth()
         {
@@ -119,13 +122,18 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         protected override double GetHealthIncreaseFor(JudgementResult result)
         {
-            if (BmsMode == BmsPlayMode.IIDX)
-                return BmsIidxGaugeRules.GetHealthIncrease(toIidxGauge(GaugeType), result.Type, Health.Value, totalNotes);
+            BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
+                ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), result.Type, Health.Value, totalNotes)
+                : BmsGaugeRules.ApplyJudgement(GaugeType, result.Type, Health.Value, total, totalNotes);
 
-            return BmsGaugeRules.GetHealthIncrease(GaugeType, result.Type, Health.Value, total, totalNotes);
+            if (update.Failed)
+                HasGaugeFailed = true;
+
+            return update.Health - Health.Value;
         }
 
-        protected override bool CheckDefaultFailCondition(JudgementResult result) => false;
+        protected override bool CheckDefaultFailCondition(JudgementResult result)
+            => IsSurvivalGauge && (HasGaugeFailed || Health.Value <= 0);
 
         private static IidxGaugeType toIidxGauge(BmsGaugeType gauge)
             => gauge switch
@@ -139,6 +147,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         protected override void Reset(bool storeResults)
         {
             base.Reset(storeResults);
+            HasGaugeFailed = false;
             Health.Value = initialHealth();
         }
     }

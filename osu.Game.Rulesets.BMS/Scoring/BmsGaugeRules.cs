@@ -258,8 +258,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static double GetMinimumHealth(BmsGaugeType gauge)
             => GetMinimumHealth(toLr2Gauge(gauge));
 
-        public static bool IsCleared(BmsGaugeType gauge, double health)
-            => IsCleared(toLr2Gauge(gauge), health, failed: false);
+        public static bool IsSurvivalGauge(BmsGaugeType gauge)
+            => IsSurvivalGauge(toLr2Gauge(gauge));
+
+        public static BmsGaugeUpdateResult ApplyJudgement(BmsGaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes)
+            => ApplyJudgement(toLr2Gauge(gauge), result, currentHealth, total, totalNotes);
+
+        public static bool IsCleared(BmsGaugeType gauge, double health, bool failed = false)
+            => IsCleared(toLr2Gauge(gauge), health, failed);
 
         public static bool IsCleared(double health) => health > 0 && health >= CLEAR_BORDER;
 
@@ -273,3 +279,4 @@ namespace osu.Game.Rulesets.BMS.Scoring
             };
     }
 }
+

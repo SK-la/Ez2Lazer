@@ -17,6 +17,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             DecodedBeatmapObjects objects = collectBeatmapObjects();
             populateBeatmapMetadata(beatmap, objects);
             populateTimingPoints(beatmap);
+            populateEffectPoints(beatmap);
             populateBeatmapObjects(beatmap, objects);
             populateBmsBeatmap(beatmap, objects);
             applyDifficulty(beatmap);
@@ -139,7 +140,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     break;
 
                 case TimelineNoteKind.Mine:
-                    objects.MineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch));
+                    objects.MineNotes.Add(new BmsMineNote(time, column, note.Damage, isScratch, resolveWavFilename(note.WavIndex)));
                     break;
 
                 case TimelineNoteKind.Hidden:
@@ -227,6 +228,36 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             beatmap.BeatmapInfo.BPM = bpmByTime[0];
+        }
+
+        private void populateEffectPoints(Beatmap beatmap)
+        {
+            List<BmsScrollEvent> effectiveScrolls = buildEffectiveScrollEvents().ToList();
+
+            // #STOP is not encoded as ScrollSpeed: that value is clamped to a minimum of 0.01, so notes
+            // would keep crawling. lr2oraja freezes scrolling for the stop duration. BmsStopScrollAlgorithm
+            // applies the freeze from the decoded StopEvents on both gameplay routes.
+            if (effectiveScrolls.Count == 0)
+                return;
+
+            const double min_scroll = 0.01;
+            const double max_scroll = 10.0;
+
+            double lastEmitted = double.NaN;
+
+            foreach (BmsScrollEvent ev in effectiveScrolls.OrderBy(e => e.Time))
+            {
+                double effective = Math.Clamp(ev.Value, min_scroll, max_scroll);
+
+                if (!double.IsNaN(lastEmitted) && Math.Abs(effective - lastEmitted) < 1e-6)
+                    continue;
+
+                lastEmitted = effective;
+                beatmap.ControlPointInfo.Add(Math.Max(0, ev.Time), new EffectControlPoint
+                {
+                    ScrollSpeed = effective,
+                });
+            }
         }
 
         private void populateBeatmapObjects(Beatmap beatmap, DecodedBeatmapObjects objects)
@@ -486,3 +517,4 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
     }
 }
+
