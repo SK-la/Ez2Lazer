@@ -60,7 +60,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Action onActivate;
         private readonly Action? doubleActivate;
 
-        private Container bar = null!;
         private Box fill = null!;
         private Sprite? thumbnail;
         private Container? bubble;
@@ -112,7 +111,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void buildFolderRow()
         {
-            InternalChild = bar = new Container
+            InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
@@ -132,8 +131,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.Both,
                         Width = 0.78f,
                         Masking = true,
-                        Children = new Drawable[]
-                        {
+                        Children = [
                             fill = new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
@@ -153,7 +151,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Colour = titleColour,
                                 Text = title,
                             },
-                        },
+                        ],
                     },
                 },
             };
@@ -161,7 +159,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void buildSongDifficultyRow()
         {
-            float contentLeft = lamp_strip_width + 4 + level_box_width + 8;
+            const float contentLeft = lamp_strip_width + 4 + level_box_width + 8;
 
             InternalChildren = new Drawable[]
             {
@@ -169,7 +167,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     RelativeSizeAxes = Axes.Both,
                     Padding = new MarginPadding { Left = 8 },
-                    Child = bar = new Container
+                    Child = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,

@@ -65,7 +65,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var chart = panel.ChildrenOfType<EzRadarChart>().SingleOrDefault();
 
             Assert.That(chart, Is.Not.Null);
-            Assert.That(chart!.AxisCount, Is.EqualTo(BmsNotesRadarSummary.AxisLabels.Count));
+            Assert.That(chart!.AxisCount, Is.EqualTo(BmsNotesRadarSummary.AXIS_LABELS.Count));
         }
     }
 }

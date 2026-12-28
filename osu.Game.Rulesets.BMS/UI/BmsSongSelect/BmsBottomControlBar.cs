@@ -69,8 +69,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(8, 0),
                     Margin = new MarginPadding { Left = 20 },
-                    Children = new Drawable[]
-                    {
+                    Children = [
                         new Container
                         {
                             Anchor = Anchor.CentreLeft,
@@ -107,7 +106,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         gameOptionsButton = new BarButton(null, BmsStrings.BMS_SELECT_BAR_GAME_OPTIONS, () => OpenGameOptions?.Invoke()),
                         new BarButton("1", BmsStrings.BMS_SELECT_BAR_KEY_MODE, () => CycleKeyMode?.Invoke(), out keyModeValue),
                         difficultyButton = new BarButton(null, BmsStrings.BMS_SELECT_BAR_CHANGE_DIFFICULTY, () => ChangeDifficulty?.Invoke()),
-                    },
+                    ],
                 },
             };
 

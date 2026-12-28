@@ -416,6 +416,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 // #417 step 5: show the active parent folder bar above child song difficulty rows.
                 string parentLabel = navigator.Breadcrumb;
+
                 if (!string.IsNullOrWhiteSpace(parentLabel))
                 {
                     listFlow.Add(new BmsSongListBarRow(
@@ -493,18 +494,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             try
             {
-                if (context.Realm != null)
+                if (song.BackbeatBundleId != null)
                 {
-                    if (song.BackbeatBundleId != null)
-                    {
-                        bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
-                        playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
-                    }
-                    else
-                    {
-                        bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
-                        playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
-                    }
+                    bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
+                    playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
+                }
+                else
+                {
+                    bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
+                    playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
                 }
             }
             catch (Exception ex)
@@ -540,18 +538,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             try
             {
-                if (context.Realm != null)
+                if (song.BackbeatBundleId != null)
                 {
-                    if (song.BackbeatBundleId != null)
-                    {
-                        bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
-                        playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
-                    }
-                    else
-                    {
-                        bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
-                        playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
-                    }
+                    bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
+                    playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
+                }
+                else
+                {
+                    bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
+                    playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
                 }
             }
             catch (Exception ex)
@@ -606,7 +601,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (File.Exists(chartPath))
                 {
                     using var stream = File.OpenRead(chartPath);
-                    var buffer = new byte[Math.Min(stream.Length, 16384)];
+                    byte[] buffer = new byte[Math.Min(stream.Length, 16384)];
                     int read = stream.Read(buffer, 0, buffer.Length);
                     string text = System.Text.Encoding.UTF8.GetString(buffer, 0, read);
 
@@ -639,7 +634,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// VERSION is the chart subtitle stored in the library index, or a dash when the chart has none.
         /// NOTES RADAR is the current sort of the dedicated screen.
         /// </summary>
-
         private void updateSongHeader()
         {
             BmsSortMode sort = context.SortPolicy.Mode;
@@ -1162,7 +1156,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            string? chartPath = song.Summary.ChartPath;
+            string chartPath = song.Summary.ChartPath;
 
             if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
             {

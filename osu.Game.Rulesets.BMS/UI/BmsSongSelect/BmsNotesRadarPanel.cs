@@ -44,7 +44,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             new Colour4(0.54f, 0.92f, 0.42f, 1f), // CHORD
         };
 
-        // Clockwise from the top, matching BmsNotesRadarSummary.AxisLabels.
+        // Clockwise from the top, matching BmsNotesRadarSummary.AXIS_LABELS.
         private static readonly Vector2[] label_offsets =
         {
             new Vector2(0, -86),
@@ -56,7 +56,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         };
 
         private readonly EzRadarChart chart;
-        private readonly OsuSpriteText[] valueTexts = new OsuSpriteText[BmsNotesRadarSummary.AxisLabels.Count];
+        private readonly OsuSpriteText[] valueTexts = new OsuSpriteText[BmsNotesRadarSummary.AXIS_LABELS.Count];
 
         public BmsNotesRadarPanel()
         {
@@ -70,7 +70,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Origin = Anchor.Centre,
                 Y = 8,
                 Size = new Vector2(chart_size),
-                AxisCount = BmsNotesRadarSummary.AxisLabels.Count,
+                AxisCount = BmsNotesRadarSummary.AXIS_LABELS.Count,
                 GridLevels = 4,
                 GridColour = new Color4(120, 220, 235, 90),
                 AxisColour = new Color4(120, 220, 235, 110),
@@ -99,7 +99,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 chart,
             };
 
-            for (int i = 0; i < BmsNotesRadarSummary.AxisLabels.Count; i++)
+            for (int i = 0; i < BmsNotesRadarSummary.AXIS_LABELS.Count; i++)
             {
                 children.Add(new FillFlowContainer
                 {
@@ -116,7 +116,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             Origin = Anchor.TopCentre,
                             Font = OsuFont.GetFont(size: 9, weight: FontWeight.Bold),
                             Colour = axis_colours[i % axis_colours.Length],
-                            Text = BmsNotesRadarSummary.AxisLabels[i],
+                            Text = BmsNotesRadarSummary.AXIS_LABELS[i],
                         },
                         valueTexts[i] = new OsuSpriteText
                         {
@@ -139,7 +139,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             for (int i = 0; i < valueTexts.Length; i++)
                 valueTexts[i].Text = summary.AxisValues[i];
 
-            float[] normalized = new float[BmsNotesRadarSummary.AxisLabels.Count];
+            float[] normalized = new float[BmsNotesRadarSummary.AXIS_LABELS.Count];
 
             if (summary.HasRadarData)
             {

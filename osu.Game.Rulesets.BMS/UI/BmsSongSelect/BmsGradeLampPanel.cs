@@ -3,7 +3,6 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -17,7 +16,6 @@ using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Skinning;
 using osuTK;
-using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
@@ -64,7 +62,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly OsuSpriteText lampText;
         private readonly OsuSpriteText statusText;
         private readonly Container dataGroup;
-        private readonly Container slotFlow;
 
         private Texture? backgroundOverride;
         private Texture? gradeOverride;
@@ -104,7 +101,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 };
             }
 
-            slotFlow = new Container
+            var slotFlow = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Child = new GridContainer
@@ -362,20 +359,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 BorderThickness = 1.5f;
                 BorderColour = block_border_colour;
 
-                var children = new List<Drawable>();
-                children.Add(fill = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = block_colour,
-                    });
-                children.Add(sprite = new Sprite
+                fill = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = block_colour,
+                };
+                sprite = new Sprite
                 {
                     RelativeSizeAxes = Axes.Both,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     FillMode = FillMode.Fill,
                     Alpha = 0,
-                });
+                };
+
+                var children = new List<Drawable> { fill, sprite };
 
                 if (cornerRadius <= 10)
                 {
@@ -412,8 +410,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 Alpha = 1;
 
-                if (labelText != null)
-                    labelText.Text = slot.Label;
+                labelText?.Text = slot.Label;
 
                 if (lampText != null)
                 {

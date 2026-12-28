@@ -15,9 +15,9 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
     public class BmsNotesRadarSummaryTest
     {
         [Test]
-        public void TestAxisLabelsFollowReferenceOrder()
+        public void TestAXIS_LABELSFollowReferenceOrder()
         {
-            Assert.That(BmsNotesRadarSummary.AxisLabels, Is.EqualTo(new[] { "NOTES", "PEAK", "SCRATCH", "SOFLAN", "CHARGE", "CHORD" }));
+            Assert.That(BmsNotesRadarSummary.AXIS_LABELS, Is.EqualTo(new[] { "NOTES", "PEAK", "SCRATCH", "SOFLAN", "CHARGE", "CHORD" }));
         }
 
         [Test]

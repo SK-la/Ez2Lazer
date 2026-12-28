@@ -30,7 +30,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public const string DASH = "-";
 
         public const double OUTER_GRID_VALUE = 100.0;
-        public const double MAX_DISPLAY_VALUE = 200.0;
         public const double MAX_VISUAL_RATIO = 2.0;
 
         private const double min_duration_seconds = 0.001;
@@ -39,7 +38,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public readonly record struct AxisBreakpoints(double P0, double P1, double P2, double P3);
 
-        public static readonly IReadOnlyList<string> AxisLabels = new[]
+        public static readonly IReadOnlyList<string> AXIS_LABELS = new[]
         {
             "NOTES",
             "PEAK",
@@ -49,7 +48,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             "CHORD",
         };
 
-        public static readonly IReadOnlyList<AxisBreakpoints> SpBreakpoints = new[]
+        public static readonly IReadOnlyList<AxisBreakpoints> SP_BREAKPOINTS = new[]
         {
             new AxisBreakpoints(10.2, 15.3, 17.7, 20.5),
             new AxisBreakpoints(70, 108, 125, 136),
@@ -59,7 +58,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             new AxisBreakpoints(500, 1010, 1200, 1450),
         };
 
-        public static readonly IReadOnlyList<AxisBreakpoints> DpBreakpoints = new[]
+        public static readonly IReadOnlyList<AxisBreakpoints> DP_BREAKPOINTS = new[]
         {
             new AxisBreakpoints(10.4, 15.4, 17.9, 20.0),
             new AxisBreakpoints(70, 113, 122, 170),
@@ -122,13 +121,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             ArgumentNullException.ThrowIfNull(beatmap);
 
             double[] raw = computeRawMetrics(beatmap);
-            IReadOnlyList<AxisBreakpoints> breakpoints = beatmap.IsDoublePlay ? DpBreakpoints : SpBreakpoints;
+            IReadOnlyList<AxisBreakpoints> breakpoints = beatmap.IsDoublePlay ? DP_BREAKPOINTS : SP_BREAKPOINTS;
 
-            var display = new double[AxisLabels.Count];
-            var ratios = new float[AxisLabels.Count];
-            var labels = new string[AxisLabels.Count];
+            double[] display = new double[AXIS_LABELS.Count];
+            float[] ratios = new float[AXIS_LABELS.Count];
+            string[] labels = new string[AXIS_LABELS.Count];
 
-            for (int i = 0; i < AxisLabels.Count; i++)
+            for (int i = 0; i < AXIS_LABELS.Count; i++)
             {
                 AxisBreakpoints bp = breakpoints[i];
                 double ratio = NormalizeRatio(raw[i], bp.P0, bp.P1, bp.P2, bp.P3);
@@ -179,10 +178,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 hasChart: hasChart,
                 hasRadarData: false,
                 isDoublePlay: false,
-                rawMetrics: new double[AxisLabels.Count],
-                displayValues: new double[AxisLabels.Count],
-                visualRatios: new float[AxisLabels.Count],
-                axisValues: Enumerable.Repeat(DASH, AxisLabels.Count).ToArray());
+                rawMetrics: new double[AXIS_LABELS.Count],
+                displayValues: new double[AXIS_LABELS.Count],
+                visualRatios: new float[AXIS_LABELS.Count],
+                axisValues: Enumerable.Repeat(DASH, AXIS_LABELS.Count).ToArray());
 
         private static double[] computeRawMetrics(BMSBeatmap beatmap)
         {
@@ -241,7 +240,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             if (playableCount == 0)
-                return new double[AxisLabels.Count];
+                return new double[AXIS_LABELS.Count];
 
             double durationSeconds = Math.Max((lastEndMs - firstStartMs) / 1000.0, min_duration_seconds);
 

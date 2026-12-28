@@ -95,14 +95,13 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
 
-        private readonly bool allowDefaultRedirect;
         private bool redirectedToDedicated;
 
-        internal bool AllowDefaultRedirect => allowDefaultRedirect;
+        internal bool AllowDefaultRedirect { get; }
 
         public BmsSoloSongSelect(bool allowDefaultRedirect = true)
         {
-            this.allowDefaultRedirect = allowDefaultRedirect;
+            AllowDefaultRedirect = allowDefaultRedirect;
             lampStore = new BmsLampStore(lampScheme);
             lampAccentColourProvider = new BmsLampAccentColourProvider(lampStore);
 
@@ -220,7 +219,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             base.OnEntering(e);
             suspendGlobalMusicController();
 
-            if (allowDefaultRedirect && bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) == BmsDefaultSongSelect.Dedicated)
+            if (AllowDefaultRedirect && bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) == BmsDefaultSongSelect.Dedicated)
             {
                 redirectedToDedicated = true;
                 Schedule(() =>

@@ -203,10 +203,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                         {
                                             RelativeSizeAxes = Axes.Both,
                                             ColumnDimensions = bandColumns,
-                                            Content = new[]
+                                            Content = new Drawable[][]
                                             {
-                                                new Drawable[]
-                                                {
+                                                [
                                                     new SpriteIcon
                                                     {
                                                         Anchor = Anchor.Centre,
@@ -218,7 +217,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                     createBandLabel("MISS COUNT", Anchor.CentreLeft),
                                                     createBandLabel("SCORE", Anchor.Centre),
                                                     Empty(),
-                                                },
+                                                ],
                                             },
                                         },
                                     },
@@ -236,10 +235,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                         {
                                             RelativeSizeAxes = Axes.Both,
                                             ColumnDimensions = bandColumns,
-                                            Content = new[]
+                                            Content = new Drawable[][]
                                             {
-                                                new Drawable[]
-                                                {
+                                                [
                                                     Empty(),
                                                     missValue = new OsuSpriteText
                                                     {
@@ -323,7 +321,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                             },
                                                         },
                                                     },
-                                                },
+                                                ],
                                             },
                                         },
                                     },
@@ -369,10 +367,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                 new Dimension(),
                                                 new Dimension(GridSizeMode.Absolute, 8),
                                             },
-                                            Content = new[]
+                                            Content = new Drawable[][]
                                             {
-                                                new Drawable[]
-                                                {
+                                                [
                                                     createEndcap(),
                                                     new GridContainer
                                                     {
@@ -382,7 +379,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                         Content = new[] { scaleCells },
                                                     },
                                                     createEndcap(),
-                                                },
+                                                ],
                                             },
                                         },
                                     },
