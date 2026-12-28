@@ -45,13 +45,14 @@ namespace osu.Game.Rulesets.BMS.UI
         private readonly HashSet<int> pressedColumns = new HashSet<int>();
         private readonly bool[] mineConsumed;
         private readonly Dictionary<string, Texture?> textures = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, Video?> videos = new Dictionary<string, Video?>(StringComparer.OrdinalIgnoreCase);
 
         private Container bgaContainer = null!;
         private Sprite baseSprite = null!;
         private Sprite layerSprite = null!;
         private Sprite poorSprite = null!;
         private Container videoContainer = null!;
+        private Container layerVideoContainer = null!;
+        private Container poorVideoContainer = null!;
 
         private LargeTextureStore? textureStore;
         private BMSWorkingBeatmap? sourceBeatmap;
@@ -142,7 +143,9 @@ namespace osu.Game.Rulesets.BMS.UI
                     {
                         videoContainer = new Container { RelativeSizeAxes = Axes.Both },
                         baseSprite = new Sprite { RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit, Anchor = Anchor.Centre, Origin = Anchor.Centre },
+                        layerVideoContainer = new Container { RelativeSizeAxes = Axes.Both },
                         layerSprite = new Sprite { RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit, Anchor = Anchor.Centre, Origin = Anchor.Centre },
+                        poorVideoContainer = new Container { RelativeSizeAxes = Axes.Both, Alpha = 0 },
                         poorSprite = new Sprite { RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit, Anchor = Anchor.Centre, Origin = Anchor.Centre, Alpha = 0 },
                     },
                 },
@@ -186,26 +189,37 @@ namespace osu.Game.Rulesets.BMS.UI
 
             if (poorActive)
             {
-                int index = (int)((poorSequence.Count - 1) * (time - poorStart) / 500.0);
-                index = Math.Clamp(index, 0, poorSequence.Count - 1);
-                show(poorSprite, poorSequence[index].Filename, false);
+                List<BmsBgaEvent> sequence = poorSequenceAt(time);
+                if (sequence.Count == 0)
+                    sequence = poorSequence;
+
+                int index = (int)((sequence.Count - 1) * (time - poorStart) / 500.0);
+                index = Math.Clamp(index, 0, sequence.Count - 1);
+                show(poorSprite, sequence[index].Filename, poorVideoContainer, poorStart);
                 baseSprite.Alpha = 0;
                 layerSprite.Alpha = 0;
                 videoContainer.Alpha = 0;
+                layerVideoContainer.Alpha = 0;
+                poorVideoContainer.Alpha = 1;
                 poorSprite.Alpha = poorSprite.Texture == null ? 0 : 1;
+                syncVideo(poorVideoContainer, time - poorStart);
                 return;
             }
 
             poorSprite.Alpha = 0;
+            poorVideoContainer.Alpha = 0;
             videoContainer.Alpha = 1;
+            layerVideoContainer.Alpha = 1;
 
             BmsBgaEvent? baseEvent = lastEvent(BmsBgaLayer.Base, time);
             BmsBgaEvent? layerEvent = lastEvent(BmsBgaLayer.Layer, time);
 
-            show(baseSprite, clearIfUndefined(baseEvent), true);
-            show(layerSprite, clearIfUndefined(layerEvent), false);
+            show(baseSprite, clearIfUndefined(baseEvent), videoContainer, baseEvent?.Time ?? time);
+            show(layerSprite, clearIfUndefined(layerEvent), layerVideoContainer, layerEvent?.Time ?? time);
             baseSprite.Alpha = baseSprite.Texture == null && videoContainer.Count == 0 ? 0 : 1;
-            layerSprite.Alpha = layerSprite.Texture == null ? 0 : 1;
+            layerSprite.Alpha = layerSprite.Texture == null && layerVideoContainer.Count == 0 ? 0 : 1;
+            syncVideo(videoContainer, time - (baseEvent?.Time ?? time));
+            syncVideo(layerVideoContainer, time - (layerEvent?.Time ?? time));
         }
 
         private static string? clearIfUndefined(BmsBgaEvent? evt)
@@ -215,6 +229,33 @@ namespace osu.Game.Rulesets.BMS.UI
 
             // Undefined BMP ids, including the usual 00, clear the layer (lr2oraja stores them as -2).
             return evt.Filename;
+        }
+
+        /// <summary>
+        /// Channel 06 defines a poor sequence at a measure start. A later measure replaces the sequence.
+        /// Frames of one sequence lie within 500 ms of that measure start.
+        /// </summary>
+        private List<BmsBgaEvent> poorSequenceAt(double time)
+        {
+            var groups = new List<List<BmsBgaEvent>>();
+
+            foreach (BmsBgaEvent evt in poorSequence)
+            {
+                if (groups.Count == 0 || evt.Time - groups[^1][0].Time >= 500)
+                    groups.Add(new List<BmsBgaEvent>());
+
+                groups[^1].Add(evt);
+            }
+
+            List<BmsBgaEvent>? chosen = null;
+
+            foreach (List<BmsBgaEvent> group in groups)
+            {
+                if (group[0].Time <= time)
+                    chosen = group;
+            }
+
+            return chosen ?? new List<BmsBgaEvent>();
         }
 
         private BmsBgaEvent? lastEvent(BmsBgaLayer layer, double time)
@@ -233,44 +274,52 @@ namespace osu.Game.Rulesets.BMS.UI
             return last;
         }
 
-        private void show(Sprite sprite, string? filename, bool allowVideo)
+        private void show(Sprite sprite, string? filename, Container videos, double startTime)
         {
             if (string.IsNullOrEmpty(filename))
             {
                 sprite.Texture = null;
-                if (allowVideo)
-                    videoContainer.Clear();
+                videos.Clear();
+                videos.Name = string.Empty;
                 return;
             }
 
-            if (allowVideo && isVideo(filename))
+            if (isVideo(filename))
             {
                 sprite.Texture = null;
-                showVideo(filename);
+                showVideo(videos, filename, startTime);
                 return;
             }
 
-            if (allowVideo)
-                videoContainer.Clear();
-
+            videos.Clear();
+            videos.Name = string.Empty;
             sprite.Texture = loadTexture(filename);
         }
 
-        private void showVideo(string filename)
+        private void showVideo(Container videos, string filename, double startTime)
         {
-            if (videoContainer.Count == 1 && videoContainer.Name == filename)
+            if (videos.Name == filename && videos.Count == 1)
                 return;
 
-            videoContainer.Clear();
-            videoContainer.Name = filename;
+            videos.Clear();
+            videos.Name = filename;
 
             Video? video = loadVideo(filename);
             if (video != null)
             {
                 video.RelativeSizeAxes = Axes.Both;
                 video.Loop = false;
-                videoContainer.Add(video);
+                videos.Add(video);
             }
+        }
+
+        private static void syncVideo(Container videos, double position)
+        {
+            if (videos.Count == 0 || position < 0)
+                return;
+
+            if (videos[0] is Video video)
+                video.PlaybackPosition = position;
         }
 
         private Texture? loadTexture(string filename)
@@ -315,24 +364,17 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private Video? loadVideo(string filename)
         {
-            if (videos.TryGetValue(filename, out Video? cached))
-                return cached;
-
-            Video? video = null;
-
             try
             {
                 Stream? stream = openFile(filename);
                 if (stream != null)
-                    video = new BmsDrawableVideo(stream);
+                    return new BmsDrawableVideo(stream);
             }
             catch
             {
-                video = null;
             }
 
-            videos[filename] = video;
-            return video;
+            return null;
         }
 
         private Stream? openFile(string filename)
@@ -373,6 +415,10 @@ namespace osu.Game.Rulesets.BMS.UI
                     continue;
 
                 applyMineDamage(mines[i].Damage);
+
+                string? mineKeysound = mines[i].Filename;
+                if (!string.IsNullOrEmpty(mineKeysound))
+                    keysounds?.TriggerKeysound(mineKeysound);
             }
         }
 
