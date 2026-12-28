@@ -202,6 +202,12 @@ namespace osu.Game.Rulesets.BMS.UI
                     HintText = BmsStrings.SETTINGS_GAMEPLAY_ROUTE_HINT,
                     Current = bmsConfig.GetBindable<BMSGameplayRoute>(BMSRulesetSetting.GameplayRoute),
                 }),
+                new SettingsItemV2(new FormEnumDropdown<BmsPlayMode>
+                {
+                    Caption = "BMS Mode",
+                    HintText = "Switches BMS judgement and gauge together. LR2 is the default.",
+                    Current = bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode),
+                }),
             };
         }
 

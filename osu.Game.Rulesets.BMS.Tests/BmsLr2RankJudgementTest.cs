@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
@@ -225,6 +226,24 @@ namespace osu.Game.Rulesets.BMS.Tests
                 }
                 Assert.That(windows.ResultFor(250.0), Is.EqualTo(HitResult.None));
             }
+        }
+
+        [Test]
+        public void TestIidxModeUsesExistingIidxWindowsAndIgnoresRank()
+        {
+            var windows = new BmsLr2HitWindows(25, longNoteEnd: false);
+            windows.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
+
+            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(16.67).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Great), Is.EqualTo(33.33).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Good), Is.EqualTo(116.67).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Meh), Is.EqualTo(250).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(500).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(150).Within(0.001));
+
+            var normal = new BmsLr2HitWindows(75, longNoteEnd: false);
+            normal.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
+            Assert.That(normal.WindowFor(HitResult.Perfect), Is.EqualTo(windows.WindowFor(HitResult.Perfect)).Within(0.001));
         }
     }
 }

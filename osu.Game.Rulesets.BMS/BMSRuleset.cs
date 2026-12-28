@@ -354,55 +354,81 @@ namespace osu.Game.Rulesets.BMS
                 Description = "Affects the number of key columns on the playfield."
             };
 
-            var hitWindows = new ManiaHitWindows();
-            hitWindows.SetDifficulty(adjustedDifficulty.OverallDifficulty);
-            hitWindows.IsConvert = !beatmapInfo.Ruleset.Equals(RulesetInfo);
-            hitWindows.ClassicModActive = mods.Any(m => m is ManiaModClassic);
-            hitWindows.BPM = beatmapInfo.BPM;
+            var bmsMode = BmsPlayModeState.Current;
+            if (!Enum.IsDefined(bmsMode))
+                bmsMode = BmsPlayMode.LR2;
 
-            // 获取当前JudgeMode
-            var currentJudgeMode = GlobalConfigStore.EzConfig.Get<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode);
-            bool isBMSMode = JudgeModeHelper.IsBMSJudgeMode(currentJudgeMode);
+            int judgePercent = resolveDisplayJudgePercent(beatmapInfo);
+            var hitWindows = new BmsLr2HitWindows(judgePercent, longNoteEnd: false);
+            hitWindows.SetJudgeMode(bmsMode == BmsPlayMode.IIDX ? EzEnumJudgeMode.IIDX_HD : EzEnumJudgeMode.LR2_HD);
 
-            yield return new RulesetBeatmapAttribute(SongSelectStrings.Accuracy, @"OD", originalDifficulty.OverallDifficulty, adjustedDifficulty.OverallDifficulty, 10)
+            string modeName = bmsMode == BmsPlayMode.IIDX ? "IIDX" : "LR2";
+
+            yield return new RulesetBeatmapAttribute("Judge Rank", "RANK", judgePercent, judgePercent, 100)
             {
-                Description = "Affects timing requirements for notes.",
-                AdditionalMetrics = hitWindows.GetAllAvailableWindows()
-                                              .Reverse()
-                                              .Select(window =>
-                                              {
-                                                  LocalisableString windowText;
-
-                                                  if (isBMSMode)
-                                                  {
-                                                      // BMS模式：根据数值是否相等选择显示格式
-                                                      double earlyWindow = hitWindows.WindowFor(window.result, true);
-                                                      double lateWindow = hitWindows.WindowFor(window.result, false);
-
-                                                      if (Math.Abs(earlyWindow - lateWindow) > 0.01)
-                                                          windowText = $@"-{earlyWindow:0.##}/+{lateWindow:0.##} ms";
-                                                      else
-                                                          windowText = $@"±{earlyWindow:0.##} ms";
-                                                  }
-                                                  else
-                                                  {
-                                                      // 非BMS模式：显示对称格式
-                                                      double d = hitWindows.WindowFor(window.result);
-                                                      windowText = $@"±{d:0.##} ms";
-                                                  }
-
-                                                  return new RulesetBeatmapAttribute.AdditionalMetric(
-                                                      $"{window.result.GetJudgeModeDisplayName().ToString().ToUpperInvariant()} hit window",
-                                                      windowText,
-                                                      colours.ForHitResult(window.result)
-                                                  );
-                                              }).ToArray()
+                Description = bmsMode == BmsPlayMode.IIDX
+                    ? $"IIDX judgement windows. Chart judge percentage {judgePercent} is shown for reference; IIDX windows do not scale with #RANK."
+                    : $"LR2 judgement windows for the chart judge percentage {judgePercent}. OD is not used.",
+                AdditionalMetrics = new[]
+                {
+                    metric("PGREAT", HitResult.Perfect),
+                    metric("GREAT", HitResult.Great),
+                    metric("GOOD", HitResult.Good),
+                    metric("BAD", HitResult.Meh),
+                    metric("POOR", HitResult.Poor),
+                }
             };
+
+            RulesetBeatmapAttribute.AdditionalMetric metric(string name, HitResult result)
+            {
+                double early = hitWindows.WindowFor(result, true);
+                double late = hitWindows.WindowFor(result, false);
+                string windowText = Math.Abs(early - late) > 0.01
+                    ? $"-{early:0.##}/+{late:0.##} ms"
+                    : $"±{early:0.##} ms";
+
+                return new RulesetBeatmapAttribute.AdditionalMetric(
+                    $"{modeName} {name} hit window",
+                    windowText,
+                    colours.ForHitResult(result));
+            }
 
             yield return new RulesetBeatmapAttribute(SongSelectStrings.HPDrain, @"HP", originalDifficulty.DrainRate, adjustedDifficulty.DrainRate, 10)
             {
                 Description = "Affects the harshness of health drain and the health penalties for missing."
             };
+        }
+
+        private static int resolveDisplayJudgePercent(IBeatmapInfo beatmapInfo)
+        {
+            try
+            {
+                if (beatmapInfo is BeatmapInfo concrete && concrete.BeatmapSet is BeatmapSetInfo set)
+                {
+                    var filenames = set.Files.Select(f => f.Filename);
+
+                    if (BMSExternalPath.TryResolveExternalChartPath(set, concrete.Path, filenames, out string chartPath))
+                    {
+                        BMSBeatmap? decoded = BmsChartFileParser.TryParse(chartPath);
+                        if (decoded != null)
+                            return decoded.Lr2JudgePercent;
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to the stored rank mapping when the chart file cannot be read.
+            }
+
+            int rank = beatmapInfo.Difficulty.OverallDifficulty switch
+            {
+                >= 8.5f => 0,
+                >= 7.5f => 1,
+                >= 6f => 2,
+                _ => 3,
+            };
+
+            return BmsJudgeRankProfile.Lr2Compatible.ResolveRankPercent(rank);
         }
 
         public override IRulesetFilterCriteria CreateRulesetFilterCriteria() => new BmsFilterCriteria();

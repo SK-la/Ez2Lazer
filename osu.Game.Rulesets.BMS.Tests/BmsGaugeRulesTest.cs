@@ -4,6 +4,7 @@
 using System;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
@@ -240,14 +241,15 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestHealthModeSelectsGaugeUnlessAnExplicitGaugeWasProvided()
+        public void TestManiaHealthModeDoesNotSelectTheBmsGauge()
         {
             var processor = new BMSNoFailHealthProcessor(0);
             processor.ApplyBeatmap(new BMSBeatmap());
             processor.ApplyHealthMode(EzEnumHealthMode.LR2_HD);
 
-            Assert.That(processor.GaugeType, Is.EqualTo(BmsGaugeType.Hard));
-            Assert.That(processor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Hard)));
+            Assert.That(processor.GaugeType, Is.EqualTo(BmsGaugeType.Normal));
+            Assert.That(processor.BmsMode, Is.EqualTo(BmsPlayMode.LR2));
+            Assert.That(processor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Normal)));
 
             var easyProcessor = new BMSNoFailHealthProcessor(0, BmsGaugeType.Easy);
             easyProcessor.ApplyBeatmap(new BMSBeatmap());
@@ -255,6 +257,21 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(easyProcessor.GaugeType, Is.EqualTo(BmsGaugeType.Easy));
             Assert.That(easyProcessor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Easy)));
+        }
+
+        [Test]
+        public void TestBmsModeSelectsGaugeRules()
+        {
+            var processor = new BMSNoFailHealthProcessor(0);
+            processor.ApplyBeatmap(new BMSBeatmap());
+            processor.ApplyBmsMode(BmsPlayMode.IIDX);
+
+            Assert.That(processor.BmsMode, Is.EqualTo(BmsPlayMode.IIDX));
+            Assert.That(processor.GaugeType, Is.EqualTo(BmsGaugeType.Normal));
+            Assert.That(processor.Health.Value, Is.EqualTo(BmsIidxGaugeRules.GetInitialHealth(IidxGaugeType.Normal)).Within(1e-10));
+
+            processor.ApplyBmsMode(BmsPlayMode.LR2);
+            Assert.That(processor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Normal)).Within(1e-10));
         }
 
         [TestCase(BmsGaugeType.Hard)]

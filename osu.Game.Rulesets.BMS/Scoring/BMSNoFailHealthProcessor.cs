@@ -3,6 +3,7 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -43,7 +44,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         public BmsGaugeType GaugeType { get; private set; }
 
-        public bool IsCleared => BmsGaugeRules.IsCleared(GaugeType, Health.Value);
+        public bool IsCleared => BmsMode == BmsPlayMode.IIDX
+            ? BmsIidxGaugeRules.IsCleared(toIidxGauge(GaugeType), Health.Value, failed: false)
+            : BmsGaugeRules.IsCleared(GaugeType, Health.Value);
 
         public BMSNoFailHealthProcessor(double drainStartTime, BmsGaugeType? gaugeType = null)
         {
@@ -52,25 +55,43 @@ namespace osu.Game.Rulesets.BMS.Scoring
             GaugeType = gaugeType ?? BmsGaugeType.Normal;
         }
 
+        /// <summary>The BMS mode whose gauge rules this processor is using.</summary>
+        public BmsPlayMode BmsMode { get; private set; } = BmsPlayMode.LR2;
+
         public override void ApplyEzGameplayEnvironment()
-            => ApplyHealthMode(GlobalConfigStore.EzConfig.Get<EzEnumHealthMode>(Ez2Setting.ManiaHealthMode));
+            => ApplyBmsMode(readConfiguredMode());
 
+        /// <summary>
+        /// Mania health mode does not select the BMS gauge. The combined BMS mode does.
+        /// </summary>
         public override void ApplyHealthMode(EzEnumHealthMode healthMode)
+            => ApplyBmsMode(readConfiguredMode());
+
+        public void ApplyBmsMode(BmsPlayMode mode)
         {
-            if (gaugeTypeExplicitlySelected)
-                return;
+            if (!Enum.IsDefined(mode))
+                mode = BmsPlayMode.LR2;
 
-            BmsGaugeType gaugeType = healthMode switch
-            {
-                EzEnumHealthMode.LR2_HD => BmsGaugeType.Hard,
-                _ => BmsGaugeType.Normal,
-            };
+            BmsMode = mode;
 
-            if (GaugeType == gaugeType)
-                return;
+            if (!gaugeTypeExplicitlySelected)
+                GaugeType = BmsGaugeType.Normal;
 
-            GaugeType = gaugeType;
-            Health.Value = BmsGaugeRules.GetInitialHealth(GaugeType);
+            Health.Value = initialHealth();
+        }
+
+        private static BmsPlayMode readConfiguredMode()
+        {
+            var mode = BmsPlayModeState.Current;
+            return Enum.IsDefined(mode) ? mode : BmsPlayMode.LR2;
+        }
+
+        private double initialHealth()
+        {
+            if (BmsMode == BmsPlayMode.IIDX)
+                return BmsIidxGaugeRules.GetInitialHealth(toIidxGauge(GaugeType));
+
+            return BmsGaugeRules.GetInitialHealth(GaugeType);
         }
 
         public override void ApplyBeatmap(IBeatmap beatmap)
@@ -97,14 +118,28 @@ namespace osu.Game.Rulesets.BMS.Scoring
         }
 
         protected override double GetHealthIncreaseFor(JudgementResult result)
-            => BmsGaugeRules.GetHealthIncrease(GaugeType, result.Type, Health.Value, total, totalNotes);
+        {
+            if (BmsMode == BmsPlayMode.IIDX)
+                return BmsIidxGaugeRules.GetHealthIncrease(toIidxGauge(GaugeType), result.Type, Health.Value, totalNotes);
+
+            return BmsGaugeRules.GetHealthIncrease(GaugeType, result.Type, Health.Value, total, totalNotes);
+        }
 
         protected override bool CheckDefaultFailCondition(JudgementResult result) => false;
+
+        private static IidxGaugeType toIidxGauge(BmsGaugeType gauge)
+            => gauge switch
+            {
+                BmsGaugeType.Easy => IidxGaugeType.Easy,
+                BmsGaugeType.Hard or BmsGaugeType.PHard => IidxGaugeType.Hard,
+                BmsGaugeType.ExHard or BmsGaugeType.PExHard => IidxGaugeType.ExHard,
+                _ => IidxGaugeType.Normal,
+            };
 
         protected override void Reset(bool storeResults)
         {
             base.Reset(storeResults);
-            Health.Value = BmsGaugeRules.GetInitialHealth(GaugeType);
+            Health.Value = initialHealth();
         }
     }
 }

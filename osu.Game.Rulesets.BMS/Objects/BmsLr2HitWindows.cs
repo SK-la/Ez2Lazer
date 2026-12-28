@@ -9,7 +9,8 @@ using osu.Game.Rulesets.Scoring;
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Hit windows for BMS objects using the LR2 rank curve instead of Mania OD windows.
+    /// Hit windows for BMS objects. LR2 uses the chart rank curve. IIDX uses the existing
+    /// mania IIDX table, which does not scale with #RANK. Neither path uses OD.
     /// </summary>
     /// <remarks>
     /// Mapping to osu results: Perfect = PGREAT, Great = GREAT, Good = GOOD, Meh = BAD, Miss = POOR (missed note),
@@ -42,8 +43,46 @@ namespace osu.Game.Rulesets.BMS.Objects
         /// </summary>
         private double rateCompensation => TotalMultiplier;
 
-        public override double WindowFor(HitResult result)
+        private bool usesIidx => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
+
+        // Existing mania IIDX table (JudgeModeHelper hit_range_bms row 0). Not scaled by #RANK.
+        private const double iidx_perfect = 16.67;
+        private const double iidx_great = 33.33;
+        private const double iidx_good = 116.67;
+        private const double iidx_bad = 250;
+        private const double iidx_empty_poor_early = 500;
+        private const double iidx_empty_poor_late = 150;
+
+        public override double WindowFor(HitResult result) => WindowForDirection(result, true);
+
+        protected override double WindowForDirection(HitResult result, bool isEarly)
         {
+            if (usesIidx)
+            {
+                switch (result)
+                {
+                    case HitResult.Perfect:
+                        return iidx_perfect * rateCompensation;
+
+                    case HitResult.Great:
+                        return iidx_great * rateCompensation;
+
+                    case HitResult.Good:
+                    case HitResult.Ok:
+                        return iidx_good * rateCompensation;
+
+                    case HitResult.Meh:
+                    case HitResult.Miss:
+                        return iidx_bad * rateCompensation;
+
+                    case HitResult.Poor:
+                        return (isEarly ? iidx_empty_poor_early : iidx_empty_poor_late) * rateCompensation;
+
+                    default:
+                        return 0;
+                }
+            }
+
             switch (result)
             {
                 case HitResult.Perfect:
@@ -61,33 +100,17 @@ namespace osu.Game.Rulesets.BMS.Objects
                     return windows.Bad * rateCompensation;
 
                 case HitResult.Poor:
-                    return windows.EmptyPoorEarly * rateCompensation;
+                    return (isEarly ? windows.EmptyPoorEarly : windows.EmptyPoorLate) * rateCompensation;
 
                 default:
                     return 0;
             }
         }
 
-        protected override double WindowForDirection(HitResult result, bool isEarly)
-        {
-            switch (result)
-            {
-                case HitResult.Miss:
-                case HitResult.Meh:
-                    return windows.Bad * rateCompensation;
-
-                case HitResult.Poor:
-                    return (isEarly ? windows.EmptyPoorEarly : windows.EmptyPoorLate) * rateCompensation;
-
-                default:
-                    return WindowFor(result);
-            }
-        }
-
         /// <summary>
         /// BMS judgement calls this mania overload, not <see cref="HitWindows.ResultFor(double)"/>.
         /// For non-Lazer modes the mania overload uses the fixed judge-mode table, which ignores the chart rank.
-        /// BMS objects always judge with the LR2 rank windows.
+        /// BMS objects judge with the active BMS mode windows, not the mania OD table.
         /// </summary>
         public override HitResult ResultFor(double timeOffset, bool? useHelper = null) => ((HitWindows)this).ResultFor(timeOffset);
 
