@@ -12,6 +12,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public bool HasExplicitTotal { get; }
         public int Rank { get; }
         public BmsMode Mode { get; }
+        public int LnMode { get; }
+
+        /// <summary>Resolved default long-note family: LN when #LNMODE is absent or invalid.</summary>
+        public int DefaultLongNoteMode => LnMode is >= 1 and <= 3 ? LnMode : 1;
 
         /// <summary>
         /// STOP intervals copied from the BMS source chart. Gameplay scrolling freezes during these intervals.
@@ -24,7 +28,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
 
-        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal, int rank, BmsMode mode)
+        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal, int rank, BmsMode mode, int lnMode = 0)
             : base(defaultStage)
         {
             Total = total;
@@ -32,6 +36,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             HasExplicitTotal = hasExplicitTotal;
             Rank = rank;
             Mode = mode;
+            LnMode = lnMode;
         }
     }
 }

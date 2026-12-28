@@ -15,6 +15,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
         Iidx,
     }
 
+    /// <summary>Long-note family selected by a caller. The default BMS route uses classic LN.</summary>
+    public enum BmsLongNoteProfile
+    {
+        LongNote = 1,
+        ChargeNote = 2,
+        HellChargeNote = 3,
+    }
+
     /// <summary>
     /// Optional caller-selected judge profile. The default gameplay path does not create one:
     /// it uses LR2 and the chart's <c>#RANK</c> / <c>#DEFEXRANK</c>. A future caller can apply a profile
@@ -28,8 +36,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public int? Lr2JudgePercent { get; }
 
         public IidxInputType IidxInputType { get; }
+        public BmsLongNoteProfile? LongNoteProfile { get; }
 
-        public BmsJudgeRuleOverride(BmsJudgeProfile profile, int? lr2JudgePercent = null, IidxInputType iidxInputType = IidxInputType.Key)
+        public BmsJudgeRuleOverride(BmsJudgeProfile profile, int? lr2JudgePercent = null, IidxInputType iidxInputType = IidxInputType.Key, BmsLongNoteProfile? longNoteProfile = null)
         {
             if (!Enum.IsDefined(profile))
                 throw new ArgumentOutOfRangeException(nameof(profile));
@@ -40,14 +49,19 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (!Enum.IsDefined(iidxInputType))
                 throw new ArgumentOutOfRangeException(nameof(iidxInputType));
 
+            if (longNoteProfile.HasValue && !Enum.IsDefined(longNoteProfile.Value))
+                throw new ArgumentOutOfRangeException(nameof(longNoteProfile));
+
             Profile = profile;
             Lr2JudgePercent = lr2JudgePercent;
             IidxInputType = iidxInputType;
+            LongNoteProfile = longNoteProfile;
         }
 
         /// <summary>
         /// Applies this caller-selected profile to every BMS hit window in a chart before judgement begins.
         /// No application path calls this today; a future caller may pass its own selection here.
+        /// <para>LongNoteProfile is reserved for future CN/HCN routing; the default remains classic LN.</para>
         /// </summary>
         public void ApplyTo(ManiaBeatmap beatmap)
         {
