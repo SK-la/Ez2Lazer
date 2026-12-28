@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
@@ -36,6 +37,23 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// </summary>
     public partial class BmsSongSelectShell : CompositeDrawable
     {
+        private BmsSongListArtworkTextures? artworkTextures;
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+
+            // Own the artwork textures for this screen and renderer. LargeTextureStore drops a texture
+            // once no song-list sprite still holds it, and disposing the shell releases anything left.
+            if (parent.Get<IRenderer>() is IRenderer renderer)
+            {
+                artworkTextures = new BmsSongListArtworkTextures(renderer);
+                dependencies.Cache(artworkTextures);
+            }
+
+            return dependencies;
+        }
+
         private const float source_width = 0.23f;
         private const float list_width = 0.42f;
         private const float pane_gap = 0.012f;
@@ -1540,6 +1558,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             base.Dispose(isDisposing);
+
+            if (isDisposing)
+                artworkTextures?.Dispose();
         }
     }
 

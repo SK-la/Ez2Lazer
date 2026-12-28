@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.Graphics.Rendering;
-using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.BMS.Beatmaps;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -19,8 +17,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static readonly string[] image_extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
 
         private static readonly Dictionary<string, string?> path_cache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, Texture?> texture_cache = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
-        private static readonly object cache_lock = new object();
+        private static readonly Lock cache_lock = new Lock();
 
         /// <summary>
         /// Resolves the artwork file for a chart on disk, or null when the chart has no banner or background image.
@@ -88,35 +85,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// Loads (and caches) the texture for an artwork file. Must run on the update thread.
-        /// </summary>
-        public static Texture? GetTexture(IRenderer renderer, string path)
-        {
-            lock (cache_lock)
-            {
-                if (texture_cache.TryGetValue(path, out Texture? cached))
-                    return cached;
-            }
-
-            Texture? texture = null;
-
-            try
-            {
-                using Stream stream = File.OpenRead(path);
-                texture = Texture.FromStream(renderer, stream);
-            }
-            catch
-            {
-                texture = null;
-            }
-
-            lock (cache_lock)
-                texture_cache[path] = texture;
-
-            return texture;
         }
     }
 }

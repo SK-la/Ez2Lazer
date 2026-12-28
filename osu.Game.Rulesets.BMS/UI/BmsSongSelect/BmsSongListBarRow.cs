@@ -5,7 +5,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -65,8 +64,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private Sprite bubbleSprite = null!;
         private double lastClickTime;
 
-        [Resolved]
-        private IRenderer renderer { get; set; } = null!;
+        [Resolved(canBeNull: true)]
+        private BmsSongListArtworkTextures? artworkTextures { get; set; }
 
         public BmsSongListBarRow(
             BmsSongListBarKind kind,
@@ -110,7 +109,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 fill,
             };
-
 
             if (folder)
             {
@@ -236,20 +234,23 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             string? path = BmsSongListArtwork.ResolveArtworkPath(artworkChartPath, artworkFolderPath);
 
-            if (path == null)
+            if (path == null || artworkTextures == null)
                 return;
 
-            LoadComponentAsync(new ArtworkLoader(renderer, path), loader =>
+            LoadComponentAsync(new ArtworkLoader(artworkTextures, path), loader =>
             {
-                if (loader.Texture == null)
+                Texture? texture = loader.TakeTexture();
+
+                if (texture == null)
                     return;
 
-                thumbnail.Texture = loader.Texture;
+                thumbnail.Texture = texture;
                 thumbnail.FadeIn(150);
 
                 if (selected)
                 {
-                    bubbleSprite.Texture = loader.Texture;
+                    // Each sprite disposes the texture it is given, so the bubble needs its own reference.
+                    bubbleSprite.Texture = artworkTextures.Get(path);
                     bubble.FadeIn(150);
                 }
             });
@@ -286,25 +287,66 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         /// <summary>
-        /// Decodes the artwork off the update thread; the texture is created through the renderer.
+        /// Decodes the artwork off the update thread through the song-select texture store.
         /// </summary>
         private partial class ArtworkLoader : Component
         {
-            private readonly IRenderer renderer;
+            private readonly BmsSongListArtworkTextures textures;
             private readonly string path;
+            private readonly Lock textureLock = new Lock();
 
-            public Texture? Texture { get; private set; }
+            private Texture? texture;
+            private bool disposed;
 
-            public ArtworkLoader(IRenderer renderer, string path)
+            public ArtworkLoader(BmsSongListArtworkTextures textures, string path)
             {
-                this.renderer = renderer;
+                this.textures = textures;
                 this.path = path;
             }
 
             [BackgroundDependencyLoader]
             private void load()
             {
-                Texture = BmsSongListArtwork.GetTexture(renderer, path);
+                Texture? loaded = textures.Get(path);
+
+                lock (textureLock)
+                {
+                    if (disposed)
+                    {
+                        loaded?.Dispose();
+                        return;
+                    }
+
+                    texture = loaded;
+                }
+            }
+
+            /// <summary>
+            /// Hands the loaded texture to the caller. The loader will not dispose it afterwards.
+            /// </summary>
+            public Texture? TakeTexture()
+            {
+                lock (textureLock)
+                {
+                    Texture? taken = texture;
+                    texture = null;
+                    return taken;
+                }
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                Texture? leftover;
+
+                lock (textureLock)
+                {
+                    disposed = true;
+                    leftover = texture;
+                    texture = null;
+                }
+
+                leftover?.Dispose();
+                base.Dispose(isDisposing);
             }
         }
     }
