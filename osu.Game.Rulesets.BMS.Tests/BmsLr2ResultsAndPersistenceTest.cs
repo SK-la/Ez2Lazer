@@ -283,9 +283,12 @@ namespace osu.Game.Rulesets.BMS.Tests
             var store = new BmsLampStore(new Lr2LampScheme());
             store.AttachRepository(repo);
 
+            var inserted = new List<BeatmapInfo>();
+
             for (int i = 0; i < 50; i++)
             {
                 var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_clear_" + i };
+                inserted.Add(beatmap);
                 store.ReportPlay(beatmap, clear(BmsGaugeType.Normal));
                 store.Clear(alsoPersistent: true);
             }
@@ -294,7 +297,12 @@ namespace osu.Game.Rulesets.BMS.Tests
             Thread.Sleep(500);
 
             Assert.That(repo.Rows, Is.Empty);
-            Assert.That(store.TryGetRecord(Guid.Empty, out _), Is.False);
+
+            foreach (var beatmap in inserted)
+            {
+                Assert.That(store.TryGetRecord(beatmap.ID, out _), Is.False);
+                Assert.That(store.TryGetRecordByContentHash(beatmap.Hash, out _), Is.False);
+            }
         }
     }
 }
