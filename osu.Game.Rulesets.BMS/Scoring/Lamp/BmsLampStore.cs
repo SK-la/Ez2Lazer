@@ -9,27 +9,13 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 {
     /// <summary>
-    /// Process-wide lookup of "best lamp seen so far" per BMS beatmap.
-    /// Acts as a thin facade for the rest of the BMS UI: nothing else needs to know
-    /// where the lamp data came from (SQLite store, beatoraja import, network, …).
+    /// Process-wide lookup of best lamp, best EX score, and minimum BP (MINBP) per BMS beatmap.
+    /// Indexed by both <see cref="BeatmapInfo.ID"/> and stable content hash (<see cref="BeatmapInfo.Hash"/>).
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The in-memory dictionary is the hot path: <c>PanelBeatmap.Update</c> reads it
-    /// every frame for every visible row, so look-ups must stay O(1) and lock-free.
-    /// <see cref="ConcurrentDictionary{TKey,TValue}"/> gives us that.
-    /// </para>
-    /// <para>
-    /// Persistence is opt-in via <see cref="AttachRepository"/>: tests and headless flows
-    /// keep the store fully in-memory; song-select wires up <see cref="BmsLampSqliteRepository"/>
-    /// at startup. Writes are fire-and-forget on the thread pool so the gameplay/results
-    /// path never blocks on disk I/O — best-lamp arbitration happens synchronously in
-    /// <see cref="ReportPlay"/> first, then the resulting row is shipped to the repository.
-    /// </para>
-    /// </remarks>
     public class BmsLampStore
     {
         private readonly ConcurrentDictionary<Guid, BmsLampRecord> bestByBeatmap = new ConcurrentDictionary<Guid, BmsLampRecord>();
+        private readonly ConcurrentDictionary<string, BmsLampRecord> bestByContentHash = new ConcurrentDictionary<string, BmsLampRecord>(StringComparer.OrdinalIgnoreCase);
 
         private IBmsLampRepository? repository;
 
@@ -38,76 +24,91 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             Scheme = scheme;
         }
 
-        /// <summary>
-        /// The lamp scheme currently in use. UI components that want lamp colours
-        /// should route through this property rather than holding their own reference.
-        /// </summary>
         public IBmsLampScheme Scheme { get; }
 
-        /// <summary>
-        /// Wire up a persistence backend. Loads every persisted record into the
-        /// in-memory map synchronously so the carousel sees correct lamps on first paint.
-        /// </summary>
-        /// <remarks>
-        /// Safe to call multiple times — subsequent calls replace the backend and re-seed
-        /// the dictionary from the new source (which is what you want when the storage
-        /// directory is rebound, e.g. profile switching). Existing in-memory entries that
-        /// the new repository doesn't know about are dropped — the persistent store is
-        /// authoritative.
-        /// </remarks>
-        public void AttachRepository(IBmsLampRepository repository)
+        public void AttachRepository(IBmsLampRepository repo)
         {
-            this.repository = repository;
+            repository = repo ?? throw new ArgumentNullException(nameof(repo));
 
             try
             {
-                var rows = repository.LoadAll();
+                var rows = repo.LoadAll();
 
-                bestByBeatmap.Clear();
+                foreach (var row in rows)
+                {
+                    bestByBeatmap.AddOrUpdate(
+                        row.BeatmapId,
+                        row,
+                        (_, existing) => mergeRecords(existing, row));
 
-                foreach (var record in rows)
-                    bestByBeatmap[record.BeatmapId] = record;
+                    indexByContentHash(bestByBeatmap[row.BeatmapId]);
+                }
 
                 Logger.Log($"[BMS] Lamp store attached: loaded {rows.Count} record(s).", LoggingTarget.Database, LogLevel.Debug);
             }
             catch (Exception ex)
             {
-                // LoadAll is contracted not to throw, but defend in depth: a broken store
-                // should leave the carousel running on a clean in-memory slate, not crash.
                 Logger.Log($"[BMS] Lamp store attach failed: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
             }
         }
 
-        /// <summary>
-        /// Look up the best lamp recorded for the given beatmap, or <see cref="BmsClearLamp.NoPlay"/>
-        /// if nothing has been recorded yet.
-        /// </summary>
         public BmsClearLamp GetLamp(BeatmapInfo? beatmap)
         {
             if (beatmap == null)
                 return BmsClearLamp.NoPlay;
 
-            return bestByBeatmap.TryGetValue(beatmap.ID, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
+            if (bestByBeatmap.TryGetValue(beatmap.ID, out var byId))
+                return byId.Lamp;
+
+            if (!string.IsNullOrEmpty(beatmap.Hash) && bestByContentHash.TryGetValue(beatmap.Hash, out var byHash))
+                return byHash.Lamp;
+
+            return BmsClearLamp.NoPlay;
         }
 
         public BmsClearLamp GetLamp(Guid beatmapId)
             => bestByBeatmap.TryGetValue(beatmapId, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
 
+        public BmsClearLamp GetLampByContentHash(string? contentHash)
+            => !string.IsNullOrEmpty(contentHash) && bestByContentHash.TryGetValue(contentHash, out var record)
+                ? record.Lamp
+                : BmsClearLamp.NoPlay;
+
         public bool TryGetRecord(Guid beatmapId, out BmsLampRecord record)
             => bestByBeatmap.TryGetValue(beatmapId, out record!);
 
-        /// <summary>
-        /// Record a finished play for <paramref name="beatmap"/>. The store keeps the
-        /// best (highest-ranked) lamp seen for the beatmap so far. When the new play sets
-        /// a new personal best the row is shipped to <see cref="AttachRepository"/>'s
-        /// backend asynchronously.
-        /// </summary>
+        public bool TryGetRecord(BeatmapInfo? beatmap, out BmsLampRecord record)
+        {
+            record = default;
+
+            if (beatmap == null)
+                return false;
+
+            if (bestByBeatmap.TryGetValue(beatmap.ID, out record))
+                return true;
+
+            if (!string.IsNullOrEmpty(beatmap.Hash) && bestByContentHash.TryGetValue(beatmap.Hash, out record))
+                return true;
+
+            return false;
+        }
+
+        public bool TryGetRecordByContentHash(string? contentHash, out BmsLampRecord record)
+        {
+            record = default;
+            return !string.IsNullOrEmpty(contentHash) && bestByContentHash.TryGetValue(contentHash, out record);
+        }
+
         public BmsClearLamp ReportPlay(BeatmapInfo? beatmap, BmsLampContext context)
         {
             var lamp = Scheme.ResolveLamp(context);
 
             if (beatmap == null)
                 return lamp;
+
+            string contentHash = beatmap.Hash;
+            int exScore = context.ExScore;
+            int bp = context.Bp;
 
             var candidate = new BmsLampRecord(
                 BeatmapId: beatmap.ID,
@@ -118,46 +119,38 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 BadCount: context.BadCount,
                 PerfectGreatCount: context.PerfectGreatCount,
                 TotalNotes: context.TotalNotes,
-                UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                GaugeType: context.Gauge,
+                BestExScore: exScore,
+                MinBp: bp,
+                FinalGauge: context.FinalGauge,
+                ContentHash: contentHash);
 
-            // AddOrUpdate keeps the existing row when the new lamp is strictly worse.
-            // `wonBest` flips iff the candidate became the winning entry; the closure may run
-            // more than once under bucket contention but the flag is still safe because every
-            // execution agrees on the same outcome — the worst case is a duplicate persist,
-            // which the repo handles idempotently via UPSERT.
-            bool wonBest = false;
+            bool changed = false;
 
-            bestByBeatmap.AddOrUpdate(
+            BmsLampRecord stored = bestByBeatmap.AddOrUpdate(
                 beatmap.ID,
                 _ =>
                 {
-                    wonBest = true;
+                    changed = true;
                     return candidate;
                 },
                 (_, existing) =>
                 {
-                    if ((int)candidate.Lamp > (int)existing.Lamp)
-                    {
-                        wonBest = true;
-                        return candidate;
-                    }
-
-                    return existing;
+                    BmsLampRecord merged = mergeRecords(existing, candidate);
+                    if (merged != existing)
+                        changed = true;
+                    return merged;
                 });
 
-            // Only persist when the candidate actually won — avoids re-writing every play and
-            // trims SQLite WAL pressure during practice grinding.
-            if (wonBest)
-                persist(candidate);
+            indexByContentHash(stored);
+
+            if (changed)
+                persist(stored);
 
             return lamp;
         }
 
-        /// <summary>
-        /// Direct seed — bypasses scheme resolution and forces the best lamp for a beatmap.
-        /// Intended for the beatoraja importer and tests that need to pin the carousel to a
-        /// specific lamp colour.
-        /// </summary>
         public void SetLamp(BeatmapInfo? beatmap, BmsClearLamp lamp)
         {
             if (beatmap == null)
@@ -172,17 +165,14 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 BadCount: 0,
                 PerfectGreatCount: 0,
                 TotalNotes: 0,
-                UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                ContentHash: beatmap.Hash);
 
             bestByBeatmap[beatmap.ID] = record;
+            indexByContentHash(record);
             persist(record);
         }
 
-        /// <summary>
-        /// Clear in-memory records. The persistent store is left intact so a refresh of the
-        /// carousel doesn't wipe history; pass <c>true</c> for <paramref name="alsoPersistent"/>
-        /// to also delete from disk (used by the future "reset lamps" admin action).
-        /// </summary>
         public void Clear(bool alsoPersistent = false)
         {
             if (alsoPersistent && repository != null)
@@ -201,7 +191,56 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             }
 
             bestByBeatmap.Clear();
+            bestByContentHash.Clear();
         }
+
+        private static BmsLampRecord mergeRecords(BmsLampRecord existing, BmsLampRecord incoming)
+        {
+            bool betterLamp = (int)incoming.Lamp > (int)existing.Lamp;
+            int bestExScore = Math.Max(existing.BestExScore, incoming.BestExScore);
+            int minBp = existing.MinBp < 0
+                ? incoming.MinBp
+                : incoming.MinBp < 0
+                    ? existing.MinBp
+                    : Math.Min(existing.MinBp, incoming.MinBp);
+            string hash = !string.IsNullOrEmpty(incoming.ContentHash) ? incoming.ContentHash : existing.ContentHash;
+
+            if (betterLamp)
+            {
+                return incoming with
+                {
+                    BestExScore = bestExScore,
+                    MinBp = minBp,
+                    ContentHash = hash,
+                };
+            }
+
+            if (bestExScore != existing.BestExScore || minBp != existing.MinBp || !string.Equals(hash, existing.ContentHash, StringComparison.Ordinal))
+            {
+                return existing with
+                {
+                    BestExScore = bestExScore,
+                    MinBp = minBp,
+                    ContentHash = hash,
+                    UpdatedAtUnixMs = Math.Max(existing.UpdatedAtUnixMs, incoming.UpdatedAtUnixMs),
+                };
+            }
+
+            return existing;
+        }
+
+        private void indexByContentHash(BmsLampRecord record)
+        {
+            if (string.IsNullOrEmpty(record.ContentHash))
+                return;
+
+            bestByContentHash.AddOrUpdate(
+                record.ContentHash,
+                record,
+                (_, existing) => mergeRecords(existing, record));
+        }
+
+        private readonly Lock persistLock = new Lock();
 
         private void persist(BmsLampRecord record)
         {
@@ -209,18 +248,21 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             if (repo == null)
                 return;
 
-            // Fire-and-forget on the thread pool. The repository is internally synchronous +
-            // self-locked; running on the pool keeps gameplay's PrepareScoreForResultsAsync
-            // free of any disk-bound wait. Exceptions inside the repo are already logged.
+            Guid id = record.BeatmapId;
+
             Task.Run(() =>
             {
                 try
                 {
-                    repo.Upsert(record);
+                    lock (persistLock)
+                    {
+                        BmsLampRecord latest = bestByBeatmap.GetValueOrDefault(id, record);
+                        repo.Upsert(latest);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Log($"[BMS] Lamp store persist failed: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
+                    Logger.Log($"[BMS] Lamp store persist failed for {id}: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
                 }
             });
         }

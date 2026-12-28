@@ -101,24 +101,38 @@ namespace osu.Game.Rulesets.BMS.UI
             int perfect = get(HitResult.Perfect);
             int great = get(HitResult.Great);
             int good = get(HitResult.Good) + get(HitResult.Ok);
-            int bad = get(HitResult.Meh) + get(HitResult.Poor);
+            int bad = get(HitResult.Meh);
+            int emptyPoor = get(HitResult.Poor);
             int miss = get(HitResult.Miss);
             int total = perfect + great + good + bad + miss;
 
             var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
             bool cleared = clearedOverride ?? (bmsHealthProcessor?.IsCleared == true);
+            BmsGaugeType gaugeType = bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal;
+            double finalGauge = bmsHealthProcessor?.Health.Value ?? 0;
+
+            BmsPlayOutcomeCache.Record(score.ScoreInfo, new BmsPlayOutcome(
+                Mode: bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2,
+                GaugeType: gaugeType,
+                FinalGauge: finalGauge,
+                Cleared: cleared,
+                ExScore: BmsLr2ScoreMetrics.ComputeExScore(stats),
+                MaxExScore: total * 2,
+                Bp: BmsLr2ScoreMetrics.ComputeBp(stats)));
 
             var context = new BmsLampContext(
                 HasPlayed: true,
                 Cleared: cleared,
-                Gauge: bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal,
+                Gauge: gaugeType,
                 MissCount: miss,
                 GreatCount: great,
                 GoodCount: good,
                 BadCount: bad,
                 PerfectGreatCount: perfect,
                 TotalNotes: total,
-                UsedHighestJudgementWindow: false);
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: emptyPoor,
+                FinalGauge: finalGauge);
 
             lampStore.ReportPlay(beatmapInfo, context);
         }
@@ -210,4 +224,5 @@ namespace osu.Game.Rulesets.BMS.UI
         }
     }
 }
+
 

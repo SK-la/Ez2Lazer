@@ -15,6 +15,42 @@ namespace osu.Game.Rulesets.BMS
     {
         private const string bms_ruleset_short_name = "bms";
 
+        /// <summary>
+        /// Looks up the best local BMS score by stable chart content hash (<see cref="BeatmapInfo.Hash"/>),
+        /// independent of file path.
+        /// </summary>
+        public static ScoreInfo? GetBestLocalScoreByContentHash(RealmAccess realm, string contentHash)
+        {
+            if (string.IsNullOrEmpty(contentHash))
+                return null;
+
+            return realm.Run(r =>
+            {
+                ScoreInfo? best = r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                                   .OrderByDescending(s => s.TotalScore)
+                                   .FirstOrDefault();
+                return best?.Detach();
+            });
+        }
+
+        public static List<ScoreInfo> GetTopLocalScoresByContentHash(RealmAccess realm, string contentHash, int take = 5)
+        {
+            if (string.IsNullOrEmpty(contentHash))
+                return new List<ScoreInfo>();
+
+            return realm.Run(r => r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                                   .OrderByDescending(s => s.TotalScore)
+                                   .Take(take)
+                                   .Select(s => s.Detach())
+                                   .ToList());
+        }
+
         public static ScoreInfo? GetBestLocalScore(RealmAccess realm, string beatmapPathKey)
         {
             if (string.IsNullOrEmpty(beatmapPathKey))
@@ -138,3 +174,4 @@ namespace osu.Game.Rulesets.BMS
         private static readonly Color4 no_play = new Color4(0.25f, 0.25f, 0.25f, 1f);
     }
 }
+

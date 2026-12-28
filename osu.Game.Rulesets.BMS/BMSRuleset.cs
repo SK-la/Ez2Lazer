@@ -258,6 +258,7 @@ namespace osu.Game.Rulesets.BMS
 
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
+            new StatisticItem("LR2 Summary", () => createLr2SummaryTable(score), true),
             new StatisticItem("Performance Breakdown", () => new PerformanceBreakdownChart(score)
             {
                 RelativeSizeAxes = Axes.X,
@@ -288,6 +289,42 @@ namespace osu.Game.Rulesets.BMS
                 new UnstableRate(score.HitEvents)
             }), true)
         };
+
+        private static SimpleStatisticTable createLr2SummaryTable(ScoreInfo score)
+        {
+            var stats = score.Statistics;
+            int pg = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Perfect);
+            int gr = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Great);
+            int gd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Good) + BmsLr2ScoreMetrics.GetCount(stats, HitResult.Ok);
+            int bd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Meh);
+            int miss = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Miss);
+            int kpoor = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Poor);
+            int exScore = BmsLr2ScoreMetrics.ComputeExScore(stats);
+            int totalNotes = BmsLr2ScoreMetrics.ComputeJudgedNotes(stats);
+            int maxEx = totalNotes * 2;
+            double exRate = BmsLr2ScoreMetrics.ComputeExScoreRate(stats);
+            int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
+
+            bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
+            bool cleared = hasOutcome ? outcome.Cleared : score.Passed;
+            string resultText = cleared ? "CLEAR" : "FAILED";
+            string gaugeText = hasOutcome
+                ? $"{outcome.Mode} {outcome.GaugeType} ({outcome.FinalGauge * 100.0:0.0}%)"
+                : "N/A";
+            string judgeText = kpoor > 0
+                ? $"PG {pg} / GR {gr} / GD {gd} / BD {bd} / PR {miss} (KP {kpoor})"
+                : $"PG {pg} / GR {gr} / GD {gd} / BD {bd} / PR {miss}";
+
+            return new SimpleStatisticTable(2, new SimpleStatisticItem[]
+            {
+                new SimpleStatisticItem<string>("Result") { Value = resultText },
+                new SimpleStatisticItem<string>("Gauge") { Value = gaugeText },
+                new SimpleStatisticItem<string>("EX Score") { Value = $"{exScore} / {maxEx} ({exRate * 100.0:0.00}%)" },
+                new SimpleStatisticItem<string>("BP (BAD+POOR)") { Value = bp.ToString() },
+                new SimpleStatisticItem<string>("Max Combo") { Value = $"{score.MaxCombo}x" },
+                new SimpleStatisticItem<string>("Judgements") { Value = judgeText },
+            });
+        }
 
         /// <seealso cref="ManiaHitWindows"/>
         public override BeatmapDifficulty GetAdjustedDisplayDifficulty(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod> mods)
@@ -535,3 +572,4 @@ namespace osu.Game.Rulesets.BMS
         public override Stream? GetStream(string storagePath) => source.GetStream(storagePath);
     }
 }
+
