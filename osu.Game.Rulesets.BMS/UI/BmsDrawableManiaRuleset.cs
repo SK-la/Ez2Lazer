@@ -3,6 +3,9 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Mania.Judgements;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.Mods;
@@ -26,7 +29,24 @@ namespace osu.Game.Rulesets.BMS.UI
         protected override void LoadComplete()
         {
             base.LoadComplete();
+            restoreLr2TailJudgements(Beatmap.HitObjects);
             BmsStopScrollInstaller.Ensure(ScrollingInfo, ControlPoints, stopEvents);
+        }
+
+        /// <summary>
+        /// Mania live binding replaces every tail judgement. EZ2AC and Malody use <see cref="MalodyTailJudgement"/>,
+        /// which only accepts ignore results. LR2 long notes score on the tail with Perfect, Great, Good, Meh or Miss,
+        /// so those tails must keep <see cref="ManiaJudgement"/>.
+        /// </summary>
+        private static void restoreLr2TailJudgements(IEnumerable<HitObject> hitObjects)
+        {
+            foreach (var hitObject in hitObjects)
+            {
+                if (hitObject is BmsManiaTailNote)
+                    hitObject.SetJudgement(new ManiaJudgement());
+
+                restoreLr2TailJudgements(hitObject.NestedHitObjects);
+            }
         }
 
         protected override void Update()
