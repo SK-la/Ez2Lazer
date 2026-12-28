@@ -299,6 +299,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                     $"{gauge} mapping for {result}");
             }
         }
+
         [TestCase(BmsGaugeSelection.Easy, BmsGaugeType.Easy)]
         [TestCase(BmsGaugeSelection.Normal, BmsGaugeType.Normal)]
         [TestCase(BmsGaugeSelection.Hard, BmsGaugeType.Hard)]
@@ -385,7 +386,6 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(processor.Health.Value, Is.EqualTo(0.02).Within(1e-10));
             Assert.That(processor.IsCleared, Is.False);
         }
-
     }
 }
 
