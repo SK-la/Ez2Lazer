@@ -310,7 +310,10 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private void showVideo(Container videos, string filename, double startTime)
         {
-            if (videos.Name == filename && videos.Count == 1)
+            // A failed load leaves the container empty but keeps the filename, so matching the name alone
+            // avoids reopening and decoding a missing or undecodable video on every frame.
+            // Clearing the layer or showing an image resets the name, so the video is loaded again afterwards.
+            if (videos.Name == filename)
                 return;
 
             videos.Clear();
