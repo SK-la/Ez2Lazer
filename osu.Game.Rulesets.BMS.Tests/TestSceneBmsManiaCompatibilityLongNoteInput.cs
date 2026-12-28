@@ -46,6 +46,12 @@ namespace osu.Game.Rulesets.BMS.Tests
         private readonly List<JudgementResult> judgementResults = new List<JudgementResult>();
         private ScoreAccessibleReplayPlayer currentPlayer = null!;
 
+        [SetUp]
+        public void SetUp() => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic);
+
+        [TearDown]
+        public void TearDown() => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.Lazer);
+
         [Test]
         public void TestCompatibilityRouteUsesLr2ManiaPlayfield()
         {
@@ -65,7 +71,6 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestBmsUsesLr2WhenGlobalManiaJudgeIsNotLr2()
         {
-            AddStep("set global Mania judge to a different mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.StableClassic));
             performTest(new List<ReplayFrame>
             {
                 new ManiaReplayFrame(time_head, ManiaAction.Key1),
@@ -74,7 +79,6 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             AddAssert("BMS gameplay round uses LR2", () => ((BmsDrawableManiaRuleset)currentPlayer.DrawableRuleset).JudgementRound?.Environment.JudgeMode,
                 () => Is.EqualTo(EzEnumJudgeMode.LR2_HD));
-            AddStep("restore global Mania judge", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.Lazer));
         }
 
         [Test]
