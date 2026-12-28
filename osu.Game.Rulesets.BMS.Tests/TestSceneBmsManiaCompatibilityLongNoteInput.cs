@@ -143,7 +143,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         /// <summary>
         /// Results that count as judged chart notes in the LR2 metrics: everything except the ignore results and the
-        /// mania hold-body <see cref="HitResult.ComboBreak"/>, which <see cref="BmsLr2ScoreMetrics"/> does not count.
+        /// mania hold-body <see cref="HitResult.ComboBreak"/>, which <see cref="osu.Game.Rulesets.BMS.Scoring.BmsLr2ScoreMetrics"/> does not count.
         /// </summary>
         private void assertJudgedNotes(params HitResult[] expected)
             => AddAssert($"judged notes are {string.Join(", ", expected)}",
