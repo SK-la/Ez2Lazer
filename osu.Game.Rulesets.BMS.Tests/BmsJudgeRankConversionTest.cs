@@ -4,6 +4,7 @@
 using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 
 namespace osu.Game.Rulesets.BMS.Tests

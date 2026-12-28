@@ -56,6 +56,9 @@ namespace osu.Game.Rulesets.BMS.Tests
             // Early press outside BAD (-300ms) emits empty POOR without consuming the LN.
             Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(normal_head_windows, -300),
                 Is.EqualTo(new BmsLr2LongNoteHeadOutcome(false, HitResult.Poor, true)));
+
+            Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(normal_head_windows, -1000),
+                Is.EqualTo(new BmsLr2LongNoteHeadOutcome(false, HitResult.None, false)));
         }
 
         [Test]

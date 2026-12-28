@@ -11,15 +11,15 @@ namespace osu.Game.Rulesets.BMS.Scoring
     public sealed class BmsJudgeRankProfile
     {
         /// <summary>
-        /// LR2-compatible profile. Valid <c>#RANK</c> values are 0..3 (VERY HARD, HARD, NORMAL, EASY).
-        /// <c>#RANK 4</c> is a later extension and is not VERY EASY here.
+        /// LR2-compatible profile. Valid <c>#RANK</c> values are 0..4 (VERY HARD, HARD, NORMAL, EASY, NORMAL extension).
+        /// <c>#RANK 4</c> is a later extension and deliberately maps to NORMAL, not VERY EASY.
         /// Values follow lr2oraja-endlessdream <c>JudgeProperty.JudgeWindowRule.LR2</c>: { 25, 50, 75, 100, 75 }.
         /// </summary>
         public static BmsJudgeRankProfile Lr2Compatible { get; } = new BmsJudgeRankProfile(
             "LR2-compatible",
             minValidRank: 0,
-            maxValidRank: 3,
-            rankPercents: new[] { 25, 50, 75, 100 },
+            maxValidRank: 4,
+            rankPercents: new[] { 25, 50, 75, 100, 75 },
             normalPercent: 75);
 
         public string Name { get; }
