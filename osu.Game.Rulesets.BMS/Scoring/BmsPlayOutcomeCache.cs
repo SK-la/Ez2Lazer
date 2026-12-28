@@ -24,34 +24,39 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </summary>
     public static class BmsPlayOutcomeCache
     {
-        private static readonly ConcurrentDictionary<string, BmsPlayOutcome> by_key = new ConcurrentDictionary<string, BmsPlayOutcome>(StringComparer.Ordinal);
+        /// <summary>
+        /// Upper bound on retained plays. Results only needs the plays that just finished, so the
+        /// oldest entries are dropped once the cache is full instead of growing for the whole session.
+        /// </summary>
+        private const int max_entries = 64;
 
+        private static readonly ConcurrentDictionary<Guid, BmsPlayOutcome> by_score_id = new ConcurrentDictionary<Guid, BmsPlayOutcome>();
+        private static readonly ConcurrentQueue<Guid> insertion_order = new ConcurrentQueue<Guid>();
+
+        /// <summary>
+        /// Keyed by <see cref="ScoreInfo.ID"/>, which is assigned when the score is created and preserved by
+        /// <see cref="ScoreInfo.DeepClone"/>, so the clone passed to results resolves to the recorded play.
+        /// </summary>
         public static void Record(ScoreInfo score, BmsPlayOutcome outcome)
         {
-            string key = buildKey(score);
-            if (!string.IsNullOrEmpty(key))
-                by_key[key] = outcome;
+            Guid id = score.ID;
+
+            if (by_score_id.TryAdd(id, outcome))
+                insertion_order.Enqueue(id);
+            else
+                by_score_id[id] = outcome;
+
+            while (by_score_id.Count > max_entries && insertion_order.TryDequeue(out Guid oldest))
+                by_score_id.TryRemove(oldest, out _);
         }
 
         public static bool TryGet(ScoreInfo score, out BmsPlayOutcome outcome)
+            => by_score_id.TryGetValue(score.ID, out outcome);
+
+        public static void Clear()
         {
-            string key = buildKey(score);
-            if (!string.IsNullOrEmpty(key) && by_key.TryGetValue(key, out outcome))
-                return true;
-
-            outcome = default;
-            return false;
-        }
-
-        public static void Clear() => by_key.Clear();
-
-        private static string buildKey(ScoreInfo score)
-        {
-            string hash = score.BeatmapHash ?? score.BeatmapInfo?.Hash ?? string.Empty;
-            if (string.IsNullOrEmpty(hash))
-                return string.Empty;
-
-            return $"{hash}|{score.TotalScore}|{score.MaxCombo}|{score.Date.ToUnixTimeSeconds()}";
+            by_score_id.Clear();
+            insertion_order.Clear();
         }
     }
 }
