@@ -208,6 +208,12 @@ namespace osu.Game.Rulesets.BMS.UI
                     HintText = "Switches BMS judgement and gauge together. LR2 is the default.",
                     Current = bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode),
                 }),
+                new SettingsItemV2(new FormEnumDropdown<BmsGaugeSelection>
+                {
+                    Caption = "BMS Gauge",
+                    HintText = "Selects the groove gauge (Easy / Normal / Hard / Ex-Hard). Hard and Ex-Hard fail immediately when gauge drops below 2%.",
+                    Current = bmsConfig.GetBindable<BmsGaugeSelection>(BMSRulesetSetting.BmsGaugeSelection),
+                }),
                 new SettingsItemV2(new FormEnumDropdown<BmsJudgementOverride>
                 {
                     Caption = BmsStrings.SETTINGS_JUDGEMENT_OVERRIDE,
@@ -585,3 +591,4 @@ namespace osu.Game.Rulesets.BMS.UI
         }
     }
 }
+
