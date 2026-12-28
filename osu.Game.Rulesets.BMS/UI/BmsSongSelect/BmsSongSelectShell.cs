@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -91,12 +92,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private OsuSpriteText chartCountText = null!;
         private readonly FillFlowContainer listFlow;
         private readonly Container listPanel;
-        private readonly BmsScoreDataPanel scoreDataPanel;
-        private readonly BmsGradeLampPanel gradeLampPanel;
+        private readonly Container listRegion;
+        private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsBottomControlBar bottomControlBar;
-        private readonly BmsScoreLeaderboardPanel leaderboardPanel;
-        private readonly BmsNotesRadarPanel notesRadarPanel;
         private BmsSongFilterCategory activeFilterCategory = BmsSongFilterCategory.SongTitle;
 
         private CancellationTokenSource? notesRadarLoadCts;
@@ -138,7 +137,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.Both,
                         Colour = new Colour4(0.015f, 0.035f, 0.04f, 0.48f),
                     },
-                    new Container
+                    titleRegion = new Container
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = 72,
@@ -184,13 +183,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             },
                         },
                     },
-                    new Container
+                    listRegion = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 12 + bottom_bar_reserve },
                         Child = listPanel = createSongListPane(out listFlow),
                     },
-                    scoreDataPanel = new BmsScoreDataPanel
+                    ScoreDataPanel = new BmsScoreDataPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
@@ -208,7 +207,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Height = song_header_height,
                         Margin = new MarginPadding { Top = 4, Right = 20 },
                     },
-                    gradeLampPanel = new BmsGradeLampPanel
+                    GradeLampPanel = new BmsGradeLampPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
@@ -217,14 +216,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Height = grade_lamp_height,
                         Margin = new MarginPadding { Left = 20, Bottom = 12 + leaderboard_height + grade_lamp_gap + bottom_bar_reserve },
                     },
-                    leaderboardPanel = new BmsScoreLeaderboardPanel
+                    LeaderboardPanel = new BmsScoreLeaderboardPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                         Height = leaderboard_height,
                         Margin = new MarginPadding { Bottom = 12 + bottom_bar_reserve },
                     },
-                    notesRadarPanel = new BmsNotesRadarPanel
+                    NotesRadarPanel = new BmsNotesRadarPanel
                     {
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopCentre,
@@ -244,7 +243,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
 
             songHeaderPanel.CategorySelected += selectFilterCategory;
-            gradeLampPanel.OtherDifficultyActivated += playOtherDifficulty;
+            GradeLampPanel.OtherDifficultyActivated += playOtherDifficulty;
             navigator.Changed += refresh;
             refresh();
         }
@@ -255,12 +254,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             bottomControlBar.SetGameOptionsAvailable(settingsOverlay != null);
 
             leaderboardLoaded = true;
-            leaderboardPanel.Tab.BindValueChanged(_ => updateLeaderboard(force: true));
-            leaderboardPanel.Sorting.BindValueChanged(_ => updateLeaderboard(force: true));
-            leaderboardPanel.FilterBySelectedMods.BindValueChanged(_ => updateLeaderboard(force: true));
+            LeaderboardPanel.Tab.BindValueChanged(_ => updateLeaderboard(force: true));
+            LeaderboardPanel.Sorting.BindValueChanged(_ => updateLeaderboard(force: true));
+            LeaderboardPanel.FilterBySelectedMods.BindValueChanged(_ => updateLeaderboard(force: true));
             mods?.BindValueChanged(_ =>
             {
-                if (leaderboardPanel.FilterBySelectedMods.Value)
+                if (LeaderboardPanel.FilterBySelectedMods.Value)
                     updateLeaderboard(force: true);
             });
             updateLeaderboard(force: true);
@@ -270,15 +269,53 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.Update();
 
+            // Once the panels are hosted by HUD components, their placement belongs to the layout.
+            if (isHostedByHud(LeaderboardPanel))
+                return;
+
             // #417 layout: leaderboard sits to the right of SCORE DATA (lower than grade/lamp) and stops before the right song list.
             float left = DrawWidth * score_data_width + 28;
             float songListLeft = DrawWidth - 20 - list_width * (DrawWidth - 40);
-            leaderboardPanel.X = left;
-            leaderboardPanel.Width = Math.Max(0, songListLeft - 10 - left);
+            LeaderboardPanel.X = left;
+            LeaderboardPanel.Width = Math.Max(0, songListLeft - 10 - left);
 
             // #417 step 6: center-upper radar between the left grade area and the right song list.
             float radarLeft = DrawWidth * grade_lamp_width + 12;
-            notesRadarPanel.X = (radarLeft + songListLeft) * 0.5f;
+            NotesRadarPanel.X = (radarLeft + songListLeft) * 0.5f;
+        }
+
+        /// <summary>
+        /// The screen regions that become HUD components. Each is removed from the shell and hosted by its HUD component.
+        /// </summary>
+        internal IReadOnlyList<(Type ComponentType, Drawable Region, string Label)> HudRegions => new (Type, Drawable, string)[]
+        {
+            (typeof(BmsSongSelectTitleHudComponent), titleRegion, "TITLE"),
+            (typeof(BmsSongListHudComponent), listRegion, "SONG LIST"),
+            (typeof(BmsSongHeaderHudComponent), songHeaderPanel, "FILTER"),
+            (typeof(BmsGradeLampHudComponent), GradeLampPanel, "GRADE / LAMP"),
+            (typeof(BmsScoreDataHudComponent), ScoreDataPanel, "SCORE DATA"),
+            (typeof(BmsScoreLeaderboardHudComponent), LeaderboardPanel, "LEADERBOARD"),
+            (typeof(BmsNotesRadarHudComponent), NotesRadarPanel, "NOTES RADAR"),
+            (typeof(BmsBottomControlHudComponent), bottomControlBar, "BOTTOM BAR"),
+        };
+
+        internal BmsScoreDataPanel ScoreDataPanel { get; }
+
+        internal BmsGradeLampPanel GradeLampPanel { get; }
+
+        internal BmsScoreLeaderboardPanel LeaderboardPanel { get; }
+
+        internal BmsNotesRadarPanel NotesRadarPanel { get; }
+
+        private static bool isHostedByHud(Drawable drawable)
+        {
+            for (Drawable? d = drawable.Parent; d != null; d = d.Parent)
+            {
+                if (d is EzLayoutContainer)
+                    return true;
+            }
+
+            return false;
         }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
@@ -486,7 +523,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (song == null)
             {
-                scoreDataPanel.ShowNoChart();
+                ScoreDataPanel.ShowNoChart();
                 return;
             }
 
@@ -515,7 +552,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
 
-            scoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
+            ScoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
         }
 
         /// <summary>
@@ -530,7 +567,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (song == null)
             {
-                gradeLampPanel.SetSummary(BmsGradeLampSummary.NoChart(songsCount));
+                GradeLampPanel.SetSummary(BmsGradeLampSummary.NoChart(songsCount));
                 return;
             }
 
@@ -573,7 +610,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
             }
 
-            gradeLampPanel.SetSummary(new BmsGradeLampSummary(
+            GradeLampPanel.SetSummary(new BmsGradeLampSummary(
                 HasChart: true,
                 SongsCount: songsCount,
                 Grade: scoreSummary.DjLevel,
@@ -1039,12 +1076,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 leaderboardChartId = null;
                 cancelLeaderboardFetch();
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_SELECT_CHART);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_SELECT_CHART);
                 return;
             }
 
             // Local scores are re-read on every refresh. The online request is only repeated when the chart or a control changes.
-            if (!force && leaderboardChartId == song.BeatmapId && leaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Online)
+            if (!force && leaderboardChartId == song.BeatmapId && LeaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Online)
                 return;
 
             leaderboardChartId = song.BeatmapId;
@@ -1065,19 +1102,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (beatmap == null)
             {
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
                 return;
             }
 
-            IReadOnlyList<Mod>? selectedMods = leaderboardPanel.FilterBySelectedMods.Value ? mods?.Value ?? Array.Empty<Mod>() : null;
+            IReadOnlyList<Mod>? selectedMods = LeaderboardPanel.FilterBySelectedMods.Value ? mods?.Value ?? Array.Empty<Mod>() : null;
 
-            if (leaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Local)
+            if (LeaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Local)
             {
                 List<ScoreInfo> scores;
 
                 try
                 {
-                    scores = BmsScoreLeaderboardQuery.GetLocalScores(context.Realm, beatmap, leaderboardPanel.Sorting.Value, selectedMods);
+                    scores = BmsScoreLeaderboardQuery.GetLocalScores(context.Realm, beatmap, LeaderboardPanel.Sorting.Value, selectedMods);
                 }
                 catch (Exception ex)
                 {
@@ -1085,7 +1122,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     scores = new List<ScoreInfo>();
                 }
 
-                leaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+                LeaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
                 return;
             }
 
@@ -1096,29 +1133,29 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (api == null || rulesets == null)
             {
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
                 return;
             }
 
             if (!api.IsLoggedIn)
             {
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NOT_LOGGED_IN);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NOT_LOGGED_IN);
                 return;
             }
 
             if (!beatmap.Ruleset.IsLegacyRuleset())
             {
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_RULESET_UNAVAILABLE);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_RULESET_UNAVAILABLE);
                 return;
             }
 
             if (beatmap.OnlineID <= 0 || beatmap.Status <= BeatmapOnlineStatus.Pending)
             {
-                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
+                LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
                 return;
             }
 
-            leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_LOADING);
+            LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_LOADING);
 
             IEnumerable<IMod>? requestMods = null;
 
@@ -1135,7 +1172,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 leaderboardOnlineRequest = null;
                 var scores = response.Scores.Select(sc => sc.ToScoreInfo(rulesets, beatmap)).OrderByTotalScore().ToList();
-                leaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+                LeaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
             });
 
             request.Failure += ex => Schedule(() =>
@@ -1146,7 +1183,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 leaderboardOnlineRequest = null;
 
                 if (ex is not OperationCanceledException)
-                    leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_FETCH_FAILED);
+                    LeaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_FETCH_FAILED);
             });
 
             api.Queue(request);
@@ -1163,7 +1200,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 cancelNotesRadarLoad();
                 notesRadarChartPath = null;
-                notesRadarPanel.SetSummary(BmsNotesRadarSummary.NoChart());
+                NotesRadarPanel.SetSummary(BmsNotesRadarSummary.NoChart());
                 return;
             }
 
@@ -1173,7 +1210,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 cancelNotesRadarLoad();
                 notesRadarChartPath = null;
-                notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+                NotesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
                 return;
             }
 
@@ -1187,7 +1224,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             notesRadarLoadCts = cts;
             CancellationToken token = cts.Token;
 
-            notesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+            NotesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
 
             Task.Run(() =>
             {
@@ -1215,7 +1252,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     if (IsDisposed || generation != notesRadarLoadGeneration || !string.Equals(notesRadarChartPath, chartPath, StringComparison.Ordinal))
                         return;
 
-                    notesRadarPanel.SetSummary(summary);
+                    NotesRadarPanel.SetSummary(summary);
                 });
             }, token);
         }
@@ -1245,7 +1282,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (isDisposing)
             {
                 songHeaderPanel.CategorySelected -= selectFilterCategory;
-                gradeLampPanel.OtherDifficultyActivated -= playOtherDifficulty;
+                GradeLampPanel.OtherDifficultyActivated -= playOtherDifficulty;
                 navigator.Changed -= refresh;
                 cancelNotesRadarLoad();
                 cancelLeaderboardOnlineRequest();

@@ -16,6 +16,8 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.Skinning;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
@@ -40,7 +42,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// Qwilight-inspired BMS song select with independent difficulty tables. This is the BMS-owned entry for both the
     /// local library and the read-only Backbeat library, so it never depends on osu.Game's beatmap set carousel.
     /// </summary>
-    public partial class BmsBmsSongSelect : OsuScreen
+    public partial class BmsBmsSongSelect : OsuScreen, IEzCustomSongSelectHudScreen
     {
         private BMSBeatmapManager beatmapManager = null!;
         private BmsSongSelectNavigator navigator = null!;
@@ -49,6 +51,34 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsSongSelectBackgroundLayer chartBackground = null!;
         private BmsChartPreviewPlayer previewPlayer = null!;
         private TextBox searchTextBox = null!;
+        private Container searchRegion = null!;
+
+        /// <summary>Layout file of the dedicated BMS song select HUD, separate from the solo song select layout.</summary>
+        public const string HUD_LAYOUT_FILE = "SongSelect.BmsDedicated.json";
+
+        [Cached(typeof(BmsDedicatedSongSelectHudRegions))]
+        private BmsDedicatedSongSelectHudRegions cachedHudRegions { get; } = new BmsDedicatedSongSelectHudRegions();
+
+        [Resolved(canBeNull: true)]
+        private EzConfigLayoutStore? layoutStore { get; set; }
+
+        public string SongSelectHudLayoutFile => HUD_LAYOUT_FILE;
+
+        public EzLayoutContainer? SongSelectHudContainer { get; private set; }
+
+        public IReadOnlyList<Type> SongSelectHudComponentTypes { get; } = new[]
+        {
+            typeof(BmsScoreDataHudComponent),
+            typeof(BmsGradeLampHudComponent),
+            typeof(BmsScoreLeaderboardHudComponent),
+            typeof(BmsNotesRadarHudComponent),
+            typeof(BmsSongListHudComponent),
+            typeof(BmsSongHeaderHudComponent),
+            typeof(BmsBottomControlHudComponent),
+            typeof(BmsSearchHudComponent),
+            typeof(BmsSongSelectTitleHudComponent),
+        };
+
         private RulesetInfo bmsRulesetInfo = null!;
         private BmsDifficultyTableStore tableStore = null!;
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
@@ -145,7 +175,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     {
                         RelativeSizeAxes = Axes.Both,
                     },
-                    new Container
+                    searchRegion = new Container
                     {
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
@@ -171,10 +201,118 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
+            createHudContainer();
+
             shell.RequestPlay += tryStartSelectedChart;
             shell.RequestOpenDownload += openSelectedChartDownload;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
+        }
+
+        /// <summary>
+        /// Builds this screen's own song select HUD layer. Every region of the dedicated screen is hosted by a HUD
+        /// component in that layer, so the skin editor can move and resize it. The layout is stored in
+        /// <see cref="HUD_LAYOUT_FILE"/>, separate from the solo song select layout.
+        /// </summary>
+        private void createHudContainer()
+        {
+            if (layoutStore == null || InternalChild is not Container root)
+                return;
+
+            foreach (var (componentType, region, label) in shell.HudRegions)
+                cachedHudRegions.Set(componentType, region, label);
+
+            cachedHudRegions.Set(typeof(BmsSearchHudComponent), searchRegion, "SEARCH");
+
+            SongSelectHudContainer = new EzLayoutContainer(layoutStore, HUD_LAYOUT_FILE, null, GlobalSkinnableContainers.SongSelect)
+            {
+                RelativeSizeAxes = Axes.Both,
+            };
+            cachedHudRegions.Container = SongSelectHudContainer;
+            SongSelectHudContainer.OnComponentsLoaded += _ => applyHudComponents();
+            root.Add(SongSelectHudContainer);
+        }
+
+        private bool applyingHudComponents;
+
+        private void applyHudComponents()
+        {
+            if (SongSelectHudContainer == null || applyingHudComponents || !SongSelectHudContainer.ComponentsLoaded)
+                return;
+
+            applyingHudComponents = true;
+
+            try
+            {
+                var components = SongSelectHudContainer.Components.OfType<Drawable>().ToList();
+
+                if (components.Count == 0)
+                {
+                    addDefaultHudComponents();
+                    components = SongSelectHudContainer.Components.OfType<Drawable>().ToList();
+                }
+
+                foreach (var (componentType, region, _) in allRegions())
+                {
+                    Drawable? component = components.FirstOrDefault(c => c.GetType() == componentType);
+
+                    if (component == null)
+                        continue;
+
+                    detachRegion(region);
+                }
+            }
+            finally
+            {
+                applyingHudComponents = false;
+            }
+        }
+
+        private IEnumerable<(Type ComponentType, Drawable Region, string Label)> allRegions()
+            => shell.HudRegions.Append((typeof(BmsSearchHudComponent), (Drawable)searchRegion, "SEARCH"));
+
+        private void detachRegion(Drawable region)
+        {
+            // Only detach a region that still sits in the screen. Once a HUD component hosts it, leave it there.
+            for (Drawable? d = region.Parent; d != null; d = d.Parent)
+            {
+                if (ReferenceEquals(d, SongSelectHudContainer))
+                    return;
+            }
+
+            if (region.Parent is Container<Drawable> parent)
+                parent.Remove(region, false);
+        }
+
+        private static void copyLayout(Drawable from, Drawable to)
+        {
+            to.Anchor = from.Anchor;
+            to.Origin = from.Origin;
+            to.Position = from.Position;
+            to.RelativeSizeAxes = from.RelativeSizeAxes;
+            to.Size = from.Size;
+            to.Scale = from.Scale;
+            to.Rotation = from.Rotation;
+            to.Margin = from.Margin;
+            to.RelativePositionAxes = from.RelativePositionAxes;
+
+            if (from is ISerialisableDrawable source && to is ISerialisableDrawable target)
+                target.UsesFixedAnchor = source.UsesFixedAnchor;
+        }
+
+        private void addDefaultHudComponents()
+        {
+            if (SongSelectHudContainer == null)
+                return;
+
+            foreach (var (componentType, region, _) in allRegions())
+            {
+                var component = (ISerialisableDrawable)Activator.CreateInstance(componentType)!;
+                copyLayout(region, (Drawable)component);
+
+                detachRegion(region);
+                SongSelectHudContainer.Add(component);
+            }
         }
 
         protected override void LoadComplete()
