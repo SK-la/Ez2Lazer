@@ -67,6 +67,10 @@ namespace osu.Game.EzOsuGame.Edit
             if (screenType != null && typeof(SoloSongSelect).IsAssignableFrom(screenType))
                 return EzEditorSceneType.SongSelectHud;
 
+            // A custom song select screen that owns its own song select HUD is edited as the song select scene.
+            if (screenType != null && typeof(IEzCustomSongSelectHudScreen).IsAssignableFrom(screenType))
+                return EzEditorSceneType.SongSelectHud;
+
             if (IsResultsScreen(screenType))
                 return EzEditorSceneType.ResultsHud;
 

@@ -2,7 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
+using osu.Game.EzOsuGame.Layout;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -121,7 +124,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             int placeableCount = 0;
 
-            foreach (var type in SerialisedDrawableInfo.GetAllAvailableDrawables(target))
+            foreach (var type in availableTypes(target))
             {
                 if (EzHudComponentFamilyResolver.Resolve(type) != family)
                     continue;
@@ -138,6 +141,29 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             hasPlaceable = placeableCount > 0;
             syncSectionVisible(hasPlaceable);
+        }
+
+        /// <summary>
+        /// Global components, plus the components a custom song select screen offers for its own song select HUD.
+        /// </summary>
+        private IEnumerable<Type> availableTypes(RulesetInfo? target)
+        {
+            var types = SerialisedDrawableInfo.GetAllAvailableDrawables(target).ToList();
+
+            if (!rulesetScoped
+                && sceneBar.CurrentScene.Value == EzEditorSceneType.SongSelectHud
+                && hudLayer?.ActiveTarget is EzLayoutContainer active
+                && hudLayer.CustomSongSelectComponentTypes is { Count: > 0 } customTypes
+                && ReferenceEquals(active, hudLayer.CustomSongSelectContainer))
+            {
+                foreach (var type in customTypes)
+                {
+                    if (!types.Contains(type))
+                        types.Add(type);
+                }
+            }
+
+            return types.OrderBy(t => t.Name);
         }
 
         private void syncSectionVisible(bool hasPlaceable)

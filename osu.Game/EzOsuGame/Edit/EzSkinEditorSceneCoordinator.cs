@@ -40,6 +40,7 @@ namespace osu.Game.EzOsuGame.Edit
         private EzEditorSceneType desiredScene;
         private Player? boundPlayer;
         private SongSelect? boundSongSelect;
+        private OsuScreen? boundCustomSongSelect;
         private EzSkinEditorPreviewManiaScreen? boundFullMapPreview;
         private EzSkinEditorBeatmapComposePreviewScreen? boundBeatmapCompose;
         private readonly EzResultsEditorPreviewBinding resultsPreview = new EzResultsEditorPreviewBinding();
@@ -158,6 +159,8 @@ namespace osu.Game.EzOsuGame.Edit
 
                 if (current is SongSelect songSelect && songSelect.IsLoaded && !ReferenceEquals(boundSongSelect, songSelect))
                     bindSongSelect(songSelect);
+                else if (current is IEzCustomSongSelectHudScreen && current is OsuScreen { IsLoaded: true } customSongSelect && !ReferenceEquals(boundCustomSongSelect, customSongSelect))
+                    bindCustomSongSelect(customSongSelect);
 
                 return;
             }
@@ -360,6 +363,20 @@ namespace osu.Game.EzOsuGame.Edit
             tryCompleteSceneLoading(maniaScreen);
         }
 
+        private void bindCustomSongSelect(OsuScreen customSongSelect)
+        {
+            boundCustomSongSelect = customSongSelect;
+            boundSongSelect = null;
+            boundFullMapPreview = null;
+            boundBeatmapCompose = null;
+            boundResults = null;
+            boundMusicPlayer = null;
+
+            workspace.BindHudToTarget(customSongSelect, layoutLayer);
+            updateScreenSizing();
+            tryCompleteSceneLoading(customSongSelect);
+        }
+
         private void bindSongSelect(SongSelect songSelect)
         {
             boundSongSelect = songSelect;
@@ -497,7 +514,7 @@ namespace osu.Game.EzOsuGame.Edit
             return scene switch
             {
                 EzEditorSceneType.GameplayHud => screen is Player player && player.IsCurrentScreen() && player.IsReadyForSkinEditorScenePresent(),
-                EzEditorSceneType.SongSelectHud => screen is SongSelect { IsLoaded: true, CarouselItemsPresented: true },
+                EzEditorSceneType.SongSelectHud => screen is SongSelect { IsLoaded: true, CarouselItemsPresented: true } || screen is IEzCustomSongSelectHudScreen && screen.IsLoaded,
                 _ => screen.IsLoaded,
             };
         }
@@ -506,7 +523,7 @@ namespace osu.Game.EzOsuGame.Edit
             desiredScene switch
             {
                 EzEditorSceneType.GameplayHud => boundPlayer != null,
-                EzEditorSceneType.SongSelectHud => boundSongSelect != null,
+                EzEditorSceneType.SongSelectHud => boundSongSelect != null || boundCustomSongSelect != null,
                 EzEditorSceneType.BeatmapPreview => boundFullMapPreview != null,
                 EzEditorSceneType.ResultsHud => boundResults != null,
                 EzEditorSceneType.MusicPlayerHud => boundMusicPlayer != null,
