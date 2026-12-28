@@ -12,6 +12,7 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Overlays;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
@@ -23,7 +24,9 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Screens.Footer;
+using osu.Game.Screens;
 using osu.Game.Screens.Select;
+using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS.UI.SongSelect
 {
@@ -95,7 +98,10 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
 
-        private bool redirectedToDedicated;
+        [Resolved(canBeNull: true)]
+        private SkinManager? skinManager { get; set; }
+
+        private bool redirectedToDefaultScreen;
 
         internal bool AllowDefaultRedirect { get; }
 
@@ -219,13 +225,16 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             base.OnEntering(e);
             suspendGlobalMusicController();
 
-            if (AllowDefaultRedirect && bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) == BmsDefaultSongSelect.Dedicated)
+            var defaultMode = bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) ?? BmsDefaultSongSelect.Solo;
+            var redirectScreen = TryResolveDefaultRedirectScreen(AllowDefaultRedirect, defaultMode, skinManager?.CurrentSkin.Value, bmsRulesetInfo);
+
+            if (redirectScreen != null)
             {
-                redirectedToDedicated = true;
+                redirectedToDefaultScreen = true;
                 Schedule(() =>
                 {
                     if (this.IsCurrentScreen())
-                        this.Push(new BmsDedicatedSongSelect());
+                        this.Push(redirectScreen);
                 });
                 return;
             }
@@ -240,11 +249,24 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             }
         }
 
+        internal static OsuScreen? TryResolveDefaultRedirectScreen(bool allowDefaultRedirect, BmsDefaultSongSelect defaultMode, Skin? currentSkin, RulesetInfo? ruleset)
+        {
+            if (!allowDefaultRedirect)
+                return null;
+
+            return defaultMode switch
+            {
+                BmsDefaultSongSelect.Dedicated => new BmsDedicatedSongSelect(),
+                BmsDefaultSongSelect.ScriptSkin => IScriptedSongSelectSkin.TryCreateScreen(currentSkin, ruleset),
+                _ => null,
+            };
+        }
+
         public override void OnResuming(ScreenTransitionEvent e)
         {
-            if (redirectedToDedicated)
+            if (redirectedToDefaultScreen)
             {
-                redirectedToDedicated = false;
+                redirectedToDefaultScreen = false;
                 if (this.GetParentScreen() is SoloSongSelect parent && parent.GetType() == typeof(SoloSongSelect))
                     parent.ValidForResume = false;
                 Schedule(() =>

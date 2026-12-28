@@ -16,7 +16,7 @@ namespace osu.Game.Rulesets.BMS.UI
         public BmsDefaultSongSelectDialog(Bindable<BmsDefaultSongSelect> target)
         {
             HeaderText = "选择 BMS 默认选歌界面";
-            BodyText = "决定从顶部切到 BMS 模式并进入单人游玩时的默认选歌界面。脚本皮肤选歌复用标准 Solo 选歌的 HUD 自定义层，不单独新建界面。";
+            BodyText = "决定从顶部切到 BMS 模式并进入单人游玩时的默认选歌界面。Solo、脚本皮肤与 BMS 专用选歌各自持有独立的选歌 HUD 图层；若当前皮肤未提供脚本选歌界面，选择脚本皮肤选歌时将回退到标准 Solo 选歌。";
             Icon = FontAwesome.Solid.SlidersH;
 
             Buttons = new PopupDialogButton[]
@@ -45,7 +45,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         public static string GetDisplayName(BmsDefaultSongSelect mode) => mode switch
         {
-            BmsDefaultSongSelect.ScriptSkin => "脚本皮肤选歌（Solo HUD）",
+            BmsDefaultSongSelect.ScriptSkin => "脚本皮肤选歌",
             BmsDefaultSongSelect.Dedicated => "BMS 专用选歌",
             _ => "Solo 选歌（标准）",
         };

@@ -7,15 +7,17 @@ namespace osu.Game.Rulesets.BMS.Configuration
 {
     /// <summary>
     /// Default song-select interface entered when choosing Solo play in BMS mode.
-    /// <see cref="ScriptSkin"/> uses <see cref="Solo"/> with scripted-skin SongSelect HUD customization
-    /// rather than a separate screen.
+    /// Each of the three interfaces owns its own song-select HUD layout layer:
+    /// <see cref="Solo"/> uses <c>SongSelect.json</c>,
+    /// <see cref="ScriptSkin"/> uses <c>SongSelect.ScriptSkin.json</c> when the active scripted skin provides a whole song-select screen (falling back to <see cref="Solo"/> otherwise),
+    /// and <see cref="Dedicated"/> uses <c>SongSelect.BmsDedicated.json</c>.
     /// </summary>
     public enum BmsDefaultSongSelect
     {
         [Description("Solo 选歌（标准）")]
         Solo,
 
-        [Description("脚本皮肤选歌（Solo HUD）")]
+        [Description("脚本皮肤选歌")]
         ScriptSkin,
 
         [Description("BMS 专用选歌")]
