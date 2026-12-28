@@ -1,25 +1,32 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
+using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Skinning;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
+using osu.Game.Skinning;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     /// <summary>
     /// #417 step 2: the left grade/lamp display of the dedicated BMS song select, sitting above the SCORE DATA panel.
-    /// Drawn without a panel background so the song artwork shows through, matching the #417 reference:
-    /// a circular DECISION / DJ LEVEL medal with a trophy and the DJ LEVEL, the clear lamp name in a pill under it,
-    /// the Songs count above the row, and up to three glass trophies for the other difficulties of the selected song.
+    /// The default appearance is a plain rounded rectangle holding the Songs count, the DJ LEVEL, the clear lamp
+    /// and up to three other difficulties of the selected song. Artwork is left to the skin: texture names can be
+    /// chosen in the skin editor, or textures can be supplied from code, and a supplied texture replaces the
+    /// default rounded rectangle behind the same data.
     /// </summary>
     public partial class BmsGradeLampPanel : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
@@ -29,265 +36,272 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool CanBePlaced(IEnumerable<ISerialisableDrawable> otherComponents) => otherComponents.All(component => component.GetType() != GetType());
 
-        private const float medal_size = 148;
-        private const float medal_left = 8;
-        private const float medal_top = 18;
+        /// <summary>Skin texture drawn behind the whole panel instead of the default rounded rectangle. Empty keeps the default.</summary>
+        [SettingSource("Background texture", "Skin texture drawn behind the panel instead of the default rounded rectangle.", SettingControlType = typeof(SkinnableSprite.SpriteSelectorControl))]
+        public Bindable<string> BackgroundTextureName { get; } = new Bindable<string>(string.Empty);
 
-        private static readonly Colour4 medal_rim_colour = new Colour4(0.86f, 0.88f, 0.90f, 1);
-        private static readonly Colour4 medal_ring_colour = new Colour4(0.02f, 0.02f, 0.03f, 0.96f);
-        private static readonly Colour4 medal_inner_colour = new Colour4(0.08f, 0.08f, 0.09f, 0.55f);
-        private static readonly Colour4 cup_fill_colour = new Colour4(0.55f, 0.84f, 0.96f, 1);
-        private static readonly Colour4 cup_edge_colour = new Colour4(0.18f, 0.52f, 0.82f, 1);
-        private static readonly Colour4 cup_empty_fill = new Colour4(0.62f, 0.70f, 0.74f, 0.85f);
-        private static readonly Colour4 cup_empty_edge = new Colour4(0.38f, 0.46f, 0.50f, 1);
-        private static readonly Colour4 grade_colour = new Colour4(0.10f, 0.28f, 0.48f, 1);
-        private static readonly Colour4 arc_text_colour = new Colour4(0.82f, 0.84f, 0.86f, 1);
+        /// <summary>Skin texture drawn behind the DJ LEVEL and clear lamp instead of the default rounded rectangle. Empty keeps the default.</summary>
+        [SettingSource("DJ LEVEL texture", "Skin texture drawn behind the DJ LEVEL and clear lamp instead of the default rounded rectangle.", SettingControlType = typeof(SkinnableSprite.SpriteSelectorControl))]
+        public Bindable<string> GradeTextureName { get; } = new Bindable<string>(string.Empty);
+
+        /// <summary>Skin texture drawn behind each other difficulty instead of the default rounded rectangle. Empty keeps the default.</summary>
+        [SettingSource("Other difficulty texture", "Skin texture drawn behind each other difficulty instead of the default rounded rectangle.", SettingControlType = typeof(SkinnableSprite.SpriteSelectorControl))]
+        public Bindable<string> OtherDifficultyTextureName { get; } = new Bindable<string>(string.Empty);
+
+        private static readonly Colour4 panel_colour = new Colour4(0.04f, 0.07f, 0.10f, 0.72f);
+        private static readonly Colour4 panel_border_colour = new Colour4(0.62f, 0.80f, 0.88f, 0.55f);
+        private static readonly Colour4 block_colour = new Colour4(1f, 1f, 1f, 0.08f);
+        private static readonly Colour4 block_border_colour = new Colour4(1f, 1f, 1f, 0.22f);
+        private static readonly Colour4 label_colour = new Colour4(0.78f, 0.88f, 0.92f, 1f);
         private static readonly Colour4 muted_colour = new Colour4(0.72f, 0.76f, 0.78f, 1);
-        private static readonly Colour4 glass_colour = new Colour4(0.92f, 0.95f, 0.96f, 1f);
-        private static readonly Colour4 glass_edge_colour = new Colour4(0.96f, 0.98f, 1f, 1f);
-        private static readonly Colour4 plate_colour = new Colour4(0.08f, 0.10f, 0.12f, 0.55f);
 
+        private readonly Box defaultBackground;
+        private readonly Sprite backgroundSprite;
+        private readonly TextureBox gradeBox;
+        private readonly TextureBox[] slots = new TextureBox[BmsGradeLampSummary.MAX_OTHER_DIFFICULTIES];
         private readonly OsuSpriteText songsCountText;
         private readonly OsuSpriteText gradeText;
-        private readonly Container cup;
-        private readonly Drawable cupBowl;
-        private readonly Drawable cupBowlEdge;
-        private readonly Box cupStem;
-        private readonly Box cupFoot;
-        private readonly Drawable cupHandleLeft;
-        private readonly Drawable cupHandleRight;
         private readonly OsuSpriteText lampText;
-        private readonly Container lampBadge;
-        private readonly Box lampBadgeFill;
         private readonly OsuSpriteText statusText;
-        private readonly Container medalGroup;
-        private readonly LampSlot[] slots = new LampSlot[BmsGradeLampSummary.MAX_OTHER_DIFFICULTIES];
+        private readonly Container dataGroup;
+        private readonly Container slotFlow;
+
+        private Texture? backgroundOverride;
+        private Texture? gradeOverride;
+        private Texture? otherDifficultyOverride;
+        private bool hasBackgroundOverride;
+        private bool hasGradeOverride;
+        private bool hasOtherDifficultyOverride;
+
+        [Resolved(canBeNull: true)]
+        private ISkinSource? skinSource { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private TextureStore? textures { get; set; }
 
         public BmsGradeLampPanel()
         {
             Size = new Vector2(620, 188);
+            Masking = true;
+            CornerRadius = 16;
+            BorderThickness = 2;
+            BorderColour = panel_border_colour;
 
-            var slotFlow = new FillFlowContainer
-            {
-                Position = new Vector2(medal_left + medal_size + 18, 28),
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(18, 0),
-            };
+            var slotColumns = new Dimension[slots.Length];
+            var slotCells = new Drawable[slots.Length];
 
             for (int i = 0; i < slots.Length; i++)
-                slotFlow.Add(slots[i] = new LampSlot());
+            {
+                slotColumns[i] = new Dimension();
+                slotCells[i] = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 5 },
+                    Child = slots[i] = new TextureBox(10)
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                };
+            }
+
+            slotFlow = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Child = new GridContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    ColumnDimensions = slotColumns,
+                    Content = new[] { slotCells },
+                },
+            };
 
             InternalChildren = new Drawable[]
             {
-                new FillFlowContainer
-                {
-                    Position = new Vector2(medal_left + medal_size - 8, 0),
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(10, 0),
-                    Children = new Drawable[]
-                    {
-                        new OsuSpriteText
-                        {
-                            Anchor = Anchor.BottomLeft,
-                            Origin = Anchor.BottomLeft,
-                            Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold, italics: true),
-                            Colour = Colour4.White,
-                            Text = "Songs",
-                            Shadow = true,
-                        },
-                        songsCountText = new OsuSpriteText
-                        {
-                            Anchor = Anchor.BottomLeft,
-                            Origin = Anchor.BottomLeft,
-                            Font = OsuFont.GetFont(size: 28, weight: FontWeight.Bold),
-                            Colour = Colour4.White,
-                            Spacing = new Vector2(6, 0),
-                            Shadow = true,
-                        },
-                    },
-                },
-                medalGroup = new Container
+                defaultBackground = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Children = new Drawable[]
+                    Colour = panel_colour,
+                },
+                backgroundSprite = new Sprite
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    FillMode = FillMode.Fill,
+                    Alpha = 0,
+                },
+                new GridContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 14, Vertical = 12 },
+                    RowDimensions = new[]
                     {
-                        new Container
+                        new Dimension(GridSizeMode.Absolute, 34),
+                        new Dimension(),
+                    },
+                    Content = new[]
+                    {
+                        new Drawable[]
                         {
-                            Position = new Vector2(medal_left, medal_top),
-                            Size = new Vector2(medal_size),
-                            Children = new Drawable[]
+                            new FillFlowContainer
                             {
-                                new Circle
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(10, 0),
+                                Children = new Drawable[]
                                 {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Colour = medal_rim_colour,
-                                },
-                                new Circle
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Size = new Vector2(0.955f),
-                                    Colour = medal_ring_colour,
-                                },
-                                new Circle
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Size = new Vector2(0.70f),
-                                    Colour = medal_inner_colour,
-                                },
-                                new Circle
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Size = new Vector2(0.685f),
-                                    Colour = new Colour4(0.55f, 0.58f, 0.60f, 0.55f),
-                                },
-                                new Circle
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Size = new Vector2(0.66f),
-                                    Colour = new Colour4(0.05f, 0.06f, 0.07f, 0.92f),
-                                },
-                                cup = new Container
-                                {
-                                    Anchor = Anchor.Centre,
-                                    Origin = Anchor.Centre,
-                                    Position = new Vector2(0, 2),
-                                    Size = new Vector2(78, 92),
-                                    Children = new Drawable[]
+                                    new OsuSpriteText
                                     {
-                                        cupHandleLeft = new Circle
-                                        {
-                                            Position = new Vector2(6, 18),
-                                            Size = new Vector2(14, 24),
-                                            Colour = cup_edge_colour,
-                                            Alpha = 0,
-                                        },
-                                        cupHandleRight = new Circle
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.TopRight,
-                                            Position = new Vector2(-6, 18),
-                                            Size = new Vector2(14, 24),
-                                            Colour = cup_edge_colour,
-                                            Alpha = 0,
-                                        },
-                                        cupBowlEdge = new Container
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.TopCentre,
-                                            Position = new Vector2(0, 6),
-                                            Size = new Vector2(50, 58),
-                                            Children = new Drawable[]
-                                            {
-                                                new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, RelativeSizeAxes = Axes.X, Height = 36, Colour = Colour4.White },
-                                                new Circle { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, RelativeSizeAxes = Axes.X, Size = new Vector2(1, 40), Colour = Colour4.White },
-                                            },
-                                        },
-                                        cupBowl = new Container
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.TopCentre,
-                                            Position = new Vector2(0, 10),
-                                            Size = new Vector2(42, 50),
-                                            Children = new Drawable[]
-                                            {
-                                                new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, RelativeSizeAxes = Axes.X, Height = 36, Colour = Colour4.White },
-                                                new Circle { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, RelativeSizeAxes = Axes.X, Size = new Vector2(1, 40), Colour = Colour4.White },
-                                            },
-                                        },
-                                        cupStem = new Box
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.TopCentre,
-                                            Position = new Vector2(0, 56),
-                                            Size = new Vector2(8, 14),
-                                            Colour = cup_edge_colour,
-                                        },
-                                        cupFoot = new Box
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.TopCentre,
-                                            Position = new Vector2(0, 68),
-                                            Size = new Vector2(36, 7),
-                                            Colour = cup_edge_colour,
-                                        },
-                                        gradeText = new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.Centre,
-                                            Position = new Vector2(0, 32),
-                                            Font = OsuFont.GetFont(size: 32, weight: FontWeight.Bold),
-                                            Colour = grade_colour,
-                                        },
-                                        new Circle
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.Centre,
-                                            Position = new Vector2(-2, 10),
-                                            Size = new Vector2(22),
-                                            Colour = new Colour4(0.20f, 0.62f, 0.92f, 1),
-                                        },
-                                        new SpriteIcon
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.Centre,
-                                            Position = new Vector2(-2, 10),
-                                            Size = new Vector2(12),
-                                            Icon = FontAwesome.Solid.Snowflake,
-                                            Colour = Colour4.White,
-                                        },
+                                        Anchor = Anchor.BottomLeft,
+                                        Origin = Anchor.BottomLeft,
+                                        Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold, italics: true),
+                                        Colour = Colour4.White,
+                                        Text = "Songs",
+                                    },
+                                    songsCountText = new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.BottomLeft,
+                                        Origin = Anchor.BottomLeft,
+                                        Font = OsuFont.GetFont(size: 28, weight: FontWeight.Bold),
+                                        Colour = Colour4.White,
+                                        Spacing = new Vector2(6, 0),
                                     },
                                 },
                             },
                         },
-                        lampBadge = new Container
+                        new Drawable[]
                         {
-                            Position = new Vector2(medal_left + medal_size / 2, medal_top + medal_size - 10),
-                            Origin = Anchor.TopCentre,
-                            AutoSizeAxes = Axes.Both,
-                            Masking = true,
-                            CornerRadius = 9,
-                            BorderThickness = 2,
-                            BorderColour = new Colour4(0.35f, 0.78f, 1f, 1),
-                            Children = new Drawable[]
+                            new Container
                             {
-                                lampBadgeFill = new Box
+                                RelativeSizeAxes = Axes.Both,
+                                Children = new Drawable[]
                                 {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Colour = new Colour4(0.02f, 0.05f, 0.10f, 0.94f),
-                                },
-                                lampText = new OsuSpriteText
-                                {
-                                    Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
-                                    Margin = new MarginPadding { Horizontal = 14, Vertical = 3 },
+                                    dataGroup = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Children = new Drawable[]
+                                        {
+                                            gradeBox = new TextureBox(12)
+                                            {
+                                                RelativeSizeAxes = Axes.Y,
+                                                Width = 150,
+                                                Children = new Drawable[]
+                                                {
+                                                    new OsuSpriteText
+                                                    {
+                                                        Anchor = Anchor.TopCentre,
+                                                        Origin = Anchor.TopCentre,
+                                                        Y = 8,
+                                                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                                                        Colour = label_colour,
+                                                        Text = "DJ LEVEL",
+                                                    },
+                                                    gradeText = new OsuSpriteText
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre,
+                                                        Y = -2,
+                                                        Font = OsuFont.GetFont(size: 40, weight: FontWeight.Bold),
+                                                        Colour = Colour4.White,
+                                                    },
+                                                    lampText = new OsuSpriteText
+                                                    {
+                                                        Anchor = Anchor.BottomCentre,
+                                                        Origin = Anchor.BottomCentre,
+                                                        Y = -8,
+                                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                                    },
+                                                },
+                                            },
+                                            new Container
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Padding = new MarginPadding { Left = 162 },
+                                                Child = slotFlow,
+                                            },
+                                        },
+                                    },
+                                    statusText = new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                        Colour = muted_colour,
+                                        Text = "SELECT A CHART",
+                                        Alpha = 0,
+                                    },
                                 },
                             },
                         },
-                        slotFlow,
                     },
                 },
-                statusText = new OsuSpriteText
-                {
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.CentreLeft,
-                    Margin = new MarginPadding { Left = 36 },
-                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
-                    Colour = muted_colour,
-                    Alpha = 0,
-                },
             };
+        }
 
-            addArcLabel(medalGroup, "DECISION", medal_left + medal_size / 2, medal_top + medal_size / 2, medal_size * 0.40f, -34, 34, false);
-            addArcLabel(medalGroup, "DJ LEVEL", medal_left + medal_size / 2, medal_top + medal_size / 2, medal_size * 0.40f, 146, 214, true);
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            if (skinSource != null)
+                skinSource.SourceChanged += refreshTextures;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            BackgroundTextureName.BindValueChanged(_ => refreshTextures());
+            GradeTextureName.BindValueChanged(_ => refreshTextures());
+            OtherDifficultyTextureName.BindValueChanged(_ => refreshTextures());
+            refreshTextures();
+        }
+
+        /// <summary>Supplies the panel background texture from code. Null restores the skin setting or the default rounded rectangle.</summary>
+        public void SetBackgroundTexture(Texture? texture)
+        {
+            backgroundOverride = texture;
+            hasBackgroundOverride = texture != null;
+            refreshTextures();
+        }
+
+        /// <summary>Supplies the DJ LEVEL background texture from code. Null restores the skin setting or the default rounded rectangle.</summary>
+        public void SetGradeTexture(Texture? texture)
+        {
+            gradeOverride = texture;
+            hasGradeOverride = texture != null;
+            refreshTextures();
+        }
+
+        /// <summary>Supplies the background texture of each other difficulty from code. Null restores the skin setting or the default rounded rectangle.</summary>
+        public void SetOtherDifficultyTexture(Texture? texture)
+        {
+            otherDifficultyOverride = texture;
+            hasOtherDifficultyOverride = texture != null;
+            refreshTextures();
+        }
+
+        private Texture? lookup(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+
+            return skinSource?.GetTexture(name) ?? textures?.Get(name);
+        }
+
+        private void refreshTextures()
+        {
+            Texture? background = hasBackgroundOverride ? backgroundOverride : lookup(BackgroundTextureName.Value);
+            backgroundSprite.Texture = background;
+            backgroundSprite.Alpha = background != null ? 1 : 0;
+            defaultBackground.Alpha = background != null ? 0 : 1;
+            BorderThickness = background != null ? 0 : 2;
+
+            Texture? grade = hasGradeOverride ? gradeOverride : lookup(GradeTextureName.Value);
+            gradeBox.SetTexture(grade);
+
+            Texture? other = hasOtherDifficultyOverride ? otherDifficultyOverride : lookup(OtherDifficultyTextureName.Value);
+
+            foreach (TextureBox slot in slots)
+                slot.SetTexture(other);
         }
 
         internal void SetSummary(BmsGradeLampSummary summary)
@@ -296,33 +310,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (!summary.HasChart)
             {
-                medalGroup.Alpha = 0;
+                dataGroup.Alpha = 0;
                 statusText.Alpha = 1;
-                statusText.Text = "SELECT A CHART";
                 return;
             }
 
-            medalGroup.Alpha = 1;
+            dataGroup.Alpha = 1;
             statusText.Alpha = 0;
 
             bool hasGrade = summary.Grade != null;
             gradeText.Text = hasGrade ? summary.Grade!.Value.GetDisplayName() : "-";
-            gradeText.Font = OsuFont.GetFont(size: summary.Grade is BmsScoreRank.AA or BmsScoreRank.AAA ? 24 : 32, weight: FontWeight.Bold);
-
-            Colour4 fill = hasGrade ? cup_fill_colour : cup_empty_fill;
-            Colour4 edge = hasGrade ? cup_edge_colour : cup_empty_edge;
-            cupBowl.Colour = cup_fill_colour;
-            cupBowlEdge.Colour = cup_edge_colour;
-            cupStem.Colour = cup_edge_colour;
-            cupFoot.Colour = cup_edge_colour;
-            cupHandleLeft.Colour = cup_edge_colour;
-            cupHandleRight.Colour = cup_edge_colour;
+            gradeText.Font = OsuFont.GetFont(size: summary.Grade is BmsScoreRank.AA or BmsScoreRank.AAA ? 30 : 40, weight: FontWeight.Bold);
 
             lampText.Text = BmsGradeLampSummary.GetLampDisplayName(summary.Lamp);
-            Colour4 lampColour = summary.Lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(summary.Lamp);
-            lampText.Colour = lampColour;
-            lampBadge.BorderColour = lampColour;
-            lampBadge.Alpha = 1;
+            lampText.Colour = summary.Lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(summary.Lamp);
 
             IReadOnlyList<BmsGradeLampSlot> others = summary.OtherDifficulties;
 
@@ -335,188 +336,89 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
-        /// <summary>
-        /// Places characters along a circular arc. Angles are degrees clockwise from the top.
-        /// </summary>
-        private static void addArcLabel(Container parent, string text, float cx, float cy, float radius, float startDeg, float endDeg, bool bottom)
+        protected override void Dispose(bool isDisposing)
         {
-            if (text.Length == 0)
-                return;
+            if (skinSource != null)
+                skinSource.SourceChanged -= refreshTextures;
 
-            for (int i = 0; i < text.Length; i++)
-            {
-                float t = text.Length == 1 ? 0.5f : i / (float)(text.Length - 1);
-                float deg = bottom
-                    ? endDeg + (startDeg - endDeg) * t
-                    : startDeg + (endDeg - startDeg) * t;
-                float rad = deg * MathF.PI / 180f;
-                float x = cx + radius * MathF.Sin(rad);
-                float y = cy - radius * MathF.Cos(rad);
-                float rotation = bottom ? deg - 180f : deg;
-
-                parent.Add(new OsuSpriteText
-                {
-                    Origin = Anchor.Centre,
-                    Position = new Vector2(x, y),
-                    Rotation = rotation,
-                    Text = text[i].ToString(),
-                    Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
-                    Colour = arc_text_colour,
-                });
-            }
+            base.Dispose(isDisposing);
         }
 
-        /// <summary>Glass trophy for another difficulty, with its difficulty name or play level on a plate underneath.</summary>
-        private partial class LampSlot : CompositeDrawable
+        /// <summary>Rounded rectangle that shows a supplied texture instead of its default fill.</summary>
+        private partial class TextureBox : Container
         {
-            private readonly Drawable[] glassParts;
-            private readonly OsuSpriteText labelText;
-            private readonly Circle slice;
+            private readonly Box fill;
+            private readonly Sprite sprite;
+            private readonly Container content;
 
-            public LampSlot()
+            protected override Container<Drawable> Content => content;
+            private readonly OsuSpriteText? labelText;
+            private readonly OsuSpriteText? lampText;
+
+            public TextureBox(float cornerRadius)
             {
-                Size = new Vector2(92, 132);
+                Masking = true;
+                CornerRadius = cornerRadius;
+                BorderThickness = 1.5f;
+                BorderColour = block_border_colour;
 
-                var bowlEdge = new BufferedContainer
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(0, 2),
-                    Size = new Vector2(56, 66),
-                    Children = new Drawable[]
+                var children = new List<Drawable>();
+                children.Add(fill = new Box
                     {
-                        new Box
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Size = new Vector2(56, 34),
-                            Colour = glass_edge_colour,
-                        },
-                        new Circle
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Position = new Vector2(0, 16),
-                            Size = new Vector2(56, 50),
-                            Colour = glass_edge_colour,
-                        },
-                    },
-                };
-                var bowl = new BufferedContainer
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = block_colour,
+                    });
+                children.Add(sprite = new Sprite
                 {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(0, 5),
-                    Size = new Vector2(48, 58),
-                    Children = new Drawable[]
-                    {
-                        new Box
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Size = new Vector2(48, 28),
-                            Colour = glass_colour,
-                        },
-                        new Circle
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Position = new Vector2(0, 12),
-                            Size = new Vector2(48, 44),
-                            Colour = glass_colour,
-                        },
-                    },
-                };
-                var stem = new Box
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(0, 64),
-                    Size = new Vector2(6, 16),
-                    Colour = glass_edge_colour,
-                };
-                var foot = new Circle
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(0, 76),
-                    Size = new Vector2(34, 10),
-                    Colour = glass_edge_colour,
-                };
-                slice = new Circle
-                {
-                    Anchor = Anchor.TopCentre,
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Position = new Vector2(22, 10),
-                    Size = new Vector2(20),
-                    Colour = new Colour4(0.95f, 0.97f, 0.98f, 0.55f),
-                };
+                    FillMode = FillMode.Fill,
+                    Alpha = 0,
+                });
 
-                glassParts = new Drawable[] { bowlEdge, bowl, stem, foot };
-
-                InternalChildren = new Drawable[]
+                if (cornerRadius <= 10)
                 {
-                    bowlEdge,
-                    bowl,
-                    stem,
-                    foot,
-                    slice,
-                    new Circle
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.Centre,
-                        Position = new Vector2(22, 10),
-                        Size = new Vector2(8),
-                        Colour = new Colour4(1f, 1f, 1f, 0.35f),
-                    },
-                    new Container
+                    children.Add(labelText = new OsuSpriteText
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        Position = new Vector2(0, 94),
-                        AutoSizeAxes = Axes.Both,
-                        Masking = true,
-                        CornerRadius = 4,
-                        Children = new Drawable[]
-                        {
-                            new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = plate_colour,
-                            },
-                            labelText = new OsuSpriteText
-                            {
-                                Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
-                                Colour = Colour4.White.Opacity(0.88f),
-                                Margin = new MarginPadding { Horizontal = 8, Vertical = 2 },
-                            },
-                        },
-                    },
-                };
+                        Y = 12,
+                        Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                        Colour = Colour4.White,
+                    });
+                    children.Add(lampText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        Y = -12,
+                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                    });
+                }
+
+                children.Add(content = new Container { RelativeSizeAxes = Axes.Both });
+                InternalChildren = children.ToArray();
+            }
+
+            public void SetTexture(Texture? texture)
+            {
+                sprite.Texture = texture;
+                sprite.Alpha = texture != null ? 1 : 0;
+                fill.Alpha = texture != null ? 0 : 1;
+                BorderThickness = texture != null ? 0 : 1.5f;
             }
 
             public void Set(BmsGradeLampSlot slot)
             {
                 Alpha = 1;
-                foreach (Drawable part in glassParts)
-                    part.Alpha = 0.55f;
-                slice.Alpha = 0.7f;
-                labelText.Text = slot.Label;
 
-                if (slot.Lamp != BmsClearLamp.NoPlay)
+                if (labelText != null)
+                    labelText.Text = slot.Label;
+
+                if (lampText != null)
                 {
-                    Colour4 colour = BmsLampPalette.GetDefaultColour(slot.Lamp);
-                    foreach (Drawable part in glassParts)
-                        part.Colour = colour.Opacity(0.72f);
-                    slice.Colour = colour.Opacity(0.8f);
-                }
-                else
-                {
-                    glassParts[0].Colour = glass_edge_colour;
-                    glassParts[1].Colour = glass_colour;
-                    glassParts[2].Colour = glass_edge_colour;
-                    glassParts[3].Colour = glass_edge_colour;
-                    slice.Colour = new Colour4(0.95f, 0.97f, 0.98f, 0.55f);
+                    lampText.Text = BmsGradeLampSummary.GetLampDisplayName(slot.Lamp);
+                    lampText.Colour = slot.Lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(slot.Lamp);
                 }
             }
 
