@@ -310,6 +310,27 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString BMS_SELECT_BAR_CHANGE_DIFFICULTY = new BmsLocalizationManager.BmsLocalisableString("切换难度", "Change Difficulty");
 
+        // #417 step 3: score leaderboard.
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_LOCAL = new BmsLocalizationManager.BmsLocalisableString("本地", "Local");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_ONLINE = new BmsLocalizationManager.BmsLocalisableString("在线", "Online");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_MOD_SCORES = new BmsLocalizationManager.BmsLocalisableString("显示mod成绩", "Mod Scores");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_SELECT_CHART = new BmsLocalizationManager.BmsLocalisableString("选择谱面", "Select a chart");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_NO_SCORES = new BmsLocalizationManager.BmsLocalisableString("暂无成绩", "No scores yet");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_LOADING = new BmsLocalizationManager.BmsLocalisableString("正在读取成绩", "Loading scores");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_NOT_LOGGED_IN = new BmsLocalizationManager.BmsLocalisableString("请登录后查看在线排行榜", "Sign in to view online leaderboards");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE = new BmsLocalizationManager.BmsLocalisableString("该谱面没有在线排行榜", "No online leaderboard for this chart");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_RULESET_UNAVAILABLE = new BmsLocalizationManager.BmsLocalisableString("该规则集没有在线排行榜", "Online leaderboards are not available for this ruleset");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_FETCH_FAILED = new BmsLocalizationManager.BmsLocalisableString("无法获取成绩", "Couldn't fetch scores");
+
         public static readonly LocalisableString BMS_SELECT_SAME_FOLDER_FILTER_TITLE = new BmsLocalizationManager.BmsLocalisableString("同文件夹", "SAME FOLDER");
 
         public static string BmsSelect_DetailArtist(string artist) => bms_select_detail_artist_template.Format(artist);

@@ -2,15 +2,20 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Game.Beatmaps;
+using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
@@ -18,6 +23,8 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Scoring;
 using osuTK;
 using osuTK.Input;
@@ -82,14 +89,31 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container sourcePanel;
         private readonly Container listPanel;
         private readonly Container detailPanel;
-        private BmsScoreDataPanel scoreDataPanel = null!;
-        private BmsGradeLampPanel gradeLampPanel = null!;
-        private BmsSongHeaderPanel songHeaderPanel = null!;
+        private readonly BmsScoreDataPanel scoreDataPanel;
+        private readonly BmsGradeLampPanel gradeLampPanel;
+        private readonly BmsSongHeaderPanel songHeaderPanel;
         private BmsNotesRadarPanel notesRadarPanel = null!;
-        private BmsBottomControlBar bottomControlBar = null!;
+        private readonly BmsBottomControlBar bottomControlBar;
+        private readonly BmsScoreLeaderboardPanel leaderboardPanel;
+
+        // #417 step 3: score leaderboard beside the bottom-left panels.
+        [Resolved(canBeNull: true)]
+        private IAPIProvider? api { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private RulesetStore? rulesets { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private IBindable<IReadOnlyList<Mod>>? mods { get; set; }
+
+        private GetScoresRequest? leaderboardOnlineRequest;
+        private int leaderboardGeneration;
+        private Guid? leaderboardChartId;
+        private bool leaderboardLoaded;
 
         [Resolved(canBeNull: true)]
         private SettingsOverlay? settingsOverlay { get; set; }
+
         private CancellationTokenSource? notesRadarLoadCts;
         private int notesRadarLoadGeneration;
         private string? notesRadarChartPath;
@@ -195,6 +219,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Height = grade_lamp_height,
                         Margin = new MarginPadding { Left = 20, Bottom = 12 + score_data_height + grade_lamp_gap + bottom_bar_reserve },
                     },
+                    leaderboardPanel = new BmsScoreLeaderboardPanel
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        Height = score_data_height + grade_lamp_gap + grade_lamp_height,
+                        Margin = new MarginPadding { Bottom = 12 + bottom_bar_reserve },
+                    },
                     bottomControlBar = new BmsBottomControlBar
                     {
                         SelectPrevious = () => moveFocusedSelection(-1),
@@ -216,6 +247,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void load()
         {
             bottomControlBar.SetGameOptionsAvailable(settingsOverlay != null);
+
+            leaderboardLoaded = true;
+            leaderboardPanel.Tab.BindValueChanged(_ => updateLeaderboard(force: true));
+            leaderboardPanel.Sorting.BindValueChanged(_ => updateLeaderboard(force: true));
+            leaderboardPanel.FilterBySelectedMods.BindValueChanged(_ => updateLeaderboard(force: true));
+            mods?.BindValueChanged(_ =>
+            {
+                if (leaderboardPanel.FilterBySelectedMods.Value)
+                    updateLeaderboard(force: true);
+            });
+            updateLeaderboard(force: true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Sit to the right of the left grade/lamp panel (the wider of the two left panels) and stop before the right song list.
+            float left = DrawWidth * 0.32f + 28;
+            float songListLeft = DrawWidth - 20 - list_width * (DrawWidth - 40);
+            leaderboardPanel.X = left;
+            leaderboardPanel.Width = Math.Max(0, songListLeft - 8 - left);
         }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
@@ -236,7 +289,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Direction = FillDirection.Vertical,
                 Spacing = songListPane ? new Vector2(0, 3) : Vector2.Zero,
             };
-
 
             float headerHeight = showColumns ? (songListPane ? 24 : 64) : 48;
             var headerChildren = new List<Drawable>
@@ -651,6 +703,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateGradeLamp();
             updateSongHeader();
             updateNotesRadar();
+            updateLeaderboard();
             bottomControlBar.UpdateState(
                 context.SortPolicy.Mode.ToString().ToUpperInvariant(),
                 context.KeyModeFilter.Current.ToString().ToUpperInvariant(),
@@ -853,7 +906,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            string? chartPath = song.Summary.ChartPath;
+            string chartPath = song.Summary.ChartPath;
 
             if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
             {
@@ -1336,12 +1389,154 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return base.OnKeyDown(e);
         }
 
+        /// <summary>
+        /// #417 step 3: refresh the score leaderboard beside SCORE DATA for the selected chart.
+        /// Local tab reads locally saved BMS scores. Online tab requests the global online leaderboard, always sorted by score,
+        /// as the song select wedge does for scopes other than local.
+        /// </summary>
+        private void updateLeaderboard(bool force = false)
+        {
+            if (!leaderboardLoaded)
+                return;
+
+            BmsSongBar? song = navigator.GetSelectedSong();
+
+            if (song == null)
+            {
+                leaderboardChartId = null;
+                cancelLeaderboardFetch();
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_SELECT_CHART);
+                return;
+            }
+
+            // Local scores are re-read on every refresh. The online request is only repeated when the chart or a control changes.
+            if (!force && leaderboardChartId == song.BeatmapId && leaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Online)
+                return;
+
+            leaderboardChartId = song.BeatmapId;
+            cancelLeaderboardFetch();
+            int generation = leaderboardGeneration;
+
+            BeatmapInfo? beatmap;
+
+            try
+            {
+                beatmap = BmsScoreLeaderboardQuery.FindBeatmap(context.Realm, song.BeatmapId, song.PathKey, song.BackbeatBundleId != null);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] leaderboard beatmap lookup failed");
+                beatmap = null;
+            }
+
+            if (beatmap == null)
+            {
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+                return;
+            }
+
+            IReadOnlyList<Mod>? selectedMods = leaderboardPanel.FilterBySelectedMods.Value ? mods?.Value ?? Array.Empty<Mod>() : null;
+
+            if (leaderboardPanel.Tab.Value == BmsScoreLeaderboardTab.Local)
+            {
+                List<ScoreInfo> scores;
+
+                try
+                {
+                    scores = BmsScoreLeaderboardQuery.GetLocalScores(context.Realm, beatmap, leaderboardPanel.Sorting.Value, selectedMods);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "[BMS] leaderboard local score lookup failed");
+                    scores = new List<ScoreInfo>();
+                }
+
+                leaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+                return;
+            }
+
+            fetchOnlineLeaderboard(beatmap, selectedMods, generation);
+        }
+
+        private void fetchOnlineLeaderboard(BeatmapInfo beatmap, IReadOnlyList<Mod>? selectedMods, int generation)
+        {
+            if (api == null || rulesets == null)
+            {
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
+                return;
+            }
+
+            if (!api.IsLoggedIn)
+            {
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_NOT_LOGGED_IN);
+                return;
+            }
+
+            if (!beatmap.Ruleset.IsLegacyRuleset())
+            {
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_RULESET_UNAVAILABLE);
+                return;
+            }
+
+            if (beatmap.OnlineID <= 0 || beatmap.Status <= BeatmapOnlineStatus.Pending)
+            {
+                leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE);
+                return;
+            }
+
+            leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_LOADING);
+
+            IEnumerable<IMod>? requestMods = null;
+
+            if (selectedMods != null)
+                requestMods = selectedMods.Count == 0 ? new IMod[] { new ModNoMod() } : selectedMods;
+
+            var request = new GetScoresRequest(beatmap, beatmap.Ruleset, BeatmapLeaderboardScope.Global, requestMods);
+            leaderboardOnlineRequest = request;
+
+            request.Success += response => Schedule(() =>
+            {
+                if (IsDisposed || generation != leaderboardGeneration || !ReferenceEquals(request, leaderboardOnlineRequest))
+                    return;
+
+                leaderboardOnlineRequest = null;
+                var scores = response.Scores.Select(sc => sc.ToScoreInfo(rulesets, beatmap)).OrderByTotalScore().ToList();
+                leaderboardPanel.SetRows(BmsScoreLeaderboardQuery.BuildRows(scores), BmsStrings.BMS_SELECT_LEADERBOARD_NO_SCORES);
+            });
+
+            request.Failure += ex => Schedule(() =>
+            {
+                if (IsDisposed || generation != leaderboardGeneration || !ReferenceEquals(request, leaderboardOnlineRequest))
+                    return;
+
+                leaderboardOnlineRequest = null;
+
+                if (ex is not OperationCanceledException)
+                    leaderboardPanel.ShowStatus(BmsStrings.BMS_SELECT_LEADERBOARD_FETCH_FAILED);
+            });
+
+            api.Queue(request);
+        }
+
+        private void cancelLeaderboardFetch()
+        {
+            leaderboardGeneration++;
+            cancelLeaderboardOnlineRequest();
+        }
+
+        private void cancelLeaderboardOnlineRequest()
+        {
+            leaderboardOnlineRequest?.Cancel();
+            leaderboardOnlineRequest = null;
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
             {
                 navigator.Changed -= refresh;
                 cancelNotesRadarLoad();
+                cancelLeaderboardOnlineRequest();
             }
 
             base.Dispose(isDisposing);
