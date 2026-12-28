@@ -13,6 +13,7 @@ using osu.Game.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.IO;
+using osu.Game.Rulesets;
 
 namespace osu.Game.Skinning
 {
@@ -171,6 +172,12 @@ namespace osu.Game.Skinning
         /// 获取底层的脚本皮肤实例（用于编辑器等高级功能）。
         /// </summary>
         public IScriptedSkin GetScriptedSkin() => scriptedSkin;
+
+        /// <summary>
+        /// 当脚本皮肤实现 <see cref="IScriptedSongSelectSkin"/> 时创建整屏选歌界面；否则返回 null。
+        /// </summary>
+        public ScriptedSongSelectScreen? CreateSongSelectScreen(RulesetInfo? ruleset)
+            => IScriptedSongSelectSkin.TryCreateScreen(this, ruleset);
 
         /// <summary>
         /// 重新加载脚本（用于热重载）。

@@ -158,10 +158,10 @@ namespace osu.Game.EzOsuGame.Edit
                         return;
                 }
 
-                if (current is SongSelect songSelect && songSelect.IsLoaded && !ReferenceEquals(boundSongSelect, songSelect))
-                    bindSongSelect(songSelect);
-                else if (IEzCustomSongSelectHudScreen.From(current) != null && current is { IsLoaded: true } customSongSelect && !ReferenceEquals(boundCustomSongSelect, customSongSelect))
+                if (IEzCustomSongSelectHudScreen.From(current) != null && current is { IsLoaded: true } customSongSelect && !ReferenceEquals(boundCustomSongSelect, customSongSelect))
                     bindCustomSongSelect(customSongSelect);
+                else if (current is SongSelect songSelect && songSelect.IsLoaded && !ReferenceEquals(boundSongSelect, songSelect))
+                    bindSongSelect(songSelect);
 
                 return;
             }

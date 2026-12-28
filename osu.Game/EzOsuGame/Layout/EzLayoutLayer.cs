@@ -216,7 +216,7 @@ namespace osu.Game.EzOsuGame.Layout
         {
             unbindPendingPlayer();
 
-            onSongSelect = screen is SongSelect;
+            onSongSelect = screen is SongSelect && IEzCustomSongSelectHudScreen.From(screen) == null;
             onResults = isEzResultsScreen(screen);
             onMusicPlayer = screen is EzVisualizerScreen;
             bool onPlayer = screen is Player;

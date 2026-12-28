@@ -15,6 +15,8 @@ namespace osu.Game.EzOsuGame.Layout
     {
         public const string SONG_SELECT = "SongSelect.json";
 
+        public const string SCRIPT_SKIN_SONG_SELECT = "SongSelect.ScriptSkin.json";
+
         public const string MAIN_HUD = "MainHUDComponents.json";
 
         public const string PLAYFIELD = "Playfield.json";
@@ -28,6 +30,7 @@ namespace osu.Game.EzOsuGame.Layout
             GlobalSkinnableContainers? area = layoutFile switch
             {
                 SONG_SELECT => GlobalSkinnableContainers.SongSelect,
+                SCRIPT_SKIN_SONG_SELECT => GlobalSkinnableContainers.SongSelect,
                 MAIN_HUD => GlobalSkinnableContainers.MainHUDComponents,
                 PLAYFIELD => GlobalSkinnableContainers.Playfield,
                 RESULTS => GlobalSkinnableContainers.Results,

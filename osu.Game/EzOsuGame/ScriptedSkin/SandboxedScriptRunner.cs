@@ -383,6 +383,8 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
     {
         private readonly Skin skin;
 
+        internal Skin UnderlyingSkin => skin;
+
         public SkinScriptedSkinAdapter(Skin skin)
         {
             this.skin = skin;
