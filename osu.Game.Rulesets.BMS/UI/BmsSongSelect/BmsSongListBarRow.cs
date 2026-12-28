@@ -131,7 +131,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.Both,
                         Width = 0.78f,
                         Masking = true,
-                        Children = [
+                        Children = new[]
+                        {
                             fill = new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
@@ -151,7 +152,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Colour = titleColour,
                                 Text = title,
                             },
-                        ],
+                        },
                     },
                 },
             };
@@ -159,7 +160,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void buildSongDifficultyRow()
         {
-            const float contentLeft = lamp_strip_width + 4 + level_box_width + 8;
+            const float content_left = lamp_strip_width + 4 + level_box_width + 8;
 
             InternalChildren = new Drawable[]
             {
@@ -225,10 +226,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Name = "SongTitle",
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                X = contentLeft,
+                                X = content_left,
                                 RelativeSizeAxes = Axes.X,
                                 Width = 1,
-                                Padding = new MarginPadding { Right = contentLeft + thumbnail_width + 10 },
+                                Padding = new MarginPadding { Right = content_left + thumbnail_width + 10 },
                                 Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
                                 Colour = titleColour,
                                 Text = title,

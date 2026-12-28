@@ -489,8 +489,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            ScoreInfo? bestScore = null;
-            int playCount = 0;
+            ScoreInfo? bestScore;
+            int playCount;
 
             try
             {
@@ -533,8 +533,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            ScoreInfo? bestScore = null;
-            int playCount = 0;
+            ScoreInfo? bestScore;
+            int playCount;
 
             try
             {
