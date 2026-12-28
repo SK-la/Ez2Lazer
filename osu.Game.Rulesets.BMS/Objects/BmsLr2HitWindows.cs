@@ -29,6 +29,8 @@ namespace osu.Game.Rulesets.BMS.Objects
         public bool IsLongNoteEnd { get; }
         public IidxInputType IidxInputType { get; }
 
+        private BmsJudgeRuleOverride? judgeRuleOverride;
+
         /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
         /// <param name="iidxInputType">IIDX keyboard or scratch profile used when IIDX mode is selected.</param>
@@ -40,22 +42,33 @@ namespace osu.Game.Rulesets.BMS.Objects
             IidxInputType = iidxInputType;
         }
 
-        /// <summary>The LR2 judge percentage actually used: the chart percentage, or the fixed LR2 override while BMS Mode is LR2.</summary>
-        public int EffectiveJudgePercent => usesIidx
-            ? JudgePercent
+        /// <summary>The LR2 judge percentage actually used, including an optional caller-supplied profile override.</summary>
+        public int EffectiveJudgePercent => judgeRuleOverride?.Profile == BmsJudgeProfile.Lr2 && judgeRuleOverride.Lr2JudgePercent.HasValue
+            ? judgeRuleOverride.Lr2JudgePercent.Value
             : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
         public BmsLr2JudgeWindows Windows => IsLongNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsLr2JudgeWindows.ForNote(EffectiveJudgePercent);
+
+        internal void SetJudgeRuleOverride(BmsJudgeRuleOverride? judgeRuleOverride)
+        {
+            this.judgeRuleOverride = judgeRuleOverride;
+
+            if (judgeRuleOverride != null)
+                SetJudgeMode(judgeRuleOverride.Profile == BmsJudgeProfile.Iidx ? EzEnumJudgeMode.IIDX_HD : EzEnumJudgeMode.LR2_HD);
+        }
+
+        private bool usesIidx => judgeRuleOverride?.Profile == BmsJudgeProfile.Iidx
+                                 || (judgeRuleOverride == null && ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD);
+
+        private IidxInputType activeIidxInputType => judgeRuleOverride?.IidxInputType ?? IidxInputType;
 
         /// <summary>
         /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through
         /// <see cref="ManiaHitWindows.TotalMultiplier"/>, so the same compensation is applied here.
         /// </summary>
+        private BmsJudgeWindows IidxWindows => BmsJudgeWindows.ForIidx(activeIidxInputType).WithMultiplier(rateCompensation);
+
         private double rateCompensation => TotalMultiplier;
-
-        private bool usesIidx => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
-
-        private BmsJudgeWindows IidxWindows => BmsJudgeWindows.ForIidx(IidxInputType).WithMultiplier(rateCompensation);
 
         /// <summary>
         /// Returns the early-side window for the legacy single-argument POOR API. BMS empty POOR
