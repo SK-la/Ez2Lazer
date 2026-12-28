@@ -17,6 +17,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             DecodedBeatmapObjects objects = collectBeatmapObjects();
             populateBeatmapMetadata(beatmap, objects);
             populateTimingPoints(beatmap);
+            populateEffectPoints(beatmap);
             populateBeatmapObjects(beatmap, objects);
             populateBmsBeatmap(beatmap, objects);
             applyDifficulty(beatmap);
@@ -227,6 +228,67 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             beatmap.BeatmapInfo.BPM = bpmByTime[0];
+        }
+
+        private void populateEffectPoints(Beatmap beatmap)
+        {
+            List<BmsScrollEvent> effectiveScrolls = buildEffectiveScrollEvents().ToList();
+            List<BmsStopEvent> orderedStops = stopEvents.Where(s => s.DurationMs > 0).OrderBy(s => s.Time).ToList();
+
+            if (effectiveScrolls.Count == 0 && orderedStops.Count == 0)
+                return;
+
+            const double min_scroll = 0.01;
+            const double max_scroll = 10.0;
+
+            var scrollByTime = new SortedDictionary<double, double>();
+            foreach (BmsScrollEvent ev in effectiveScrolls)
+                scrollByTime[Math.Max(0, ev.Time)] = Math.Clamp(ev.Value, min_scroll, max_scroll);
+
+            // Build sorted event timestamps where either scroll changes or a stop starts/ends.
+            var timestamps = new SortedSet<double>();
+            foreach (double t in scrollByTime.Keys)
+                timestamps.Add(t);
+
+            foreach (BmsStopEvent stop in orderedStops)
+            {
+                double start = Math.Max(0, stop.Time);
+                timestamps.Add(start);
+                timestamps.Add(start + stop.DurationMs);
+            }
+
+            double activeScroll = 1.0;
+            double lastEmitted = double.NaN;
+
+            foreach (double t in timestamps)
+            {
+                if (scrollByTime.TryGetValue(t, out double newScroll))
+                    activeScroll = newScroll;
+
+                bool inStop = false;
+
+                foreach (BmsStopEvent stop in orderedStops)
+                {
+                    double start = Math.Max(0, stop.Time);
+
+                    if (t >= start && t < start + stop.DurationMs)
+                    {
+                        inStop = true;
+                        break;
+                    }
+                }
+
+                double effective = inStop ? min_scroll : activeScroll;
+
+                if (!double.IsNaN(lastEmitted) && Math.Abs(effective - lastEmitted) < 1e-6)
+                    continue;
+
+                lastEmitted = effective;
+                beatmap.ControlPointInfo.Add(t, new EffectControlPoint
+                {
+                    ScrollSpeed = effective,
+                });
+            }
         }
 
         private void populateBeatmapObjects(Beatmap beatmap, DecodedBeatmapObjects objects)
@@ -486,3 +548,4 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
     }
 }
+
