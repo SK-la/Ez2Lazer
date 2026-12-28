@@ -10,9 +10,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// One of the small lamp slots to the right of the DECISION medal: another difficulty of the selected song,
     /// with the best lamp the local lamp store holds for it.
     /// </summary>
-    /// <param name="PlayLevel">Play level of that difficulty, used as its label (BMS charts carry no BEGINNER/HYPER/... names).</param>
+    /// <param name="PlayLevel">Play level of that difficulty, used as the plate label when #DIFFICULTY is absent.</param>
     /// <param name="Lamp">Best stored lamp of that difficulty, <see cref="BmsClearLamp.NoPlay"/> when it has no record.</param>
-    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lamp);
+    /// <param name="DifficultyName">BEGINNER/NORMAL/HYPER/ANOTHER/LEGGENDARIA from #DIFFICULTY, or null when the chart has no #DIFFICULTY.</param>
+    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lamp, string? DifficultyName = null)
+    {
+        /// <summary>Plate text under the small trophy: the #DIFFICULTY name when known, otherwise LV plus the play level.</summary>
+        public string Label => !string.IsNullOrEmpty(DifficultyName) ? DifficultyName : (PlayLevel > 0 ? $"LV {PlayLevel}" : "LV -");
+    }
 
     /// <summary>
     /// The #417 step 2 left grade/lamp panel figures, built only from the current list, local BMS scores and the lamp store.
@@ -63,6 +68,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             picked.Sort();
             return picked;
         }
+
+        /// <summary>
+        /// Maps BMS #DIFFICULTY to the difficulty name shown under the #417 step 2 trophies.
+        /// </summary>
+        public static string? DifficultyNameFromHeader(int difficulty) => difficulty switch
+        {
+            1 => "BEGINNER",
+            2 => "NORMAL",
+            3 => "HYPER",
+            4 => "ANOTHER",
+            5 => "LEGGENDARIA",
+            _ => null,
+        };
 
         /// <summary>
         /// Display name of a clear lamp, derived from the enum member name (EX HARD, FULL COMBO, NO PLAY, ...).

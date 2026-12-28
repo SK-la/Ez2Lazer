@@ -8,7 +8,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
-using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
@@ -22,7 +21,6 @@ using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
-using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play.Leaderboards;
@@ -69,7 +67,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         // #417 step 2: left grade/lamp panel above SCORE DATA and leaderboard.
         private const float grade_lamp_width = 0.36f;
-        private const float grade_lamp_height = 164;
+        private const float grade_lamp_height = 190;
         private const float grade_lamp_gap = 10;
 
         // #417 step 4: top-right header strip aligned above the right-third song list.
@@ -575,7 +573,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 foreach (int index in BmsGradeLampSummary.PickOtherDifficultyIndices(difficulties.Count, selectedIndex))
                 {
                     BmsSongBar other = difficulties[index];
-                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId)));
+                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId), readDifficultyName(other.Summary.ChartPath)));
                 }
             }
 
@@ -587,6 +585,53 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 OtherDifficulties: slots));
         }
 
+        private readonly Dictionary<string, string?> difficultyNameCache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Reads #DIFFICULTY from a chart header and maps it to BEGINNER/NORMAL/HYPER/ANOTHER/LEGGENDARIA.
+        /// Returns null when the file is missing or has no #DIFFICULTY, so the trophy plate falls back to the play level.
+        /// </summary>
+        private string? readDifficultyName(string? chartPath)
+        {
+            if (string.IsNullOrEmpty(chartPath))
+                return null;
+
+            if (difficultyNameCache.TryGetValue(chartPath, out string? cached))
+                return cached;
+
+            string? name = null;
+
+            try
+            {
+                if (File.Exists(chartPath))
+                {
+                    using var stream = File.OpenRead(chartPath);
+                    var buffer = new byte[Math.Min(stream.Length, 16384)];
+                    int read = stream.Read(buffer, 0, buffer.Length);
+                    string text = System.Text.Encoding.UTF8.GetString(buffer, 0, read);
+
+                    foreach (string line in text.Split('\n'))
+                    {
+                        string trimmed = line.Trim();
+                        if (!trimmed.StartsWith("#DIFFICULTY", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        string value = trimmed.Substring("#DIFFICULTY".Length).Trim();
+                        if (int.TryParse(value, out int difficulty))
+                            name = BmsGradeLampSummary.DifficultyNameFromHeader(difficulty);
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] difficulty header lookup failed");
+            }
+
+            difficultyNameCache[chartPath] = name;
+            return name;
+        }
+
         /// <summary>
         /// #417 step 4: refresh the top-right header.
         /// SONG TITLE is the selected chart title, or the selected folder / list bar title when no chart is selected.
@@ -594,6 +639,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// VERSION is the chart subtitle stored in the library index, or a dash when the chart has none.
         /// NOTES RADAR is the current sort of the dedicated screen.
         /// </summary>
+
         private void updateSongHeader()
         {
             BmsSortMode sort = context.SortPolicy.Mode;
