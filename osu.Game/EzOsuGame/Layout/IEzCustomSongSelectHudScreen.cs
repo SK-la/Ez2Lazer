@@ -30,5 +30,12 @@ namespace osu.Game.EzOsuGame.Layout
         /// Component types this screen offers in the song select HUD library, in addition to the global components.
         /// </summary>
         IReadOnlyList<Type> SongSelectHudComponentTypes { get; }
+
+        /// <summary>
+        /// Attempts to view a screen object as a custom song select HUD screen.
+        /// Accepts <see cref="object"/> so generic editor callers in <c>osu.Game</c> do not depend on
+        /// any concrete screen implementation existing in the same assembly or solution.
+        /// </summary>
+        static IEzCustomSongSelectHudScreen? From(object? screen) => screen as IEzCustomSongSelectHudScreen;
     }
 }

@@ -251,7 +251,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return;
             }
 
-            foreach (var target in EnumerateBlueprintTargets())
+            foreach (var target in enumerateBlueprintTargets())
             {
                 GlobalSkinnableContainerLookup? lookup = (target as SkinnableContainer)?.Lookup ?? ActiveTarget?.Lookup;
 
@@ -395,7 +395,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             EzLayoutContainer[] containers = layoutLayer?.LayoutContainers.ToArray() ?? Array.Empty<EzLayoutContainer>();
 
-            if (liveScreen is IEzCustomSongSelectHudScreen { SongSelectHudContainer: { } customContainer })
+            if (CustomSongSelectContainer is { } customContainer)
                 containers = containers.Append(customContainer).ToArray();
 
             foreach (var container in containers)
@@ -497,9 +497,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (EzSkinEditorLayerOptions.UsesEzLayoutStore(layer))
             {
                 // A custom song select screen keeps its own song select HUD container, separate from the solo layout.
-                if (scene == EzEditorSceneType.SongSelectHud && liveScreen is IEzCustomSongSelectHudScreen { SongSelectHudContainer: { } customContainer })
+                if (scene == EzEditorSceneType.SongSelectHud && CustomSongSelectContainer is { } customContainer)
                 {
                     yield return customContainer;
+
                     yield break;
                 }
 
@@ -620,7 +621,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             else
                 persistActiveTarget();
 
-            if (liveScreen is IEzCustomSongSelectHudScreen { SongSelectHudContainer: { } customContainer })
+            if (CustomSongSelectContainer is { } customContainer)
                 persistTarget(customContainer);
 
             if (!HasPendingSkinLayoutSave || liveScreen is not { IsLoaded: true })
@@ -667,10 +668,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
         public SkinnableContainer? ActiveTarget => EnumerateTargets().FirstOrDefault();
 
         /// <summary>The HUD container of the custom song select screen being edited, if any.</summary>
-        public EzLayoutContainer? CustomSongSelectContainer => (liveScreen as IEzCustomSongSelectHudScreen)?.SongSelectHudContainer;
+        public EzLayoutContainer? CustomSongSelectContainer => IEzCustomSongSelectHudScreen.From(liveScreen)?.SongSelectHudContainer;
 
         /// <summary>Component types offered by the custom song select screen being edited, if any.</summary>
-        public IReadOnlyList<Type>? CustomSongSelectComponentTypes => (liveScreen as IEzCustomSongSelectHudScreen)?.SongSelectHudComponentTypes;
+        public IReadOnlyList<Type>? CustomSongSelectComponentTypes => IEzCustomSongSelectHudScreen.From(liveScreen)?.SongSelectHudComponentTypes;
 
         public ISerialisableDrawableContainer? ActiveComponentTarget
         {
@@ -683,7 +684,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             }
         }
 
-        private IEnumerable<ISerialisableDrawableContainer> EnumerateBlueprintTargets()
+        private IEnumerable<ISerialisableDrawableContainer> enumerateBlueprintTargets()
         {
             foreach (var target in EnumerateTargets())
             {
@@ -749,7 +750,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             // 全开/全关对标官方编辑器：只有「隐藏 HUD」层才整体隐藏，切层不影响其它层显隐。
             layoutLayer?.EditorHidden = !LayerVisible.Value;
 
-            if (liveScreen is IEzCustomSongSelectHudScreen { SongSelectHudContainer: { } customContainer })
+            if (CustomSongSelectContainer is { } customContainer)
                 customContainer.Alpha = LayerVisible.Value ? 1 : 0;
         }
 

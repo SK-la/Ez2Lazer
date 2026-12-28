@@ -314,7 +314,7 @@ namespace osu.Game.EzOsuGame.Edit
         {
             performer?.PerformFromScreen(screen =>
             {
-                if (screen is IEzCustomSongSelectHudScreen)
+                if (IEzCustomSongSelectHudScreen.From(screen) != null)
                 {
                     // A custom song select screen is edited in place; replacing it with solo song select would hide it.
                     return;

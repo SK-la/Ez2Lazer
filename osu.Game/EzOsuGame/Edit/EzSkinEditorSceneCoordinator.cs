@@ -55,6 +55,7 @@ namespace osu.Game.EzOsuGame.Edit
                 resultsPreview.Bind(value);
             }
         }
+
         private EzVisualizerScreen? boundMusicPlayer;
 
         private Drawable? hiddenStoryboard;
@@ -159,7 +160,7 @@ namespace osu.Game.EzOsuGame.Edit
 
                 if (current is SongSelect songSelect && songSelect.IsLoaded && !ReferenceEquals(boundSongSelect, songSelect))
                     bindSongSelect(songSelect);
-                else if (current is IEzCustomSongSelectHudScreen && current is OsuScreen { IsLoaded: true } customSongSelect && !ReferenceEquals(boundCustomSongSelect, customSongSelect))
+                else if (IEzCustomSongSelectHudScreen.From(current) != null && current is { IsLoaded: true } customSongSelect && !ReferenceEquals(boundCustomSongSelect, customSongSelect))
                     bindCustomSongSelect(customSongSelect);
 
                 return;
@@ -514,7 +515,7 @@ namespace osu.Game.EzOsuGame.Edit
             return scene switch
             {
                 EzEditorSceneType.GameplayHud => screen is Player player && player.IsCurrentScreen() && player.IsReadyForSkinEditorScenePresent(),
-                EzEditorSceneType.SongSelectHud => screen is SongSelect { IsLoaded: true, CarouselItemsPresented: true } || screen is IEzCustomSongSelectHudScreen && screen.IsLoaded,
+                EzEditorSceneType.SongSelectHud => screen is SongSelect { IsLoaded: true, CarouselItemsPresented: true } || IEzCustomSongSelectHudScreen.From(screen) != null && screen.IsLoaded,
                 _ => screen.IsLoaded,
             };
         }

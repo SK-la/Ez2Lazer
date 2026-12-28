@@ -84,7 +84,7 @@ namespace osu.Game.EzOsuGame.Edit
         }
 
         public static bool IsResultsScreen(Type? screenType) => screenType != null
-                                                                 && (typeof(ResultsScreen).IsAssignableFrom(screenType)
-                                                                     || typeof(IResultsScreenV2).IsAssignableFrom(screenType));
+                                                                && (typeof(ResultsScreen).IsAssignableFrom(screenType)
+                                                                    || typeof(IResultsScreenV2).IsAssignableFrom(screenType));
     }
 }
