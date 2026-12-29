@@ -74,7 +74,6 @@ namespace osu.Game.EzOsuGame.Input
             {
                 joystickHandler.DeviceAxisChanged += onDeviceAxisChanged;
                 joystickHandler.DeviceButtonChanged += onDeviceButtonChanged;
-                joystickHandler.DeviceDisconnected += onDeviceDisconnected;
             }
 
             turntableBindings = ezConfigStore.ManiaTurntableBindings;
@@ -117,7 +116,6 @@ namespace osu.Game.EzOsuGame.Input
             {
                 joystickHandler.DeviceAxisChanged -= onDeviceAxisChanged;
                 joystickHandler.DeviceButtonChanged -= onDeviceButtonChanged;
-                joystickHandler.DeviceDisconnected -= onDeviceDisconnected;
             }
 
             if (isDisposing && turntableBindings != null)
