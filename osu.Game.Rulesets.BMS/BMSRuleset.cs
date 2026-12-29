@@ -20,6 +20,7 @@ using osu.Game.Rulesets.BMS.Mods;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.UI;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.MenuEntry;
 using osu.Game.Rulesets.Configuration;
 using osu.Game.Rulesets.Difficulty;
@@ -42,12 +43,13 @@ using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Select;
+using osu.Game.Screens;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory
     {
         static BMSRuleset()
         {
@@ -63,6 +65,8 @@ namespace osu.Game.Rulesets.BMS
         public override string PlayingVerb => "Playing BMS";
 
         public SoloSongSelect CreateSoloSongSelect() => new BmsSoloSongSelect();
+
+        public OsuScreen CreateDedicatedSoloSongSelect() => new BmsDedicatedSongSelect();
 
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         {

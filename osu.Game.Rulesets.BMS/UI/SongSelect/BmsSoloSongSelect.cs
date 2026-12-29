@@ -12,7 +12,6 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Overlays;
-using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
@@ -21,12 +20,9 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
-using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Screens.Footer;
-using osu.Game.Screens;
 using osu.Game.Screens.Select;
-using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS.UI.SongSelect
 {
@@ -98,16 +94,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
 
-        [Resolved(canBeNull: true)]
-        private SkinManager? skinManager { get; set; }
-
-        private bool redirectedToDefaultScreen;
-
-        internal bool AllowDefaultRedirect { get; }
-
-        public BmsSoloSongSelect(bool allowDefaultRedirect = true)
+        public BmsSoloSongSelect()
         {
-            AllowDefaultRedirect = allowDefaultRedirect;
             lampStore = new BmsLampStore(lampScheme);
             lampAccentColourProvider = new BmsLampAccentColourProvider(lampStore);
 
@@ -225,20 +213,6 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             base.OnEntering(e);
             suspendGlobalMusicController();
 
-            var defaultMode = bmsConfig?.Get<BmsDefaultSongSelect>(BMSRulesetSetting.DefaultSongSelect) ?? BmsDefaultSongSelect.Solo;
-            var redirectScreen = TryResolveDefaultRedirectScreen(AllowDefaultRedirect, defaultMode, skinManager?.CurrentSkin.Value, bmsRulesetInfo);
-
-            if (redirectScreen != null)
-            {
-                redirectedToDefaultScreen = true;
-                Schedule(() =>
-                {
-                    if (this.IsCurrentScreen())
-                        this.Push(redirectScreen);
-                });
-                return;
-            }
-
             if (!beatmapManager.HasIndexedCharts)
             {
                 notifications?.Post(new SimpleNotification
@@ -249,34 +223,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             }
         }
 
-        internal static OsuScreen? TryResolveDefaultRedirectScreen(bool allowDefaultRedirect, BmsDefaultSongSelect defaultMode, Skin? currentSkin, RulesetInfo? ruleset)
-        {
-            if (!allowDefaultRedirect)
-                return null;
-
-            return defaultMode switch
-            {
-                BmsDefaultSongSelect.Dedicated => new BmsDedicatedSongSelect(),
-                BmsDefaultSongSelect.ScriptSkin => IScriptedSongSelectSkin.TryCreateScreen(currentSkin, ruleset),
-                _ => null,
-            };
-        }
-
         public override void OnResuming(ScreenTransitionEvent e)
         {
-            if (redirectedToDefaultScreen)
-            {
-                redirectedToDefaultScreen = false;
-                if (this.GetParentScreen() is SoloSongSelect parent && parent.GetType() == typeof(SoloSongSelect))
-                    parent.ValidForResume = false;
-                Schedule(() =>
-                {
-                    if (this.IsCurrentScreen())
-                        this.Exit();
-                });
-                return;
-            }
-
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
 
@@ -537,4 +485,3 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         }
     }
 }
-
