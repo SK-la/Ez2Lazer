@@ -157,6 +157,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             assertJudgedNotes(HitResult.Perfect);
             AddStep("restore mania judge mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, previous));
         }
+
         private void assertHead(HitResult result)
             => AddAssert($"head judged as {result}", () => judgementResults.Where(j => j.HitObject is HeadNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { result }));
 
@@ -164,8 +165,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             => AddAssert($"tail judged as {result}", () => judgementResults.Where(j => j.HitObject is TailNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { result }));
 
         /// <summary>
-        /// Results that count as judged chart notes in the LR2 metrics: everything except the ignore results and the
-        /// mania hold-body <see cref="HitResult.ComboBreak"/>, which <see cref="osu.Game.Rulesets.BMS.Scoring.BmsLr2ScoreMetrics"/> does not count.
+        /// Results that count as judged chart notes in the BMS metrics: everything except the ignore results and the
+        /// mania hold-body <see cref="HitResult.ComboBreak"/>, which <see cref="osu.Game.Rulesets.BMS.Scoring.BmsScoreMetrics"/> does not count.
         /// </summary>
         private void assertJudgedNotes(params HitResult[] expected)
             => AddAssert($"judged notes are {string.Join(", ", expected)}",

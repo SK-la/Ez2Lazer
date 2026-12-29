@@ -259,7 +259,7 @@ namespace osu.Game.Rulesets.BMS
 
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
-            new StatisticItem("LR2 Summary", () => createLr2SummaryTable(score), true),
+            new StatisticItem("BMS Summary", () => createBmsSummaryTable(score), true),
             new StatisticItem("Performance Breakdown", () => new PerformanceBreakdownChart(score)
             {
                 RelativeSizeAxes = Axes.X,
@@ -293,25 +293,25 @@ namespace osu.Game.Rulesets.BMS
 
         private static int getChartNoteCount(ScoreInfo score, int judgedNoteCount)
         {
-            int maximumStatisticsCount = BmsLr2ScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
+            int maximumStatisticsCount = BmsScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
             int beatmapTotal = score.BeatmapInfo?.TotalObjectCount ?? 0;
             return Math.Max(judgedNoteCount, Math.Max(maximumStatisticsCount, Math.Max(0, beatmapTotal)));
         }
 
-        private static SimpleStatisticTable createLr2SummaryTable(ScoreInfo score)
+        private static SimpleStatisticTable createBmsSummaryTable(ScoreInfo score)
         {
             var stats = score.Statistics;
-            int pg = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Perfect);
-            int gr = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Great);
-            int gd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Good) + BmsLr2ScoreMetrics.GetCount(stats, HitResult.Ok);
-            int bd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Meh);
-            int miss = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Miss);
-            int kpoor = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Poor);
-            int exScore = BmsLr2ScoreMetrics.ComputeExScore(stats);
-            int totalNotes = getChartNoteCount(score, BmsLr2ScoreMetrics.ComputeJudgedNotes(stats));
-            int maxEx = BmsLr2ScoreMetrics.ComputeMaxExScore(totalNotes, stats);
+            int pg = BmsScoreMetrics.GetCount(stats, HitResult.Perfect);
+            int gr = BmsScoreMetrics.GetCount(stats, HitResult.Great);
+            int gd = BmsScoreMetrics.GetCount(stats, HitResult.Good) + BmsScoreMetrics.GetCount(stats, HitResult.Ok);
+            int bd = BmsScoreMetrics.GetCount(stats, HitResult.Meh);
+            int miss = BmsScoreMetrics.GetCount(stats, HitResult.Miss);
+            int kpoor = BmsScoreMetrics.GetCount(stats, HitResult.Poor);
+            int exScore = BmsScoreMetrics.ComputeExScore(stats);
+            int totalNotes = getChartNoteCount(score, BmsScoreMetrics.ComputeJudgedNotes(stats));
+            int maxEx = BmsScoreMetrics.ComputeMaxExScore(totalNotes, stats);
             double exRate = maxEx > 0 ? (double)exScore / maxEx : 0;
-            int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
+            int bp = BmsScoreMetrics.ComputeBp(stats);
 
             bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
             string resultText = hasOutcome ? outcome.Lamp.GetDisplayName() : "N/A";

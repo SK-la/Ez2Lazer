@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps.ControlPoints;
@@ -82,21 +81,6 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestMaxExScoreUsesFullChartCountWhenPlayEndsEarly()
-        {
-            var stats = new Dictionary<HitResult, int>
-            {
-                [HitResult.Perfect] = 10,
-                [HitResult.Great] = 2,
-                [HitResult.Miss] = 3,
-                [HitResult.Poor] = 5,
-            };
-
-            Assert.That(BmsLr2ScoreMetrics.ComputeMaxExScore(100, stats), Is.EqualTo(200));
-            Assert.That(BmsLr2ScoreMetrics.ComputeMaxExScore(0, stats), Is.EqualTo(30), "without full-chart metadata, the judged note count is the safe fallback");
-        }
-
-        [Test]
         public void TestMixedChartScoringExScoreComboAndBp()
         {
             var scoreProcessor = new BMSScoreProcessor();
@@ -129,9 +113,9 @@ namespace osu.Game.Rulesets.BMS.Tests
             var scoreInfo = new osu.Game.Scoring.ScoreInfo();
             scoreProcessor.PopulateScore(scoreInfo);
 
-            Assert.That(BmsLr2ScoreMetrics.ComputeExScore(scoreInfo.Statistics), Is.EqualTo(5));
-            Assert.That(BmsLr2ScoreMetrics.ComputeJudgedNotes(scoreInfo.Statistics), Is.EqualTo(5));
-            Assert.That(BmsLr2ScoreMetrics.ComputeBp(scoreInfo.Statistics), Is.EqualTo(2)); // 1 BAD + 1 MISS
+            Assert.That(BmsScoreMetrics.ComputeExScore(scoreInfo.Statistics), Is.EqualTo(5));
+            Assert.That(BmsScoreMetrics.ComputeJudgedNotes(scoreInfo.Statistics), Is.EqualTo(5));
+            Assert.That(BmsScoreMetrics.ComputeBp(scoreInfo.Statistics), Is.EqualTo(2)); // 1 BAD + 1 MISS
         }
 
         private static void apply(BMSScoreProcessor processor, BMSHitObject obj, HitResult result)

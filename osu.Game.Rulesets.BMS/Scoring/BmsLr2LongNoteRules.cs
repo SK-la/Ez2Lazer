@@ -97,42 +97,4 @@ namespace osu.Game.Rulesets.BMS.Scoring
             _ => 4,
         };
     }
-
-    /// <summary>
-    /// Canonical LR2 score statistics computed from <see cref="HitResult"/> counts.
-    /// </summary>
-    public static class BmsLr2ScoreMetrics
-    {
-        public static int GetCount(IReadOnlyDictionary<HitResult, int> stats, HitResult result)
-            => stats.GetValueOrDefault(result, 0);
-
-        public static int ComputeExScore(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Perfect) * 2 + GetCount(stats, HitResult.Great);
-
-        /// <summary>
-        /// LR2 BP (Bad + Poor): BAD (<see cref="HitResult.Meh"/>) + missed POOR (<see cref="HitResult.Miss"/>) + empty POOR (<see cref="HitResult.Poor"/>).
-        /// </summary>
-        public static int ComputeBp(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Meh) + GetCount(stats, HitResult.Miss) + GetCount(stats, HitResult.Poor);
-
-        /// <summary>
-        /// Total judged chart notes (excludes empty POOR <see cref="HitResult.Poor"/> which is an extra penalty, not a chart note).
-        /// </summary>
-        public static int ComputeJudgedNotes(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Perfect)
-               + GetCount(stats, HitResult.Great)
-               + GetCount(stats, HitResult.Good)
-               + GetCount(stats, HitResult.Ok)
-               + GetCount(stats, HitResult.Meh)
-               + GetCount(stats, HitResult.Miss);
-
-        public static int ComputeMaxExScore(int chartNoteCount, IReadOnlyDictionary<HitResult, int> stats)
-            => Math.Max(Math.Max(0, chartNoteCount), ComputeJudgedNotes(stats)) * 2;
-
-        public static double ComputeExScoreRate(IReadOnlyDictionary<HitResult, int> stats)
-        {
-            int maxEx = ComputeMaxExScore(0, stats);
-            return maxEx > 0 ? (double)ComputeExScore(stats) / maxEx : 0;
-        }
-    }
 }

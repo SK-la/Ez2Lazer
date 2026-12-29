@@ -20,11 +20,11 @@ using osu.Game.Scoring;
 namespace osu.Game.Rulesets.BMS.Tests
 {
     /// <summary>
-    /// Regression tests for LR2 Clear Lamp scheme, Gauge/EX Score/MINBP/ContentHash persistence,
-    /// cross-difficulty isolation, and Results LR2 summary (#421 sections 4 &amp; 5).
+    /// Regression tests for BMS lamp rules, score metrics and persistence,
+    /// cross-difficulty isolation, and the BMS results summary (#421 sections 4 &amp; 5).
     /// </summary>
     [TestFixture]
-    public class BmsLr2ResultsAndPersistenceTest
+    public class BmsResultsAndPersistenceTest
     {
         [Test]
         public void TestLr2LampRulesCapAtFullCombo()
@@ -103,6 +103,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 TotalNotes: 100,
                 EmptyPoorCount: 1);
 
+            Assert.That(context.IsFullCombo, Is.True);
             Assert.That(BmsLampRules.ResolveLamp(context, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.FullCombo));
             Assert.That(BmsLampRules.ResolveLamp(context, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
         }
@@ -350,12 +351,12 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
                 EmptyPoorCount: 4);
 
             Assert.That(context.BadCount, Is.EqualTo(3));
-            Assert.That(context.IsLr2FullCombo, Is.False);
+            Assert.That(context.IsFullCombo, Is.False);
             Assert.That(context.Bp, Is.EqualTo(8));
         }
 
         [Test]
-        public void TestResultsCreateStatisticsIncludesLr2Summary()
+        public void TestResultsCreateStatisticsIncludesBmsSummary()
         {
             BmsPlayOutcomeCache.Clear();
             var ruleset = new BMSRuleset();
@@ -387,7 +388,7 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
                 Bp: 6));
 
             var items = ruleset.CreateStatisticsForScore(score, new BMSBeatmap());
-            Assert.That(items.Any(i => i.Name.ToString() == "LR2 Summary"), Is.True);
+            Assert.That(items.Any(i => i.Name.ToString() == "BMS Summary"), Is.True);
         }
 
         private static BmsPlayOutcome outcome(double finalGauge) => new BmsPlayOutcome(
