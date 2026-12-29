@@ -2,9 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -140,6 +142,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 AddInternal(region);
         }
 
+        internal void DetachHostedForLayoutReload()
+            => detachHosted();
+
         private void detachHosted(Drawable? target = null)
         {
             Drawable? region = target ?? hosted;
@@ -157,7 +162,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         protected override void Dispose(bool isDisposing)
         {
             // Keep the screen's region alive when the layout drops or reloads this component.
-            if (isDisposing)
+            if (isDisposing && ThreadSafety.IsUpdateThread)
                 detachHosted();
 
             base.Dispose(isDisposing);
@@ -172,6 +177,23 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>HUD component hosting the grade and clear lamp panel of the dedicated BMS song select.</summary>
     public partial class BmsGradeLampHudComponent : BmsDedicatedHudRegionComponent
     {
+    }
+
+    /// <summary>Layout container that detaches BMS-owned regions before asynchronous component disposal.</summary>
+    internal sealed partial class BmsDedicatedHudLayoutContainer : EzLayoutContainer
+    {
+        public BmsDedicatedHudLayoutContainer(EzConfigLayoutStore store, string layoutFile)
+            : base(store, layoutFile, null, GlobalSkinnableContainers.SongSelect)
+        {
+        }
+
+        protected override void ClearInternal(bool disposeChildren = true)
+        {
+            foreach (BmsDedicatedHudRegionComponent component in this.ChildrenOfType<BmsDedicatedHudRegionComponent>().ToArray())
+                component.DetachHostedForLayoutReload();
+
+            base.ClearInternal(disposeChildren);
+        }
     }
 
     /// <summary>HUD component hosting the score leaderboard of the dedicated BMS song select.</summary>

@@ -221,7 +221,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             cachedHudRegions.Set(typeof(BmsSearchHudComponent), searchRegion, "SEARCH");
 
-            SongSelectHudContainer = new EzLayoutContainer(layoutStore, HUD_LAYOUT_FILE, null, GlobalSkinnableContainers.SongSelect)
+            SongSelectHudContainer = new BmsDedicatedHudLayoutContainer(layoutStore, HUD_LAYOUT_FILE)
             {
                 RelativeSizeAxes = Axes.Both,
             };
