@@ -93,7 +93,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private CancellationTokenSource? screenWorkCts;
 
         [Cached(typeof(IBmsLampScheme))]
-        private readonly IBmsLampScheme lampScheme = new BeatorajaLampScheme();
+        private readonly IBmsLampScheme lampScheme = new Lr2LampScheme();
 
         [Cached]
         private readonly BmsLampStore lampStore;

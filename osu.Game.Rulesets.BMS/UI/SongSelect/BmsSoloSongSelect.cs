@@ -54,7 +54,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         // If osu.Game panels omit IPanelAccentColourProvider resolution, they use [Resolved(canBeNull: true)]
         // and fall back to star colours; BMS gameplay and this screen still run — lamp strip is optional UI only.
         [Cached(typeof(IBmsLampScheme))]
-        private readonly IBmsLampScheme lampScheme = new BeatorajaLampScheme();
+        private readonly IBmsLampScheme lampScheme = new Lr2LampScheme();
 
         [Cached]
         private readonly BmsLampStore lampStore;

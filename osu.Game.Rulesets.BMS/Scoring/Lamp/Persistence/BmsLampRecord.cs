@@ -1,13 +1,15 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Configuration;
+
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
 {
     /// <summary>
     /// Single row of the BMS lamp &amp; best-metrics persistence table.
     /// Carries the canonical best lamp, best EX score, minimum BP (MINBP), gauge type,
     /// final gauge, and stable content hash so chart records survive path moves and
-    /// never mix across different difficulties of the same song.
+    /// never mix across different difficulties of the same song, and remain separate by play mode.
     /// </summary>
     public readonly record struct BmsLampRecord(
         Guid BeatmapId,
@@ -23,5 +25,6 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
         int BestExScore = 0,
         int MinBp = -1,
         double FinalGauge = 0,
-        string ContentHash = "");
+        string ContentHash = "",
+        BmsPlayMode PlayMode = BmsPlayMode.LR2);
 }

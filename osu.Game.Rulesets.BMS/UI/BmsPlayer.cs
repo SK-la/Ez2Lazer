@@ -107,12 +107,13 @@ namespace osu.Game.Rulesets.BMS.UI
             int total = perfect + great + good + bad + miss;
 
             var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
+            BmsPlayMode playMode = DrawableBMSRuleset.ResolveStoredMode(score.ScoreInfo, bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2);
             bool cleared = clearedOverride ?? (bmsHealthProcessor?.IsCleared == true);
             BmsGaugeType gaugeType = bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal;
             double finalGauge = bmsHealthProcessor?.Health.Value ?? 0;
 
             BmsPlayOutcomeCache.Record(score.ScoreInfo, new BmsPlayOutcome(
-                Mode: bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2,
+                Mode: playMode,
                 GaugeType: gaugeType,
                 FinalGauge: finalGauge,
                 Cleared: cleared,
@@ -134,7 +135,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 EmptyPoorCount: emptyPoor,
                 FinalGauge: finalGauge);
 
-            lampStore.ReportPlay(beatmapInfo, context);
+            lampStore.ReportPlay(beatmapInfo, context, playMode);
         }
 
         [BackgroundDependencyLoader]
@@ -224,5 +225,3 @@ namespace osu.Game.Rulesets.BMS.UI
         }
     }
 }
-
-

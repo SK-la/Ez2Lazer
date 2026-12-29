@@ -88,6 +88,7 @@ namespace osu.Game.Rulesets.BMS.UI
             int total = perfect + great + good + bad + miss;
 
             var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
+            BmsPlayMode playMode = DrawableBMSRuleset.ResolveStoredMode(score.ScoreInfo, bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2);
             bool cleared = bmsHealthProcessor?.IsCleared == true;
 
             var context = new BmsLampContext(
@@ -102,7 +103,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 TotalNotes: total,
                 UsedHighestJudgementWindow: false);
 
-            lampStore.ReportPlay(beatmapInfo, context);
+            lampStore.ReportPlay(beatmapInfo, context, playMode);
         }
 
         [BackgroundDependencyLoader]

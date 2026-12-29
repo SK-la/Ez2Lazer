@@ -101,6 +101,15 @@ namespace osu.Game.Rulesets.BMS.UI
             return false;
         }
 
+        internal static BmsPlayMode ResolveStoredMode(ScoreInfo score, BmsPlayMode fallback = BmsPlayMode.LR2)
+        {
+            if (TryReadStoredMode(score.JudgeMode, out BmsPlayMode mode)
+                || TryReadStoredMode(score.HealthMode, out mode))
+                return mode;
+
+            return fallback;
+        }
+
         internal bool EmptyPoorEnabled => JudgementRound.EmptyPoorEnabled;
 
         [Resolved]
@@ -223,7 +232,6 @@ namespace osu.Game.Rulesets.BMS.UI
 
             return routePostBadKPoor(laneTargets, inputTime);
         }
-
 
         /// <summary>
         /// Post-BAD empty POOR routing using each note's BMS windows, so the route follows the chart rank and BMS mode
