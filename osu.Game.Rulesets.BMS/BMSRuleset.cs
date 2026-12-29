@@ -398,8 +398,8 @@ namespace osu.Game.Rulesets.BMS
             var judgementOverride = BmsJudgementOverrideState.Current;
             int judgePercent = bmsMode == BmsPlayMode.IIDX
                 ? chartJudgePercent
-                : BmsJudgementOverrideState.ResolveLr2JudgePercent(chartJudgePercent, bmsMode, judgementOverride);
-            bool fixedOverride = BmsJudgementOverrideState.IsFixedLr2OverrideActive(bmsMode, judgementOverride);
+                : judgementOverride.ResolveJudgePercent(chartJudgePercent);
+            bool fixedOverride = bmsMode != BmsPlayMode.IIDX && judgementOverride != BmsJudgementOverride.ChartRank;
 
             string modeName = bmsMode.GetDescription();
 

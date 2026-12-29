@@ -300,6 +300,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
         }
 
+        [TestCase(BmsGaugeSelection.Normal, BmsGaugeType.Normal)]
         [TestCase(BmsGaugeSelection.Easy, BmsGaugeType.Easy)]
         [TestCase(BmsGaugeSelection.Normal, BmsGaugeType.Normal)]
         [TestCase(BmsGaugeSelection.Hard, BmsGaugeType.Hard)]
@@ -388,4 +389,3 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
     }
 }
-
