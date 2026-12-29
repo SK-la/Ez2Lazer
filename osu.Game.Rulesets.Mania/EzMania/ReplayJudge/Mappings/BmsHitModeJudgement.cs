@@ -304,7 +304,14 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
                 return BmsJudge.None;
 
             if (maniaWindows.TryGetBmsWindows(out var configured))
+            {
+                // A broken hold is already a failed hold. Its later release must not recover
+                // through the configured millisecond release window.
+                if (context.HoldBroken || context.HoldBreak)
+                    return BmsJudge.Poor;
+
                 return configured.JudgeRelease(context.TimeOffsetForJudgement);
+            }
 
             double badLate = WindowFor(maniaWindows, BmsJudge.Bad, false);
             var judge = FromHitResult(maniaWindows.ResultFor(context.TimeOffsetForJudgement));
@@ -397,20 +404,40 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
             if (windows.TryGetBmsWindows(out var configured))
             {
+                // Keep the shared JM's post-BAD route in front of chart-specific millisecond
+                // windows, otherwise an explicit BMS profile can leave the route state stale.
+                if (checkCanRouteOnPress && state != null && poorEnabled && state.CanRouteToKPoor)
+                    return new BmsPressCoreResult { Kind = BmsPressCoreKind.DispatchExtra, Judge = BmsJudge.KPoor, ClearCanRouteToKPoor = true };
+
                 var configuredJudge = configured.JudgePress(timeOffset);
-                return configuredJudge switch
+
+                if (configuredJudge == BmsJudge.None)
+                    return new BmsPressCoreResult { Kind = BmsPressCoreKind.Ignore };
+
+                if (configuredJudge == BmsJudge.KPoor)
                 {
-                    BmsJudge.None => new BmsPressCoreResult { Kind = BmsPressCoreKind.Ignore },
-                    BmsJudge.KPoor => new BmsPressCoreResult
+                    if (!poorEnabled)
+                        return new BmsPressCoreResult { Kind = BmsPressCoreKind.Ignore };
+
+                    bool isLatePress = IsLateOutsideBad(timeOffset, configured.WindowFor(HitResult.Meh, false));
+
+                    if (state != null && isLatePress && state.HasLateKPoor)
+                        return new BmsPressCoreResult { Kind = BmsPressCoreKind.None };
+
+                    return new BmsPressCoreResult
                     {
-                        Kind = poorEnabled ? BmsPressCoreKind.DispatchExtra : BmsPressCoreKind.Ignore,
+                        Kind = BmsPressCoreKind.DispatchExtra,
                         Judge = BmsJudge.KPoor,
-                    },
-                    _ => new BmsPressCoreResult
-                    {
-                        Kind = BmsPressCoreKind.ApplyFinal,
-                        Judge = forcePoorOnTailHoldBreak ? BmsJudge.Poor : configuredJudge,
-                    },
+                        SetHasLateKPoor = isLatePress,
+                    };
+                }
+
+                BmsJudge finalJudge = forcePoorOnTailHoldBreak ? BmsJudge.Poor : configuredJudge;
+                return new BmsPressCoreResult
+                {
+                    Kind = BmsPressCoreKind.ApplyFinal,
+                    Judge = finalJudge,
+                    SetCanRouteToKPoor = finalJudge == BmsJudge.Bad && timeOffset < 0 && poorEnabled,
                 };
             }
 

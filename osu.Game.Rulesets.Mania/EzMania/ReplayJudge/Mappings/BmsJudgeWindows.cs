@@ -34,11 +34,15 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             { 0, 40000, 60000, 100000, 120000 },
         };
 
-        // IIDX 34 thresholds are sourced from the original 60 fps frame values:
-        // key [-15,-7,-2,-1,0,1,2,7,15], SP scratch [-17,-9,-4,-1,0,1,4,9,17],
-        // DP scratch [-19,-11,-6,-1,0,1,6,11,19]. Convert once using t = F * 1000 / 60 + 0.25 ms.
-        // Values are rounded to 0.001 ms by request. Runtime compares continuous millisecond offsets;
-        // this is a low-cost reference approximation, not 60 fps input quantisation.
+        // The new implementation keeps the old frame-derived result boundaries as millisecond values:
+        // t = frame * 1000 / 60 + 0.25 ms, rounded to 0.001 ms.
+        // Key frames [-15,-7,-2,-1,0,1,2,7,15] become the first row below;
+        // SP/DP scratch use [-17,-9,-4,-1,0,1,4,9,17] and [-19,-11,-6,-1,0,1,6,11,19].
+        // Gameplay compares the signed millisecond offset directly; it intentionally does not
+        // recreate the original game's frame counter or input sampling loop.
+        private const double iidxSearchEarlyMs = 350.000;
+        private const double iidxSearchLateMs = 250.000;
+
         private static readonly double[][] iidx_thresholds_ms =
         {
             new[] { -249.750, -116.417, -33.083, -16.417, 0.250, 16.917, 33.583, 116.917, 250.250 },
@@ -109,7 +113,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
             return new BmsJudgeWindows(BmsJudgeStyle.Iidx,
                 thresholds[5], thresholds[6], thresholds[7], thresholds[8],
-                350, 250, 0.25, thresholds);
+                iidxSearchEarlyMs, iidxSearchLateMs, 0.25, thresholds);
         }
 
         /// <summary>
@@ -184,16 +188,18 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
             if (Style == BmsJudgeStyle.Iidx && iidxThresholds is { } thresholds)
             {
-                int count = countIidxThresholds(thresholds, offset, iidxThresholdMultiplier);
-                return count switch
-                {
-                    0 => BmsJudge.Poor,
-                    1 or 8 => BmsJudge.Bad,
-                    2 or 7 or 3 or 6 or 4 or 5 => BmsJudge.Perfect,
-                    9 => BmsJudge.KPoor,
-                    _ => BmsJudge.Poor,
-                };
+                // Release uses the same simple millisecond profile, but its late bound is
+                // the last release threshold (250.250 ms for keys; wider for scratch), not
+                // the new-note candidate bound. This prevents arbitrary distant releases.
+                if (offset <= -SearchEarly || offset > thresholds[8] * iidxThresholdMultiplier)
+                    return BmsJudge.None;
+
+                return judgeIidxRelease(thresholds, offset, iidxThresholdMultiplier);
             }
+
+            // Non-IIDX release windows use the same bounded millisecond search as the press path.
+            if (!IsWithinSearchWindow(offset))
+                return BmsJudge.None;
 
             // The three good release grades coincide, so their first reachable grade is PG.
             if (isInside(offset, Good)) return BmsJudge.Perfect;
@@ -250,6 +256,20 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
             => Style == BmsJudgeStyle.Iidx
                 ? offset > -width + thresholdShift && offset <= width + thresholdShift
                 : Math.Abs(offset) <= width;
+
+        private static BmsJudge judgeIidxRelease(double[] thresholds, double offset, double multiplier)
+        {
+            int count = countIidxThresholds(thresholds, offset, multiplier);
+
+            return count switch
+            {
+                0 => BmsJudge.Poor,
+                1 or 8 => BmsJudge.Bad,
+                2 or 7 or 3 or 6 or 4 or 5 => BmsJudge.Perfect,
+                9 => BmsJudge.KPoor,
+                _ => BmsJudge.Poor,
+            };
+        }
 
         private static int countIidxThresholds(double[] thresholds, double offset, double multiplier)
         {

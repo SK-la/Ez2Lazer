@@ -57,7 +57,13 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         private BmsJudgeWindows IidxWindows => BmsJudgeWindows.ForIidx(IidxInputType).WithMultiplier(rateCompensation);
 
-        public override double WindowFor(HitResult result) => WindowForDirection(result, false);
+        /// <summary>
+        /// Returns the early-side window for the legacy single-argument POOR API. BMS empty POOR
+        /// uses the early side (LR2: 1000 ms); callers that need another direction must use
+        /// <see cref="WindowForDirection(HitResult, bool)"/> through the directional overload.
+        /// </summary>
+        public override double WindowFor(HitResult result)
+            => WindowForDirection(result, result == HitResult.Poor);
 
         protected override double WindowForDirection(HitResult result, bool isEarly)
         {
