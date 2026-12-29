@@ -11,7 +11,7 @@ namespace osu.Game.Rulesets.BMS.UI
     /// <summary>
     /// Tiny invisible component whose only job is to grab the live <see cref="AudioManager"/> from
     /// gameplay-side DI and stash it in <see cref="BmsRuntimeAudioContext"/> so that non-Drawable BMS
-    /// helpers (skin transformer, sample skin, ...) can resolve external keysound files without
+    /// helpers (skin transformer, sample skin, ...) can resolve external keySound files without
     /// needing osu.Game-side hooks.
     /// </summary>
     internal partial class BmsRuntimeAudioRegistrar : Drawable

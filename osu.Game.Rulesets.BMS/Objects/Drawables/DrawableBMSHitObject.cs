@@ -69,7 +69,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         private GameplayState? gameplayState { get; set; }
 
         /// <summary>
-        /// 池可用时不向每条 note 自带的样本容器装载：keysound 由池按文件名发声，
+        /// 池可用时不向每条 note 自带的样本容器装载：keySound 由池按文件名发声，
         /// 逐 note 装载池化采样既浪费，又会在 playfield 上按音频名留下永不释放的
         /// <c>DrawablePool&lt;PoolableSkinnableSample&gt;</c>。
         /// 无池场景（未挂载到 BMSPlayfield 的构造）仍走基类装载，否则 <see cref="PlaySamples"/> 的回退路径会无声。

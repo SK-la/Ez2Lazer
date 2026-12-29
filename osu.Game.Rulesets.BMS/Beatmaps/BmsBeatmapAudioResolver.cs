@@ -52,24 +52,24 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static bool HasSelectedContentSource(IBeatmapInfo? beatmapInfo)
             => beatmapInfo is BeatmapInfo info && TryResolveContentSource(info, out _, out _);
 
-        public static BmsKeysoundManager? TryPrepare(IWorkingBeatmap workingBeatmap, AudioManager audioManager, bool preloadKeysounds)
+        public static BmsKeySoundManager? TryPrepare(IWorkingBeatmap workingBeatmap, AudioManager audioManager, bool preloadKeySounds)
         {
             BeatmapInfo? info = workingBeatmap.BeatmapInfo as BeatmapInfo;
             if (info == null || !TryResolveContentSource(info, out string folder, out IBmsChartResourceProvider? provider))
                 return null;
 
-            var manager = new BmsKeysoundManager(audioManager, folder, provider);
+            var manager = new BmsKeySoundManager(audioManager, folder, provider);
 
             if (workingBeatmap.Beatmap is BMSBeatmap bmsBeatmap)
             {
-                if (preloadKeysounds)
+                if (preloadKeySounds)
                     manager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
                 else
                     manager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
                 return manager;
             }
 
-            if (!preloadKeysounds)
+            if (!preloadKeySounds)
                 return manager;
 
             if (workingBeatmap.Beatmap == null)

@@ -19,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Audio
     /// Lookups hit the in-memory cache; a sample that preloading has not resolved yet is decoded on demand as a
     /// fallback so the chart is never left silent.
     /// </summary>
-    public class BmsKeysoundManager
+    public class BmsKeySoundManager
     {
         private const string bms_log_prefix = "[BMS]";
         private const int max_background_triggers_per_update = 32;
@@ -31,12 +31,12 @@ namespace osu.Game.Rulesets.BMS.Audio
         private readonly IBmsChartResourceProvider? resourceProvider;
 
         /// <summary>
-        /// Guards <see cref="keysoundCache"/>, <see cref="folderIndex"/> and the preload bookkeeping: the preload
+        /// Guards <see cref="keySoundCache"/>, <see cref="folderIndex"/> and the preload bookkeeping: the preload
         /// task and the update thread both resolve samples.
         /// </summary>
         private readonly Lock syncRoot = new Lock();
 
-        private readonly Dictionary<string, ISample> keysoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ISample> keySoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
         private BmsFolderSampleIndex? folderIndex;
         private CancellationTokenSource? preloadCancellation;
         private Task? preloadTask;
@@ -49,7 +49,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         private int missingSampleLogCount;
         public bool IsDisposed { get; private set; }
 
-        public BmsKeysoundManager(AudioManager audioManager, string bmsFolder, IBmsChartResourceProvider? resourceProvider = null)
+        public BmsKeySoundManager(AudioManager audioManager, string bmsFolder, IBmsChartResourceProvider? resourceProvider = null)
         {
             this.audioManager = audioManager;
             this.bmsFolder = bmsFolder;
@@ -113,22 +113,22 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (backgroundEvents != null && backgroundEvents.Count > 0)
                 SetBackgroundSoundEvents(backgroundEvents);
 
-            var keysoundFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            collectSampleFilenames(hitObjects, keysoundFiles);
+            var keySoundFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            collectSampleFilenames(hitObjects, keySoundFiles);
 
             if (backgroundEvents != null)
             {
                 foreach (var evt in backgroundEvents)
                 {
                     if (!string.IsNullOrEmpty(evt.Filename))
-                        keysoundFiles.Add(evt.Filename);
+                        keySoundFiles.Add(evt.Filename);
                 }
             }
 
-            if (keysoundFiles.Count == 0)
+            if (keySoundFiles.Count == 0)
                 return;
 
-            startPreload(keysoundFiles);
+            startPreload(keySoundFiles);
         }
 
         /// <summary>
@@ -152,17 +152,17 @@ namespace osu.Game.Rulesets.BMS.Audio
             }
         }
 
-        private void startPreload(HashSet<string> keysoundFiles)
+        private void startPreload(HashSet<string> keySoundFiles)
         {
             lock (syncRoot)
             {
                 preloadCancellation = new CancellationTokenSource();
                 CancellationToken token = preloadCancellation.Token;
-                preloadTask = Task.Run(() => preload(keysoundFiles, token), token);
+                preloadTask = Task.Run(() => preload(keySoundFiles, token), token);
             }
         }
 
-        private void preload(HashSet<string> keysoundFiles, CancellationToken token)
+        private void preload(HashSet<string> keySoundFiles, CancellationToken token)
         {
             // The folder scan is disk work as well, and doing it here keeps it off the update thread.
             lock (syncRoot)
@@ -174,7 +174,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             int loaded = 0;
             int missing = 0;
 
-            foreach (string filename in keysoundFiles)
+            foreach (string filename in keySoundFiles)
             {
                 if (token.IsCancellationRequested || IsDisposed)
                     return;
@@ -191,7 +191,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         /// <summary>
         /// Legacy name; forwards to <see cref="Prepare"/>.
         /// </summary>
-        public void PreloadKeysounds(IEnumerable<HitObject> hitObjects) => Prepare(hitObjects);
+        public void PreloadKeySounds(IEnumerable<HitObject> hitObjects) => Prepare(hitObjects);
 
         public void SetBackgroundSoundEvents(IReadOnlyList<BmsBackgroundSoundEvent> events)
         {
@@ -227,7 +227,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         /// <summary>
         /// Returns a prepared sample for skin / drawable <see cref="osu.Game.Skinning.ISkin.GetSample"/>.
         /// Resolves on demand when preloading is disabled, cancelled, or has not reached the sample yet, so
-        /// previews and note keysounds never go silent.
+        /// previews and note keySounds never go silent.
         /// </summary>
         public ISample? GetPreparedSample(string filename)
         {
@@ -238,7 +238,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
             lock (syncRoot)
             {
-                if (keysoundCache.TryGetValue(cacheKey, out var cached))
+                if (keySoundCache.TryGetValue(cacheKey, out var cached))
                     return cached;
             }
 
@@ -248,7 +248,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         /// <summary>
         /// Play a previously prepared sample. Does not load from disk.
         /// </summary>
-        public void TriggerKeysound(string filename)
+        public void TriggerKeySound(string filename)
         {
             if (IsDisposed || string.IsNullOrEmpty(filename))
                 return;
@@ -258,7 +258,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (sample == null)
             {
                 if (missingSampleLogCount++ < 5)
-                    Logger.Log($"{bms_log_prefix} Keysound not prepared: {filename}", LoggingTarget.Runtime, LogLevel.Debug);
+                    Logger.Log($"{bms_log_prefix} KeySound not prepared: {filename}", LoggingTarget.Runtime, LogLevel.Debug);
                 return;
             }
 
@@ -269,7 +269,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             }
             catch (Exception ex)
             {
-                Logger.Log($"[BMS] Failed to play keysound {filename}: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
+                Logger.Log($"[BMS] Failed to play keySound {filename}: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
             }
         }
 
@@ -306,7 +306,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                     continue;
                 }
 
-                TriggerKeysound(evt.Filename);
+                TriggerKeySound(evt.Filename);
                 eventsTriggered++;
                 nextBackgroundIndex++;
 
@@ -344,10 +344,10 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 preloadCancellation?.Cancel();
 
-                foreach (var sample in keysoundCache.Values)
+                foreach (var sample in keySoundCache.Values)
                     (sample as IDisposable)?.Dispose();
 
-                keysoundCache.Clear();
+                keySoundCache.Clear();
             }
 
             backgroundEvents.Clear();
@@ -363,7 +363,7 @@ namespace osu.Game.Rulesets.BMS.Audio
 
             lock (syncRoot)
             {
-                if (keysoundCache.TryGetValue(cacheKey, out var cached))
+                if (keySoundCache.TryGetValue(cacheKey, out var cached))
                     return cached;
 
                 relative = resourceProvider == null
@@ -375,7 +375,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 // Remember the miss so a repeated lookup of a missing file does not re-probe the folder.
                 lock (syncRoot)
-                    keysoundCache[cacheKey] = null!;
+                    keySoundCache[cacheKey] = null!;
 
                 return null;
             }
@@ -385,7 +385,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 var sample = sampleStore.Get(relative);
 
                 lock (syncRoot)
-                    keysoundCache[cacheKey] = sample!;
+                    keySoundCache[cacheKey] = sample!;
 
                 return sample;
             }
@@ -394,31 +394,31 @@ namespace osu.Game.Rulesets.BMS.Audio
                 Logger.Log($"{bms_log_prefix} Load failed: {filename}: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
 
                 lock (syncRoot)
-                    keysoundCache[cacheKey] = null!;
+                    keySoundCache[cacheKey] = null!;
 
                 return null;
             }
         }
 
-        private static void collectSampleFilenames(IEnumerable<HitObject> hitObjects, HashSet<string> keysoundFiles)
+        private static void collectSampleFilenames(IEnumerable<HitObject> hitObjects, HashSet<string> keySoundFiles)
         {
             foreach (var hitObject in hitObjects)
             {
                 IEnumerable<HitSampleInfo> samples = hitObject.Samples;
 
-                if (hitObject is IBmsKeysoundProvider provider && provider.KeysoundSamples.Count > 0)
-                    samples = provider.KeysoundSamples;
+                if (hitObject is IBmsKeySoundProvider provider && provider.KeySoundSamples.Count > 0)
+                    samples = provider.KeySoundSamples;
                 else if (hitObject.AuxiliarySamples.Count > 0)
                     samples = hitObject.AuxiliarySamples;
 
                 foreach (var sample in samples)
                 {
                     if (sample is ConvertHitObjectParser.FileHitSampleInfo fileSample)
-                        keysoundFiles.Add(fileSample.Filename);
+                        keySoundFiles.Add(fileSample.Filename);
                 }
 
                 if (hitObject.NestedHitObjects.Count > 0)
-                    collectSampleFilenames(hitObject.NestedHitObjects, keysoundFiles);
+                    collectSampleFilenames(hitObject.NestedHitObjects, keySoundFiles);
             }
         }
     }

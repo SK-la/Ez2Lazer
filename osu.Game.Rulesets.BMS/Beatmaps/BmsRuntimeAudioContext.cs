@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         public static AudioManager? Audio { get; private set; }
 
-        public static BmsKeysoundManager? KeysoundManager { get; private set; }
+        public static BmsKeySoundManager? KeySoundManager { get; private set; }
 
         /// <summary>
         /// When true, autoplay generates native <see cref="Replays.BMSReplayFrame"/>s (see <see cref="BMSNativeRuleset"/>).
@@ -27,14 +27,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 Audio = audioManager;
         }
 
-        public static void RegisterKeysoundManager(BmsKeysoundManager? manager)
+        public static void RegisterKeySoundManager(BmsKeySoundManager? manager)
         {
-            KeysoundManager = manager;
+            KeySoundManager = manager;
         }
 
         public static void Clear()
         {
-            KeysoundManager = null;
+            KeySoundManager = null;
             PreferNativeAutoplayReplay = false;
         }
     }

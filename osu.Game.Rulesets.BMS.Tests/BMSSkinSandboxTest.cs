@@ -14,15 +14,15 @@ using osu.Game.Rulesets.Objects.Legacy;
 namespace osu.Game.Rulesets.BMS.Tests
 {
     /// <summary>
-    /// Regression guards for external BMS sample loading via <see cref="BmsKeysoundManager"/> + <see cref="BMSSkin"/>.
+    /// Regression guards for external BMS sample loading via <see cref="BmsKeySoundManager"/> + <see cref="BMSSkin"/>.
     /// </summary>
     [TestFixture]
     public class BMSSkinSandboxTest
     {
         [Test]
-        public void TestBmsKeysoundManagerSourceDoesNotUseGlobalSampleStoreDirectly()
+        public void TestBmsKeySoundManagerSourceDoesNotUseGlobalSampleStoreDirectly()
         {
-            string source = File.ReadAllText(locateSource("BmsKeysoundManager.cs"));
+            string source = File.ReadAllText(locateSource("BmsKeySoundManager.cs"));
 
             string stripped = Regex.Replace(source, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
             stripped = Regex.Replace(stripped, @"//.*?$", string.Empty, RegexOptions.Multiline);
@@ -30,7 +30,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             var match = Regex.Match(stripped, @"\b[Aa]udio[Mm]anager\.(?:Samples|Tracks)\b");
 
             Assert.That(match.Success, Is.False,
-                $"BmsKeysoundManager must not access AudioManager.Samples or AudioManager.Tracks directly. " +
+                $"BmsKeySoundManager must not access AudioManager.Samples or AudioManager.Tracks directly. " +
                 $"Use AudioManager.GetSampleStore(new StorageBackedResourceStore(new NativeStorage(folder))) instead. " +
                 $"Offending fragment: '{match.Value}'.");
         }
@@ -38,7 +38,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestUnpreparedSampleReturnsNull()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var skin = new BMSSkin(manager);
 
             Assert.That(skin.GetSample(new ConvertHitObjectParser.FileHitSampleInfo("kick.wav", 100)), Is.Null);
@@ -47,7 +47,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestNonFileSampleReturnsNull()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var skin = new BMSSkin(manager);
 
             Assert.That(skin.GetSample(new TestSampleInfo(new[] { "hitnormal" })), Is.Null);
@@ -56,7 +56,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestEmptyFilenameIgnored()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var skin = new BMSSkin(manager);
 
             Assert.DoesNotThrow(() => skin.GetSample(new ConvertHitObjectParser.FileHitSampleInfo(string.Empty, 100)));
@@ -66,7 +66,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestExternalSampleSkinFallsBackToInnerWhenRuntimeContextMissing()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var inner = new BMSSkin(manager);
             var wrapper = new BMSExternalSampleSkin(inner);
 

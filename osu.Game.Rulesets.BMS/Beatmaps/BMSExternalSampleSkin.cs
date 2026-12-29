@@ -13,20 +13,20 @@ using osu.Game.Skinning;
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     /// <summary>
-    /// Routes Mania/internal skin samples separately from external BMS keysounds.
+    /// Routes Mania/internal skin samples separately from external BMS keySounds.
     /// <see cref="ConvertHitObjectParser.FileHitSampleInfo"/> is resolved only from the prepared
-    /// <see cref="BmsKeysoundManager"/> (external folder). All other samples go to <see cref="Inner"/> only.
+    /// <see cref="BmsKeySoundManager"/> (external folder). All other samples go to <see cref="Inner"/> only.
     /// </summary>
     public sealed class BMSExternalSampleSkin : ISkin
     {
-        private readonly BmsKeysoundManager? keysoundManager;
+        private readonly BmsKeySoundManager? keySoundManager;
         private readonly bool useSelectedExternalSource;
 
-        public BMSExternalSampleSkin(ISkin inner, BmsKeysoundManager? keysoundManager = null, bool useSelectedExternalSource = false)
+        public BMSExternalSampleSkin(ISkin inner, BmsKeySoundManager? keySoundManager = null, bool useSelectedExternalSource = false)
         {
             Inner = inner ?? throw new ArgumentNullException(nameof(inner));
-            this.keysoundManager = keysoundManager;
-            this.useSelectedExternalSource = useSelectedExternalSource || keysoundManager != null;
+            this.keySoundManager = keySoundManager;
+            this.useSelectedExternalSource = useSelectedExternalSource || keySoundManager != null;
         }
 
         /// <summary>Mania / legacy skin for non-BMS-file samples.</summary>
@@ -44,7 +44,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             if (sampleInfo is ConvertHitObjectParser.FileHitSampleInfo fileSample)
             {
-                BmsKeysoundManager? manager = keysoundManager ?? BmsRuntimeAudioContext.KeysoundManager;
+                BmsKeySoundManager? manager = keySoundManager ?? BmsRuntimeAudioContext.KeySoundManager;
                 var prepared = manager?.GetPreparedSample(fileSample.Filename);
                 if (prepared != null)
                     return prepared;

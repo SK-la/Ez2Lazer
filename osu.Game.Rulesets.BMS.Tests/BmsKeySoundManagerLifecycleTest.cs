@@ -10,12 +10,12 @@ using osu.Game.Rulesets.Objects;
 namespace osu.Game.Rulesets.BMS.Tests
 {
     [TestFixture]
-    public class BmsKeysoundManagerLifecycleTest
+    public class BmsKeySoundManagerLifecycleTest
     {
         [Test]
         public void TestDisposedManagerGuardsAllPublicOperations()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
             Assert.DoesNotThrow(manager.Dispose);
             Assert.That(manager.IsDisposed, Is.True);
@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 new BmsBackgroundSoundEvent(100, "a.wav"),
             }));
             Assert.DoesNotThrow(() => manager.Update(1000));
-            Assert.DoesNotThrow(() => manager.TriggerKeysound("a.wav"));
+            Assert.DoesNotThrow(() => manager.TriggerKeySound("a.wav"));
             Assert.DoesNotThrow(() => manager.Prepare(Array.Empty<HitObject>()));
         }
     }

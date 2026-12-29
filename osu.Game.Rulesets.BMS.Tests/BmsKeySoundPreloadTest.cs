@@ -15,11 +15,11 @@ using osu.Game.Rulesets.Objects.Legacy;
 namespace osu.Game.Rulesets.BMS.Tests
 {
     /// <summary>
-    /// Guards the contract that makes BMS playable without stalling: <see cref="BmsKeysoundManager.Prepare"/>
+    /// Guards the contract that makes BMS playable without stalling: <see cref="BmsKeySoundManager.Prepare"/>
     /// hands sample decoding to a background task instead of blocking the calling (update) thread.
     /// </summary>
     [TestFixture]
-    public class BmsKeysoundPreloadTest
+    public class BmsKeySoundPreloadTest
     {
         [Test]
         public void TestPrepareDoesNotScanOrDecodeOnTheCallingThread()
@@ -30,7 +30,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 var manager = createManager(folder);
 
-                manager.Prepare(new[] { createKeysoundObject("kick.wav") });
+                manager.Prepare(new[] { createKeySoundObject("kick.wav") });
 
                 // A synchronous implementation would have scanned the folder and decoded every sample before
                 // returning; both must still be pending here.
@@ -52,7 +52,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestPrepareWithoutKeysoundsDoesNotStartBackgroundWork()
+        public void TestPrepareWithoutKeySoundsDoesNotStartBackgroundWork()
         {
             string folder = createTempFolderWithFiles(1);
 
@@ -81,7 +81,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 var manager = createManager(folder);
 
                 // Swap in a task that never completes so the assertion cannot race the background scan.
-                manager.Prepare(new[] { createKeysoundObject("kick.wav") });
+                manager.Prepare(new[] { createKeySoundObject("kick.wav") });
                 var pending = new TaskCompletionSource().Task;
                 TestReflectionHelpers.SetField(manager, "preloadTask", pending);
 
@@ -90,7 +90,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(manager.IsPrepared, Is.False, "a cancelled preload must not look completed");
                 Assert.That(manager.PreloadTask, Is.Null, "the cancelled task must be dropped so a restart is immediate");
 
-                manager.Prepare(new[] { createKeysoundObject("kick.wav") });
+                manager.Prepare(new[] { createKeySoundObject("kick.wav") });
 
                 Task? restarted = manager.PreloadTask;
                 Assert.That(restarted, Is.Not.Null, "prepare must be able to restart a cancelled preload");
@@ -112,7 +112,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 var manager = createManager(folder);
                 manager.Dispose();
 
-                Assert.DoesNotThrow(() => manager.Prepare(new[] { createKeysoundObject("kick.wav") }));
+                Assert.DoesNotThrow(() => manager.Prepare(new[] { createKeySoundObject("kick.wav") }));
                 Assert.That(manager.PreloadTask, Is.Null);
             }
             finally
@@ -121,9 +121,9 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
         }
 
-        private static BmsKeysoundManager createManager(string folder)
+        private static BmsKeySoundManager createManager(string folder)
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
             // No real audio manager in a plain unit test: sample decoding itself is covered elsewhere, and the
             // preload contract under test here is about which thread the work happens on.
@@ -132,11 +132,11 @@ namespace osu.Game.Rulesets.BMS.Tests
             return manager;
         }
 
-        private static HitObject createKeysoundObject(string filename)
+        private static HitObject createKeySoundObject(string filename)
         {
-            var keysoundObject = new TestKeysoundObject();
-            keysoundObject.KeysoundSamples.Add(new ConvertHitObjectParser.FileHitSampleInfo(filename, 100));
-            return keysoundObject;
+            var keySoundObject = new TestKeySoundObject();
+            keySoundObject.KeySoundSamples.Add(new ConvertHitObjectParser.FileHitSampleInfo(filename, 100));
+            return keySoundObject;
         }
 
         private static bool waitFor(Task task) => task.Wait(TimeSpan.FromSeconds(30));
@@ -155,11 +155,11 @@ namespace osu.Game.Rulesets.BMS.Tests
             return folder;
         }
 
-        private class TestKeysoundObject : HitObject, IBmsKeysoundProvider
+        private class TestKeySoundObject : HitObject, IBmsKeySoundProvider
         {
-            public List<HitSampleInfo> KeysoundSamples { get; } = new List<HitSampleInfo>();
+            public List<HitSampleInfo> KeySoundSamples { get; } = new List<HitSampleInfo>();
 
-            IReadOnlyList<HitSampleInfo> IBmsKeysoundProvider.KeysoundSamples => KeysoundSamples;
+            IReadOnlyList<HitSampleInfo> IBmsKeySoundProvider.KeySoundSamples => KeySoundSamples;
         }
     }
 }

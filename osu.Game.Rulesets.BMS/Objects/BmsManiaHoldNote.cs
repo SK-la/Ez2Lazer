@@ -10,9 +10,9 @@ using osu.Game.Rulesets.Scoring;
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Mania hold note with BMS keysound samples and LR2 judgement windows attached.
+    /// Mania hold note with BMS keySound samples and LR2 judgement windows attached.
     /// </summary>
-    public class BmsManiaHoldNote : HoldNote, IBmsKeysoundProvider
+    public class BmsManiaHoldNote : HoldNote, IBmsKeySoundProvider
     {
         public bool IsScratch { get; init; }
 
@@ -22,17 +22,17 @@ namespace osu.Game.Rulesets.BMS.Objects
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
         // 私有字段 + init 属性：对外仍是初始化后不可替换，但 Clone() 能给副本换上自己的列表。
-        private List<HitSampleInfo> keysoundSamples = new List<HitSampleInfo>();
+        private List<HitSampleInfo> keySoundSamples = new List<HitSampleInfo>();
 
-        public List<HitSampleInfo> KeysoundSamples
+        public List<HitSampleInfo> KeySoundSamples
         {
-            get => keysoundSamples;
-            init => keysoundSamples = value;
+            get => keySoundSamples;
+            init => keySoundSamples = value;
         }
 
-        IReadOnlyList<HitSampleInfo> IBmsKeysoundProvider.KeysoundSamples => KeysoundSamples;
+        IReadOnlyList<HitSampleInfo> IBmsKeySoundProvider.KeySoundSamples => KeySoundSamples;
 
-        public override IList<HitSampleInfo> AuxiliarySamples => KeysoundSamples;
+        public override IList<HitSampleInfo> AuxiliarySamples => KeySoundSamples;
 
         /// <summary>
         /// LR2 long notes are judged once, on the tail. EZ2AC tick generation would add judgements that the
@@ -75,7 +75,7 @@ namespace osu.Game.Rulesets.BMS.Objects
             var clone = (BmsManiaHoldNote)base.Clone();
 
             // 元素是不可变的 HitSampleInfo，共享元素即可，但不能共享列表本身。
-            clone.keysoundSamples = new List<HitSampleInfo>(keysoundSamples);
+            clone.keySoundSamples = new List<HitSampleInfo>(keySoundSamples);
 
             return clone;
         }

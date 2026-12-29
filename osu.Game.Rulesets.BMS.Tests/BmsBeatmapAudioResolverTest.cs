@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BeatmapSet = new BeatmapSetInfo(),
             };
 
-            Assert.That(BmsBeatmapAudioResolver.TryPrepare(new TestWorkingBeatmap(info), null!, preloadKeysounds: false), Is.Null);
+            Assert.That(BmsBeatmapAudioResolver.TryPrepare(new TestWorkingBeatmap(info), null!, preloadKeySounds: false), Is.Null);
         }
 
         [Test]
@@ -42,7 +42,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 },
             };
 
-            Assert.That(BmsBeatmapAudioResolver.TryPrepare(new TestWorkingBeatmap(info), null!, preloadKeysounds: false), Is.Null);
+            Assert.That(BmsBeatmapAudioResolver.TryPrepare(new TestWorkingBeatmap(info), null!, preloadKeySounds: false), Is.Null);
         }
 
         [Test]

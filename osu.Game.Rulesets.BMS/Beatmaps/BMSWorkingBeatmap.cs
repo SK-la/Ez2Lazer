@@ -51,34 +51,34 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public IBmsChartResourceProvider? ResourceProvider { get; }
 
-        public BmsKeysoundManager? KeysoundManager { get; private set; }
+        public BmsKeySoundManager? KeySoundManager { get; private set; }
 
         /// <summary>
         /// Prepares external folder samples before preview or gameplay (no IO after this).
         /// </summary>
         /// <remarks>
-        /// The background BGM timeline is installed even when keysound preloading is disabled: it is
+        /// The background BGM timeline is installed even when keySound preloading is disabled: it is
         /// plain chart metadata, and without it <see cref="UI.BmsPlayer"/>-driven BGM stays silent while
-        /// note keysounds still resolve lazily through the skin.
+        /// note keySounds still resolve lazily through the skin.
         /// </remarks>
-        public void PrepareAudio(bool preloadKeysounds = true)
+        public void PrepareAudio(bool preloadKeySounds = true)
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, ResourceProvider);
+            KeySoundManager ??= new BmsKeySoundManager(audioManager, FolderPath, ResourceProvider);
 
             if (Beatmap is BMSBeatmap bmsBeatmap)
             {
-                if (preloadKeysounds)
-                    KeysoundManager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
+                if (preloadKeySounds)
+                    KeySoundManager.Prepare(bmsBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
                 else
-                    KeysoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
+                    KeySoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
             }
 
-            BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
+            BmsRuntimeAudioContext.RegisterKeySoundManager(KeySoundManager);
         }
 
         public IEnumerable<PreviewAudioEvent> GetPreviewAudioEvents(IBeatmap beatmap)
         {
-            PrepareAudio(preloadKeysounds: false);
+            PrepareAudio(preloadKeySounds: false);
 
             var events = new List<PreviewAudioEvent>();
 
@@ -104,8 +104,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             if (sampleInfo is ConvertHitObjectParser.FileHitSampleInfo fileSample)
             {
-                PrepareAudio(preloadKeysounds: false);
-                sample = KeysoundManager?.GetPreparedSample(fileSample.Filename);
+                PrepareAudio(preloadKeySounds: false);
+                sample = KeySoundManager?.GetPreparedSample(fileSample.Filename);
                 return true;
             }
 
@@ -117,8 +117,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             IEnumerable<HitSampleInfo> samples = hitObject.Samples;
 
-            if (hitObject is IBmsKeysoundProvider keysoundProvider && keysoundProvider.KeysoundSamples.Count > 0)
-                samples = keysoundProvider.KeysoundSamples;
+            if (hitObject is IBmsKeySoundProvider keySoundProvider && keySoundProvider.KeySoundSamples.Count > 0)
+                samples = keySoundProvider.KeySoundSamples;
             else if (hitObject.AuxiliarySamples.Count > 0)
                 samples = hitObject.AuxiliarySamples;
 
@@ -135,7 +135,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Construct a working beatmap directly from a BMS file on disk.
         /// </summary>
         /// <param name="bmsFilePath">Absolute path to the .bms / .bme / .bml / .pms chart.</param>
-        /// <param name="audioManager">Audio manager (mandatory; required for keysound playback).</param>
+        /// <param name="audioManager">Audio manager (mandatory; required for keySound playback).</param>
         /// <param name="renderer">Optional renderer; required to load backgrounds. Pass null if backgrounds aren't needed (e.g. in headless tests).</param>
         /// <param name="chartCache">Optional pre-parsed cache of chart metadata.</param>
         /// <param name="beatmapInfoOverride">
@@ -466,7 +466,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override Track GetBeatmapTrack()
         {
-            // BMS doesn't have a main track - keysounds ARE the track
+            // BMS doesn't have a main track - keySounds ARE the track
             // We need to create a virtual track of the appropriate length
             var beatmap = GetBeatmap();
             double length = 0;
@@ -494,8 +494,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override ISkin GetSkin()
         {
-            KeysoundManager ??= new BmsKeysoundManager(audioManager, FolderPath, ResourceProvider);
-            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
+            KeySoundManager ??= new BmsKeySoundManager(audioManager, FolderPath, ResourceProvider);
+            return new BMSExternalSampleSkin(new BMSSkin(KeySoundManager), KeySoundManager);
         }
 
         public override Stream? GetStream(string storagePath)

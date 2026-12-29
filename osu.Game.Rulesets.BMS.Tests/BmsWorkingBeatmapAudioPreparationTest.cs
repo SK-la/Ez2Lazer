@@ -61,10 +61,10 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var (working, manager) = createWorkingBeatmapWithManager();
 
-            working.PrepareAudio(preloadKeysounds: false);
+            working.PrepareAudio(preloadKeySounds: false);
 
             Assert.That(manager.PreloadTask, Is.Null, "disabling preload must not start sample decoding");
-            Assert.That(BmsRuntimeAudioContext.KeysoundManager, Is.SameAs(manager), "the manager must be visible to the sample skin");
+            Assert.That(BmsRuntimeAudioContext.KeySoundManager, Is.SameAs(manager), "the manager must be visible to the sample skin");
 
             var bgmEvents = TestReflectionHelpers.GetField<List<BmsBackgroundSoundEvent>>(manager, "backgroundEvents");
             Assert.That(bgmEvents, Has.Count.EqualTo(1), "the chart's BGM channel must be installed even when keysound preloading is disabled");
@@ -102,26 +102,26 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestManiaConversionKeepsKeysoundManagerWhenPreloadIsDisabled()
+        public void TestManiaConversionKeepsKeySoundManagerWhenPreloadIsDisabled()
         {
             var (working, manager) = createWorkingBeatmapWithManager();
-            working.PrepareAudio(preloadKeysounds: false);
+            working.PrepareAudio(preloadKeySounds: false);
 
-            var converted = new ManiaConvertedWorkingBeatmap(working, createUninitialisedAudioManager(), preloadKeysounds: false);
+            var converted = new ManiaConvertedWorkingBeatmap(working, createUninitialisedAudioManager(), preloadKeySounds: false);
 
-            Assert.That(converted.KeysoundManager, Is.SameAs(manager),
+            Assert.That(converted.KeySoundManager, Is.SameAs(manager),
                 "the mania wrapper must keep the source manager so BmsPlayer can drive BGM and the skin can resolve keysounds");
             Assert.That(converted.Skin, Is.TypeOf<BMSExternalSampleSkin>());
         }
 
-        private (BMSWorkingBeatmap working, BmsKeysoundManager manager) createWorkingBeatmapWithManager()
+        private (BMSWorkingBeatmap working, BmsKeySoundManager manager) createWorkingBeatmapWithManager()
         {
             var working = new BMSWorkingBeatmap(Path.Combine(directory, "test.bms"), createUninitialisedAudioManager());
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
-            // Skip BmsKeysoundManager's audio-store construction, which needs a live AudioManager.
+            // Skip BmsKeySoundManager's audio-store construction, which needs a live AudioManager.
             // The manager behaviour under test starts at PrepareAudio / ManiaConvertedWorkingBeatmap.
-            TestReflectionHelpers.SetField(working, "<KeysoundManager>k__BackingField", manager);
+            TestReflectionHelpers.SetField(working, "<KeySoundManager>k__BackingField", manager);
 
             return (working, manager);
         }

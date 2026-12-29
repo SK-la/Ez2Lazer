@@ -32,7 +32,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
         string? KpsListJson);
 
     /// <summary>
-    /// Chart-stream analytics: parse BMS → mania conversion → EZ metrics. No <see cref="BMSWorkingBeatmap"/> / keysound preload.
+    /// Chart-stream analytics: parse BMS → mania conversion → EZ metrics. No <see cref="BMSWorkingBeatmap"/> / keySound preload.
     /// </summary>
     public static class BmsChartAnalyticsProcessor
     {
