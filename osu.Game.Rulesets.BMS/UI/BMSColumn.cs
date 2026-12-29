@@ -206,8 +206,7 @@ namespace osu.Game.Rulesets.BMS.UI
             if (ConsumeTransientPoor())
                 return true;
 
-            drawableRuleset.ApplyEmptyPoor(Time.Current);
-            return false;
+            return drawableRuleset.TryApplyEmptyPoor(Time.Current, ColumnIndex);
         }
 
         public void OnReleased(KeyBindingReleaseEvent<BMSAction> e)

@@ -27,6 +27,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </remarks>
     public static class BmsLr2LongNoteRules
     {
+        public static bool CanEmitEmptyPoor(bool emptyPoorEnabled, bool hasUnjudgedNoteInEarlyWindow)
+            => emptyPoorEnabled && hasUnjudgedNoteInEarlyWindow;
+
         public static BmsLr2LongNoteHeadOutcome EvaluateHeadPress(BmsLr2HitWindows headWindows, double headTimeOffset)
         {
             HitResult result = headWindows.ResultFor(headTimeOffset);

@@ -12,6 +12,15 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BmsEmptyPoorResultTest
     {
+        [TestCase(false, false, false)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        [TestCase(true, true, true)]
+        public void TestEmptyPoorRequiresEnabledModeAndAnEarlyWindowCandidate(bool enabled, bool hasCandidate, bool expected)
+        {
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(enabled, hasCandidate), Is.EqualTo(expected));
+        }
+
         [Test]
         public void TestEmptyPoorIsScoredWithoutAddingAnAccuracyJudgement()
         {
