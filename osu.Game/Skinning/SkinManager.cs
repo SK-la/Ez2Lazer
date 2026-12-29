@@ -1180,7 +1180,22 @@ namespace osu.Game.Skinning
                     skinInfo = sbiSkin.SkinInfo;
             }
 
+            // 脚本皮肤目录条目不入 Realm：启动恢复选择时按确定性 GUID 从脚本目录解析，防止回落默认皮肤
+            if (skinInfo == null && ScriptedSkinsEnabled)
+                skinInfo = findScriptedSkinByGuid(guid);
+
             CurrentSkinInfo.Value = skinInfo ?? trianglesSkin.SkinInfo;
+        }
+
+        private Live<SkinInfo> findScriptedSkinByGuid(Guid guid)
+        {
+            lock (scriptedCatalogLock)
+            {
+                if (scriptedSkinCatalog.Count == 0)
+                    scriptedSkinCatalog = scanScriptedSkinDirectories();
+
+                return scriptedSkinCatalog.FirstOrDefault(s => s.Value.ID == guid);
+            }
         }
 
         /// <summary>

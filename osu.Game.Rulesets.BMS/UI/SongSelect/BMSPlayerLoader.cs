@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
+using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -36,12 +37,19 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
         private readonly BMSWorkingBeatmap workingBeatmap;
         private readonly BMSGameplayRoute? gameplayRouteOverride;
+        private readonly ISongSelectPlayerLoaderTransition? transition;
+        private FillFlowContainer loadingContent = null!;
         private LoadingSpinner loadingSpinner = null!;
         private OsuSpriteText statusText = null!;
         private OsuSpriteText titleText = null!;
         private ScheduledDelegate? scheduledLoadBeatmap;
         private ScheduledDelegate? scheduledPushPlayer;
         private ScheduledDelegate? scheduledExit;
+        private bool transitionLoadStarted;
+        private bool transitionPlayerReadyNotified;
+        private bool transitionReadyToPush;
+        private bool playerPushed;
+        private bool transitionCancelled;
 
         /// <summary>
         /// The background keysound decode this loader is waiting on before starting gameplay.
@@ -60,12 +68,15 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         /// <summary>
         /// Construct a player loader with an explicit route override (mainly used by tests or special entries).
         /// </summary>
-        public BMSPlayerLoader(BMSWorkingBeatmap workingBeatmap, BMSGameplayRoute? gameplayRouteOverride = null)
+        public BMSPlayerLoader(BMSWorkingBeatmap workingBeatmap, BMSGameplayRoute? gameplayRouteOverride = null, ISongSelectPlayerLoaderTransition? transition = null)
         {
             this.workingBeatmap = workingBeatmap;
             this.gameplayRouteOverride = gameplayRouteOverride;
+            this.transition = transition;
 
-            FooterContent.Value = ScreenFooterContent.Legacy(showBackButton: false);
+            FooterContent.Value = transition != null
+                ? ScreenFooterContent.None
+                : ScreenFooterContent.Legacy(showBackButton: false);
         }
 
         [BackgroundDependencyLoader]
@@ -78,7 +89,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                     RelativeSizeAxes = Axes.Both,
                     Colour = Color4.Black,
                 },
-                new FillFlowContainer
+                loadingContent = new FillFlowContainer
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -120,12 +131,25 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 },
             };
 
-            loadingSpinner.Show();
+            if (transition != null)
+            {
+                loadingContent.Alpha = 0;
+                transition.Overlay.RelativeSizeAxes = Axes.Both;
+                transition.Overlay.Depth = -1;
+                AddInternal(transition.Overlay);
+            }
+            else
+            {
+                loadingSpinner.Show();
+            }
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            if (transition != null)
+                return;
 
             // Start loading after a brief delay
             scheduledLoadBeatmap = Scheduler.AddDelayed(loadBeatmap, 100);
@@ -170,7 +194,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                     return;
                 }
 
-                schedulePushPlayer();
+                onPlayerReadyToPush();
             }
             catch (Exception ex)
             {
@@ -185,18 +209,51 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             base.Update();
 
-            if (pendingPreload == null)
-                return;
-
-            if (!pendingPreload.IsCompleted)
-                return;
-
-            pendingPreload = null;
-
             if (!this.IsCurrentScreen())
                 return;
 
-            schedulePushPlayer();
+            if (transition != null && !transitionLoadStarted)
+            {
+                if (transition.IsReadyToStartLoading || transition.IsReadyToEnterGameplay)
+                {
+                    transitionLoadStarted = true;
+                    loadBeatmap();
+                }
+
+                return;
+            }
+
+            if (pendingPreload != null && pendingPreload.IsCompleted)
+            {
+                pendingPreload = null;
+                onPlayerReadyToPush();
+            }
+
+            if (transitionReadyToPush && transition != null && transition.IsReadyToEnterGameplay)
+            {
+                transitionReadyToPush = false;
+                pushPlayer();
+            }
+        }
+
+        private void onPlayerReadyToPush()
+        {
+            if (transition == null)
+            {
+                schedulePushPlayer();
+                return;
+            }
+
+            if (!transitionPlayerReadyNotified)
+            {
+                transitionPlayerReadyNotified = true;
+                transition.OnPlayerReady();
+            }
+
+            if (transition.IsReadyToEnterGameplay)
+                pushPlayer();
+            else
+                transitionReadyToPush = true;
         }
 
         private void schedulePushPlayer()
@@ -239,6 +296,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 var playerLoader = new PlayerLoader(createPlayer);
 
                 // Gameplay returns through PlayerLoader. Remaining on this screen would require a second exit to reach song select.
+                playerPushed = true;
                 ValidForResume = false;
                 this.Push(playerLoader);
             }
@@ -303,7 +361,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
-            this.FadeInFromZero(300);
+
+            if (transition == null)
+                this.FadeInFromZero(300);
         }
 
         public override bool OnExiting(ScreenExitEvent e)
@@ -311,6 +371,13 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             scheduledLoadBeatmap?.Cancel();
             scheduledPushPlayer?.Cancel();
             scheduledExit?.Cancel();
+
+            if (transition != null && !playerPushed && !transitionCancelled)
+            {
+                transitionCancelled = true;
+                transition.OnCancelled();
+            }
+
             this.FadeOut(200);
             return base.OnExiting(e);
         }

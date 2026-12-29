@@ -16,6 +16,7 @@ namespace osu.Game.EzOsuGame.Edit.Settings.Sections
         private SkinManager skins { get; set; } = null!;
 
         private readonly Bindable<Skin> currentSkin = new Bindable<Skin>();
+        private ScriptedSkinWrapper? activeWrapper;
 
         public EzSkinEditorScriptedSkinSettingsSection()
         {
@@ -33,18 +34,25 @@ namespace osu.Game.EzOsuGame.Edit.Settings.Sections
 
         private void refresh()
         {
-            Clear();
-
             if (currentSkin.Value is not ScriptedSkinWrapper wrapper)
             {
+                activeWrapper = null;
+                Clear();
                 Alpha = 0;
                 return;
             }
 
+            // 同一脚本皮肤实例触发刷新预览时不重建配置面板，避免交互中的下拉框/滑块被销毁。
+            if (ReferenceEquals(activeWrapper, wrapper))
+                return;
+
+            activeWrapper = wrapper;
+            Clear();
             Alpha = 1;
+
             var editor = new ScriptedSkinConfigEditor();
             Child = editor;
-            editor.SetSkin(wrapper.GetScriptedSkin(), wrapper.ScriptPath);
+            editor.SetSkin(wrapper.GetScriptedSkin(), wrapper.ScriptPath, () => Schedule(() => skins.CurrentSkin.TriggerChange()));
         }
     }
 }

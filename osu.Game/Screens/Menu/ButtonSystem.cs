@@ -97,6 +97,7 @@ namespace osu.Game.Screens.Menu
         private readonly LogoTrackingContainer logoTrackingContainer;
 
         public bool ReturnToTopOnIdle { get; set; } = true;
+        public bool ThemeMenuActive { get; set; }
 
         public ButtonSystem()
         {
@@ -420,8 +421,8 @@ namespace osu.Game.Screens.Menu
 
         private ButtonSystemState state = ButtonSystemState.Initial;
 
-        public override bool HandleNonPositionalInput => state != ButtonSystemState.Exit;
-        public override bool HandlePositionalInput => state != ButtonSystemState.Exit;
+        public override bool HandleNonPositionalInput => state != ButtonSystemState.Exit && !ThemeMenuActive;
+        public override bool HandlePositionalInput => state != ButtonSystemState.Exit && !ThemeMenuActive;
 
         public ButtonSystemState State
         {

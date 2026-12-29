@@ -959,6 +959,11 @@ namespace osu.Game.Graphics.Carousel
         /// </summary>
         private readonly Cached filterReusesPanels = new Cached();
 
+        /// <summary>
+        /// 当选歌主题接管视觉层时抑制默认面板实例化与滚动面板更新，同时保留筛选与回调运转。
+        /// </summary>
+        internal bool SuppressPanelMaterialisation { get; set; }
+
         protected override void Update()
         {
             base.Update();
@@ -985,35 +990,48 @@ namespace osu.Game.Graphics.Carousel
                 selectionValid.Validate();
             }
 
-            var range = getDisplayRange();
-
-            if (range != displayedRange)
+            if (SuppressPanelMaterialisation)
             {
-                displayedRange = range;
-                updateDisplayedRange(range);
+                if (Scroll.Panels.Count > 0 || displayedRange != null)
+                {
+                    foreach (var panel in Scroll.Panels)
+                        expirePanel(panel);
+
+                    displayedRange = null;
+                }
             }
-
-            double selectedYPos = currentSelection.CarouselItem?.CarouselYPosition ?? 0;
-
-            foreach (var panel in Scroll.Panels)
+            else
             {
-                var c = (ICarouselPanel)panel;
+                var range = getDisplayRange();
 
-                // panel in the process of expiring, ignore it.
-                if (c.Item == null)
-                    continue;
+                if (range != displayedRange)
+                {
+                    displayedRange = range;
+                    updateDisplayedRange(range);
+                }
 
-                float normalisedDepth = (float)(Math.Abs(selectedYPos - c.Item.CarouselYPosition) / DrawHeight);
-                Scroll.Panels.ChangeChildDepth(panel, c.Item.DepthLayer + normalisedDepth);
+                double selectedYPos = currentSelection.CarouselItem?.CarouselYPosition ?? 0;
 
-                if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
+                foreach (var panel in Scroll.Panels)
+                {
+                    var c = (ICarouselPanel)panel;
 
-                panel.X = GetPanelXOffset(panel);
+                    // panel in the process of expiring, ignore it.
+                    if (c.Item == null)
+                        continue;
 
-                c.Selected.Value = currentSelection?.CarouselItem != null && CheckModelEquality(c.Item, currentSelection.CarouselItem);
-                c.KeyboardSelected.Value = c.Item == currentKeyboardSelection?.CarouselItem;
-                c.Expanded.Value = c.Item.IsExpanded;
+                    float normalisedDepth = (float)(Math.Abs(selectedYPos - c.Item.CarouselYPosition) / DrawHeight);
+                    Scroll.Panels.ChangeChildDepth(panel, c.Item.DepthLayer + normalisedDepth);
+
+                    if (c.DrawYPosition != c.Item.CarouselYPosition)
+                        c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
+
+                    panel.X = GetPanelXOffset(panel);
+
+                    c.Selected.Value = currentSelection?.CarouselItem != null && CheckModelEquality(c.Item, currentSelection.CarouselItem);
+                    c.KeyboardSelected.Value = c.Item == currentKeyboardSelection?.CarouselItem;
+                    c.Expanded.Value = c.Item.IsExpanded;
+                }
             }
 
             if (!filterAfterItemsChanged.IsValid && !IsFiltering)
