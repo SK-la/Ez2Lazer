@@ -22,12 +22,11 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
         IReadOnlyCollection<BmsLampRecord> LoadAll();
 
         /// <summary>
-        /// Persist a single record, replacing any previous row for the same beatmap.
+        /// Persist a play record, merging it with any existing row for the same beatmap and play mode.
         /// </summary>
         /// <remarks>
-        /// "Best lamp" arbitration is the caller's job — by the time a record reaches this
-        /// method it is already the canonical row that should be written. This keeps the
-        /// repository deterministic and easy to test (write-what-you-get).
+        /// Repositories use the same merge rules as <see cref="BmsLampRecord.Merge"/> so separate stores
+        /// cannot overwrite a better lamp, EX score, or minimum BP with an older result.
         /// </remarks>
         void Upsert(BmsLampRecord record);
 
