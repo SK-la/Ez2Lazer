@@ -14,7 +14,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     internal static class BmsSongListArtwork
     {
         private static readonly string[] banner_stems = { "banner", "bn" };
-        private static readonly string[] image_extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
 
         private static readonly Dictionary<string, string?> path_cache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         private static readonly Lock cache_lock = new Lock();
@@ -57,7 +56,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 foreach (string stem in banner_stems)
                 {
-                    foreach (string extension in image_extensions)
+                    foreach (string extension in BmsFileExtensions.IMAGE_EXTENSIONS)
                     {
                         string candidate = Path.Combine(folder, stem + extension);
 

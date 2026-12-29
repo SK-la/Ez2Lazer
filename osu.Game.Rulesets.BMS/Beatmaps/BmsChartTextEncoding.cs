@@ -17,23 +17,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     /// </remarks>
     public static class BmsChartTextEncoding
     {
-        public static readonly string[] CHART_EXTENSIONS = { ".bms", ".bme", ".bml", ".pms" };
-
-        public static bool IsChartPath(string? path)
-        {
-            if (string.IsNullOrEmpty(path))
-                return false;
-
-            string extension = Path.GetExtension(path);
-
-            foreach (string candidate in CHART_EXTENSIONS)
-            {
-                if (string.Equals(extension, candidate, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
-        }
+        public static bool IsChartPath(string? path) => BmsFileExtensions.IsChartPath(path);
 
         /// <summary>
         /// Decodes a chart file, using its own folder for reference-resolution scoring.

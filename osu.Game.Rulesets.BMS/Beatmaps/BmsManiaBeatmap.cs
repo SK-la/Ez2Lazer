@@ -22,7 +22,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
 
-
         public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal)
             : base(defaultStage)
         {

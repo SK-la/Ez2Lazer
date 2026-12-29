@@ -16,8 +16,13 @@ namespace osu.Game.Rulesets.BMS.Audio
     public sealed class BackbeatSqliteStoreReader : IBackbeatStoreReader
     {
         private const long max_chart_bytes = BackbeatLimits.MAX_CHART_BYTES;
+
         private const long max_asset_bytes = BackbeatLimits.MAX_ASSET_BYTES;
 
+        private static readonly string[] chart_extension_parameters = Enumerable.Range(0, BmsFileExtensions.CHART_EXTENSIONS_WITHOUT_DOT.Count)
+                                                                                .Select(i => "$chartExtension" + i)
+                                                                                .ToArray();
+        private static readonly string chart_extension_sql = string.Join(", ", chart_extension_parameters);
         private static readonly string[] required_tables =
         {
             "bundle", "chart_data", "asset_map", "downloaded_asset", "pack", "pack_asset", "pack_entry", "course", "course_asset", "course_chart", "difftable", "difftable_asset", "difftable_level",
@@ -76,13 +81,16 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 using SqliteConnection connection = openConnection();
                 using SqliteCommand command = connection.CreateCommand();
-                command.CommandText = """
+                command.CommandText = $"""
                                       SELECT id, description, extension
                                       FROM bundle
-                                      WHERE lower(extension) IN ('bms', 'bme', 'bml', 'pms')
+                                      WHERE lower(extension) IN ({chart_extension_sql})
                                       ORDER BY COALESCE(description, ''), id
                                       LIMIT $limit OFFSET $offset;
                                       """;
+                for (int i = 0; i < chart_extension_parameters.Length; i++)
+                    command.Parameters.AddWithValue(chart_extension_parameters[i], BmsFileExtensions.CHART_EXTENSIONS_WITHOUT_DOT[i]);
+
                 command.Parameters.AddWithValue("$limit", page_size);
                 command.Parameters.AddWithValue("$offset", offset);
                 using SqliteDataReader reader = command.ExecuteReader();
@@ -349,9 +357,11 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (hash == null)
             {
                 string basename = Path.GetFileName(normalized);
+
                 if (!string.Equals(basename, normalized, StringComparison.Ordinal))
                 {
                     string[] rootMatches = assetHashes.Paths.Where(path => string.Equals(path, basename, StringComparison.OrdinalIgnoreCase)).ToArray();
+
                     if (rootMatches.Length == 1)
                         hash = findAssetHash(assetHashes, rootMatches[0]);
                     else if (rootMatches.Length == 0)
@@ -623,13 +633,13 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         private static void validateBundleId(string bundleId)
         {
-            if (bundleId == null || bundleId.Length != 66 || !bundleId.StartsWith("b-", StringComparison.Ordinal) || bundleId.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
+            if (bundleId.Length != 66 || !bundleId.StartsWith("b-", StringComparison.Ordinal) || bundleId.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
                 throw new ArgumentException("Invalid Backbeat bundle ID.", nameof(bundleId));
         }
 
         private static void validateSha256(string hash)
         {
-            if (hash == null || hash.Length != 64 || hash.AsSpan().IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
+            if (hash.Length != 64 || hash.AsSpan().IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
                 throw new InvalidDataException("Invalid Backbeat SHA-256.");
         }
 

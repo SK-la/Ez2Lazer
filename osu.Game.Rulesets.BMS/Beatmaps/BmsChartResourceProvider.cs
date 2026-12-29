@@ -196,10 +196,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
     internal static class BmsAudioResourceResolver
     {
-        private static readonly string[] audio_extensions = { ".wav", ".flac", ".ogg", ".mp3" };
-
         public static bool IsAudioFilename(string? name)
-            => !string.IsNullOrWhiteSpace(name) && audio_extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+            => BmsFileExtensions.IsAudioPath(name);
 
         public static Stream? OpenWithExtensionFallback(Func<string, Stream?> open, string name)
         {
@@ -207,7 +205,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             string extension = Path.GetExtension(normalized);
             string stem = normalized[..^extension.Length];
 
-            foreach (string candidateExtension in audio_extensions)
+            foreach (string candidateExtension in BmsFileExtensions.RESOURCE_AUDIO_EXTENSIONS)
             {
                 if (candidateExtension.Equals(extension, StringComparison.OrdinalIgnoreCase))
                     continue;

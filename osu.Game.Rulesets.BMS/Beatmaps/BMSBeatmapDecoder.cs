@@ -159,7 +159,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public BMSBeatmapDecoder ConfigureForPath(string chartPath)
         {
-            IsPms = string.Equals(Path.GetExtension(chartPath), ".pms", StringComparison.OrdinalIgnoreCase);
+            IsPms = BmsFileExtensions.IsPmsPath(chartPath);
             return this;
         }
 

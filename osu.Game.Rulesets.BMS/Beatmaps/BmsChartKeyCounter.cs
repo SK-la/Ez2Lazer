@@ -29,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public static int CountLanes(ReadOnlySpan<byte> chart, string? extension)
         {
-            if (string.Equals(extension?.TrimStart('.'), "pms", StringComparison.OrdinalIgnoreCase))
+            if (BmsFileExtensions.IsPmsExtension(extension))
                 return BmsMode.PMS.GetLaneCount();
 
             bool hasPlayerTwo = false;

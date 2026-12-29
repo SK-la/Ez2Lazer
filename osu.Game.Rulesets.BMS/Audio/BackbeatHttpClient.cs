@@ -119,9 +119,9 @@ namespace osu.Game.Rulesets.BMS.Audio
 
             string extension = kind switch
             {
-                "table" => "bbtable",
-                "pack" => "bbpack",
-                "course" => "bbcourse",
+                "table" => BmsFileExtensions.BACKBEAT_TABLE,
+                "pack" => BmsFileExtensions.BACKBEAT_PACK,
+                "course" => BmsFileExtensions.BACKBEAT_COURSE,
                 _ => throw new InvalidDataException($"Unsupported Backbeat collection kind '{kind}'."),
             };
 

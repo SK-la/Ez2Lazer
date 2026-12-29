@@ -132,9 +132,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 var samples = hitObject.Samples.ToList();
 
-                int judgePercent = sourceBmsBeatmap != null
-                    ? sourceBmsBeatmap.Lr2JudgePercent
-                    : hitObject.Lr2JudgePercent;
+                int judgePercent = sourceBmsBeatmap?.Lr2JudgePercent ?? hitObject.Lr2JudgePercent;
 
                 ManiaHitObject maniaHitObject = hitObject switch
                 {

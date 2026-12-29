@@ -10,7 +10,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         public static BmsLibraryOperationGate Shared { get; } = new BmsLibraryOperationGate();
 
-        private readonly object gateLock = new object();
+        private readonly Lock gateLock = new Lock();
         private OperationHandle? activeHandle;
         private long activeOperationId;
         private int busy;

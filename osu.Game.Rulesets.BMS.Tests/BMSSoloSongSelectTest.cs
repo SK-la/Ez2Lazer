@@ -128,7 +128,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestResolveExternalChartPath_RecognisesAllChartExtensions()
         {
-            foreach (string extension in new[] { ".bms", ".bme", ".bml", ".pms" })
+            foreach (string extension in BmsFileExtensions.CHART_EXTENSIONS)
             {
                 string filename = "song" + extension;
                 string folder = createTempBmsFolder(out string chartFile, filename);
