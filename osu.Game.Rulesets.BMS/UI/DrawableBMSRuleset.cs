@@ -49,6 +49,7 @@ namespace osu.Game.Rulesets.BMS.UI
         private readonly BindableDouble maniaTimePerSpeed = new BindableDouble();
         private readonly Bindable<ManiaScrollingDirection> maniaDirection = new Bindable<ManiaScrollingDirection>();
         private readonly ConditionalWeakTable<DrawableBMSNote, BmsJudgeModeJudgement.BmsRouteState> bmsRouteStates = new ConditionalWeakTable<DrawableBMSNote, BmsJudgeModeJudgement.BmsRouteState>();
+        private readonly HashSet<BMSHitObject> judgedChartNotes = new HashSet<BMSHitObject>();
         private GameplayEnvironment gameplayEnvironment = null!;
 
         [Resolved(canBeNull: true)]
@@ -310,6 +311,9 @@ namespace osu.Game.Rulesets.BMS.UI
 
         internal bool TryApplyEmptyPoor(double time, int column)
         {
+            if (!EmptyPoorEnabled)
+                return false;
+
             bool hasEligibleNote = hasNoteInEarlyEmptyPoorWindow(time, column);
 
             if (!BmsLr2LongNoteRules.CanEmitEmptyPoor(EmptyPoorEnabled, hasEligibleNote))
@@ -340,8 +344,13 @@ namespace osu.Game.Rulesets.BMS.UI
             return false;
         }
 
+        internal void MarkChartNoteJudged(BMSHitObject hitObject) => judgedChartNotes.Add(hitObject);
+
         private bool isChartNoteJudged(BMSHitObject hitObject)
         {
+            if (judgedChartNotes.Contains(hitObject))
+                return true;
+
             if (Playfield is not BMSPlayfield playfield || hitObject.Column < 0 || hitObject.Column >= playfield.Columns.Count)
                 return false;
 

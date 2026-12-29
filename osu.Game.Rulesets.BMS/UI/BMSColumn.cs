@@ -130,6 +130,9 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private void onOrderedHitNewResult(DrawableHitObject judgedObject, JudgementResult result)
         {
+            if (judgedObject is DrawableBMSHitObject bms)
+                drawableRuleset.MarkChartNoteJudged(bms.HitObject);
+
             if (result.IsHit)
                 hitPolicy.HandleHit(judgedObject);
 
