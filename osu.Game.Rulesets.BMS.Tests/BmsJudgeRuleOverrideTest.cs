@@ -62,6 +62,11 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(windows.ActiveJudgeMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumJudgeMode.IIDX_HD));
             Assert.That(windows.ResultFor(0), Is.EqualTo(HitResult.Perfect));
+
+            windows.SetJudgeRuleOverride(null);
+
+            Assert.That(windows.ActiveJudgeMode, Is.EqualTo(osu.Game.EzOsuGame.Configuration.EzEnumJudgeMode.LR2_HD));
+            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(8));
         }
     }
 }

@@ -53,8 +53,11 @@ namespace osu.Game.Rulesets.BMS.Objects
         {
             this.judgeRuleOverride = judgeRuleOverride;
 
-            if (judgeRuleOverride != null)
-                SetJudgeMode(judgeRuleOverride.Profile == BmsJudgeProfile.Iidx ? EzEnumJudgeMode.IIDX_HD : EzEnumJudgeMode.LR2_HD);
+            // A cleared caller override returns the object to the BMS default LR2 profile;
+            // it must not leave the previous IIDX mode active.
+            SetJudgeMode(judgeRuleOverride?.Profile == BmsJudgeProfile.Iidx
+                ? EzEnumJudgeMode.IIDX_HD
+                : EzEnumJudgeMode.LR2_HD);
         }
 
         private bool usesIidx => judgeRuleOverride?.Profile == BmsJudgeProfile.Iidx
