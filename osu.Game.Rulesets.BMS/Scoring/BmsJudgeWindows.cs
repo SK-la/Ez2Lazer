@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// long note end PG/GR/GD/BD = 120000/120000/120000/200000.
     /// PG, GR and GD follow the LR2 scaling curve; BD and MS are fixed.
     /// </remarks>
-    public readonly struct BmsLr2JudgeWindows
+    public readonly struct BmsJudgeWindows
     {
         /// <summary>PGREAT window (symmetric).</summary>
         public double Perfect { get; init; }
@@ -53,11 +53,11 @@ namespace osu.Game.Rulesets.BMS.Scoring
         private const long bad = 200000;
         private const long empty_poor_early = 1000000;
 
-        public static BmsLr2JudgeWindows ForNote(int judgePercent) => create(note_pg, note_gr, note_gd, judgePercent);
+        public static BmsJudgeWindows ForNote(int judgePercent) => create(note_pg, note_gr, note_gd, judgePercent);
 
-        public static BmsLr2JudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
+        public static BmsJudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
 
-        private static BmsLr2JudgeWindows create(long pg, long gr, long gd, int judgePercent)
+        private static BmsJudgeWindows create(long pg, long gr, long gd, int judgePercent)
         {
             long sPg = lr2JudgeScaling(pg, judgePercent);
             long sGr = lr2JudgeScaling(gr, judgePercent);
@@ -68,7 +68,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (Math.Abs(sGr) > Math.Abs(sGd)) sGr = sGd;
             if (Math.Abs(sPg) > Math.Abs(sGr)) sPg = sGr;
 
-            return new BmsLr2JudgeWindows
+            return new BmsJudgeWindows
             {
                 Perfect = sPg / 1000.0,
                 Great = sGr / 1000.0,

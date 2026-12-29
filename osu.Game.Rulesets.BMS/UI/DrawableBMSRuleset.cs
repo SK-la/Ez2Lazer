@@ -285,7 +285,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private static bool isWithinMissWindow(DrawableBMSNote note, double inputTime)
         {
-            if (note.HitObject.HitWindows is not BmsLr2HitWindows windows)
+            if (note.HitObject.HitWindows is not BmsHitWindows windows)
                 return false;
 
             double early = windows.WindowFor(HitResult.Miss, true);
@@ -300,7 +300,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private static double distanceToNonBadWindow(DrawableBMSNote note, double inputTime)
         {
-            if (note.HitObject.HitWindows is not BmsLr2HitWindows windows)
+            if (note.HitObject.HitWindows is not BmsHitWindows windows)
                 return double.PositiveInfinity;
 
             double early = windows.WindowFor(HitResult.Good, true);
@@ -341,7 +341,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (isChartNoteJudged(hitObject))
                     continue;
 
-                var windows = new BmsLr2HitWindows(hitObject.Lr2JudgePercent, longNoteEnd: false);
+                var windows = new BmsHitWindows(hitObject.Lr2JudgePercent, longNoteEnd: false);
                 windows.SetJudgeMode(JudgeModeFor(ActiveBmsMode));
                 double offset = inputTime - hitObject.StartTime;
 

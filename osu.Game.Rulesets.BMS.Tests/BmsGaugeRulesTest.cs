@@ -406,8 +406,8 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestLr2JudgementSlotsForLongNoteOutcomes()
         {
             Assert.That(BmsLr2LongNoteRules.EvaluateHeadMiss(), Is.EqualTo(HitResult.Miss));
-            Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(new BmsLr2HitWindows(75, false), -300).HeadResult, Is.EqualTo(HitResult.Poor));
-            Assert.That(BmsLr2LongNoteRules.EvaluateRelease(new BmsLr2HitWindows(75, true), HitResult.Perfect, -300), Is.EqualTo(HitResult.Meh));
+            Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(new BmsHitWindows(75, false), -300).HeadResult, Is.EqualTo(HitResult.Poor));
+            Assert.That(BmsLr2LongNoteRules.EvaluateRelease(new BmsHitWindows(75, true), HitResult.Perfect, -300), Is.EqualTo(HitResult.Meh));
 
             Assert.That(BmsGaugeRules.GetRawHealthChange(Lr2GaugeType.Normal, HitResult.Meh, 1, 400, 1000), Is.EqualTo(-0.03).Within(1e-10));
             Assert.That(BmsGaugeRules.GetRawHealthChange(Lr2GaugeType.Normal, HitResult.Poor, 1, 400, 1000), Is.EqualTo(-0.06).Within(1e-10));

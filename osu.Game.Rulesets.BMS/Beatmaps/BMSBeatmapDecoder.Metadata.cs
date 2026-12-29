@@ -52,7 +52,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         {
             // BMS RANK: 0=very hard, 1=hard, 2=normal, 3=easy. LR2-compatible rules have no RANK 4 (very easy);
             // RANK 4 and any other out-of-range value fall back to normal, matching BMSBeatmapManager.
-            // OD is informational only: gameplay uses the LR2 judgement windows (BmsLr2HitWindows).
+            // OD is informational only: gameplay uses the LR2 judgement windows (BmsHitWindows).
             return bmsRank switch
             {
                 0 => 9f,

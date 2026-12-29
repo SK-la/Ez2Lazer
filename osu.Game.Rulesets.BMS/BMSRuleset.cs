@@ -398,7 +398,7 @@ namespace osu.Game.Rulesets.BMS
                 bmsMode = BmsPlayMode.LR2;
 
             int chartJudgePercent = resolveDisplayJudgePercent(beatmapInfo);
-            var hitWindows = new BmsLr2HitWindows(chartJudgePercent, longNoteEnd: false);
+            var hitWindows = new BmsHitWindows(chartJudgePercent, longNoteEnd: false);
             hitWindows.SetJudgeMode(bmsMode == BmsPlayMode.IIDX ? EzEnumJudgeMode.IIDX_HD : EzEnumJudgeMode.LR2_HD);
 
             // LR2 shows the percentage actually judged, which a fixed LR2 override replaces. IIDX ignores the override.

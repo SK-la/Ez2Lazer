@@ -19,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Objects
     /// Poor = empty POOR (KPOOR). Results outside BAD return <see cref="HitResult.None"/> so the BMS judgement
     /// routing decides late POOR and early empty POOR, matching the BMS judge modes.
     /// </remarks>
-    public class BmsLr2HitWindows : ManiaHitWindows
+    public class BmsHitWindows : ManiaHitWindows
     {
         // LR2 windows are resolved on each query so a changed judgement override applies without rebuilding objects.
 
@@ -29,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
-        public BmsLr2HitWindows(int judgePercent, bool longNoteEnd)
+        public BmsHitWindows(int judgePercent, bool longNoteEnd)
             : base(EzEnumJudgeMode.LR2_HD)
         {
             JudgePercent = judgePercent;
@@ -41,7 +41,7 @@ namespace osu.Game.Rulesets.BMS.Objects
             ? JudgePercent
             : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
-        public BmsLr2JudgeWindows Windows => IsLongNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsLr2JudgeWindows.ForNote(EffectiveJudgePercent);
+        public BmsJudgeWindows Windows => IsLongNoteEnd ? BmsJudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsJudgeWindows.ForNote(EffectiveJudgePercent);
 
         /// <summary>
         /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through

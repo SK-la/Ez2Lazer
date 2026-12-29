@@ -88,14 +88,14 @@ namespace osu.Game.Rulesets.BMS.Objects
         // LR2 LNTYPE_LONGNOTE scores the long note once, at the end. The head only records the press.
         public override Judgement CreateJudgement() => new IgnoreJudgement();
 
-        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: false);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false);
     }
 
     public class BmsManiaTailNote : TailNote
     {
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
-        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: true);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: true);
 
         public override double MaximumJudgementOffset => HitWindows.WindowFor(HitResult.Miss);
     }

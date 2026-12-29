@@ -57,7 +57,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                 var hold = this.FindClosestParent<DrawableBMSHoldNote>();
                 bool isRelease = tailDrawable.TryConsumeRelease(out bool wasHolding);
 
-                if (hold != null && HitObject.HitWindows is BmsLr2HitWindows tailWindows)
+                if (hold != null && HitObject.HitWindows is BmsHitWindows tailWindows)
                 {
                     if (!hold.HeadWasHit)
                     {

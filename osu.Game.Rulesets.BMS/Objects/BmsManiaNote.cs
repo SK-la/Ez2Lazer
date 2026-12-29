@@ -33,7 +33,7 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override IList<HitSampleInfo> AuxiliarySamples => KeySoundSamples;
 
-        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: false);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false);
 
         public override BmsManiaNote Clone()
         {

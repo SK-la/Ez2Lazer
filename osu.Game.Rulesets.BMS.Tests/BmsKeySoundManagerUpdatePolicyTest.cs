@@ -134,7 +134,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["long-floor.ogg"] = sample;
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
@@ -154,7 +154,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["late.wav"] = sample;
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
@@ -172,7 +172,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["intro.wav"] = sample;
 
             manager.EnsureBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>

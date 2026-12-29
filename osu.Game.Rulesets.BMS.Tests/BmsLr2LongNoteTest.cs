@@ -18,8 +18,8 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BmsLr2LongNoteTest
     {
-        private static readonly BmsLr2HitWindows normal_head_windows = new BmsLr2HitWindows(75, longNoteEnd: false);
-        private static readonly BmsLr2HitWindows normal_tail_windows = new BmsLr2HitWindows(75, longNoteEnd: true);
+        private static readonly BmsHitWindows normal_head_windows = new BmsHitWindows(75, longNoteEnd: false);
+        private static readonly BmsHitWindows normal_tail_windows = new BmsHitWindows(75, longNoteEnd: true);
 
         [Test]
         public void TestLongNoteCountsAsSingleJudgedNote()
