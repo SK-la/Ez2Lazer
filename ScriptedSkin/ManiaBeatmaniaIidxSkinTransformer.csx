@@ -82,8 +82,20 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
     private static readonly float[] default_8k_widths =
         { 36f, 20.8f, 16f, 20.8f, 16f, 20.8f, 16f, 20.8f };
 
+    private static readonly float[] default_8k_2p_widths =
+        { 20.8f, 16f, 20.8f, 16f, 20.8f, 16f, 20.8f, 36f };
+
+    private static readonly float[] default_8k_wide_widths =
+        { 48f, 27.2f, 20.8f, 27.2f, 20.8f, 27.2f, 20.8f, 27.2f };
+
+    private static readonly float[] default_8k_wide_2p_widths =
+        { 27.2f, 20.8f, 27.2f, 20.8f, 27.2f, 20.8f, 27.2f, 48f };
+
     private static readonly float[] default_8k_spacings =
         { 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f };
+
+    private static readonly float[] default_8k_wide_spacings =
+        { 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f };
 
     private const float default_raw_hit_position = 289.2f;
 
@@ -106,6 +118,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         if (lookup is ManiaSkinConfigurationLookup maniaLookup)
         {
             int totalColumns = maniaBeatmap.TotalColumns;
+            if (!IsSupportedKeyCount(totalColumns))
+                return base.GetConfig<TLookup, TValue>(lookup);
+
             int col = maniaLookup.ColumnIndex ?? 0;
             iniConfigs.TryGetValue(totalColumns, out var parsed);
 
@@ -113,23 +128,46 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             {
                 case LegacyManiaSkinConfigurationLookups.ColumnWidth:
                 {
-                    float[] widths = parsed?.ColumnWidths ?? scaleArray(totalColumns == 16 ? default_16k_widths : totalColumns == 8 ? default_8k_widths : Array.Empty<float>());
-                    if (col >= 0 && col < widths.Length)
-                        return SkinUtils.As<TValue>(new Bindable<float>(widths[col]));
+                    var spCfg = IidxConfigSnapshot.Parse(sourceSkin);
+                    bool isSp2P = spCfg.IsSp2P;
+                    bool isWide = IsSpKeyCount(totalColumns) && spCfg.IsSpWide;
+                    int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+                    if (col >= 0 && col < slots.Length)
+                        return SkinUtils.As<TValue>(new Bindable<float>(GetPhysicalSlotWidth1920(totalColumns, slots[col], isSp2P, isWide) * 0.64f));
                     break;
                 }
 
                 case LegacyManiaSkinConfigurationLookups.LeftColumnSpacing:
                 {
-                    float[] spacings = parsed?.ColumnSpacings ?? scaleArray(totalColumns == 16 ? default_16k_spacings : totalColumns == 8 ? default_8k_spacings : Array.Empty<float>());
-                    float val = col > 0 && col - 1 < spacings.Length ? spacings[col - 1] * 0.5f : 0f;
+                    var spCfg = IidxConfigSnapshot.Parse(sourceSkin);
+                    bool isSp2P = spCfg.IsSp2P;
+                    bool isWide = IsSpKeyCount(totalColumns) && spCfg.IsSpWide;
+                    int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+                    float val = 0f;
+                    if (col > 0 && col < slots.Length)
+                    {
+                        float prevRight = GetPhysicalSlotLeft1920(totalColumns, slots[col - 1], isSp2P, isWide)
+                                        + GetPhysicalSlotWidth1920(totalColumns, slots[col - 1], isSp2P, isWide);
+                        float currLeft = GetPhysicalSlotLeft1920(totalColumns, slots[col], isSp2P, isWide);
+                        val = (currLeft - prevRight) * 0.64f * 0.5f;
+                    }
                     return SkinUtils.As<TValue>(new Bindable<float>(val));
                 }
 
                 case LegacyManiaSkinConfigurationLookups.RightColumnSpacing:
                 {
-                    float[] spacings = parsed?.ColumnSpacings ?? scaleArray(totalColumns == 16 ? default_16k_spacings : totalColumns == 8 ? default_8k_spacings : Array.Empty<float>());
-                    float val = col >= 0 && col < spacings.Length ? spacings[col] * 0.5f : 0f;
+                    var spCfg = IidxConfigSnapshot.Parse(sourceSkin);
+                    bool isSp2P = spCfg.IsSp2P;
+                    bool isWide = IsSpKeyCount(totalColumns) && spCfg.IsSpWide;
+                    int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+                    float val = 0f;
+                    if (col >= 0 && col + 1 < slots.Length)
+                    {
+                        float currRight = GetPhysicalSlotLeft1920(totalColumns, slots[col], isSp2P, isWide)
+                                        + GetPhysicalSlotWidth1920(totalColumns, slots[col], isSp2P, isWide);
+                        float nextLeft = GetPhysicalSlotLeft1920(totalColumns, slots[col + 1], isSp2P, isWide);
+                        val = (nextLeft - currRight) * 0.64f * 0.5f;
+                    }
                     return SkinUtils.As<TValue>(new Bindable<float>(val));
                 }
 
@@ -143,8 +181,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     // 对应屏幕 y = 806.4 - 305.28 = 501.12（实测红线 496.64..500.48）；Zero(0%) 模式下减 38.4px 落回同一红线。
                     // 真 LIFT：开启 LiftHeight (0..500 千分比) 时同步抬升真实 HitPosition（宿主开启全局覆盖时由宿主接管）。
                     float defaultHitPos = computeDefaultHitPosition768();
+                    float laneHeight1200 = IsSpKeyCount(totalColumns) ? IidxConfigSnapshot.Parse(sourceSkin).SpLaneHeight1200 : iidx_lane_height_1200;
                     int liftPermille = IidxCoverConfig.Parse(sourceSkin).LiftHeight;
-                    float liftPx768 = liftPermille > 0 ? (iidx_lane_height_1200 * (liftPermille / 1000f)) * 0.64f : 0f;
+                    float liftPx768 = liftPermille > 0 ? (laneHeight1200 * (liftPermille / 1000f)) * 0.64f : 0f;
                     return SkinUtils.As<TValue>(new Bindable<float>(defaultHitPos + liftPx768));
                 }
 
@@ -170,6 +209,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
     public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
     {
+        if (!IsSupportedKeyCount(maniaBeatmap.TotalColumns))
+            return base.GetDrawableComponent(lookup);
+
         switch (lookup)
         {
             // 清空默认规则集 HUD 组件，由用户通过皮肤编辑器按需摆放，避免与自定义布局冲突。
@@ -223,24 +265,157 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         return base.GetDrawableComponent(lookup);
     }
 
-    internal static string ResolveLaneSuffix(int columnIndex, int totalColumns)
-    {
-        if (totalColumns == 16)
-        {
-            if (columnIndex == 0 || columnIndex == 15)
-                return "s";
+    internal static bool IsSupportedKeyCount(int cols)
+        => IsSpKeyCount(cols) || IsDpKeyCount(cols);
 
-            int local = columnIndex <= 7 ? columnIndex - 1 : columnIndex - 8;
-            return (local % 2) == 0 ? "w" : "b";
+    internal static bool IsSpKeyCount(int cols)
+        => cols is 4 or 5 or 6 or 7 or 8;
+
+    internal static bool IsDpKeyCount(int cols)
+        => cols is 10 or 12 or 14 or 16;
+
+    internal static bool Has5KeyCover(int cols)
+        => cols is 5 or 6 or 10 or 12;
+
+    private static readonly int[] slots_4k_1p = { 1, 3, 5, 7 };
+    private static readonly int[] slots_4k_2p = { 0, 2, 4, 6 };
+    private static readonly int[] slots_5k_1p = { 1, 2, 3, 4, 5 };
+    private static readonly int[] slots_5k_2p = { 2, 3, 4, 5, 6 };
+    private static readonly int[] slots_6k_1p = { 0, 1, 2, 3, 4, 5 };
+    private static readonly int[] slots_6k_2p = { 2, 3, 4, 5, 6, 7 };
+    private static readonly int[] slots_7k_1p = { 1, 2, 3, 4, 5, 6, 7 };
+    private static readonly int[] slots_7k_2p = { 0, 1, 2, 3, 4, 5, 6 };
+    private static readonly int[] slots_8k = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    private static readonly int[] slots_10k = { 1, 2, 3, 4, 5, 10, 11, 12, 13, 14 };
+    private static readonly int[] slots_12k = { 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15 };
+    private static readonly int[] slots_14k = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
+    private static readonly int[] slots_16k = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+
+    private static readonly float[] sp1p_ac_left_1920 = { 0f, 92f, 146f, 188f, 242f, 284f, 338f, 380f };
+    private static readonly float[] sp1p_ac_w_1920 = { 90f, 52f, 40f, 52f, 40f, 52f, 40f, 52f };
+    private static readonly float[] sp2p_ac_left_1920 = { 0f, 54f, 96f, 150f, 192f, 246f, 288f, 342f };
+    private static readonly float[] sp2p_ac_w_1920 = { 52f, 40f, 52f, 40f, 52f, 40f, 52f, 90f };
+    private static readonly float[] sp1p_wide_left_1920 = { 0f, 124f, 196f, 252f, 324f, 380f, 452f, 508f };
+    private static readonly float[] sp1p_wide_w_1920 = { 120f, 68f, 52f, 68f, 52f, 68f, 52f, 68f };
+    private static readonly float[] sp2p_wide_left_1920 = { 0f, 72f, 128f, 200f, 256f, 328f, 384f, 456f };
+    private static readonly float[] sp2p_wide_w_1920 = { 68f, 52f, 68f, 52f, 68f, 52f, 68f, 120f };
+
+    internal static int[] GetPhysicalSlots(int cols, bool isSp2P) => cols switch
+    {
+        4 => isSp2P ? slots_4k_2p : slots_4k_1p,
+        5 => isSp2P ? slots_5k_2p : slots_5k_1p,
+        6 => isSp2P ? slots_6k_2p : slots_6k_1p,
+        7 => isSp2P ? slots_7k_2p : slots_7k_1p,
+        8 => slots_8k,
+        10 => slots_10k,
+        12 => slots_12k,
+        14 => slots_14k,
+        16 => slots_16k,
+        _ => Array.Empty<int>(),
+    };
+
+    internal static float GetPhysicalSlotLeft1920(int cols, int slot, bool isSp2P, bool isWide)
+    {
+        if (IsDpKeyCount(cols))
+        {
+            if (slot >= 0 && slot <= 7)
+                return 459f + sp1p_ac_left_1920[slot];
+            if (slot >= 8 && slot <= 15)
+                return 1029f + sp2p_ac_left_1920[slot - 8];
+            return 0f;
         }
 
-        if (totalColumns == 8)
-        {
-            if (columnIndex == 0)
-                return "s";
+        if (slot < 0 || slot > 7)
+            return 0f;
 
-            int local = columnIndex - 1;
-            return (local % 2) == 0 ? "w" : "b";
+        return isWide
+            ? (isSp2P ? sp2p_wide_left_1920[slot] : sp1p_wide_left_1920[slot])
+            : (isSp2P ? sp2p_ac_left_1920[slot] : sp1p_ac_left_1920[slot]);
+    }
+
+    internal static float GetPhysicalSlotWidth1920(int cols, int slot, bool isSp2P, bool isWide)
+    {
+        if (IsDpKeyCount(cols))
+        {
+            if (slot >= 0 && slot <= 7)
+                return sp1p_ac_w_1920[slot];
+            if (slot >= 8 && slot <= 15)
+                return sp2p_ac_w_1920[slot - 8];
+            return 0f;
+        }
+
+        if (slot < 0 || slot > 7)
+            return 0f;
+
+        return isWide
+            ? (isSp2P ? sp2p_wide_w_1920[slot] : sp1p_wide_w_1920[slot])
+            : (isSp2P ? sp2p_ac_w_1920[slot] : sp1p_ac_w_1920[slot]);
+    }
+
+    private static float ComputeStageOffsetXPx(int cols, IidxConfigSnapshot cfg)
+    {
+        if (!IsSpKeyCount(cols))
+            return 0f;
+
+        int[] slots = GetPhysicalSlots(cols, cfg.IsSp2P);
+        if (slots.Length == 0)
+            return 0f;
+
+        float minLeft = GetPhysicalSlotLeft1920(cols, slots[0], cfg.IsSp2P, cfg.IsSpWide);
+        int lastSlot = slots[slots.Length - 1];
+        float maxRight = GetPhysicalSlotLeft1920(cols, lastSlot, cfg.IsSp2P, cfg.IsSpWide)
+                       + GetPhysicalSlotWidth1920(cols, lastSlot, cfg.IsSp2P, cfg.IsSpWide);
+        float midRel = (minLeft + maxRight) * 0.5f;
+        return (cfg.SpLaneLeftX1200 + midRel - 960f) * 0.64f;
+    }
+
+    private static float resolveStageOffsetXPx(ISkin skin, int cols, IidxConfigSnapshot cfg)
+    {
+        if (!IsSpKeyCount(cols))
+            return 0f;
+
+        float? stageOffX = skin.GetConfig<string, float>($"ez/gameplay/stage_offset_x_px/{cols}")?.Value;
+        if (stageOffX.HasValue && float.IsFinite(stageOffX.Value))
+            return stageOffX.Value;
+
+        return ComputeStageOffsetXPx(cols, cfg);
+    }
+
+    internal static bool IsScratchColumn(int columnIndex, int totalColumns, bool isSp2P = false)
+    {
+        int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+        if (columnIndex < 0 || columnIndex >= slots.Length)
+            return false;
+
+        int physSlot = slots[columnIndex];
+        if (IsDpKeyCount(totalColumns))
+            return physSlot == 0 || physSlot == 15;
+        if (IsSpKeyCount(totalColumns))
+            return isSp2P ? physSlot == 7 : physSlot == 0;
+        return false;
+    }
+
+    internal static string ResolveLaneSuffix(int columnIndex, int totalColumns, bool isSp2P = false)
+    {
+        int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+        if (columnIndex < 0 || columnIndex >= slots.Length)
+            return (columnIndex % 2) == 0 ? "w" : "b";
+
+        int physSlot = slots[columnIndex];
+        if (IsDpKeyCount(totalColumns))
+        {
+            if (physSlot == 0 || physSlot == 15)
+                return "s";
+            return physSlot <= 7
+                ? (physSlot % 2 == 1 ? "w" : "b")
+                : (physSlot % 2 == 0 ? "w" : "b");
+        }
+
+        if (IsSpKeyCount(totalColumns))
+        {
+            if (isSp2P)
+                return physSlot == 7 ? "s" : (physSlot % 2 == 0 ? "w" : "b");
+            return physSlot == 0 ? "s" : (physSlot % 2 == 1 ? "w" : "b");
         }
 
         return (columnIndex % 2) == 0 ? "w" : "b";
@@ -253,11 +428,31 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
     {
         iniConfigs.TryGetValue(maniaBeatmap.TotalColumns, out var parsed);
         float baseHitPos = parsed?.HitPosition ?? convertLegacyHitPosition(default_raw_hit_position);
+        if (IsSpKeyCount(maniaBeatmap.TotalColumns) && IidxConfigSnapshot.Parse(sourceSkin).IsSpWide)
+            baseHitPos -= 70f * 0.64f;
         return isZeroOffsetMode() ? baseHitPos - top_letterbox_height : baseHitPos;
     }
 
-    private static float[] getLaneLeftXs1200(int totalColumns)
-        => totalColumns == 16 ? new[] { 459f, 1029f } : new[] { 744f };
+    private static float[] getLaneLeftXs1200(int totalColumns, IidxConfigSnapshot? cfg = null)
+        => IsDpKeyCount(totalColumns) ? new[] { 459f, 1029f } : new[] { cfg?.SpLaneLeftX1200 ?? 75f };
+
+    private static float applySpCenterShift(float x, int totalColumns, IidxConfigSnapshot cfg)
+    {
+        if (!IsSpKeyCount(totalColumns) || !cfg.SpLaneCentering || cfg.IsSpWide)
+            return x;
+        if (!cfg.IsSp2P && x < 542f)
+            return x + 386f;
+        if (cfg.IsSp2P && x > 1378f)
+            return x - 386f;
+        return x;
+    }
+
+    private static float computeSpCenterShiftDelta(int totalColumns, IidxConfigSnapshot cfg)
+    {
+        if (!IsSpKeyCount(totalColumns) || !cfg.SpLaneCentering || cfg.IsSpWide)
+            return 0f;
+        return cfg.IsSp2P ? -386f : 386f;
+    }
 
     private static float computeEffectiveLift1200(ISkinSource? skinSource, Ez2ConfigManager? ezConfig, ISkin sourceSkin, float defaultHitPos768)
     {
@@ -285,7 +480,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         if (!string.Equals(mode, "Animated", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        byte[]? bin = sourceSkin.GetConfig<string, byte[]>("iidx/stage/anim_bin")?.Value;
+        byte[]? bin = IsSpKeyCount(maniaBeatmap.TotalColumns)
+            ? (sourceSkin.GetConfig<string, byte[]>("iidx/stage/sp_anim_bin")?.Value
+               ?? sourceSkin.GetConfig<string, byte[]>("iidx/stage/anim_bin")?.Value)
+            : sourceSkin.GetConfig<string, byte[]>("iidx/stage/anim_bin")?.Value;
         if (bin == null || bin.Length < 20)
             return null;
 
@@ -395,7 +593,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load()
         {
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             Texture? tex = skin.GetTexture($"iidx/note/{suffix}");
             if (tex == null)
                 return;
@@ -433,7 +631,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load()
         {
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             Texture? tex = skin.GetTexture($"iidx/hold/head/{suffix}") ?? skin.GetTexture($"iidx/note/{suffix}");
             if (tex == null)
                 return;
@@ -488,7 +686,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load(IScrollingInfo scrollingInfo)
         {
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             float lo = IidxConfigSnapshot.Parse(skin).LaneObjectsBrightness;
             var loCol = new Color4(lo, lo, lo, 1f);
             Texture? inactiveTex = skin.GetTexture($"iidx/hold/body/{suffix}");
@@ -692,7 +890,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load()
         {
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             Texture? tex = skin.GetTexture($"iidx/hold/tail/{suffix}") ?? skin.GetTexture($"iidx/note/{suffix}");
             if (tex == null)
                 return;
@@ -717,6 +915,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private static readonly float[] bomb_dx_dp1 = { -1f, -1f, -1f, 0f, -1f, 0f, 0f, 0f };
         private static readonly float[] bomb_dx_dp2 = { 1f, 1f, 1f, 2f, 1f, 2f, 2f, 1f };
         private static readonly float[] bomb_dx_sp1 = { 2f, 2f, 2f, 2f, 2f, 0f, 3f, 0f };
+        private static readonly float[] bomb_dx_sp2 = { -2f, 1f, 1f, 1f, 2f, 1f, 1f, 1f };
 
         private readonly ISkin skin;
         private readonly int totalColumns;
@@ -740,8 +939,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load(IScrollingInfo scrollingInfo)
         {
-            float lo = IidxConfigSnapshot.Parse(skin).LaneObjectsBrightness;
-            float dxPx = resolveBombDxPx();
+            var cfg = IidxConfigSnapshot.Parse(skin);
+            float lo = cfg.LaneObjectsBrightness;
+            float spWidthScale = IsSpKeyCount(totalColumns) ? (cfg.SpLanesW1200 / 432f) : 1f;
+            float dxPx = resolveBombDxPx(cfg.IsSp2P) * spWidthScale;
 
             string? meta = skin.GetConfig<string, string>("iidx/bomb/meta")?.Value;
             if (!string.IsNullOrEmpty(meta))
@@ -770,7 +971,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
                     if (frames.Count > 0)
                     {
-                        float scale = 0.64f * bombScale;
+                        float scale = 0.64f * bombScale * spWidthScale;
                         animation = new TextureAnimation
                         {
                             Origin = Anchor.Centre,
@@ -800,23 +1001,35 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             }, true);
         }
 
-        private float resolveBombDxPx()
+        private float resolveBombDxPx(bool isSp2P)
         {
             if (column == null)
                 return 0f;
 
-            int idx = column.Index;
-            if (totalColumns == 16)
+            int[] slots = GetPhysicalSlots(totalColumns, isSp2P);
+            if (column.Index < 0 || column.Index >= slots.Length)
+                return 0f;
+
+            int physSlot = slots[column.Index];
+            if (IsDpKeyCount(totalColumns))
             {
-                if (idx == 0) return bomb_dx_dp1[7];
-                if (idx >= 1 && idx <= 7) return bomb_dx_dp1[idx - 1];
-                if (idx >= 8 && idx <= 14) return bomb_dx_dp2[idx - 8];
-                if (idx == 15) return bomb_dx_dp2[7];
+                if (physSlot == 0) return bomb_dx_dp1[7];
+                if (physSlot >= 1 && physSlot <= 7) return bomb_dx_dp1[physSlot - 1];
+                if (physSlot >= 8 && physSlot <= 14) return bomb_dx_dp2[physSlot - 8];
+                if (physSlot == 15) return bomb_dx_dp2[7];
             }
-            else if (totalColumns == 8)
+            else if (IsSpKeyCount(totalColumns))
             {
-                if (idx == 0) return bomb_dx_sp1[7];
-                if (idx >= 1 && idx <= 7) return bomb_dx_sp1[idx - 1];
+                if (isSp2P)
+                {
+                    if (physSlot == 7) return bomb_dx_sp2[7];
+                    if (physSlot >= 0 && physSlot <= 6) return bomb_dx_sp2[physSlot];
+                }
+                else
+                {
+                    if (physSlot == 0) return bomb_dx_sp1[7];
+                    if (physSlot >= 1 && physSlot <= 7) return bomb_dx_sp1[physSlot - 1];
+                }
             }
 
             return 0f;
@@ -862,7 +1075,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load(IScrollingInfo scrollingInfo)
         {
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             float hitPos = ManiaPlayfieldLayoutHelper.GetHitPosition(skinSource, ezConfig);
             float lo = IidxConfigSnapshot.Parse(skin).LaneObjectsBrightness;
             var loCol = new Color4(lo, lo, lo, 1f);
@@ -1026,7 +1239,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             if (!cfg.ShowCabinetHud)
                 return;
 
-            string suffix = ResolveLaneSuffix(column.Index, totalColumns);
+            string suffix = ResolveLaneSuffix(column.Index, totalColumns, IidxConfigSnapshot.ReadIsSp2P(skin));
             if (suffix == "s")
                 return;
 
@@ -1159,6 +1372,26 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         public string BgaScaling = "Fill & Crop (No Black Bars)";
         public float BgaDarkness = 0f;
 
+        // IIBMS SP 8K 配置桥接
+        public string SpPlayerSide = "1P";
+        public string SpLaneWidth = "Arcade";
+        public bool SpLaneCentering = false;
+        public string SpScoreGraph = "ON - Lane";
+        public float SpStageOffsetXPx = 0f;
+
+        public bool IsSp2P => string.Equals(SpPlayerSide, "2P", StringComparison.OrdinalIgnoreCase);
+        public bool IsSpWide => string.Equals(SpLaneWidth, "Wide", StringComparison.OrdinalIgnoreCase);
+        public string SpSideTag => IsSp2P ? "2p" : "1p";
+        public float SpLanesW1200 => IsSpWide ? 576f : 432f;
+        public float SpLaneLeftX1200 => !IsSpWide
+            ? (!IsSp2P ? (SpLaneCentering ? 461f : 75f) : (SpLaneCentering ? 1027f : 1413f))
+            : (!IsSp2P ? (SpLaneCentering ? 460f : 75f) : (SpLaneCentering ? 885f : 1270f));
+        public float SpLaneBottom1200 => IsSpWide ? 853f : 783f;
+        public float SpLaneHeight1200 => IsSpWide ? 793f : 723f;
+
+        public static bool ReadIsSp2P(ISkin skin)
+            => string.Equals(skin.GetConfig<string, string>("iidx/sp/player_side")?.Value, "2P", StringComparison.OrdinalIgnoreCase);
+
         public bool ShowScoreGraph => !string.Equals(ScoreGraphMode, "OFF", StringComparison.OrdinalIgnoreCase);
         public bool IsScoreGraphLeft => string.Equals(ScoreGraphMode, "ON - Left", StringComparison.OrdinalIgnoreCase);
         public bool IsBgaOff => BgaMode.StartsWith("OFF", StringComparison.OrdinalIgnoreCase);
@@ -1236,6 +1469,24 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             if (p.Length >= 22 && !string.IsNullOrWhiteSpace(p[21])) cfg.BgaScaling = p[21];
             if (p.Length >= 23 && float.TryParse(p[22], NumberStyles.Float, CultureInfo.InvariantCulture, out float bd))
                 cfg.BgaDarkness = Math.Clamp(bd, 0f, 1f);
+
+            string? spSide = skin.GetConfig<string, string>("iidx/sp/player_side")?.Value;
+            if (!string.IsNullOrWhiteSpace(spSide))
+                cfg.SpPlayerSide = spSide;
+            string? spWidth = skin.GetConfig<string, string>("iidx/sp/lane_width")?.Value;
+            if (!string.IsNullOrWhiteSpace(spWidth))
+                cfg.SpLaneWidth = spWidth;
+            cfg.SpLaneCentering = skin.GetConfig<string, bool>("iidx/sp/lane_centering")?.Value ?? false;
+            string? spGraph = skin.GetConfig<string, string>("iidx/sp/score_graph")?.Value;
+            if (!string.IsNullOrWhiteSpace(spGraph))
+                cfg.SpScoreGraph = spGraph;
+
+            float? stageOffX = skin.GetConfig<string, float>("ez/gameplay/stage_offset_x_px/8")?.Value;
+            if (stageOffX.HasValue && float.IsFinite(stageOffX.Value))
+                cfg.SpStageOffsetXPx = stageOffX.Value;
+            else
+                cfg.SpStageOffsetXPx = (cfg.SpLaneLeftX1200 + cfg.SpLanesW1200 * 0.5f - 960f) * 0.64f;
+
             return cfg;
         }
     }
@@ -1847,6 +2098,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private readonly bool useRealTimeClock;
         private readonly float laneBrightness;
         private readonly float introSpeed;
+        private readonly float spCenterShiftX;
+        private readonly bool spCenterIs2P;
 
         private TrackNode[] nodes = Array.Empty<TrackNode>();
         private IidxIntroClock introClock;
@@ -1861,7 +2114,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [Resolved(canBeNull: true)]
         private GameplayState? gameplayState { get; set; }
 
-        public IidxTimelineTrackLayer(IidxAnimData animData, int startIndex, int endIndex, int effectorInsertIndex, IidxEffectorOverlay? effectorOverlay, bool useRealTimeClock = false, float laneBrightness = 1f, float introSpeed = 1f)
+        public IidxTimelineTrackLayer(IidxAnimData animData, int startIndex, int endIndex, int effectorInsertIndex, IidxEffectorOverlay? effectorOverlay, bool useRealTimeClock = false, float laneBrightness = 1f, float introSpeed = 1f, float spCenterShiftX = 0f, bool spCenterIs2P = false)
         {
             this.animData = animData;
             this.startIndex = Math.Clamp(startIndex, 0, animData.Tracks.Length);
@@ -1871,6 +2124,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             this.useRealTimeClock = useRealTimeClock;
             this.laneBrightness = Math.Clamp(laneBrightness, 0.5f, 1f);
             this.introSpeed = useRealTimeClock ? 1f : introSpeed;
+            this.spCenterShiftX = spCenterShiftX;
+            this.spCenterIs2P = spCenterIs2P;
             Size = new Vector2(1920f, 1200f);
             Anchor = Anchor.Centre;
             Origin = Anchor.Centre;
@@ -1903,8 +2158,16 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     Blending = tr.BlendMode == 2 ? additive_preserve_alpha : BlendingParameters.Inherit,
                     Alpha = 0f,
                 };
+                float trackShiftX = 0f;
+                if (spCenterShiftX != 0f)
+                {
+                    float finCx = tr.Keyframes[tr.Keyframes.Length - 1].Cx;
+                    if ((!spCenterIs2P && finCx < 542f) || (spCenterIs2P && finCx > 1378f))
+                        trackShiftX = spCenterShiftX;
+                }
+
                 AddInternal(sprite);
-                list.Add(new TrackNode(tr, sprite));
+                list.Add(new TrackNode(tr, sprite, trackShiftX));
             }
 
             if (!efInserted && effectorOverlay != null)
@@ -1978,7 +2241,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     continue;
                 }
 
-                node.Sprite.Position = new Vector2(kf.Cx, kf.Cy);
+                node.Sprite.Position = new Vector2(kf.Cx + node.ShiftX, kf.Cy);
                 node.Sprite.Size = new Vector2(absW, absH);
                 node.Sprite.Scale = new Vector2(kf.W < 0f ? -1f : 1f, kf.H < 0f ? -1f : 1f);
                 node.Sprite.Rotation = kf.RotDeg;
@@ -2002,13 +2265,15 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         {
             public readonly IidxAnimTrack Track;
             public readonly Sprite Sprite;
+            public readonly float ShiftX;
             public int Cursor;
             public bool Settled;
 
-            public TrackNode(IidxAnimTrack track, Sprite sprite)
+            public TrackNode(IidxAnimTrack track, Sprite sprite, float shiftX = 0f)
             {
                 Track = track;
                 Sprite = sprite;
+                ShiftX = shiftX;
                 Cursor = 0;
                 Settled = false;
             }
@@ -2342,9 +2607,11 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 RelativeSizeAxes = Axes.Both,
             });
 
-            string[] sides = totalColumns == 16 ? new[] { "1p", "2p" } : new[] { "1p" };
+            var cfg = IidxConfigSnapshot.Parse(skin);
+            string[] sides = IsDpKeyCount(totalColumns) ? new[] { "1p", "2p" } : new[] { cfg.SpSideTag };
             Texture? graTex = animData.GetRegionTextureByName("g_playm_bpm_gra_bar");
             Texture? redTex = animData.GetRegionTextureByName("g_playm_red_line");
+            float spBottomShiftY = IsSpKeyCount(totalColumns) ? (cfg.SpLaneBottom1200 - iidx_lane_bottom_1200) : 0f;
 
             foreach (string side in sides)
             {
@@ -2353,14 +2620,17 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
                 graIntroAnchor ??= graAn;
                 var gFin = graAn.Keyframes[graAn.Keyframes.Length - 1];
+                float gCx = applySpCenterShift(gFin.Cx, totalColumns, cfg);
+                float gW = IsSpKeyCount(totalColumns) && cfg.IsSpWide ? cfg.SpLanesW1200 : Math.Abs(gFin.W);
+                float gCy = gFin.Cy + spBottomShiftY;
 
                 if (graTex != null)
                 {
                     var sp = new Sprite
                     {
                         Origin = Anchor.Centre,
-                        Position = new Vector2(gFin.Cx, gFin.Cy),
-                        Size = new Vector2(Math.Abs(gFin.W), Math.Abs(gFin.H)),
+                        Position = new Vector2(gCx, gCy),
+                        Size = new Vector2(gW, Math.Abs(gFin.H)),
                         Texture = graTex,
                         Blending = additive_preserve_alpha,
                         Alpha = 0f,
@@ -2378,7 +2648,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                         Texture = redTex,
                         Alpha = 0f,
                     };
-                    redLines.Add(new RedLineNode(rlAn, sp, gFin.Cx, Math.Abs(gFin.W), Math.Abs(rlFin.W)));
+                    redLines.Add(new RedLineNode(rlAn, sp, gCx, gW, Math.Abs(rlFin.W), spBottomShiftY));
                     liftShiftContainer.Add(sp);
                 }
             }
@@ -2460,7 +2730,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 float ratio = node.RlFinalW > 0.01f ? Math.Abs(kf.W) / node.RlFinalW : 1f;
                 float w = node.GraFinalW * ratio;
                 float h = Math.Abs(kf.H);
-                node.Sprite.Position = new Vector2(node.GraFinalCx, kf.Cy);
+                node.Sprite.Position = new Vector2(node.GraFinalCx, kf.Cy + node.OffsetY);
                 node.Sprite.Size = new Vector2(w, h);
                 node.Sprite.Alpha = kf.A / 255f;
             }
@@ -2473,16 +2743,18 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             public readonly float GraFinalCx;
             public readonly float GraFinalW;
             public readonly float RlFinalW;
+            public readonly float OffsetY;
             public int Cursor;
             public bool Settled;
 
-            public RedLineNode(IidxAnimAnchor anchor, Sprite sprite, float graFinalCx, float graFinalW, float rlFinalW)
+            public RedLineNode(IidxAnimAnchor anchor, Sprite sprite, float graFinalCx, float graFinalW, float rlFinalW, float offsetY = 0f)
             {
                 Anchor = anchor;
                 Sprite = sprite;
                 GraFinalCx = graFinalCx;
                 GraFinalW = graFinalW;
                 RlFinalW = rlFinalW;
+                OffsetY = offsetY;
             }
         }
     }
@@ -2823,6 +3095,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private bool showTurntable = true;
         private float turntableRpm = 33.3f;
         private float introSpeed = 1f;
+        private bool showTurn1P = true;
+        private bool showTurn2P = true;
+        private float turnShiftX1P;
+        private float turnShiftX2P;
 
         [Resolved(canBeNull: true)]
         private IGameplayClock? gameplayClock { get; set; }
@@ -2877,6 +3153,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             }
 
             float stageOffsetY = zeroOffsetMode ? 0f : -top_letterbox_height;
+            float stageOffsetX = IsSpKeyCount(totalColumns) ? -resolveStageOffsetXPx(skin, totalColumns, cfg) : 0f;
+            float spCenterShiftX = computeSpCenterShiftDelta(totalColumns, cfg);
+            showTurn1P = !IsSpKeyCount(totalColumns) || !cfg.IsSp2P;
+            showTurn2P = !IsSpKeyCount(totalColumns) || cfg.IsSp2P;
 
             if (animData != null)
             {
@@ -2885,6 +3165,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
+                    X = stageOffsetX,
                     Y = stageOffsetY,
                     Size = new Vector2(1920f, 1200f),
                     Scale = new Vector2(stage_scale),
@@ -2906,23 +3187,34 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                         bgEffector = new IidxEffectorOverlay(skin, efAnchor, efMode, efRow, cfg.IntroSpeed);
                 }
 
-                stageContainer.Add(new IidxTimelineTrackLayer(animData, 0, animData.BgTrackCount, animData.EffectorInsertTrackIndex, bgEffector, useRealTimeClock: false, laneBrightness: cfg.LaneBrightness, introSpeed: cfg.IntroSpeed));
+                stageContainer.Add(new IidxTimelineTrackLayer(animData, 0, animData.BgTrackCount, animData.EffectorInsertTrackIndex, bgEffector, useRealTimeClock: false, laneBrightness: cfg.LaneBrightness, introSpeed: cfg.IntroSpeed, spCenterShiftX: spCenterShiftX, spCenterIs2P: cfg.IsSp2P));
                 stageContainer.Add(new IidxBeatAndRedLineLayer(skin, animData, totalColumns, cfg.IntroSpeed, defaultHitPos768));
 
-                if (animData.TryGetAnchor("turn_1p", out var t1) && t1.Keyframes.Length > 0)
+                if (showTurn1P && animData.TryGetAnchor("turn_1p", out var t1) && t1.Keyframes.Length > 0)
                 {
                     turnAnchor1P = t1;
-                    float baseDia = Math.Max(1f, Math.Abs(t1.Keyframes[t1.Keyframes.Length - 1].W));
+                    var t1Fin = t1.Keyframes[t1.Keyframes.Length - 1];
+                    float baseDia = Math.Max(1f, Math.Abs(t1Fin.W));
                     turnScaleMultiplier = turnSize / baseDia;
+                    turnShiftX1P = applySpCenterShift(t1Fin.Cx, totalColumns, cfg) - t1Fin.Cx;
                 }
 
-                if (animData.TryGetAnchor("turn_2p", out var t2) && t2.Keyframes.Length > 0)
+                if (showTurn2P && animData.TryGetAnchor("turn_2p", out var t2) && t2.Keyframes.Length > 0)
+                {
                     turnAnchor2P = t2;
+                    var t2Fin = t2.Keyframes[t2.Keyframes.Length - 1];
+                    if (turnAnchor1P == null)
+                    {
+                        float baseDia = Math.Max(1f, Math.Abs(t2Fin.W));
+                        turnScaleMultiplier = turnSize / baseDia;
+                    }
+                    turnShiftX2P = applySpCenterShift(t2Fin.Cx, totalColumns, cfg) - t2Fin.Cx;
+                }
 
                 stageContainer.Add(turntable1P = new Sprite
                 {
                     Origin = Anchor.Centre,
-                    Position = new Vector2(960f + leftX, 600f + leftY),
+                    Position = new Vector2(960f + leftX + turnShiftX1P, 600f + leftY),
                     Size = new Vector2(turnSize),
                     Texture = turnTex,
                     Alpha = 0f,
@@ -2931,7 +3223,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 stageContainer.Add(turntable2P = new Sprite
                 {
                     Origin = Anchor.Centre,
-                    Position = new Vector2(960f + rightX, 600f + rightY),
+                    Position = new Vector2(960f + rightX + turnShiftX2P, 600f + rightY),
                     Size = new Vector2(turnSize),
                     Texture = turnTex,
                     Alpha = 0f,
@@ -2951,6 +3243,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             {
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
+                X = stageOffsetX,
                 Y = stageOffsetY,
                 Size = stageSize,
                 Scale = new Vector2(stage_scale),
@@ -2976,7 +3269,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     Position = new Vector2(leftX, leftY),
                     Size = new Vector2(turnSize),
                     Texture = turnTex,
-                    Alpha = showTurntable ? 1 : 0,
+                    Alpha = showTurntable && showTurn1P ? 1 : 0,
                 },
                 turntable2P = new Sprite
                 {
@@ -2985,12 +3278,12 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     Position = new Vector2(rightX, rightY),
                     Size = new Vector2(turnSize),
                     Texture = turnTex,
-                    Alpha = showTurntable ? 1 : 0,
+                    Alpha = showTurntable && showTurn2P ? 1 : 0,
                 },
             });
 
             if (cfg.ShowCabinetHud || cfg.ShowScoreGraph || cfg.ShowJudgeStats)
-                staticContainer.Add(new IidxCabinetTelemetryLayer(skin, layout, cfg, animData: null));
+                staticContainer.Add(new IidxCabinetTelemetryLayer(skin, layout, cfg, animData: null, totalColumns: totalColumns));
 
             InternalChild = staticContainer;
         }
@@ -3002,8 +3295,15 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             if (animData != null)
             {
                 double introMs = introClock.Update(Clock, gameplayClock, gameplayState);
-                updateAnchoredTurntable(turntable1P, turnAnchor1P, introMs, ref turnCursor1P, ref turnSettled1P);
-                updateAnchoredTurntable(turntable2P, turnAnchor2P, introMs, ref turnCursor2P, ref turnSettled2P);
+                if (showTurn1P)
+                    updateAnchoredTurntable(turntable1P, turnAnchor1P, introMs, ref turnCursor1P, ref turnSettled1P, turnShiftX1P);
+                else if (turntable1P != null)
+                    turntable1P.Alpha = 0f;
+
+                if (showTurn2P)
+                    updateAnchoredTurntable(turntable2P, turnAnchor2P, introMs, ref turnCursor2P, ref turnSettled2P, turnShiftX2P);
+                else if (turntable2P != null)
+                    turntable2P.Alpha = 0f;
             }
 
             if (!showTurntable || turntable1P == null || turntable2P == null || Math.Abs(turntableRpm) < 0.01f)
@@ -3014,11 +3314,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 return;
 
             float deltaDeg = (float)(frameElapsed * turntableRpm * 0.006);
-            turntable1P.Rotation = (turntable1P.Rotation + deltaDeg) % 360f;
-            turntable2P.Rotation = (turntable2P.Rotation + deltaDeg) % 360f;
+            if (showTurn1P)
+                turntable1P.Rotation = (turntable1P.Rotation + deltaDeg) % 360f;
+            if (showTurn2P)
+                turntable2P.Rotation = (turntable2P.Rotation + deltaDeg) % 360f;
         }
 
-        private void updateAnchoredTurntable(Sprite? sp, IidxAnimAnchor? anchor, double introMs, ref int cursor, ref bool settled)
+        private void updateAnchoredTurntable(Sprite? sp, IidxAnimAnchor? anchor, double introMs, ref int cursor, ref bool settled, float shiftX = 0f)
         {
             if (sp == null)
                 return;
@@ -3050,7 +3352,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 return;
             }
 
-            sp.Position = new Vector2(kf.Cx, kf.Cy);
+            sp.Position = new Vector2(kf.Cx + shiftX, kf.Cy);
             sp.Size = new Vector2(Math.Abs(kf.W) * turnScaleMultiplier, Math.Abs(kf.H) * turnScaleMultiplier);
             sp.Alpha = kf.A / 255f;
         }
@@ -3066,6 +3368,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private readonly IidxStageLayout layout;
         private readonly IidxConfigSnapshot cfg;
         private readonly IidxAnimData? animData;
+        private readonly int totalColumns;
+        private bool isSp => IsSpKeyCount(totalColumns);
+        private string sideTag => isSp ? cfg.SpSideTag : "1p";
+        private bool gaugeReverse => isSp && cfg.IsSp2P;
 
         private readonly Texture?[] scoreDigits = new Texture?[10];
         private readonly Texture?[] bpmDigits = new Texture?[10];
@@ -3156,12 +3462,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [Resolved(canBeNull: true)]
         private RealmAccess? realm { get; set; }
 
-        public IidxCabinetTelemetryLayer(ISkin skin, IidxStageLayout layout, IidxConfigSnapshot cfg, IidxAnimData? animData = null)
+        public IidxCabinetTelemetryLayer(ISkin skin, IidxStageLayout layout, IidxConfigSnapshot cfg, IidxAnimData? animData = null, int totalColumns = 16)
         {
             this.skin = skin;
             this.layout = layout;
             this.cfg = cfg;
             this.animData = animData;
+            this.totalColumns = totalColumns;
             Size = new Vector2(1920f, 1200f);
             Anchor = Anchor.Centre;
             Origin = Anchor.Centre;
@@ -3206,10 +3513,12 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 bool showGaugeBar = string.Equals(cfg.GrooveGaugeDisplay, "Type A", StringComparison.OrdinalIgnoreCase);
                 bool showGaugeNum = !string.Equals(cfg.GrooveGaugeDisplay, "Type C", StringComparison.OrdinalIgnoreCase);
 
-                // 1. 50 格纯红 Hard Groove Gauge（Animated 模式下优先使用图集原生 g_gauge_nodes 50 格+尾格闪烁）
-                if (showGaugeBar && (layout.Has("gg_bar_1p") || (animData != null && animData.Anchors.ContainsKey("gg_bar_1p"))))
+                // 1. 50 格纯红 Hard Groove Gauge（Animated 模式下优先使用图集原生 g_gauge_nodes 50 格+尾格闪烁；SP 2P 反向填充）
+                string ggKey = $"gg_bar_{sideTag}";
+                if (showGaugeBar && (layout.Has(ggKey) || (animData != null && animData.Anchors.ContainsKey(ggKey))))
                 {
-                    var r = layout.TryGet("gg_bar_1p", new AnchorRect(736, 944, 449, 30, 0));
+                    var r = layout.TryGet(ggKey, new AnchorRect(736, 944, 449, 30, 0));
+                    float ggShiftX = applySpCenterShift(r.X + r.W * 0.5f, totalColumns, cfg) - (r.X + r.W * 0.5f);
                     Container? gaugeContainer = null;
 
                     if (animData != null)
@@ -3221,18 +3530,19 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                             gaugeDarkNodeTex = darkTex;
                             gaugeContainer = new Container
                             {
-                                Position = new Vector2(r.X, r.Y),
+                                Position = new Vector2(r.X + ggShiftX, r.Y),
                                 Size = new Vector2(r.W, r.H),
                                 Alpha = 0f,
                             };
                             gaugeNodeSprites = new Sprite[50];
                             for (int i = 0; i < 50; i++)
                             {
+                                int visualIdx = gaugeReverse ? (49 - i) : i;
                                 var nodeSp = new Sprite
                                 {
                                     RelativePositionAxes = Axes.X,
                                     RelativeSizeAxes = Axes.Both,
-                                    X = i / 50f,
+                                    X = visualIdx / 50f,
                                     Width = 1f / 50f,
                                     Texture = litTex,
                                 };
@@ -3241,7 +3551,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                             }
 
                             AddInternal(gaugeContainer);
-                            registerAnchorTarget(gaugeContainer, "gg_bar_1p", isDigit: false);
+                            registerAnchorTarget(gaugeContainer, ggKey, isDigit: false, offsetX: ggShiftX);
                         }
                     }
 
@@ -3252,7 +3562,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                         {
                             gaugeContainer = new Container
                             {
-                                Position = new Vector2(r.X, r.Y),
+                                Position = new Vector2(r.X + ggShiftX, r.Y),
                                 Size = new Vector2(r.W, r.H),
                                 Alpha = animData != null ? 0f : 1f,
                                 Children = new Drawable[]
@@ -3266,11 +3576,15 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                                     },
                                     gaugeLitClip = new Container
                                     {
+                                        Anchor = gaugeReverse ? Anchor.TopRight : Anchor.TopLeft,
+                                        Origin = gaugeReverse ? Anchor.TopRight : Anchor.TopLeft,
                                         RelativeSizeAxes = Axes.Both,
                                         Width = 1f,
                                         Masking = true,
                                         Child = new Sprite
                                         {
+                                            Anchor = gaugeReverse ? Anchor.TopRight : Anchor.TopLeft,
+                                            Origin = gaugeReverse ? Anchor.TopRight : Anchor.TopLeft,
                                             Size = new Vector2(r.W, r.H),
                                             Texture = gaugeTex,
                                         },
@@ -3278,16 +3592,17 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                                 },
                             };
                             AddInternal(gaugeContainer);
-                            registerAnchorTarget(gaugeContainer, "gg_bar_1p", isDigit: false);
+                            registerAnchorTarget(gaugeContainer, ggKey, isDigit: false, offsetX: ggShiftX);
                         }
                     }
                 }
 
                 // 2. 血量百分比 3 位数字（Type A/B 显示数字，Type C 在数字包围盒中央显示白色横杠）
+                string pctKey0 = $"percent_{sideTag}_0";
                 if (showGaugeNum)
                 {
-                    if (layout.Has("percent_1p_0") || (animData != null && animData.Anchors.ContainsKey("percent_1p_0")))
-                        percentSprites = buildAnchoredDigits(new[] { "percent_1p_2", "percent_1p_1", "percent_1p_0" }, ggDigits);
+                    if (layout.Has(pctKey0) || (animData != null && animData.Anchors.ContainsKey(pctKey0)))
+                        percentSprites = buildAnchoredDigits(new[] { $"percent_{sideTag}_2", $"percent_{sideTag}_1", pctKey0 }, ggDigits);
                 }
                 else
                 {
@@ -3295,11 +3610,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 }
 
                 // 3. EX Score 4 位数字 & MaxCombo 4 位数字（如 27 HEROIC VERSE）
-                if (layout.Has("score_1p_0001") || (animData != null && animData.Anchors.ContainsKey("score_1p_0001")))
-                    scoreSprites = buildAnchoredDigits(new[] { "score_1p_1000", "score_1p_0100", "score_1p_0010", "score_1p_0001" }, scoreDigits);
+                string scoreKey0 = $"score_{sideTag}_0001";
+                if (layout.Has(scoreKey0) || (animData != null && animData.Anchors.ContainsKey(scoreKey0)))
+                    scoreSprites = buildAnchoredDigits(new[] { $"score_{sideTag}_1000", $"score_{sideTag}_0100", $"score_{sideTag}_0010", scoreKey0 }, scoreDigits);
 
-                if (layout.Has("maxcombo_1p_0001") || (animData != null && animData.Anchors.ContainsKey("maxcombo_1p_0001")))
-                    maxComboSprites = buildAnchoredDigits(new[] { "maxcombo_1p_1000", "maxcombo_1p_0100", "maxcombo_1p_0010", "maxcombo_1p_0001" }, scoreDigits);
+                string mcKey0 = $"maxcombo_{sideTag}_0001";
+                if (layout.Has(mcKey0) || (animData != null && animData.Anchors.ContainsKey(mcKey0)))
+                    maxComboSprites = buildAnchoredDigits(new[] { $"maxcombo_{sideTag}_1000", $"maxcombo_{sideTag}_0100", $"maxcombo_{sideTag}_0010", mcKey0 }, scoreDigits);
 
                 // 4. 当前 BPM / Min BPM / Max BPM
                 if (layout.Has("bpm_001") || (animData != null && animData.Anchors.ContainsKey("bpm_001")))
@@ -3312,14 +3629,18 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     bpmMaxSprites = buildAnchoredDigits(new[] { "bpm_max_100", "bpm_max_010", "bpm_max_001" }, bpmsDigits);
 
                 // 5. Hi-Speed 4 位数字（hs_3, hs_2 . hs_1, hs_0）
-                if (layout.Has("hs_1p_0") || (animData != null && animData.Anchors.ContainsKey("hs_1p_0")))
-                    hsSprites = buildAnchoredDigits(new[] { "hs_1p_3", "hs_1p_2", "hs_1p_1", "hs_1p_0" }, hsDigits);
+                string hsKey0 = $"hs_{sideTag}_0";
+                if (layout.Has(hsKey0) || (animData != null && animData.Anchors.ContainsKey(hsKey0)))
+                    hsSprites = buildAnchoredDigits(new[] { $"hs_{sideTag}_3", $"hs_{sideTag}_2", $"hs_{sideTag}_1", hsKey0 }, hsDigits);
 
                 // 6. 左右曲目进度游标（Animated 模式下先播锚点加速冲顶动画，完成后接管实时进度）
                 Texture? mpTex = animData?.GetRegionTextureByName("g_playm_music_point") ?? skin.GetTexture("iidx/ui/music_point");
                 if (mpTex != null)
                 {
-                    if (layout.Has("music_point_1p") || (animData != null && animData.Anchors.ContainsKey("music_point_1p")))
+                    bool loadMp1 = !isSp || !cfg.IsSp2P;
+                    bool loadMp2 = !isSp || cfg.IsSp2P;
+
+                    if (loadMp1 && (layout.Has("music_point_1p") || (animData != null && animData.Anchors.ContainsKey("music_point_1p"))))
                     {
                         musicRect1P = layout.TryGet("music_point_1p", new AnchorRect(426, 109, 22, 30, 616));
                         if (animData != null && animData.TryGetAnchor("music_point_1p", out var mp1))
@@ -3333,6 +3654,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                                 musicRect1P = new AnchorRect(fin.Cx - aw * 0.5f, fin.Cy - ah * 0.5f, aw, ah, mp1.Range > 0 ? mp1.Range : 616f);
                             }
                         }
+                        float mp1Shift = applySpCenterShift(musicRect1P.X + musicRect1P.W * 0.5f, totalColumns, cfg) - (musicRect1P.X + musicRect1P.W * 0.5f);
+                        musicRect1P = new AnchorRect(musicRect1P.X + mp1Shift, musicRect1P.Y, musicRect1P.W, musicRect1P.H, musicRect1P.Range);
 
                         AddInternal(musicPoint1P = new Sprite
                         {
@@ -3343,7 +3666,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                         });
                     }
 
-                    if (layout.Has("music_point_2p") || (animData != null && animData.Anchors.ContainsKey("music_point_2p")))
+                    if (loadMp2 && (layout.Has("music_point_2p") || (animData != null && animData.Anchors.ContainsKey("music_point_2p"))))
                     {
                         musicRect2P = layout.TryGet("music_point_2p", new AnchorRect(1472, 109, 22, 30, 616));
                         if (animData != null && animData.TryGetAnchor("music_point_2p", out var mp2))
@@ -3357,6 +3680,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                                 musicRect2P = new AnchorRect(fin.Cx - aw * 0.5f, fin.Cy - ah * 0.5f, aw, ah, mp2.Range > 0 ? mp2.Range : 616f);
                             }
                         }
+                        float mp2Shift = applySpCenterShift(musicRect2P.X + musicRect2P.W * 0.5f, totalColumns, cfg) - (musicRect2P.X + musicRect2P.W * 0.5f);
+                        musicRect2P = new AnchorRect(musicRect2P.X + mp2Shift, musicRect2P.Y, musicRect2P.W, musicRect2P.H, musicRect2P.Range);
 
                         AddInternal(musicPoint2P = new Sprite
                         {
@@ -3369,8 +3694,11 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 }
             }
 
-            // 7. 分数比较柱状图（默认停靠右侧 1534,60；选 ON - Left 停靠左侧 0,60）
-            if (cfg.ShowScoreGraph)
+            // 7. 分数比较柱状图（DP 默认停靠右侧 1534,60；选 ON - Left 停靠左侧 0,60；SP 按 SpScoreGraph 规则）
+            bool showGraph = isSp
+                ? !string.Equals(cfg.SpScoreGraph, "OFF", StringComparison.OrdinalIgnoreCase)
+                : cfg.ShowScoreGraph;
+            if (showGraph)
                 buildScoreGraphPanel();
 
             // 8. 判定统计面板（独立于 ShowCabinetHud）
@@ -3472,14 +3800,15 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
                 var sp = new Sprite
                 {
-                    Position = new Vector2(r.X, r.Y),
+                    Position = new Vector2(applySpCenterShift(r.X + r.W * 0.5f, totalColumns, cfg) - r.W * 0.5f, r.Y),
                     Size = new Vector2(r.W, r.H),
                     Texture = digitTextures[0],
                     Alpha = 0,
                 };
                 sprites[i] = sp;
                 AddInternal(sp);
-                registerAnchorTarget(sp, keys[i], isDigit: true);
+                float digitShiftX = applySpCenterShift(r.X + r.W * 0.5f, totalColumns, cfg) - (r.X + r.W * 0.5f);
+                registerAnchorTarget(sp, keys[i], isDigit: true, offsetX: digitShiftX);
             }
 
             return sprites;
@@ -3503,7 +3832,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
             for (int i = 0; i <= 2; i++)
             {
-                string key = $"percent_1p_{i}";
+                string key = $"percent_{sideTag}_{i}";
                 AnchorRect r;
                 if (animData != null && animData.TryGetAnchor(key, out var an) && an.Keyframes.Length > 0)
                 {
@@ -3533,9 +3862,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
             float dw = (maxX - minX) * 0.6f;
             float dh = Math.Max(3f, (maxY - minY) * 0.1f);
+            float dashCx = applySpCenterShift((minX + maxX) * 0.5f, totalColumns, cfg);
             percentDashBox = new Box
             {
-                Position = new Vector2((minX + maxX - dw) * 0.5f, (minY + maxY - dh) * 0.5f),
+                Position = new Vector2(dashCx - dw * 0.5f, (minY + maxY - dh) * 0.5f),
                 Size = new Vector2(dw, dh),
                 Colour = Color4.White,
                 Alpha = animData != null ? 0f : 1f,
@@ -3558,12 +3888,38 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             if (panelTex == null)
                 return;
 
-            float panelX = cfg.IsScoreGraphLeft ? 0f : (1920f - 386f);
+            float panelX;
+            float panelScaleX;
+            if (isSp)
+            {
+                float wideExtra = cfg.IsSpWide ? (cfg.IsSp2P ? 143f : 144f) : 0f;
+                if (cfg.SpLaneCentering)
+                {
+                    panelScaleX = 386f / panelW;
+                    panelX = cfg.IsSp2P ? (1920f - 386f) : 0f;
+                }
+                else if (string.Equals(cfg.SpScoreGraph, "ON - Edge", StringComparison.OrdinalIgnoreCase))
+                {
+                    panelScaleX = 1f;
+                    panelX = cfg.IsSp2P ? 0f : 1502f;
+                }
+                else
+                {
+                    panelScaleX = 1f;
+                    panelX = cfg.IsSp2P ? (960f - wideExtra) : (542f + wideExtra);
+                }
+            }
+            else
+            {
+                panelScaleX = 386f / panelW;
+                panelX = cfg.IsScoreGraphLeft ? 0f : (1920f - 386f);
+            }
+
             var graphRoot = new Container
             {
                 Position = new Vector2(panelX, 60f),
                 Size = new Vector2(panelW, panelH),
-                Scale = new Vector2(386f / panelW, 1f),
+                Scale = new Vector2(panelScaleX, 1f),
                 Alpha = animData != null ? 0f : 1f,
             };
             graphRootContainer = graphRoot;
@@ -3589,9 +3945,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     Texture? gbgStill = skin.GetTexture("iidx/cover/graphbg");
                     if (gbgStill != null || !string.IsNullOrEmpty(coverCfg.GraphBgMp4Path))
                     {
-                        // 抵消父级 graphRoot.Scale.X = 386/418 的横向压缩，让 FillMode.Fill 按最终屏幕目标框 (382.3×724)
-                        // 保持严格 1:1 原图比例并等比裁切左右边缘（对齐 IIBMS graph.lua stretch=3 FIT_OUTER_TRIMMED）。
-                        float panelScaleX = 386f / panelW;
+                        // 抵消父级 graphRoot.Scale.X 的横向压缩，让 FillMode.Fill 按最终屏幕目标框保持严格 1:1 原图比例并等比裁切左右边缘（对齐 IIBMS graph.lua stretch=3 FIT_OUTER_TRIMMED）。
                         var bgMedia = new IidxCoverMedia(gbgStill, coverCfg.GraphBgMp4Path, FillMode.Fill)
                         {
                             Anchor = Anchor.TopCentre,
@@ -3773,12 +4127,17 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
         private void buildJudgeStatsPanel()
         {
-            // 按各主题原生 judge_1p / judge_2p 纵坐标与进场动画布局；
-            // 1) Score Graph 停靠左侧时停靠右侧（若主题无 judge_2p 如 BPL S2..S5，则水平镜像到右侧）；
-            // 2) 修正 27 HEROIC VERSE (x=179) / 28 BISTROVER (x=195) 原生锚点套入 280px 新版横面板后右缘越过监控框 (x=382) 压住转盘的问题。
-            bool wantRight = cfg.ShowScoreGraph && cfg.IsScoreGraphLeft;
-            bool hasJ2 = layout.Has("judge_2p") || (animData != null && animData.Anchors.ContainsKey("judge_2p"));
-            string anchorKey = wantRight && hasJ2 ? "judge_2p" : "judge_1p";
+            bool wantRight = isSp ? cfg.IsSp2P : (cfg.ShowScoreGraph && cfg.IsScoreGraphLeft);
+            string anchorKey;
+            if (isSp)
+            {
+                anchorKey = $"judge_{sideTag}";
+            }
+            else
+            {
+                bool hasJ2 = layout.Has("judge_2p") || (animData != null && animData.Anchors.ContainsKey("judge_2p"));
+                anchorKey = wantRight && hasJ2 ? "judge_2p" : "judge_1p";
+            }
 
             AnchorRect rawRect = layout.TryGet(anchorKey, wantRight ? new AnchorRect(1588f, 874f, 280f, 142f, 0f) : new AnchorRect(52f, 874f, 280f, 142f, 0f));
             if (animData != null && animData.TryGetAnchor(anchorKey, out var jAn) && jAn.Keyframes.Length > 0)
@@ -3790,12 +4149,16 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             }
 
             float targetX;
-            if (!wantRight)
+            if (isSp)
+            {
+                targetX = applySpCenterShift(rawRect.X + 140f, totalColumns, cfg) - 140f;
+            }
+            else if (!wantRight)
             {
                 // 左侧监控框内部安全右边界 x <= 380；若越界（27=459, 28=475）则居中回收到左框 x=52
                 targetX = (rawRect.X + 280f > 380f) ? 52f : rawRect.X;
             }
-            else if (hasJ2)
+            else if (layout.Has("judge_2p") || (animData != null && animData.Anchors.ContainsKey("judge_2p")))
             {
                 // 右侧监控框内部安全左边界 x >= 1540；若越界（27=1461, 28=1445）则居中回收到右框 x=1588
                 targetX = (rawRect.X < 1540f) ? 1588f : rawRect.X;
@@ -3809,7 +4172,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
             float offsetX = targetX - rawRect.X;
 
-            Texture? bgTex = animData?.GetRegionTextureByName("g_judge_auto") ?? skin.GetTexture("iidx/ui/judge_auto");
+            Texture? bgTex = (isSp && cfg.IsSp2P ? skin.GetTexture("iidx/stage/atlas/judge_auto_flip.png") : null)
+                             ?? animData?.GetRegionTextureByName("g_judge_auto")
+                             ?? skin.GetTexture("iidx/ui/judge_auto");
             var panel = new Container
             {
                 Position = new Vector2(targetX, rawRect.Y),
@@ -4312,11 +4677,14 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             float stageOffsetY = zeroOffsetMode ? 0f : -top_letterbox_height;
             var cfg = IidxConfigSnapshot.Parse(skin);
             var coverCfg = IidxCoverConfig.Parse(skin);
+            float stageOffsetX = IsSpKeyCount(totalColumns) ? -resolveStageOffsetXPx(skin, totalColumns, cfg) : 0f;
+            float spCenterShiftX = computeSpCenterShiftDelta(totalColumns, cfg);
 
             var fgStageContainer = new Container
             {
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
+                X = stageOffsetX,
                 Y = stageOffsetY,
                 Size = new Vector2(1920f, 1200f),
                 Scale = new Vector2(stage_scale),
@@ -4337,7 +4705,63 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                         fgEffector = new IidxEffectorOverlay(skin, efAnchor, efMode, efRow, cfg.IntroSpeed);
                 }
 
-                fgStageContainer.Add(new IidxTimelineTrackLayer(animData, animData.BgTrackCount, animData.Tracks.Length, animData.EffectorInsertTrackIndex, fgEffector, useRealTimeClock: false, laneBrightness: cfg.LaneBrightness, introSpeed: cfg.IntroSpeed));
+                fgStageContainer.Add(new IidxTimelineTrackLayer(animData, animData.BgTrackCount, animData.Tracks.Length, animData.EffectorInsertTrackIndex, fgEffector, useRealTimeClock: false, laneBrightness: cfg.LaneBrightness, introSpeed: cfg.IntroSpeed, spCenterShiftX: spCenterShiftX, spCenterIs2P: cfg.IsSp2P));
+            }
+
+            // 2.5. 原生 IIBMS 5K 挡板层（5K/6K/10K/12K，对齐 IIBMS cover.lua 滑入时序与坐标，位于拉帘与 HUD 之下）
+            if (Has5KeyCover(totalColumns))
+            {
+                bool useWide = IsSpKeyCount(totalColumns) && cfg.IsSpWide;
+                Texture? cover5Tex = skin.GetTexture(useWide ? "iidx/cover/5key_wide" : "iidx/cover/5key_ac");
+                if (cover5Tex != null)
+                {
+                    float c5w = useWide ? 128f : 96f;
+                    float c5h = useWide ? 921f : 851f;
+                    float c5y = useWide ? 50f : 60f;
+                    float startY = 60f - c5h;
+                    float[] c5xs = IsDpKeyCount(totalColumns)
+                        ? new[] { 459f + 432f - 96f, 1029f }
+                        : new[] { cfg.IsSp2P ? cfg.SpLaneLeftX1200 : (cfg.SpLaneLeftX1200 + cfg.SpLanesW1200 - c5w) };
+
+                    var c5Clip = new Container
+                    {
+                        Position = new Vector2(0f, 60f),
+                        Size = new Vector2(1920f, 1080f),
+                        Masking = true,
+                    };
+
+                    double speed = Math.Clamp(cfg.IntroSpeed, 0.25, 4.0);
+                    double delayMs = (useWide ? 500.0 : 1000.0) / speed;
+                    double durMs = (useWide ? 500.0 : 300.0) / speed;
+
+                    foreach (float c5x in c5xs)
+                    {
+                        var shutter = new Sprite
+                        {
+                            Anchor = Anchor.TopLeft,
+                            Origin = Anchor.TopLeft,
+                            Position = new Vector2(c5x, animData != null ? (startY - 60f) : (c5y - 60f)),
+                            Size = new Vector2(c5w, c5h),
+                            Texture = cover5Tex,
+                            Alpha = (animData != null && !useWide) ? 0f : 1f,
+                        };
+
+                        c5Clip.Add(shutter);
+
+                        if (animData != null)
+                        {
+                            float endLocalY = c5y - 60f;
+                            shutter.OnLoadComplete += d =>
+                            {
+                                var tr = d.Delay(delayMs).MoveToY(endLocalY, durMs, useWide ? Easing.OutQuad : Easing.None);
+                                if (!useWide)
+                                    tr.FadeIn(durMs);
+                            };
+                        }
+                    }
+
+                    fgStageContainer.Add(c5Clip);
+                }
             }
 
             // 3. HIDDEN+ / SUDDEN+ / 曲终合闸拉帘 + 局内实时调帘控制器（位于 Note/Laser/Console Lip 之上，Judge/HUD/Bomb 之下）
@@ -4350,7 +4774,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 if (cfg.ShowCabinetHud || cfg.ShowScoreGraph || cfg.ShowJudgeStats)
                 {
                     var layout = IidxStageLayout.Parse(skin);
-                    fgStageContainer.Add(new IidxCabinetTelemetryLayer(skin, layout, cfg, animData));
+                    fgStageContainer.Add(new IidxCabinetTelemetryLayer(skin, layout, cfg, animData, totalColumns));
                 }
 
                 double readyStartRealMs = skin.GetConfig<string, double>("iidx/intro/ready_start_real_ms")?.Value ?? 3000.0;
@@ -4368,7 +4792,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             // 7. Full Combo 与 Failed（最高游玩视觉层，仅低于 500ms 黑幕收口）
             if (animData != null)
             {
-                fgStageContainer.Add(new IidxFullComboOverlay(skin));
+                fgStageContainer.Add(new IidxFullComboOverlay(skin, totalColumns));
                 fgStageContainer.Add(new IidxFailedOverlay(skin));
             }
 
@@ -4406,6 +4830,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private Bindable<bool>? globalHitPosBindable;
         private Bindable<double>? hitPosBindable;
         private float effectiveLift1200;
+        private float laneHeight1200 = iidx_lane_height_1200;
+        private float laneBottom1200 = iidx_lane_bottom_1200;
 
         [Resolved(canBeNull: true)]
         private IGameplayClock? gameplayClock { get; set; }
@@ -4435,8 +4861,14 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [BackgroundDependencyLoader]
         private void load()
         {
+            var spCfg = IidxConfigSnapshot.Parse(skin);
+            float lanesW = IsSpKeyCount(totalColumns) ? spCfg.SpLanesW1200 : iidx_cover_w_1200;
+            float coverH = IsSpKeyCount(totalColumns) ? (iidx_cover_h_1200 * lanesW / iidx_cover_w_1200) : iidx_cover_h_1200;
+            laneHeight1200 = IsSpKeyCount(totalColumns) ? spCfg.SpLaneHeight1200 : iidx_lane_height_1200;
+            laneBottom1200 = IsSpKeyCount(totalColumns) ? spCfg.SpLaneBottom1200 : iidx_lane_bottom_1200;
+
             Texture? liftStill = skin.GetTexture("iidx/cover/lift");
-            float[] laneXs = getLaneLeftXs1200(totalColumns);
+            float[] laneXs = getLaneLeftXs1200(totalColumns, spCfg);
 
             foreach (float lx in laneXs)
             {
@@ -4444,14 +4876,14 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
-                    Size = new Vector2(iidx_cover_w_1200, iidx_cover_h_1200),
+                    Size = new Vector2(lanesW, coverH),
                 };
 
                 var clip = new Container
                 {
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
-                    Size = new Vector2(iidx_cover_w_1200, 0f),
+                    Size = new Vector2(lanesW, 0f),
                     Masking = true,
                     Child = media,
                 };
@@ -4459,7 +4891,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 var laneMask = new Container
                 {
                     Position = new Vector2(lx, iidx_lane_top_1200),
-                    Size = new Vector2(iidx_cover_w_1200, iidx_lane_height_1200),
+                    Size = new Vector2(lanesW, laneHeight1200),
                     Masking = true,
                     Child = clip,
                 };
@@ -4471,8 +4903,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     staticRedLine = new Box
                     {
-                        Position = new Vector2(lx, iidx_lane_bottom_1200 - 2f),
-                        Size = new Vector2(iidx_cover_w_1200, 4f),
+                        Position = new Vector2(lx, laneBottom1200 - 2f),
+                        Size = new Vector2(lanesW, 4f),
                         Colour = new Color4(255, 42, 42, 235),
                         Alpha = 0f,
                     };
@@ -4502,7 +4934,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         {
             base.Update();
 
-            float liftClamped = Math.Clamp(effectiveLift1200, 0f, iidx_lane_height_1200 - 20f);
+            float liftClamped = Math.Clamp(effectiveLift1200, 0f, laneHeight1200 - 20f);
             bool showLift = coverCfg.LiftHeight > 0 && liftClamped > 0.5f;
 
             float introProgress = 1f;
@@ -4533,7 +4965,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     bool showStaticLine = effectiveLift1200 > 0.5f;
                     slot.StaticRedLine.Alpha = showStaticLine ? 1f : 0f;
                     if (showStaticLine)
-                        slot.StaticRedLine.Y = Math.Clamp(iidx_lane_bottom_1200 - effectiveLift1200, iidx_lane_top_1200, iidx_lane_bottom_1200) - 2f;
+                        slot.StaticRedLine.Y = Math.Clamp(laneBottom1200 - effectiveLift1200, iidx_lane_top_1200, laneBottom1200) - 2f;
                 }
             }
         }
@@ -4587,6 +5019,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private bool suddenEnabled = true;
         private int hiddenValue;
         private float effectiveLift1200;
+        private float laneHeight1200 = iidx_lane_height_1200;
+        private float laneBottom1200 = iidx_lane_bottom_1200;
         private bool manualAdjusted;
         private bool adjustingHidden;
 
@@ -4618,11 +5052,12 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private long songEndStartTs;
         private float songEndStartSuddenH;
 
+        public float LaneBottomY1200 => laneBottom1200;
         public int EffectiveSuddenPermille => suddenEnabled ? suddenValue : 0;
         public int HiddenPermille => hiddenValue;
         public float EffectiveLift1200 => effectiveLift1200;
-        public int EffectiveLiftPermille => Math.Clamp((int)Math.Round(Math.Max(0f, effectiveLift1200) / iidx_lane_height_1200 * 1000.0), 0, 900);
-        public float JudgeLineY1200 => Math.Clamp(iidx_lane_bottom_1200 - effectiveLift1200, iidx_lane_top_1200 + 20f, iidx_lane_bottom_1200);
+        public int EffectiveLiftPermille => Math.Clamp((int)Math.Round(Math.Max(0f, effectiveLift1200) / laneHeight1200 * 1000.0), 0, 900);
+        public float JudgeLineY1200 => Math.Clamp(laneBottom1200 - effectiveLift1200, iidx_lane_top_1200 + 20f, laneBottom1200);
         public float SuddenBottomY1200 { get; private set; } = iidx_lane_top_1200;
         public float HiddenTopY1200 { get; private set; } = iidx_lane_bottom_1200;
         public float NumbersOverlayAlpha { get; private set; }
@@ -4681,8 +5116,15 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     firstNoteTime = objs[0].StartTime;
             }
 
+            var spCfg = IidxConfigSnapshot.Parse(skin);
+            float lanesW = IsSpKeyCount(totalColumns) ? spCfg.SpLanesW1200 : iidx_cover_w_1200;
+            float coverH = IsSpKeyCount(totalColumns) ? (iidx_cover_h_1200 * lanesW / iidx_cover_w_1200) : iidx_cover_h_1200;
+            laneHeight1200 = IsSpKeyCount(totalColumns) ? spCfg.SpLaneHeight1200 : iidx_lane_height_1200;
+            laneBottom1200 = IsSpKeyCount(totalColumns) ? spCfg.SpLaneBottom1200 : iidx_lane_bottom_1200;
+            HiddenTopY1200 = laneBottom1200;
+
             Texture? coverStill = skin.GetTexture("iidx/cover/lanecover");
-            float[] laneXs = getLaneLeftXs1200(totalColumns);
+            float[] laneXs = getLaneLeftXs1200(totalColumns, spCfg);
 
             foreach (float lx in laneXs)
             {
@@ -4691,13 +5133,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
-                    Size = new Vector2(iidx_cover_w_1200, iidx_cover_h_1200),
+                    Size = new Vector2(lanesW, coverH),
                 };
 
                 var hidClip = new Container
                 {
-                    Position = new Vector2(0f, iidx_lane_height_1200),
-                    Size = new Vector2(iidx_cover_w_1200, 0f),
+                    Position = new Vector2(0f, laneHeight1200),
+                    Size = new Vector2(lanesW, 0f),
                     Masking = true,
                     Child = hidMedia,
                 };
@@ -4707,13 +5149,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
-                    Size = new Vector2(iidx_cover_w_1200, iidx_cover_h_1200),
+                    Size = new Vector2(lanesW, coverH),
                 };
 
                 var sudClip = new Container
                 {
                     Position = Vector2.Zero,
-                    Size = new Vector2(iidx_cover_w_1200, 0f),
+                    Size = new Vector2(lanesW, 0f),
                     Masking = true,
                     Child = sudMedia,
                 };
@@ -4721,7 +5163,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 var laneMask = new Container
                 {
                     Position = new Vector2(lx, iidx_lane_top_1200),
-                    Size = new Vector2(iidx_cover_w_1200, iidx_lane_height_1200),
+                    Size = new Vector2(lanesW, laneHeight1200),
                     Masking = true,
                     Children = new Drawable[]
                     {
@@ -5010,7 +5452,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 double elapsedMs = Math.Max(0.0, (nowTs - songEndStartTs) * 1000.0 / Stopwatch.Frequency);
                 float u = (float)Math.Clamp(elapsedMs / song_end_duration_ms, 0.0, 1.0);
                 float ease = 1f - (1f - u) * (1f - u); // acc = 2 (OutQuad)
-                finalSudH = songEndStartSuddenH + (iidx_lane_height_1200 - songEndStartSuddenH) * ease;
+                finalSudH = songEndStartSuddenH + (laneHeight1200 - songEndStartSuddenH) * ease;
             }
             else
             {
@@ -5144,10 +5586,12 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
             analyzeBeatmapSv();
 
-            float[] laneXs = getLaneLeftXs1200(totalColumns);
+            var spCfg = IidxConfigSnapshot.Parse(skin);
+            float lanesW = IsSpKeyCount(totalColumns) ? spCfg.SpLanesW1200 : iidx_cover_w_1200;
+            float[] laneXs = getLaneLeftXs1200(totalColumns, spCfg);
             foreach (float lx in laneXs)
             {
-                var cluster = new SideNumberCluster(lx, digits, hasSvVariation);
+                var cluster = new SideNumberCluster(lx, lanesW, digits, hasSvVariation);
                 sides.Add(cluster);
                 AddInternal(cluster);
             }
@@ -5212,8 +5656,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             int greenMain = hasSvVariation ? Math.Clamp((int)Math.Round((timeRangeMs / mainSv) * visRatio * 0.6), 0, 9999) : greenNow;
             int greenMax = hasSvVariation ? Math.Clamp((int)Math.Round((timeRangeMs / minSv) * visRatio * 0.6), 0, 9999) : greenNow;
 
-            float sudRowY = Math.Clamp(coverLayer.SuddenBottomY1200 - 23f, iidx_lane_top_1200 + 4f, iidx_lane_bottom_1200 - 24f);
-            float liftRowY = Math.Clamp(coverLayer.JudgeLineY1200 + 5f, iidx_lane_top_1200 + 28f, iidx_lane_bottom_1200 - 22f);
+            float sudRowY = Math.Clamp(coverLayer.SuddenBottomY1200 - 23f, iidx_lane_top_1200 + 4f, coverLayer.LaneBottomY1200 - 24f);
+            float liftRowY = Math.Clamp(coverLayer.JudgeLineY1200 + 5f, iidx_lane_top_1200 + 28f, coverLayer.LaneBottomY1200 - 22f);
             float hidRowY = Math.Clamp(coverLayer.HiddenTopY1200 + 4f, iidx_lane_top_1200 + 28f, coverLayer.JudgeLineY1200 - 22f);
 
             for (int i = 0; i < sides.Count; i++)
@@ -5229,6 +5673,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         private partial class SideNumberCluster : CompositeDrawable
         {
             private readonly float lx;
+            private readonly float lanesW;
             private readonly Texture?[] digits;
             private readonly bool hasSv;
 
@@ -5251,16 +5696,17 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             // HID+ 行：青白字 (3位)
             private readonly Sprite[] hidDigits;
 
-            public SideNumberCluster(float lx, Texture?[] digits, bool hasSv)
+            public SideNumberCluster(float lx, float lanesW, Texture?[] digits, bool hasSv)
             {
                 this.lx = lx;
+                this.lanesW = lanesW;
                 this.digits = digits;
                 this.hasSv = hasSv;
                 Size = new Vector2(1920f, 1200f);
 
                 // 对齐 IIBMS cover.lua: val_x_off = -35, dig_x_off = -45
-                float valX = lx + iidx_cover_w_1200 / 3f - 35f; // lx + 109
-                float gx = lx + iidx_cover_w_1200 * 2f / 3f - 45f; // lx + 243
+                float valX = lx + lanesW / 3f - 35f;
+                float gx = lx + lanesW * 2f / 3f - 45f;
 
                 sudWhiteDigits = createRow(3, valX, 0f, 21f, 20f, colour_white);
                 sudAmberDigits = createRow(3, valX + 68f, 0f, 15f, 14f, colour_amber);
@@ -5427,9 +5873,12 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 return;
             }
 
-            // DP: 1P 轨道中心 675, 2P 轨道中心 1245; SP: 960
+            // DP: 1P 轨道中心 675, 2P 轨道中心 1245; SP: laneX + lanesW * 0.5
             // Y 坐标: loading.lua ly=519 (h=33) -> cy=604.5; lpy=503 (h=12) -> cy=631.0
-            float[] centers = totalColumns == 16 ? new[] { 675f, 1245f } : new[] { 960f };
+            var spCfg = IidxConfigSnapshot.Parse(skin);
+            float[] centers = IsDpKeyCount(totalColumns)
+                ? new[] { 675f, 1245f }
+                : new[] { spCfg.SpLaneLeftX1200 + spCfg.SpLanesW1200 * 0.5f };
 
             foreach (float cx in centers)
             {
@@ -5609,6 +6058,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
     private partial class IidxFullComboOverlay : CompositeDrawable
     {
         private readonly ISkin skin;
+        private readonly int totalColumns;
         private int recordedComboBreaks;
         private bool triggered;
 
@@ -5618,9 +6068,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
         [Resolved(canBeNull: true)]
         private GameplayState? gameplayState { get; set; }
 
-        public IidxFullComboOverlay(ISkin skin)
+        public IidxFullComboOverlay(ISkin skin, int totalColumns = 16)
         {
             this.skin = skin;
+            this.totalColumns = totalColumns;
             Size = new Vector2(1920f, 1200f);
             Anchor = Anchor.Centre;
             Origin = Anchor.Centre;
@@ -5685,7 +6136,29 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             if (fcData == null || fcData.Tracks.Length == 0)
                 return;
 
-            AddInternal(new IidxTimelineTrackLayer(fcData, 0, fcData.Tracks.Length, -1, null, useRealTimeClock: true));
+            var fcTimeline = new IidxTimelineTrackLayer(fcData, 0, fcData.Tracks.Length, -1, null, useRealTimeClock: true);
+            if (IsSpKeyCount(totalColumns))
+            {
+                var spCfg = IidxConfigSnapshot.Parse(skin);
+                float sx = spCfg.SpLanesW1200 / 432f;
+                float sy = spCfg.SpLaneHeight1200 / 723f;
+                AddInternal(new Container
+                {
+                    Position = new Vector2(spCfg.SpLaneLeftX1200, iidx_lane_top_1200),
+                    Size = new Vector2(432f, 723f),
+                    Scale = new Vector2(sx, sy),
+                    Child = new Container
+                    {
+                        Position = new Vector2(-459f, -iidx_lane_top_1200),
+                        Size = new Vector2(1920f, 1200f),
+                        Child = fcTimeline,
+                    },
+                });
+            }
+            else
+            {
+                AddInternal(fcTimeline);
+            }
         }
 
         protected override void Dispose(bool isDisposing)
@@ -6011,7 +6484,7 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 }
             }
 
-            if (totalColumns == 16)
+            if (IsDpKeyCount(totalColumns))
             {
                 AddInternal(side1P = new IidxJudgeSide(skin, cfg, isDp: true, sideIndex: 0));
                 AddInternal(side2P = new IidxJudgeSide(skin, cfg, isDp: true, sideIndex: 1));
@@ -6048,8 +6521,10 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             }
 
             int col = (result.HitObject as ManiaHitObject)?.Column ?? 0;
-            bool is2P = totalColumns == 16 && col >= 8;
-            bool isScratch = totalColumns == 16 ? (col == 0 || col == 15) : (totalColumns == 8 && col == 0);
+            int[] slots = GetPhysicalSlots(totalColumns, cfg.IsSp2P);
+            int physSlot = col >= 0 && col < slots.Length ? slots[col] : -1;
+            bool is2P = IsDpKeyCount(totalColumns) && physSlot >= 8;
+            bool isScratch = IsScratchColumn(col, totalColumns, cfg.IsSp2P);
             int combo = scoreProcessor?.Combo.Value ?? 0;
 
             int? ghostDelta = null;
@@ -6150,12 +6625,19 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             private static readonly (float X, float Y)[] fs_scratch_sp = { (224f, 496f), (532f, 495f), (532f, 627f) };
             private static readonly (float X, float Y)[] ghost_sp = { (240f, 490f), (529f, 568f), (529f, 700f) };
 
+            private static readonly (float X, float Y)[] fs_combined_sp2 = { (1584f, 496f), (1326f, 520f), (1326f, 652f) };
+            private static readonly (float X, float Y) fs_separate_a_sp2 = (1560f, 496f);
+            private static readonly (float X, float Y)[] fs_scratch_sp2 = { (1635f, 496f), (1326f, 495f), (1326f, 627f) };
+            private static readonly (float X, float Y)[] ghost_sp2 = { (1578f, 490f), (1329f, 568f), (1329f, 700f) };
+
             private readonly ISkin skin;
             private readonly IidxConfigSnapshot cfg;
             private readonly bool isDp;
             private readonly int sideIndex; // 0 = 1P, 1 = 2P
 
             private readonly Dictionary<string, Texture?> wordTex = new Dictionary<string, Texture?>();
+            private Texture? pgTexW, pgTexP, pgTexB;
+            private Texture? wordTexGr, wordTexGd, wordTexBd, wordTexPr;
             private readonly Dictionary<char, Texture?[]> comboTex = new Dictionary<char, Texture?[]>();
             private readonly Texture?[] sabunWhite = new Texture?[10];
             private readonly Texture?[] sabunRed = new Texture?[10];
@@ -6176,6 +6658,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
             private float digitCenter = 37f;
             private HitResult activeResult = HitResult.None;
             private int activeCombo;
+            private readonly int[] comboDigits = new int[4];
+            private int activeComboDigitCount;
             private double triggerTime = double.MinValue;
             private double keyFsTime = double.MinValue;
             private double scratchFsTime = double.MinValue;
@@ -6205,6 +6689,13 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
                 foreach (string k in new[] { "pg_b", "pg_p", "pg_w", "gr", "gd", "bd", "pr" })
                     wordTex[k] = skin.GetTexture($"iidx/judge/word/{k}");
+                pgTexB = wordTex.TryGetValue("pg_b", out var pb) ? pb : null;
+                pgTexP = wordTex.TryGetValue("pg_p", out var pp) ? pp : null;
+                pgTexW = wordTex.TryGetValue("pg_w", out var pw) ? pw : null;
+                wordTexGr = wordTex.TryGetValue("gr", out var gr) ? gr : null;
+                wordTexGd = wordTex.TryGetValue("gd", out var gd) ? gd : null;
+                wordTexBd = wordTex.TryGetValue("bd", out var bd) ? bd : null;
+                wordTexPr = wordTex.TryGetValue("pr", out var pr) ? pr : null;
 
                 foreach (char c in new[] { 'b', 'p', 'w', 'y' })
                 {
@@ -6228,13 +6719,32 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 sabunMinusW = skin.GetTexture("iidx/sabun/minus");
                 sabunMinusR = skin.GetTexture("iidx/sabun/minusr");
 
-                // IIBMS judge.lua: y_1080 = 571 -> y_1200 = 631; JudgePosition 正值上移
+                // IIBMS judge.lua: AC y_1080 = 571 -> y_1200 = 631; Wide y_1080 = 590.3 -> y_1200 = 650.3; JudgePosition 正值上移
                 float pd = cfg.JudgePositionDy;
-                float centerY = 631f - pd;
+                float centerY = (!isDp && cfg.IsSpWide ? 650.3f : 631f) - pd;
                 float actualTop = centerY - 56f * cfg.JudgeScale;
-                float judgeCenterX = isDp
-                    ? (cfg.JudgeComboOnly ? (sideIndex == 0 ? 720f : 1200f) : (sideIndex == 0 ? 675f : 1245f))
-                    : (cfg.JudgeComboOnly ? 1005f : 960f);
+                float judgeCenterX;
+                if (isDp)
+                {
+                    judgeCenterX = cfg.JudgeComboOnly ? (sideIndex == 0 ? 720f : 1200f) : (sideIndex == 0 ? 675f : 1245f);
+                }
+                else
+                {
+                    float laneX = cfg.SpLaneLeftX1200;
+                    float lanesW = cfg.SpLanesW1200;
+                    if (cfg.JudgeComboOnly)
+                    {
+                        float sw = (cfg.IsSpWide ? 48f : 36f) * stable_scale;
+                        float m = (cfg.IsSpWide ? 1.6f : 0.8f) * stable_scale;
+                        judgeCenterX = cfg.IsSp2P
+                            ? (laneX + (lanesW - sw - m) * 0.5f)
+                            : (laneX + sw + m + (lanesW - sw - m) * 0.5f);
+                    }
+                    else
+                    {
+                        judgeCenterX = laneX + lanesW * 0.5f + 2f;
+                    }
+                }
 
                 cluster = new Container
                 {
@@ -6301,7 +6811,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 {
                     var keyArc = isDp
                         ? (separate && fs == 1 ? fs_separate_a_dp[sideIndex] : fs_combined_dp[fs - 1, sideIndex])
-                        : (separate && fs == 1 ? fs_separate_a_sp : fs_combined_sp[fs - 1]);
+                        : (cfg.IsSp2P
+                            ? (separate && fs == 1 ? fs_separate_a_sp2 : fs_combined_sp2[fs - 1])
+                            : (separate && fs == 1 ? fs_separate_a_sp : fs_combined_sp[fs - 1]));
 
                     float fx = mapX(keyArc.X + (fs == 1 ? fsShift : 0f));
                     float fy = fs == 1 ? (actualTop + (keyArc.Y - 515f)) : (60f + keyArc.Y - pd);
@@ -6317,7 +6829,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
 
                     if (separate)
                     {
-                        var scArc = isDp ? fs_scratch_dp[fs - 1, sideIndex] : fs_scratch_sp[fs - 1];
+                        var scArc = isDp
+                            ? fs_scratch_dp[fs - 1, sideIndex]
+                            : (cfg.IsSp2P ? fs_scratch_sp2[fs - 1] : fs_scratch_sp[fs - 1]);
                         float sx = mapX(scArc.X + (fs == 1 ? fsShift : 0f));
                         float sy = fs == 1 ? (actualTop + (scArc.Y - 515f)) : (60f + scArc.Y - pd);
 
@@ -6336,7 +6850,9 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 bool buildGhost = gt > 0 && !(isDp && gt == 3 && sideIndex == 1);
                 if (buildGhost)
                 {
-                    var gArc = isDp ? ghost_dp[gt - 1, sideIndex] : ghost_sp[gt - 1];
+                    var gArc = isDp
+                        ? ghost_dp[gt - 1, sideIndex]
+                        : (cfg.IsSp2P ? ghost_sp2[gt - 1] : ghost_sp[gt - 1]);
                     float gx = mapX(gArc.X - (gt == 1 ? ghostShift : 0f)) - 7f;
                     float gy = gt == 1 ? (actualTop + (gArc.Y + 7f - 515f)) : (60f + (gArc.Y + 7f) - pd);
 
@@ -6363,13 +6879,14 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 if (isDp)
                     return arcX;
 
-                // SP 轨道在 Ez2Lazer 中居中于 x=960（IIBMS SP 1P 原生中心为 293）
-                return 960f + (arcX - 293f);
+                // SP 坐标直接按 IIBMS 1920x1200 原生位置对齐；开启居中（非 Wide）时平滑平移轨道侧坐标
+                return applySpCenterShift(arcX, 8, cfg);
             }
 
             public void Clear()
             {
                 hasActive = false;
+                activeComboDigitCount = 0;
                 hasKeyFs = false;
                 hasScratchFs = false;
                 if (cluster != null) cluster.Alpha = 0f;
@@ -6395,7 +6912,8 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                 hasActive = true;
 
                 bool showCombo = activeCombo > 0 && (result == HitResult.Perfect || result == HitResult.Great || result == HitResult.Good || result == HitResult.Ok);
-                int digitCount = showCombo ? activeCombo.ToString(CultureInfo.InvariantCulture).Length : 0;
+                activeComboDigitCount = showCombo ? extractComboDigits(activeCombo) : 0;
+                int digitCount = activeComboDigitCount;
 
                 if (cfg.JudgeComboOnly)
                 {
@@ -6549,38 +7067,59 @@ public class ManiaBeatmaniaIidxSkinTransformer : SkinTransformer
                     char c = cfg.JudgeFlicker
                         ? pg_seq[(int)(elapsedMs / (1000.0 / 120.0)) % pg_seq.Length]
                         : 'b';
-                    wordSprite.Texture = wordTex.TryGetValue($"pg_{c}", out var wt) ? wt : null;
+                    wordSprite.Texture = c switch
+                    {
+                        'w' => pgTexW,
+                        'p' => pgTexP,
+                        'b' => pgTexB,
+                        _ => null,
+                    };
                     updateComboTextures(c);
                     cluster.Alpha = 1f;
                 }
                 else
                 {
                     bool visible = !cfg.JudgeFlicker || (((int)(elapsedMs / (500.0 / 12.0))) % 2) == 0;
-                    string key = activeResult switch
+                    wordSprite.Texture = activeResult switch
                     {
-                        HitResult.Great => "gr",
-                        HitResult.Good or HitResult.Ok => "gd",
-                        HitResult.Meh => "bd",
-                        _ => "pr",
+                        HitResult.Great => wordTexGr,
+                        HitResult.Good or HitResult.Ok => wordTexGd,
+                        HitResult.Meh => wordTexBd,
+                        _ => wordTexPr,
                     };
-                    wordSprite.Texture = wordTex.TryGetValue(key, out var wt) ? wt : null;
                     updateComboTextures('y');
                     cluster.Alpha = visible ? 1f : 0f;
                 }
             }
 
+            private int extractComboDigits(int value)
+            {
+                int count;
+                if (value >= 1000) count = 4;
+                else if (value >= 100) count = 3;
+                else if (value >= 10) count = 2;
+                else count = 1;
+
+                int v = value;
+                for (int i = count - 1; i >= 0; i--)
+                {
+                    comboDigits[i] = v % 10;
+                    v /= 10;
+                }
+                return count;
+            }
+
             private void updateComboTextures(char color)
             {
-                if (activeCombo <= 0 || (activeResult != HitResult.Perfect && activeResult != HitResult.Great && activeResult != HitResult.Good && activeResult != HitResult.Ok))
+                if (activeComboDigitCount <= 0)
                     return;
 
                 if (!comboTex.TryGetValue(color, out var arr))
                     return;
 
-                string s = activeCombo.ToString(CultureInfo.InvariantCulture);
-                for (int i = 0; i < s.Length && i < 4; i++)
+                for (int i = 0; i < activeComboDigitCount; i++)
                 {
-                    int d = s[i] - '0';
+                    int d = comboDigits[i];
                     if (d >= 0 && d <= 9)
                         comboSprites[i].Texture = arr[d];
                 }

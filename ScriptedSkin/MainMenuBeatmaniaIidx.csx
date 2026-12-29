@@ -10,23 +10,36 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shaders.Types;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.IO.Stores;
-using osu.Framework.Platform;
+using osu.Framework.Graphics.Video;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.IO.Stores;
+using osu.Framework.Platform;
+using osu.Framework.Timing;
+using osu.Game.Audio;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Input;
+using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Input.Bindings;
+using osu.Game.Rulesets;
 using osu.Game.Screens.Menu;
 using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandler<GlobalAction>, ISerialisableDrawable, IMainMenuThemeDrawable
 {
@@ -34,26 +47,108 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
 
     private const float design_width = 1920;
     private const float design_height = 1080;
+    private const string global_dlbg_overlay_tag = "iidx-dlbg";
+
+    private static readonly RectangleF edit_window_rect = new RectangleF(100, 198, 810, 684);
+    private static readonly RectangleF edit_option_beatmap_rect = new RectangleF(152, 271, 708, 152);
+    private static readonly RectangleF edit_option_skin_rect = new RectangleF(152, 443, 708, 152);
+    private static readonly RectangleF edit_option_back_rect = new RectangleF(152, 787, 708, 52);
+    private static readonly RectangleF footer_effect_settings_rect = new RectangleF(815, 981, 292, 40);
+    private static readonly RectangleF arrow_left_rect = new RectangleF(150, 500, 215, 165);
+    private static readonly RectangleF arrow_right_rect = new RectangleF(785, 465, 185, 150);
+    private static readonly RectangleF mode_card_rect = new RectangleF(230, 165, 680, 810);
+
+    private static readonly BlendingParameters afp_reverse_subtract_blend = new BlendingParameters
+    {
+        Source = BlendingType.SrcAlpha,
+        Destination = BlendingType.One,
+        SourceAlpha = BlendingType.Zero,
+        DestinationAlpha = BlendingType.One,
+        RGBEquation = BlendingEquation.ReverseSubtract,
+        AlphaEquation = BlendingEquation.Add,
+    };
+
+    private static readonly BlendingParameters afp_multiply_blend = new BlendingParameters
+    {
+        Source = BlendingType.Zero,
+        Destination = BlendingType.SrcColor,
+        SourceAlpha = BlendingType.Zero,
+        DestinationAlpha = BlendingType.One,
+        RGBEquation = BlendingEquation.Add,
+        AlphaEquation = BlendingEquation.Add,
+    };
 
     [Resolved(canBeNull: true)]
     private IMainMenuThemeHost? themeHost { get; set; }
 
+    [Resolved(canBeNull: true)]
+    private IEzScreenTransitionOverlayHost? transitionOverlayHost { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private ScratchAxisDeviceTracker? scratchTracker { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private EzConfigStore? ezConfigStore { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private Ez2ConfigManager? ezConfig { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private GameHost? gameHost { get; set; }
+
+    private ManiaTurntableBindingStore? turntableBindings;
+    private IBindable<SoloSongSelectSource>? soloSongSelectSource;
+    private IBindable<bool>? songSelectEnabledConfig;
+    private Bindable<bool>? skipEmptyEdgeColumns;
+    private Bindable<bool>? scratchAxisEnabled;
+    private Bindable<bool>? scratchAxisInvert;
+    private Bindable<string>? scratchAxisL;
+    private Bindable<string>? scratchAxisR;
+    private readonly List<(ScratchAxisBinding Binding, ScratchAxisStepDetector Detector)> scratchAxisDetectors = new List<(ScratchAxisBinding, ScratchAxisStepDetector)>();
+    private double scratchWheelAccumulator;
+
     private readonly IScriptedSkin skin;
     private readonly Dictionary<string, NativeMenuClip> clips = new Dictionary<string, NativeMenuClip>(StringComparer.OrdinalIgnoreCase);
-    private NativeMenuPlayer[] players = Array.Empty<NativeMenuPlayer>();
+    private NativeMenuPlayer[] ambientPlayers = Array.Empty<NativeMenuPlayer>();
+    private NativeMenuPlayer[] modePlayers = Array.Empty<NativeMenuPlayer>();
     private NativeMenuPlayer[] modeIllustrations = Array.Empty<NativeMenuPlayer>();
     private readonly Dictionary<string, NativeMenuPlayer> illustrationsByMode = new Dictionary<string, NativeMenuPlayer>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<int> activeIllustrationHosts = new HashSet<int>();
-    private NativeMenuPlayer? nativeModePlayer;
+    private readonly HashSet<int> nextActiveIllustrationHosts = new HashSet<int>();
+    private readonly HashSet<NativeMenuPlayer> activeIllustrations = new HashSet<NativeMenuPlayer>();
+    private readonly Dictionary<string, ISample?> sfxCache = new Dictionary<string, ISample?>(StringComparer.OrdinalIgnoreCase);
+    private static readonly BindableDouble sfx_vol_turn = new BindableDouble(0.40);
+    private static readonly BindableDouble sfx_vol_ui = new BindableDouble(0.60);
+    private NativeMenuPlayer? activeModePlayer;
+    private NativeMenuPlayer? editSubmenuTitlePlayer;
+    private NativeMenuPlayer? editSubmenuWindowPlayer;
+    private NativeDlbgPlayer? dlbgPlayer;
+    private GlobalDlbgCurtainOverlay? activeGlobalCurtain;
     private ShaderManager? shaderManager;
+    private string? shaderDirectory;
+    private string? skinRootDirectory;
     private Container canvas = null!;
+    private Container? backgroundVideoSlot;
+    private Video? backgroundVideo;
     private Vector2 lastDrawSize = new Vector2(-1);
     private int selectedModeIndex;
+    private bool isEditSubmenuOpen;
+    private int editSubmenuIndex;
+    private bool isClosingToSongSelect;
+    private double closingTransitionElapsedMs;
+    private bool pendingGlobalReturnReveal;
+    private double pendingGlobalReturnElapsedMs;
+    private int pendingGlobalReturnFrames;
+    private bool speculativeSongSelectPreloadTriggered;
+    private double modeSelectVisibleElapsedMs;
+
+    internal bool IsBackgroundMediaReady => backgroundVideo == null || backgroundVideo.FramesProcessed > 0 || backgroundVideo.IsFaulted;
 
     public MainMenuBeatmaniaIidx(IScriptedSkin skin)
     {
         this.skin = skin;
         RelativeSizeAxes = Axes.Both;
+        Masking = true;
         Alpha = 0;
     }
 
@@ -63,59 +158,307 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         byte[] data = readNativeMenu();
         parseNativeMenu(data);
 
-        string shaderDirectory = skin.GetConfig<string, string>("iidx/songselect/transition_directory")?.Value
-                                 ?? throw new DirectoryNotFoundException("Missing native AFP shader directory");
+        shaderDirectory = skin.GetConfig<string, string>("iidx/songselect/transition_directory")?.Value
+                          ?? throw new DirectoryNotFoundException("Missing native AFP shader directory");
+        skinRootDirectory = Path.GetDirectoryName(shaderDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         shaderManager = new ShaderManager(renderer, new MenuShaderStore(shaderDirectory, shaders));
         var shader = shaderManager.Load("Texture2D", "IidxAfp");
 
-        string[] activeClips =
+        // 按原生 x_merge_test 层序排列（由底到顶）：
+        // 1. 不透明渐变底图 33frame_bg_01.png
+        // 2. 原生循环背景视频槽位（music_sel_bg.mp4，无文件时静默回退底图）
+        // 3. frame_layer3（depth 2，位于 frame_layer2 之下）
+        // 4. frame_layer2（depth 3，橙黄/亮绿主框体与旋转水果六边形）
+        // 5. 5 个模式卡 Clip（STANDARD / PLAYLISTS / CLASS / EDIT / BATTLE，仅 activeModePlayer 可见并更新）
+        // 6. frame_layer1（depth 4，顶部亮绿斜边条与旋转星）
+        // 7. time（depth 5）
+        // 8. name_mode（depth 6）
+        // 9. player
+        // 10. qpro_mode
+        // 11. common_ifs/info_mode_1p（原生 1P 底栏）
+        // 12. paseli_ifs Edit 二级菜单（title + paseli_window_p01，关闭态 Alpha = 0）
+        // 13. NativeDlbgPlayer（开幕 / 关幕两段式过场幕布）
+        string[] lowerFrameClips =
         {
-            "basic_frame_ifs/frame_layer1",
-            // frame_layer2 是全屏待机装饰层，原生层序在卡片之下，须排在 mode_sel 之前。
-            "basic_frame_ifs/frame_layer2",
             "basic_frame_ifs/frame_layer3",
-            "basic_frame_ifs/name_mode",
-            "basic_frame_ifs/player",
-            "basic_frame_ifs/time",
-            "mode_ifs/mode_sel",
-            "basic_frame_ifs/qpro_mode",
+            "basic_frame_ifs/frame_layer2",
         };
 
-        var drawablePlayers = activeClips
-            .Where(clips.ContainsKey)
-            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer))
-            .ToList();
-        var backgroundPlayer = new NativeDlbgPlayer(this, shader, renderer);
-        nativeModePlayer = drawablePlayers.First(player => player.Clip.Name == "mode_ifs/mode_sel");
+        string[] modeClipNames =
+        {
+            "mode_ifs/mode_sel",
+            "mode_ifs/mode_sel_stepup",
+            "mode_ifs/mode_sel_dani",
+            "mode_ifs/mode_sel_pfree",
+            "mode_ifs/mode_sel_battle",
+        };
 
-        // 原生 mode_sel 只有 standard/stepup/dani 三个 host 触发点，pfree/battle 无触发源、永不显示，不建代理。
+        string[] upperFrameAndHudClips =
+        {
+            "basic_frame_ifs/frame_layer1",
+            "basic_frame_ifs/time",
+            "basic_frame_ifs/name_mode",
+            "basic_frame_ifs/player",
+            "basic_frame_ifs/qpro_mode",
+            "common_ifs/info_mode_1p",
+        };
+
         string[] illustrationNames =
         {
             "mode_illust_s_ifs/mode_illust_standard",
             "mode_illust_s_ifs/mode_illust_stepup",
             "mode_illust_s_ifs/mode_illust_dani",
+            "mode_illust_s_ifs/mode_illust_pfree",
+            "mode_illust_s_ifs/mode_illust_battle",
         };
+
+        var backgroundGradient = new Sprite
+        {
+            Position = Vector2.Zero,
+            Size = new Vector2(design_width, design_height),
+            FillMode = FillMode.Stretch,
+            Texture = skin.GetTexture("mainmenu/native/basic_frame_ifs/33frame_bg_01.png")
+                      ?? skin.GetTexture("select/frame/33frame_bg_01.png"),
+        };
+
+        NativeMenuPlayer[] lowerPlayers = lowerFrameClips
+            .Where(clips.ContainsKey)
+            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer))
+            .ToArray();
+
+        modePlayers = modeClipNames
+            .Where(clips.ContainsKey)
+            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer, isModeCard: true) { Alpha = 0 })
+            .ToArray();
+
+        NativeMenuPlayer[] upperPlayers = upperFrameAndHudClips
+            .Where(clips.ContainsKey)
+            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer))
+            .ToArray();
+
+        ambientPlayers = lowerPlayers.Concat(upperPlayers).ToArray();
+        if (clips.TryGetValue("paseli_ifs/title", out NativeMenuClip? editTitleClip))
+            editSubmenuTitlePlayer = new NativeMenuPlayer(this, shader, editTitleClip, renderer) { Alpha = 0 };
+        if (clips.TryGetValue("paseli_ifs/paseli_window_p01", out NativeMenuClip? editWindowClip))
+            editSubmenuWindowPlayer = new NativeMenuPlayer(this, shader, editWindowClip, renderer) { Alpha = 0 };
+        dlbgPlayer = new NativeDlbgPlayer(this, shader, renderer);
+
         modeIllustrations = illustrationNames
             .Where(clips.ContainsKey)
-            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer) { Alpha = 0 })
+            .Select(name => new NativeMenuPlayer(this, shader, clips[name], renderer, isIllustration: true) { Alpha = 0 })
             .ToArray();
         foreach (NativeMenuPlayer illustration in modeIllustrations)
-            illustrationsByMode.Add(illustration.Clip.Name.Split('/').Last().Replace("mode_illust_", string.Empty), illustration);
-        drawablePlayers.AddRange(modeIllustrations);
+            illustrationsByMode[illustration.Clip.Name.Split('/').Last().Replace("mode_illust_", string.Empty)] = illustration;
+
+        backgroundVideoSlot = new Container
+        {
+            Position = Vector2.Zero,
+            Size = new Vector2(design_width, design_height),
+        };
+
+        var children = new List<Drawable> { backgroundGradient, backgroundVideoSlot };
+        children.AddRange(lowerPlayers);
+        children.AddRange(modePlayers);
+        children.AddRange(upperPlayers);
+        if (editSubmenuTitlePlayer != null)
+            children.Add(editSubmenuTitlePlayer);
+        if (editSubmenuWindowPlayer != null)
+            children.Add(editSubmenuWindowPlayer);
+        children.Add(dlbgPlayer);
+        children.AddRange(modeIllustrations);
 
         canvas = new Container
         {
             Size = new Vector2(design_width, design_height),
             Anchor = Anchor.Centre,
             Origin = Anchor.Centre,
-            Children = new Drawable[] { backgroundPlayer }.Concat(drawablePlayers).Append(buildModeFooterBar()).ToArray(),
+            Masking = true,
+            Children = children,
         };
 
-        players = canvas.ChildrenOfType<NativeMenuPlayer>().ToArray();
-        InternalChild = canvas;
-        themeHost?.ThemeMenuVisibilityChanged += onThemeVisibilityChanged;
+        InternalChildren = new Drawable[]
+        {
+            new Box
+            {
+                RelativeSizeAxes = Axes.Both,
+                Colour = Color4.Black,
+            },
+            canvas,
+        };
+
+        if (modePlayers.Length > 0)
+        {
+            activeModePlayer = modePlayers[0];
+            activeModePlayer.Alpha = 1;
+        }
+
+        if (themeHost != null)
+            themeHost.ThemeMenuVisibilityChanged += onThemeVisibilityChanged;
+
+        foreach (string sfx in new[] { "shutter", "turn", "cate_wipe", "opt_wipeout", "sub_select", "sub_home_back" })
+            getSfx(sfx);
+
         onThemeVisibilityChanged(themeHost?.IsThemeMenuActive ?? false);
-        updateModeIllustration();
+    }
+
+    protected override void LoadComplete()
+    {
+        base.LoadComplete();
+
+        turntableBindings = ezConfigStore?.ManiaTurntableBindings;
+        if (turntableBindings != null)
+            turntableBindings.BindingsChanged += onTurntableBindingsChanged;
+
+        songSelectEnabledConfig = skin.GetConfig<string, bool>("iidx/songselect/enabled");
+
+        if (ezConfig != null)
+        {
+            soloSongSelectSource = ezConfig.GetBindable<SoloSongSelectSource>(Ez2Setting.SoloSongSelectSource).GetBoundCopy();
+            skipEmptyEdgeColumns = ezConfig.GetBindable<bool>(Ez2Setting.ManiaSkipEmptyEdgeColumns).GetBoundCopy();
+            scratchAxisEnabled = ezConfig.GetBindable<bool>(Ez2Setting.ScratchAxisEnabled).GetBoundCopy();
+            scratchAxisInvert = ezConfig.GetBindable<bool>(Ez2Setting.ScratchAxisInvert).GetBoundCopy();
+            scratchAxisL = ezConfig.GetBindable<string>(Ez2Setting.ScratchAxisL).GetBoundCopy();
+            scratchAxisR = ezConfig.GetBindable<string>(Ez2Setting.ScratchAxisR).GetBoundCopy();
+
+            scratchAxisEnabled.BindValueChanged(_ => rebuildScratchAxisDetectors());
+            scratchAxisL.BindValueChanged(_ => rebuildScratchAxisDetectors());
+            scratchAxisR.BindValueChanged(_ => rebuildScratchAxisDetectors());
+        }
+
+        rebuildScratchAxisDetectors();
+    }
+
+    private void onTurntableBindingsChanged() => Schedule(() =>
+    {
+        if (!IsDisposed)
+            rebuildScratchAxisDetectors();
+    });
+
+    private void rebuildScratchAxisDetectors()
+    {
+        scratchAxisDetectors.Clear();
+
+        var unique = new HashSet<ScratchAxisBinding>();
+
+        void addBinding(ScratchAxisBinding binding)
+        {
+            if (binding.IsEmpty || string.IsNullOrEmpty(binding.DeviceGuid) || binding.AxisIndex < 0)
+                return;
+
+            if (unique.Add(binding))
+                scratchAxisDetectors.Add((binding, new ScratchAxisStepDetector()));
+        }
+
+        if (scratchAxisL != null)
+            addBinding(ScratchAxisBinding.Parse(scratchAxisL.Value));
+        if (scratchAxisR != null)
+            addBinding(ScratchAxisBinding.Parse(scratchAxisR.Value));
+
+        if (turntableBindings != null)
+        {
+            foreach (ScratchAxisBinding binding in turntableBindings.GetAllAxisBindings())
+                addBinding(binding);
+        }
+    }
+
+    private void resetScratchAxisDetectors()
+    {
+        for (int i = 0; i < scratchAxisDetectors.Count; i++)
+            scratchAxisDetectors[i].Detector.Reset();
+    }
+
+    private void pollScratchAxes()
+    {
+        if (Alpha <= 0
+            || isClosingToSongSelect
+            || pendingGlobalReturnReveal
+            || themeHost?.IsThemeMenuActive != true
+            || scratchAxisEnabled?.Value != true
+            || scratchTracker == null
+            || scratchAxisDetectors.Count == 0
+            || gameHost?.IsActive.Value == false)
+        {
+            resetScratchAxisDetectors();
+            return;
+        }
+
+        double now = Time.Current;
+        bool invert = scratchAxisInvert?.Value == true;
+
+        for (int i = 0; i < scratchAxisDetectors.Count; i++)
+        {
+            var entry = scratchAxisDetectors[i];
+            if (!scratchTracker.TryGetValue(entry.Binding, out float value))
+            {
+                entry.Detector.Reset();
+                continue;
+            }
+
+            int step = entry.Detector.Update(value, now);
+            if (step == 0)
+                continue;
+
+            if (invert)
+                step = -step;
+
+            stepMenuNavigation(step > 0 ? 1 : -1);
+            break;
+        }
+    }
+
+    private void stepMenuNavigation(int delta)
+    {
+        if (isEditSubmenuOpen)
+        {
+            setEditSubmenuIndex((editSubmenuIndex + (delta > 0 ? 1 : 2)) % 3);
+            return;
+        }
+
+        if (delta > 0)
+            selectNextMode();
+        else
+            selectPreviousMode();
+    }
+
+    private ISample? getSfx(string name)
+    {
+        if (sfxCache.TryGetValue(name, out ISample? cached))
+            return cached;
+
+        ISample? sample = null;
+        try
+        {
+            sample = skin.GetSample(new SampleInfo($"select/sound/{name}"));
+        }
+        catch
+        {
+        }
+
+        sfxCache[name] = sample;
+        return sample;
+    }
+
+    private static BindableDouble getSfxVolumeBindable(string name) => name switch
+    {
+        "turn" => sfx_vol_turn,
+        "cate_wipe" or "opt_wipeout" or "shutter" or "sub_home_back" or "sub_select" => sfx_vol_ui,
+        _ => sfx_vol_ui,
+    };
+
+    private void playSfx(string name)
+    {
+        try
+        {
+            if (getSfx(name)?.GetChannel() is { } channel)
+            {
+                if (channel is IAdjustableAudioComponent adjustable)
+                    adjustable.AddAdjustment(AdjustableProperty.Volume, getSfxVolumeBindable(name));
+                channel.Play();
+            }
+        }
+        catch
+        {
+        }
     }
 
     private byte[] readNativeMenu()
@@ -131,105 +474,13 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         return File.ReadAllBytes(path);
     }
 
-    private Texture? getNativeMenuTex(string package, string name) =>
-        skin.GetTexture($"mainmenu/native/{package}/{name}.png");
-
-    // 原生 MODE SELECT 底部硬件条：底板/信息/侧标与 SP/DP、EFFECT、右端 Confirm—键—转盘—Select 全部取自 common 系原生贴图。
-    private Container buildModeFooterBar()
+    private static BlendingParameters getAfpBlend(byte blend) => blend switch
     {
-        var footer = new Container
-        {
-            Position = new Vector2(0f, 952f),
-            Size = new Vector2(design_width, 128f),
-            Children = new Drawable[]
-            {
-                new Sprite
-                {
-                    Position = new Vector2(-1f, 0f),
-                    Size = new Vector2(1922f, 128f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_base_waku"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(24f, 9f),
-                    Size = new Vector2(870f, 4f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_line"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(904f, 5f),
-                    Size = new Vector2(112f, 12f),
-                    FillMode = FillMode.Fit,
-                    Texture = getNativeMenuTex("common_ifs", "sousa_info"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(1026f, 9f),
-                    Size = new Vector2(870f, 4f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_line"),
-                },
-                // 1P 侧标在条带顶端右端（原生 MODE SELECT 状态）
-                new Sprite
-                {
-                    Anchor = Anchor.TopRight,
-                    Origin = Anchor.TopRight,
-                    Position = new Vector2(-14f, -13f),
-                    Size = new Vector2(132f, 14f),
-                    FillMode = FillMode.Fit,
-                    Texture = getNativeMenuTex("common_ifs", "sousa_side_1p"),
-                },
-                // 左：素材包内的 SP/DP 十键图示
-                new Sprite
-                {
-                    Position = new Vector2(612f, 36f),
-                    Size = new Vector2(208f, 40f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_10key_waku_spdp"),
-                },
-                // 中：素材包内的 EFFECT ON/OFF 槽位
-                new Sprite
-                {
-                    Position = new Vector2(851f, 36f),
-                    Size = new Vector2(292f, 40f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_parts_effect"),
-                },
-                // 右端：Confirm—键—转盘—Select（按原生参考约 0.6 比例排布）
-                new Sprite
-                {
-                    Position = new Vector2(1604f, 30f),
-                    Size = new Vector2(142f, 34f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_io_turn"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(1648f, 30f),
-                    Size = new Vector2(55f, 34f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_io_key"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(1706f, 27f),
-                    Size = new Vector2(58f, 40f),
-                    Texture = getNativeMenuTex("common_ifs", "sousa_io_spin_arrow"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(1581f, 44f),
-                    Size = new Vector2(85f, 14f),
-                    FillMode = FillMode.Fit,
-                    Texture = getNativeMenuTex("common_a_ifs", "txt_sousa_decide_1p"),
-                },
-                new Sprite
-                {
-                    Position = new Vector2(1790f, 44f),
-                    Size = new Vector2(50f, 14f),
-                    FillMode = FillMode.Fit,
-                    Texture = getNativeMenuTex("common_a_ifs", "txt_sousa_select"),
-                },
-            },
-        };
-
-        return footer;
-    }
+        8 => BlendingParameters.Additive,
+        9 or 70 => afp_reverse_subtract_blend,
+        3 => afp_multiply_blend,
+        _ => BlendingParameters.Mixture,
+    };
 
     private void parseNativeMenu(byte[] data)
     {
@@ -270,7 +521,12 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             int hostCount = reader.ReadUInt16();
             var hosts = new NativeMenuHostDefinition[hostCount];
             for (int host = 0; host < hostCount; host++)
-                hosts[host] = new NativeMenuHostDefinition(readString(reader), readString(reader), reader.ReadUInt16(), reader.ReadUInt16());
+            {
+                string hostName = readString(reader);
+                int slashIndex = hostName.IndexOf('/');
+                string modeName = slashIndex >= 0 ? hostName.Substring(0, slashIndex) : hostName;
+                hosts[host] = new NativeMenuHostDefinition(hostName, readString(reader), reader.ReadUInt16(), reader.ReadUInt16(), modeName);
+            }
 
             var frames = new int[frameCount][];
             var hostFrames = new NativeMenuHostTransform[frameCount][];
@@ -304,7 +560,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
     }
 
     private static string readString(BinaryReader reader) =>
-        System.Text.Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadUInt16()));
+        Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadUInt16()));
 
     private static NativeMenuCommand readCommand(BinaryReader reader)
     {
@@ -335,7 +591,134 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
     private static Vector4 readVector(BinaryReader reader) =>
         new Vector4(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
 
-    private void onThemeVisibilityChanged(bool active) => Alpha = active ? 1 : 0;
+    private string? resolveBackgroundVideoPath()
+    {
+        if (string.IsNullOrEmpty(skinRootDirectory))
+            return null;
+
+        string primary = Path.Combine(skinRootDirectory, "select", "frame", "music_sel_bg.mp4");
+        if (File.Exists(primary))
+            return primary;
+
+        string fallback = Path.Combine(skinRootDirectory, "mainmenu", "native", "basic_frame_ifs", "music_sel_bg.mp4");
+        return File.Exists(fallback) ? fallback : null;
+    }
+
+    private void mountBackgroundVideo()
+    {
+        unmountBackgroundVideo();
+
+        if (backgroundVideoSlot == null)
+            return;
+
+        string? path = resolveBackgroundVideoPath();
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        FileStream? stream = null;
+        Video? video = null;
+        try
+        {
+            stream = File.OpenRead(path);
+            video = new Video(stream, startAtCurrentTime: true)
+            {
+                RelativeSizeAxes = Axes.Both,
+                FillMode = FillMode.Stretch,
+                Loop = true,
+                Clock = new FramedClock(new StopwatchClock(true)),
+                Alpha = 0f,
+            };
+            backgroundVideoSlot.Add(video);
+            backgroundVideo = video;
+        }
+        catch
+        {
+            if (video != null)
+                video.Dispose();
+            else
+                stream?.Dispose();
+            backgroundVideo = null;
+        }
+    }
+
+    private void unmountBackgroundVideo()
+    {
+        backgroundVideo = null;
+        backgroundVideoSlot?.Clear(disposeChildren: true);
+    }
+
+    private void onThemeVisibilityChanged(bool active)
+    {
+        isClosingToSongSelect = false;
+        closingTransitionElapsedMs = 0;
+        pendingGlobalReturnReveal = false;
+        pendingGlobalReturnElapsedMs = 0;
+        pendingGlobalReturnFrames = 0;
+        speculativeSongSelectPreloadTriggered = false;
+        modeSelectVisibleElapsedMs = 0;
+        activeGlobalCurtain = null;
+        closeEditSubmenu();
+        Alpha = active ? 1 : 0;
+        if (!active)
+        {
+            resetScratchAxisDetectors();
+            scratchWheelAccumulator = 0;
+            unmountBackgroundVideo();
+            dlbgPlayer?.HideImmediate();
+            return;
+        }
+
+        mountBackgroundVideo();
+
+        bool fromSongSelect = themeHost?.LastThemeActivationFromSongSelect == true;
+        if (fromSongSelect)
+        {
+            if (transitionOverlayHost?.HasActiveOverlay == true && transitionOverlayHost.ActiveOverlayTag == global_dlbg_overlay_tag)
+            {
+                dlbgPlayer?.HideImmediate();
+                pendingGlobalReturnReveal = true;
+                pendingGlobalReturnElapsedMs = 0;
+                pendingGlobalReturnFrames = 0;
+            }
+            else if (themeHost?.LastThemeActivationDlbgClosedByCaller == true)
+            {
+                dlbgPlayer?.StartOpeningFromCloseLoop();
+            }
+            else
+            {
+                dlbgPlayer?.HideImmediate();
+            }
+
+            if (modePlayers.Length > 0)
+            {
+                int safeIndex = Math.Clamp(selectedModeIndex, 0, modePlayers.Length - 1);
+                if (activeModePlayer == null)
+                {
+                    selectedModeIndex = safeIndex;
+                    activateModeClip(safeIndex, "mode_wait");
+                }
+                else
+                {
+                    for (int i = 0; i < modePlayers.Length; i++)
+                        modePlayers[i].Alpha = ReferenceEquals(modePlayers[i], activeModePlayer) ? 1 : 0;
+                }
+            }
+
+            return;
+        }
+
+        foreach (NativeMenuPlayer player in ambientPlayers)
+            player.RestartFromStart();
+
+        foreach (NativeMenuPlayer illustration in modeIllustrations)
+            illustration.RestartFromStart();
+
+        dlbgPlayer?.ResetForEntrance();
+
+        selectedModeIndex = 0;
+        if (modePlayers.Length > 0)
+            activateModeClip(0, "mode_in");
+    }
 
     protected override void Update()
     {
@@ -345,6 +728,134 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             lastDrawSize = DrawSize;
             canvas.Scale = new Vector2(MathF.Min(DrawSize.X / design_width, DrawSize.Y / design_height));
         }
+
+        if (Alpha > 0)
+        {
+            if (isClosingToSongSelect)
+            {
+                closingTransitionElapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
+                bool dlbgReady = activeGlobalCurtain?.HasReachedCloseLoop ?? dlbgPlayer?.HasReachedCloseLoop ?? true;
+                bool preloadReady = themeHost?.IsSongSelectPreloadedForTheme == true || closingTransitionElapsedMs >= 1400;
+                if (dlbgReady && preloadReady)
+                {
+                    isClosingToSongSelect = false;
+                    activeGlobalCurtain = null;
+                    unmountBackgroundVideo();
+                    themeHost?.OpenSoloFromTheme(dlbgClosedByCaller: true);
+                }
+            }
+
+            if (pendingGlobalReturnReveal)
+            {
+                pendingGlobalReturnFrames++;
+                pendingGlobalReturnElapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
+                if (pendingGlobalReturnFrames >= 2 &&
+                    (pendingGlobalReturnElapsedMs >= 550 || (pendingGlobalReturnElapsedMs >= 200 && IsBackgroundMediaReady)))
+                {
+                    pendingGlobalReturnReveal = false;
+                    transitionOverlayHost?.RequestOpenOverlay(global_dlbg_overlay_tag);
+                }
+            }
+
+            if (!isClosingToSongSelect && !pendingGlobalReturnReveal && !isEditSubmenuOpen && themeHost?.IsThemeMenuActive == true)
+            {
+                modeSelectVisibleElapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
+                if (!speculativeSongSelectPreloadTriggered && modeSelectVisibleElapsedMs >= 400.0)
+                {
+                    speculativeSongSelectPreloadTriggered = true;
+                    themeHost?.PreloadSongSelectFromTheme();
+                }
+            }
+
+            foreach (NativeMenuPlayer illustration in activeIllustrations)
+                illustration.Advance(Time.Elapsed);
+
+            if (backgroundVideo != null)
+            {
+                if (backgroundVideo.IsFaulted)
+                    unmountBackgroundVideo();
+                else if (backgroundVideo.FramesProcessed > 0 && backgroundVideo.Alpha < 1f)
+                    backgroundVideo.Alpha = 1f;
+            }
+
+            pollScratchAxes();
+        }
+    }
+
+    protected override bool OnMouseMove(MouseMoveEvent e)
+    {
+        if (Alpha <= 0 || isClosingToSongSelect || !isEditSubmenuOpen)
+            return base.OnMouseMove(e);
+
+        Vector2 p = canvas.ToLocalSpace(e.ScreenSpaceMousePosition);
+        if (edit_option_beatmap_rect.Contains(p))
+        {
+            setEditSubmenuIndex(0);
+            return true;
+        }
+
+        if (edit_option_skin_rect.Contains(p))
+        {
+            setEditSubmenuIndex(1);
+            return true;
+        }
+
+        if (edit_option_back_rect.Contains(p))
+        {
+            setEditSubmenuIndex(2);
+            return true;
+        }
+
+        return base.OnMouseMove(e);
+    }
+
+    protected override bool OnMouseDown(MouseDownEvent e)
+    {
+        if (Alpha <= 0)
+            return false;
+
+        if (isClosingToSongSelect)
+            return true;
+
+        Vector2 p = canvas.ToLocalSpace(e.ScreenSpaceMousePosition);
+        if (isEditSubmenuOpen)
+        {
+            if (edit_option_beatmap_rect.Contains(p))
+            {
+                setEditSubmenuIndex(0);
+                confirmEditSubmenuSelection();
+            }
+            else if (edit_option_skin_rect.Contains(p))
+            {
+                setEditSubmenuIndex(1);
+                confirmEditSubmenuSelection();
+            }
+            else if (edit_option_back_rect.Contains(p))
+            {
+                setEditSubmenuIndex(2);
+                confirmEditSubmenuSelection();
+            }
+            else if (!edit_window_rect.Contains(p))
+            {
+                closeEditSubmenu(playSound: true);
+            }
+
+            return true;
+        }
+
+        if (footer_effect_settings_rect.Contains(p))
+        {
+            playSfx("sub_select");
+            themeHost?.OpenSettingsFromTheme();
+        }
+        else if (arrow_left_rect.Contains(p))
+            selectPreviousMode();
+        else if (arrow_right_rect.Contains(p))
+            selectNextMode();
+        else if (mode_card_rect.Contains(p))
+            confirmSelectedMode();
+
+        return true;
     }
 
     public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
@@ -352,35 +863,61 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         if (Alpha <= 0 || e.Repeat)
             return false;
 
+        if (isClosingToSongSelect)
+            return true;
+
+        if (isEditSubmenuOpen)
+        {
+            switch (e.Action)
+            {
+                case GlobalAction.Back:
+                    closeEditSubmenu(playSound: true);
+                    return true;
+
+                case GlobalAction.SelectNext:
+                case GlobalAction.ActivateNextSet:
+                    setEditSubmenuIndex((editSubmenuIndex + 1) % 3);
+                    return true;
+
+                case GlobalAction.SelectPrevious:
+                case GlobalAction.ActivatePreviousSet:
+                    setEditSubmenuIndex((editSubmenuIndex + 2) % 3);
+                    return true;
+
+                case GlobalAction.Select:
+                    confirmEditSubmenuSelection();
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
         if (e.Action == GlobalAction.Back)
         {
+            playSfx("sub_home_back");
             themeHost?.ReturnToLogoFromTheme();
             return true;
         }
 
-        if (e.Action == GlobalAction.SelectNext)
+        if (e.Action == GlobalAction.SelectNext || e.Action == GlobalAction.ActivateNextSet)
         {
-            selectedModeIndex = (selectedModeIndex + 1) % 3;
-            playNativeModeCard(selectedModeIndex);
-            updateModeIllustration();
+            selectNextMode();
             return true;
         }
 
-        if (e.Action == GlobalAction.SelectPrevious)
+        if (e.Action == GlobalAction.SelectPrevious || e.Action == GlobalAction.ActivatePreviousSet)
         {
-            selectedModeIndex = (selectedModeIndex + 2) % 3;
-            playNativeModeCard(selectedModeIndex);
-            updateModeIllustration();
+            selectPreviousMode();
             return true;
         }
 
         if (e.Action == GlobalAction.Select)
         {
-            themeHost?.OpenSoloFromTheme();
+            confirmSelectedMode();
             return true;
         }
 
-        // 原生 mode_sel 无 multi 卡位，multi 改经 F1（ToggleModSelection，主菜单主题态无其他消费者）显式进入。
         if (e.Action == GlobalAction.ToggleModSelection)
         {
             themeHost?.OpenMultiFromTheme();
@@ -390,56 +927,277 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         return false;
     }
 
-    private void updateModeIllustration()
+    private void selectNextMode()
     {
-        if (nativeModePlayer == null || nativeModePlayer.Frame < 0)
+        if (modePlayers.Length == 0)
             return;
 
-        NativeMenuHostTransform[] hosts = nativeModePlayer.Clip.HostFrames[nativeModePlayer.Frame];
-        var nextActiveHosts = new HashSet<int>();
+        int previousIndex = selectedModeIndex;
+        selectedModeIndex = (selectedModeIndex + 1) % modePlayers.Length;
+        playSfx("turn");
+        activateModeClip(previousIndex, "mode_left");
+    }
+
+    private void selectPreviousMode()
+    {
+        if (modePlayers.Length == 0)
+            return;
+
+        int previousIndex = selectedModeIndex;
+        selectedModeIndex = (selectedModeIndex + modePlayers.Length - 1) % modePlayers.Length;
+        playSfx("turn");
+        activateModeClip(previousIndex, "mode_right");
+    }
+
+    private void confirmSelectedMode()
+    {
+        switch (selectedModeIndex)
+        {
+            case 0: // STANDARD
+                beginSongSelectTransition();
+                break;
+
+            case 1: // PLAYLISTS
+                playSfx("sub_select");
+                themeHost?.OpenPlaylistsFromTheme();
+                break;
+
+            case 2: // CLASS
+                playSfx("sub_select");
+                themeHost?.OpenCourseFromTheme();
+                break;
+
+            case 3: // EDIT
+                openEditSubmenu();
+                break;
+
+            case 4: // BATTLE
+                playSfx("sub_select");
+                themeHost?.OpenMultiFromTheme();
+                break;
+
+            default:
+                beginSongSelectTransition();
+                break;
+        }
+    }
+
+    private bool willSongSelectUseIidxTheme()
+    {
+        bool sourceAllowsScript = soloSongSelectSource == null || soloSongSelectSource.Value == SoloSongSelectSource.Script;
+        bool skinConfigAllows = songSelectEnabledConfig?.Value ?? true;
+        return sourceAllowsScript && skinConfigAllows;
+    }
+
+    private void beginSongSelectTransition()
+    {
+        if (isClosingToSongSelect)
+            return;
+
+        if (!willSongSelectUseIidxTheme())
+        {
+            isClosingToSongSelect = false;
+            closingTransitionElapsedMs = 0;
+            pendingGlobalReturnReveal = false;
+            pendingGlobalReturnElapsedMs = 0;
+            pendingGlobalReturnFrames = 0;
+            activeGlobalCurtain = null;
+            closeEditSubmenu();
+            playSfx("sub_select");
+            unmountBackgroundVideo();
+            themeHost?.OpenSoloFromTheme(dlbgClosedByCaller: false);
+            return;
+        }
+
+        isClosingToSongSelect = true;
+        closingTransitionElapsedMs = 0;
+        pendingGlobalReturnReveal = false;
+        pendingGlobalReturnElapsedMs = 0;
+        pendingGlobalReturnFrames = 0;
+        closeEditSubmenu();
+        playSfx("shutter");
+
+        if (transitionOverlayHost != null && shaderDirectory != null && dlbgPlayer != null)
+        {
+            dlbgPlayer.HideImmediate();
+            var curtain = new GlobalDlbgCurtainOverlay(
+                skin,
+                shaderDirectory,
+                dlbgPlayer.TextureNames,
+                dlbgPlayer.Frames,
+                transitionOverlayHost);
+            activeGlobalCurtain = curtain;
+            transitionOverlayHost.ShowOverlay(
+                global_dlbg_overlay_tag,
+                curtain,
+                () => curtain.HasReachedCloseLoop,
+                curtain.RequestOpen);
+        }
+        else
+        {
+            activeGlobalCurtain = null;
+            dlbgPlayer?.StartClosing();
+        }
+
+        themeHost?.PreloadSongSelectFromTheme();
+    }
+
+    private void openEditSubmenu()
+    {
+        if (editSubmenuTitlePlayer == null && editSubmenuWindowPlayer == null)
+            return;
+
+        isEditSubmenuOpen = true;
+        editSubmenuIndex = 0;
+        playSfx("cate_wipe");
+
+        if (editSubmenuTitlePlayer != null)
+        {
+            editSubmenuTitlePlayer.Alpha = 1;
+            editSubmenuTitlePlayer.RestartFromStart();
+        }
+
+        if (editSubmenuWindowPlayer != null)
+        {
+            editSubmenuWindowPlayer.Alpha = 1;
+            editSubmenuWindowPlayer.RestartFromStart();
+            editSubmenuWindowPlayer.Invalidate(Invalidation.DrawNode);
+        }
+    }
+
+    private void closeEditSubmenu(bool playSound = false)
+    {
+        bool wasOpen = isEditSubmenuOpen;
+        isEditSubmenuOpen = false;
+        if (editSubmenuTitlePlayer != null)
+            editSubmenuTitlePlayer.Alpha = 0;
+        if (editSubmenuWindowPlayer != null)
+            editSubmenuWindowPlayer.Alpha = 0;
+        if (playSound && wasOpen)
+            playSfx("opt_wipeout");
+    }
+
+    private void setEditSubmenuIndex(int index)
+    {
+        if (editSubmenuIndex == index)
+            return;
+
+        editSubmenuIndex = index;
+        playSfx("turn");
+        editSubmenuWindowPlayer?.Invalidate(Invalidation.DrawNode);
+    }
+
+    private void confirmEditSubmenuSelection()
+    {
+        switch (editSubmenuIndex)
+        {
+            case 0:
+                closeEditSubmenu();
+                playSfx("sub_select");
+                themeHost?.OpenBeatmapEditorFromTheme();
+                break;
+
+            case 1:
+                closeEditSubmenu();
+                playSfx("sub_select");
+                themeHost?.OpenSkinEditorFromTheme();
+                break;
+
+            case 2:
+            default:
+                closeEditSubmenu(playSound: true);
+                break;
+        }
+    }
+
+    private void activateModeClip(int clipIndex, string label)
+    {
+        activeModePlayer = modePlayers[clipIndex];
+        for (int i = 0; i < modePlayers.Length; i++)
+            modePlayers[i].Alpha = i == clipIndex ? 1 : 0;
+
+        activeIllustrationHosts.Clear();
+        activeIllustrations.Clear();
+        activeModePlayer.PlayNativeLabel(label);
+        updateModeIllustration();
+    }
+
+    private void updateModeIllustration()
+    {
+        if (activeModePlayer == null || activeModePlayer.Frame < 0)
+        {
+            activeIllustrations.Clear();
+            return;
+        }
+
+        NativeMenuHostTransform[] hosts = activeModePlayer.Clip.HostFrames[activeModePlayer.Frame];
+        nextActiveIllustrationHosts.Clear();
+        activeIllustrations.Clear();
         foreach (NativeMenuHostTransform host in hosts)
         {
-            nextActiveHosts.Add(host.HostIndex);
-            if (activeIllustrationHosts.Contains(host.HostIndex))
-                continue;
+            bool firstInFrame = nextActiveIllustrationHosts.Add(host.HostIndex);
+            bool isNewHost = firstInFrame && !activeIllustrationHosts.Contains(host.HostIndex);
 
-            NativeMenuHostDefinition definition = nativeModePlayer.Clip.HostDefinitions[host.HostIndex];
-            string mode = definition.Name.Split('/')[0];
-            if (illustrationsByMode.TryGetValue(mode, out NativeMenuPlayer? illustration))
+            NativeMenuHostDefinition definition = activeModePlayer.Clip.HostDefinitions[host.HostIndex];
+            if (illustrationsByMode.TryGetValue(definition.ModeName, out NativeMenuPlayer? illustration))
             {
-                illustration.RestartFromStart();
+                activeIllustrations.Add(illustration);
+                if (isNewHost)
+                    illustration.RestartFromStart();
             }
         }
 
         activeIllustrationHosts.Clear();
-        activeIllustrationHosts.UnionWith(nextActiveHosts);
+        activeIllustrationHosts.UnionWith(nextActiveIllustrationHosts);
     }
 
-    private void playNativeModeSegment(string label)
+    protected override bool OnScroll(ScrollEvent e)
     {
-        foreach (NativeMenuPlayer player in players)
-            if (player.Clip.Name == "mode_ifs/mode_sel")
-                player.PlayNativeLabel(label);
-    }
+        if (Alpha <= 0 || themeHost?.IsThemeMenuActive != true)
+            return false;
 
-    // 原生 mode_sel 只有 standard/stepup/dani 三个卡片态：mode_left/mode_right 分别落到 stepup/dani，
-    // 无 dani→standard 过渡段，回 standard 复用 mode_in 重建入口态；动画按目标卡片选取以免计数与画面发散。
-    private void playNativeModeCard(int index)
-    {
-        switch (index)
+        if (isClosingToSongSelect || pendingGlobalReturnReveal)
+            return true;
+
+        scratchWheelAccumulator += e.ScrollDelta.Y;
+        const double threshold = 0.65;
+
+        while (scratchWheelAccumulator >= threshold)
         {
-            case 1:
-                playNativeModeSegment("mode_left");
-                break;
-
-            case 2:
-                playNativeModeSegment("mode_right");
-                break;
-
-            default:
-                playNativeModeSegment("mode_in");
-                break;
+            scratchWheelAccumulator -= threshold;
+            stepMenuNavigation(-1);
         }
+
+        while (scratchWheelAccumulator <= -threshold)
+        {
+            scratchWheelAccumulator += threshold;
+            stepMenuNavigation(1);
+        }
+
+        return true;
+    }
+
+    protected override bool OnKeyDown(KeyDownEvent e)
+    {
+        if (Alpha <= 0)
+            return false;
+
+        if (isClosingToSongSelect)
+            return true;
+
+        if (e.Key == Key.Left)
+        {
+            stepMenuNavigation(-1);
+            return true;
+        }
+
+        if (e.Key == Key.Right)
+        {
+            stepMenuNavigation(1);
+            return true;
+        }
+
+        return base.OnKeyDown(e);
     }
 
     public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
@@ -449,60 +1207,238 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
     protected override void Dispose(bool isDisposing)
     {
         if (isDisposing)
-            themeHost?.ThemeMenuVisibilityChanged -= onThemeVisibilityChanged;
+        {
+            if (themeHost != null)
+                themeHost.ThemeMenuVisibilityChanged -= onThemeVisibilityChanged;
+            if (turntableBindings != null)
+                turntableBindings.BindingsChanged -= onTurntableBindingsChanged;
+            soloSongSelectSource?.UnbindAll();
+            soloSongSelectSource = null;
+            songSelectEnabledConfig?.UnbindAll();
+            songSelectEnabledConfig = null;
+            skipEmptyEdgeColumns?.UnbindAll();
+            scratchAxisEnabled?.UnbindAll();
+            scratchAxisInvert?.UnbindAll();
+            scratchAxisL?.UnbindAll();
+            scratchAxisR?.UnbindAll();
+            scratchAxisDetectors.Clear();
+            backgroundVideo = null;
+            sfxCache.Clear();
+        }
+
         shaderManager?.Dispose();
         base.Dispose(isDisposing);
     }
 
-    // 伪透视布局：将组内元素按"bin 包络 → 原生参考包络"做仿射重排（bounds / 投影逆矩阵 / 裁剪面三者同步）
-    private static NativeMenuParameters RemapCard(in NativeMenuParameters source, float ax, float ay, float tx, float ty, float sx, float sy)
+    private sealed class GlobalDlbgCurtainOverlay : CompositeDrawable
     {
-        NativeMenuParameters p = source;
-        Vector4 b = p.Bounds;
-        float x0 = tx + sx * (b.X - ax), y0 = ty + sy * (b.Y - ay);
-        float x1 = tx + sx * (b.X + b.Z - ax), y1 = ty + sy * (b.Y + b.W - ay);
-        p.Bounds = new Vector4(MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0));
+        private const int open_pass_through_frame = 105;
+        private const double max_hold_timeout_ms = 25000.0;
 
-        // K' = K · Minv（Minv = M⁻¹ 的齐次形式），保持贴图 UV 随四边形仿射一致
-        float ix = 1f / sx, iy = 1f / sy;
-        float dx = ax - tx * ix, dy = ay - ty * iy;
-        Vector4 i0 = p.Inverse0, i1 = p.Inverse1, i2 = p.Inverse2;
-        p.Inverse0 = new Vector4(i0.X * ix, i0.Y * iy, i0.X * dx + i0.Y * dy + i0.Z, 0);
-        p.Inverse1 = new Vector4(i1.X * ix, i1.Y * iy, i1.X * dx + i1.Y * dy + i1.Z, 0);
-        p.Inverse2 = new Vector4(i2.X * ix, i2.Y * iy, i2.X * dx + i2.Y * dy + i2.Z, 0);
+        private readonly IScriptedSkin skin;
+        private readonly string shaderDirectory;
+        private readonly string[] textureNames;
+        private readonly NativeMenuCommand[][] frames;
+        private readonly IEzScreenTransitionOverlayHost host;
+        private ShaderManager? overlayShaderManager;
+        private NativeDlbgPlayer? player;
+        private Container canvas = null!;
+        private Box topLetterbox = null!;
+        private Box bottomLetterbox = null!;
+        private Box leftLetterbox = null!;
+        private Box rightLetterbox = null!;
+        private Vector2 lastDrawSize = new Vector2(-1);
+        private double totalElapsedMs;
+        private bool openRequested;
+        private bool openingStarted;
+        private bool released;
 
-        // 裁剪面同步：直线 n·p + c = 0 经 M 变换后的像
-        int count = Math.Min(16, (int)p.Hsl.W);
-        Span<UniformVector4> planes = MemoryMarshal.CreateSpan(ref p.Plane0, 16);
-        for (int i = 0; i < count; i++)
+        public bool HasReachedCloseLoop => player?.HasReachedCloseLoop ?? false;
+
+        public GlobalDlbgCurtainOverlay(
+            IScriptedSkin skin,
+            string shaderDirectory,
+            string[] textureNames,
+            NativeMenuCommand[][] frames,
+            IEzScreenTransitionOverlayHost host)
         {
-            Vector4 plane = planes[i];
-            planes[i] = new Vector4(plane.X * ix, plane.Y * iy, plane.X * ax + plane.Y * ay - (plane.X * tx * ix + plane.Y * ty * iy) + plane.Z, 0);
+            this.skin = skin;
+            this.shaderDirectory = shaderDirectory;
+            this.textureNames = textureNames;
+            this.frames = frames;
+            this.host = host;
+            RelativeSizeAxes = Axes.Both;
+            Masking = true;
         }
 
-        return p;
+        [BackgroundDependencyLoader]
+        private void load(IRenderer renderer, ShaderManager shaders)
+        {
+            overlayShaderManager = new ShaderManager(renderer, new MenuShaderStore(shaderDirectory, shaders));
+            var shader = overlayShaderManager.Load("Texture2D", "IidxAfp");
+            player = new NativeDlbgPlayer(skin, shader, renderer, textureNames, frames);
+            player.StartClosing();
+
+            canvas = new Container
+            {
+                Size = new Vector2(design_width, design_height),
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Masking = true,
+                Child = player,
+            };
+
+            topLetterbox = new Box
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                RelativeSizeAxes = Axes.X,
+                Colour = Color4.Black,
+                Alpha = 0f,
+            };
+            bottomLetterbox = new Box
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                RelativeSizeAxes = Axes.X,
+                Colour = Color4.Black,
+                Alpha = 0f,
+            };
+            leftLetterbox = new Box
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                RelativeSizeAxes = Axes.Y,
+                Colour = Color4.Black,
+                Alpha = 0f,
+            };
+            rightLetterbox = new Box
+            {
+                Anchor = Anchor.TopRight,
+                Origin = Anchor.TopRight,
+                RelativeSizeAxes = Axes.Y,
+                Colour = Color4.Black,
+                Alpha = 0f,
+            };
+
+            InternalChildren = new Drawable[]
+            {
+                canvas,
+                topLetterbox,
+                bottomLetterbox,
+                leftLetterbox,
+                rightLetterbox,
+            };
+        }
+
+        public void RequestOpen()
+        {
+            openRequested = true;
+            if (!openingStarted && player != null && player.HasReachedCloseLoop)
+            {
+                openingStarted = true;
+                player.StartOpeningImmediately();
+            }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            if (DrawSize.X > 1 && DrawSize.Y > 1 && DrawSize != lastDrawSize)
+            {
+                lastDrawSize = DrawSize;
+                float scale = MathF.Min(DrawSize.X / design_width, DrawSize.Y / design_height);
+                canvas.Scale = new Vector2(scale);
+                float padX = MathF.Max(0f, (DrawSize.X - design_width * scale) * 0.5f);
+                float padY = MathF.Max(0f, (DrawSize.Y - design_height * scale) * 0.5f);
+                float hBar = padY > 0.5f ? MathF.Ceiling(padY) + 1f : 0f;
+                float vBar = padX > 0.5f ? MathF.Ceiling(padX) + 1f : 0f;
+                topLetterbox.Height = hBar;
+                bottomLetterbox.Height = hBar;
+                leftLetterbox.Width = vBar;
+                rightLetterbox.Width = vBar;
+                topLetterbox.Alpha = bottomLetterbox.Alpha = hBar > 0f ? 1f : 0f;
+                leftLetterbox.Alpha = rightLetterbox.Alpha = vBar > 0f ? 1f : 0f;
+            }
+
+            if (released || player == null)
+                return;
+
+            totalElapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
+
+            if (!openRequested && !openingStarted && totalElapsedMs >= max_hold_timeout_ms)
+                RequestOpen();
+
+            if (!openingStarted && openRequested && player.HasReachedCloseLoop)
+            {
+                openingStarted = true;
+                player.StartOpeningImmediately();
+            }
+            else if (openingStarted && player.IsHidden)
+            {
+                released = true;
+                host.ReleaseOverlay(this);
+            }
+        }
+
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (openingStarted && (player?.CurrentFrame ?? 0) >= open_pass_through_frame)
+                return false;
+
+            return true;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            overlayShaderManager?.Dispose();
+        }
     }
 
     private sealed class NativeDlbgPlayer : Sprite
     {
-        private const double open_frame_ms = 80 * 1000.0 / 60;
-        private const double final_frame_ms = 149 * 1000.0 / 60;
+        private enum DlbgState
+        {
+            Hidden,
+            Opening,
+            OpeningFromCloseLoop,
+            ClosingHold,
+        }
 
+        private const int close_loop_start_frame = 60;
+        private const int close_loop_length = 20;
+        private const int open_frame = 80;
+        private const int exit_frame = 130;
+        private const double close_loop_start_ms = close_loop_start_frame * 1000.0 / 60;
+        private const double open_frame_ms = open_frame * 1000.0 / 60;
+        private const double exit_frame_ms = exit_frame * 1000.0 / 60;
+
+        private readonly MainMenuBeatmaniaIidx? owner;
         private readonly IScriptedSkin skin;
         private readonly IShader shader;
         private readonly string[] textureNames;
         private readonly NativeMenuCommand[][] frames;
         private Texture[] textures = Array.Empty<Texture>();
-        private double elapsedMs = open_frame_ms;
-        private int frame = 80;
+        private DlbgState state = DlbgState.Hidden;
+        private double elapsedMs = exit_frame_ms;
+        private double openHoldMinMs = 260.0;
+        private double openHoldMaxMs = 550.0;
+        private int frame = exit_frame;
+
+        internal string[] TextureNames => textureNames;
+        internal NativeMenuCommand[][] Frames => frames;
+        public bool HasReachedCloseLoop => state == DlbgState.ClosingHold && elapsedMs >= close_loop_start_ms;
+        public bool IsHidden => state == DlbgState.Hidden;
+        public int CurrentFrame => frame;
 
         public NativeDlbgPlayer(MainMenuBeatmaniaIidx owner, IShader shader, IRenderer renderer)
         {
+            this.owner = owner;
             skin = owner.skin;
             this.shader = shader;
             Size = new Vector2(design_width, design_height);
             Texture = renderer.WhitePixel;
-            TextureShader = shader;
 
             byte[] data = skin.GetConfig<string, byte[]>("iidx/songselect/transition_anim_bin")?.Value
                           ?? throw new FileNotFoundException("Missing native dlbg timeline");
@@ -559,28 +1495,136 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                 throw new InvalidDataException("Trailing native dlbg timeline data");
         }
 
+        public NativeDlbgPlayer(
+            IScriptedSkin skin,
+            IShader shader,
+            IRenderer renderer,
+            string[] textureNames,
+            NativeMenuCommand[][] frames)
+        {
+            owner = null;
+            this.skin = skin;
+            this.shader = shader;
+            this.textureNames = textureNames;
+            this.frames = frames;
+            Size = new Vector2(design_width, design_height);
+            Texture = renderer.WhitePixel;
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
+            TextureShader = shader;
             textures = textureNames
                        .Select(name => skin.GetTexture($"transition/dlbg_ifs/{name}.png")
                                            ?? throw new FileNotFoundException(name))
                        .ToArray();
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        public void ResetForEntrance()
+        {
+            state = DlbgState.Opening;
+            elapsedMs = open_frame_ms;
+            frame = open_frame;
+            Alpha = 1;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        public void StartOpeningImmediately()
+        {
+            state = DlbgState.Opening;
+            elapsedMs = open_frame_ms;
+            frame = open_frame;
+            Alpha = 1;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        public void StartOpeningFromCloseLoop(double minHoldMs = 260.0, double maxHoldMs = 550.0)
+        {
+            openHoldMinMs = Math.Max(0, minHoldMs);
+            openHoldMaxMs = Math.Max(openHoldMinMs, maxHoldMs);
+            state = DlbgState.OpeningFromCloseLoop;
+            elapsedMs = 0;
+            frame = close_loop_start_frame;
+            Alpha = 1;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        public void StartClosing()
+        {
+            state = DlbgState.ClosingHold;
+            elapsedMs = 0;
+            frame = 0;
+            Alpha = 1;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        public void HideImmediate()
+        {
+            state = DlbgState.Hidden;
+            frame = exit_frame;
+            Alpha = 0;
+            Invalidate(Invalidation.DrawNode);
         }
 
         protected override void Update()
         {
             base.Update();
-            if (elapsedMs >= final_frame_ms)
+            if ((owner != null && owner.Alpha <= 0) || Alpha <= 0 || state == DlbgState.Hidden)
                 return;
 
-            elapsedMs = Math.Min(final_frame_ms, elapsedMs + Math.Clamp(Time.Elapsed, 0, 50));
-            int nextFrame = Math.Min(149, (int)(elapsedMs * 60 / 1000));
-            if (frame == nextFrame)
-                return;
+            elapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
 
-            frame = nextFrame;
-            Invalidate(Invalidation.DrawNode);
+            if (state == DlbgState.Opening)
+            {
+                if (elapsedMs >= exit_frame_ms)
+                {
+                    HideImmediate();
+                    return;
+                }
+
+                int nextFrame = (int)(elapsedMs * 60 / 1000.0);
+                if (frame == nextFrame)
+                    return;
+
+                frame = nextFrame;
+                Invalidate(Invalidation.DrawNode);
+                return;
+            }
+
+            if (state == DlbgState.OpeningFromCloseLoop)
+            {
+                bool readyToOpen = elapsedMs >= openHoldMaxMs || (elapsedMs >= openHoldMinMs && (owner?.IsBackgroundMediaReady ?? true));
+                if (readyToOpen)
+                {
+                    state = DlbgState.Opening;
+                    elapsedMs = open_frame_ms;
+                    frame = open_frame;
+                    Invalidate(Invalidation.DrawNode);
+                    return;
+                }
+
+                int nextFrame = close_loop_start_frame + ((int)(elapsedMs * 60 / 1000.0)) % close_loop_length;
+                if (frame == nextFrame)
+                    return;
+
+                frame = nextFrame;
+                Invalidate(Invalidation.DrawNode);
+                return;
+            }
+
+            if (state == DlbgState.ClosingHold)
+            {
+                int nextFrame = elapsedMs < close_loop_start_ms
+                    ? (int)(elapsedMs * 60 / 1000.0)
+                    : close_loop_start_frame + ((int)((elapsedMs - close_loop_start_ms) * 60 / 1000.0)) % close_loop_length;
+                if (frame == nextFrame)
+                    return;
+
+                frame = nextFrame;
+                Invalidate(Invalidation.DrawNode);
+            }
         }
 
         protected override DrawNode CreateDrawNode() => new NativeDlbgDrawNode(this);
@@ -608,12 +1652,17 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             public override void ApplyState()
             {
                 base.ApplyState();
-                commands = source.frame < 0 ? Array.Empty<NativeMenuCommand>() : source.frames[source.frame];
+                commands = source.Alpha > 0 && source.state != DlbgState.Hidden && source.frame >= 0 && source.frame < exit_frame
+                    ? source.frames[source.frame]
+                    : Array.Empty<NativeMenuCommand>();
                 textures = source.textures;
             }
 
             protected override void Blit(IRenderer renderer)
             {
+                if (textures.Length < source.textureNames.Length)
+                    return;
+
                 for (int i = 0; i < commands.Length; i++)
                 {
                     NativeMenuCommand command = commands[i];
@@ -626,7 +1675,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
 
                     source.buffers[i].Data = parameters;
                     source.shader.BindUniformBlock("m_AfpParameters", source.buffers[i]);
-                    renderer.SetBlend(command.Blend == 8 ? BlendingParameters.Additive : BlendingParameters.Mixture);
+                    renderer.SetBlend(getAfpBlend(command.Blend));
                     Vector4 bounds = parameters.Bounds;
                     renderer.DrawQuad(texture, new Quad(bounds.X, bounds.Y, bounds.Z, bounds.W) * DrawInfo.Matrix, DrawColourInfo.Colour);
                 }
@@ -641,6 +1690,8 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         private readonly MainMenuBeatmaniaIidx owner;
         private readonly NativeMenuClip clip;
         private readonly IShader shader;
+        private readonly bool isModeCard;
+        private readonly bool isIllustration;
         private readonly List<IUniformBuffer<NativeMenuParameters>> nativeHostBuffers = new List<IUniformBuffer<NativeMenuParameters>>();
         private readonly HashSet<int> skippedCommandIds = new HashSet<int>();
         private Texture[] textures = Array.Empty<Texture>();
@@ -650,19 +1701,21 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         private int segmentJumpIndex;
 
         public NativeMenuPlayer(MainMenuBeatmaniaIidx owner, IShader shader, NativeMenuClip clip, IRenderer renderer,
-                                NativeMenuPlayer? hostParent = null)
+                                bool isModeCard = false, bool isIllustration = false)
         {
             this.owner = owner;
             this.shader = shader;
             this.clip = clip;
+            this.isModeCard = isModeCard;
+            this.isIllustration = isIllustration;
             Size = new Vector2(clip.Width, clip.Height);
             Texture = renderer.WhitePixel;
-            TextureShader = shader;
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
+            TextureShader = shader;
             textures = clip.Textures.Select(path => owner.skin.GetTexture(path + ".png")
                                                    ?? throw new FileNotFoundException(path))
                             .ToArray();
@@ -679,6 +1732,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
 
             elapsedMs = 0;
             updateFrame();
+            Invalidate(Invalidation.DrawNode);
         }
 
         protected override DrawNode CreateDrawNode() => new NativeMenuDrawNode(this);
@@ -686,7 +1740,18 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         protected override void Update()
         {
             base.Update();
-            elapsedMs += Math.Clamp(Time.Elapsed, 0, 50);
+            if (owner.Alpha <= 0 || Alpha <= 0 || isIllustration)
+                return;
+
+            if (isModeCard && !ReferenceEquals(this, owner.activeModePlayer))
+                return;
+
+            Advance(Time.Elapsed);
+        }
+
+        public void Advance(double deltaMs)
+        {
+            elapsedMs += Math.Clamp(deltaMs, 0, 50);
             updateFrame();
         }
 
@@ -701,7 +1766,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             Matrix3 hostDrawMatrix,
             ColourInfo drawColour)
         {
-            if (illustrationFrame < 0)
+            if (illustrationFrame < 0 || textures.Length < clip.Textures.Length)
                 return;
 
             int[] illustrationCommands = clip.Frames[illustrationFrame];
@@ -717,11 +1782,9 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                     command.PlaneCount,
                     hostTransform,
                     hostCommand);
-                // 立绘宿主槽位仿射重排到原生参考位置 (350,225,460,415)
-                parameters = RemapCard(parameters, 555.2f, 432.15f, 580f, 432.5f, 0.905f, 0.818f);
                 RectangleF atlas = texture.GetTextureRect();
                 parameters.Atlas = new Vector4(atlas.X, atlas.Y, atlas.Width, atlas.Height);
-                renderer.SetBlend(command.Blend == 8 ? BlendingParameters.Additive : BlendingParameters.Mixture);
+                renderer.SetBlend(getAfpBlend(command.Blend));
                 nativeHostBuffers[i].Data = parameters;
                 shader.BindUniformBlock("m_AfpParameters", nativeHostBuffers[i]);
                 Vector4 bounds = parameters.Bounds;
@@ -732,6 +1795,8 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         public void RestartFromStart()
         {
             elapsedMs = 0;
+            segmentStart = 0;
+            segmentJumpIndex = 0;
             frame = -1;
             updateFrame();
         }
@@ -773,9 +1838,12 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
 
             if (frame == next)
                 return;
+
             frame = next;
             Invalidate(Invalidation.DrawNode);
-            if (clip.Name == "mode_ifs/mode_sel")
+            if (isIllustration)
+                owner.activeModePlayer?.Invalidate(Invalidation.DrawNode);
+            else if (ReferenceEquals(this, owner.activeModePlayer))
                 owner.updateModeIllustration();
         }
 
@@ -799,6 +1867,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             private NativeMenuHostTransform[] hosts = Array.Empty<NativeMenuHostTransform>();
             private readonly List<NativeMenuHostRender> hostRenders = new List<NativeMenuHostRender>();
             private int frame = -1;
+            private int editSubmenuIndex;
 
             public NativeMenuDrawNode(NativeMenuPlayer source) : base(source)
             {
@@ -807,74 +1876,40 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
             public override void ApplyState()
             {
                 base.ApplyState();
+                editSubmenuIndex = source.owner.editSubmenuIndex;
+                if (source.isIllustration)
+                {
+                    frame = -1;
+                    commands = Array.Empty<int>();
+                    hosts = Array.Empty<NativeMenuHostTransform>();
+                    hostRenders.Clear();
+                    return;
+                }
+
                 textures = source.textures;
                 frame = source.frame;
                 commands = frame < 0 ? Array.Empty<int>() : source.clip.Frames[frame];
-                modeSelBigStart = -1;
-                if (frame >= 0 && source.clip.Name == "mode_ifs/mode_sel")
-                {
-                    // 大卡段起点：帧内最后一个宽度超过 300px 的 Standard/Step Up/Class 开卡；其后命令属于选中大卡组
-                    for (int i = commands.Length - 1; i >= 0; i--)
-                    {
-                        NativeMenuCommand candidate = source.clip.Commands[commands[i]];
-                        if (candidate.TextureIndex < 0)
-                            continue;
-                        string name = source.clip.Textures[candidate.TextureIndex];
-                        // 右侧小卡最宽约 248px；超过 300px 的开卡是当前选中大卡
-                        if (!name.EndsWith("mode1_open_standard", StringComparison.OrdinalIgnoreCase) &&
-                            !name.EndsWith("mode2_open_stepup", StringComparison.OrdinalIgnoreCase) &&
-                            !name.EndsWith("mode3_open_dan", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        Vector4 b = candidate.Parameters.Bounds;
-                        if (b.Z > 300f)
-                        {
-                            modeSelBigStart = i;
-                            break;
-                        }
-                    }
-                }
-
                 hosts = frame < 0 ? Array.Empty<NativeMenuHostTransform>() : source.clip.HostFrames[frame];
                 hostRenders.Clear();
                 foreach (NativeMenuHostTransform host in hosts)
                 {
                     NativeMenuCommand command = source.clip.Commands[host.CommandIndex];
                     NativeMenuHostDefinition definition = source.clip.HostDefinitions[host.HostIndex];
-                    string mode = definition.Name.Split('/')[0];
-                    source.owner.illustrationsByMode.TryGetValue(mode, out NativeMenuPlayer? illustration);
-                hostRenders.Add(new NativeMenuHostRender(host, command, illustration, illustration?.Frame ?? -1));
+                    source.owner.illustrationsByMode.TryGetValue(definition.ModeName, out NativeMenuPlayer? illustration);
+                    hostRenders.Add(new NativeMenuHostRender(host, command, illustration, illustration?.Frame ?? -1));
                 }
             }
 
-            private int modeSelBigStart = -1;
-
-            // 原生参考运行态重排：4 模式环（去 BATTLE）、右列三卡放大重排、左槽改 Pfree、箭头缩小。
-            // 仅在静止段（standard<60 / stepup 96-179 / dan 216-299）生效，过渡段保持素材包原始滑动。
-            private static bool IsModeSelSettledFrame(int frame) =>
-                frame < 60 || (frame >= 96 && frame < 180) || (frame >= 216 && frame < 300);
-
-            private static bool IsArenaTexture(string baseName) =>
-                baseName is "mode5_open_arena" or "mode5_txt_arena" or "mode_close_battle" or "modedot_5_close"
-                    or "modeicon_5" or "battle_rules_nrpick" or "battle_convene_ok" or "date_num_00";
-
             protected override void Blit(IRenderer renderer)
             {
-                if (frame < 0)
+                if (source.isIllustration || frame < 0 || textures.Length < source.clip.Textures.Length)
                     return;
 
                 for (int i = 0; i < commands.Length; i++)
                 {
-                    if (source.skippedCommandIds.Contains(commands[i]))
-                        continue;
-
-                    while (buffers.Count <= i)
-                        buffers.Add(renderer.CreateUniformBuffer<NativeMenuParameters>());
-
                     int commandId = commands[i];
-                    NativeMenuCommand command = source.clip.Commands[commandId];
-                    Texture? texture = command.TextureIndex < 0
-                        ? renderer.WhitePixel
-                        : textures[command.TextureIndex];
+                    if (source.skippedCommandIds.Contains(commandId))
+                        continue;
 
                     NativeMenuHostRender? host = null;
                     foreach (NativeMenuHostRender candidate in hostRenders)
@@ -906,64 +1941,41 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                         continue;
                     }
 
+                    while (buffers.Count <= i)
+                        buffers.Add(renderer.CreateUniformBuffer<NativeMenuParameters>());
+
+                    NativeMenuCommand command = source.clip.Commands[commandId];
+                    Texture texture = command.TextureIndex < 0
+                        ? renderer.WhitePixel
+                        : textures[command.TextureIndex];
+
                     NativeMenuParameters parameters = command.Parameters;
+                    if (command.TextureIndex >= 0 &&
+                        source.clip.Name.Equals("paseli_ifs/paseli_window_p01", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string textureName = source.clip.Textures[command.TextureIndex];
+                        int optionIndex = -1;
+                        if (textureName.EndsWith("panel_paseli", StringComparison.OrdinalIgnoreCase))
+                            optionIndex = 0;
+                        else if (textureName.EndsWith("panel_paseli2", StringComparison.OrdinalIgnoreCase))
+                            optionIndex = 1;
+                        else if (textureName.EndsWith("panel_no_entry", StringComparison.OrdinalIgnoreCase))
+                            optionIndex = 2;
 
-                    bool drawLeftDuplicate = false;
-                    string texName = command.TextureIndex >= 0 ? source.clip.Textures[command.TextureIndex] : string.Empty;
-                    string baseName = texName[(texName.LastIndexOf('/') + 1)..];
-                    Vector4 bounds0 = parameters.Bounds;
-                    float cx = bounds0.X + bounds0.Z * 0.5f;
-                    if (modeSelBigStart >= 0 && IsModeSelSettledFrame(frame))
-                    {
-                    if (baseName.StartsWith("coina", StringComparison.OrdinalIgnoreCase) ||
-                        baseName.StartsWith("coinb", StringComparison.OrdinalIgnoreCase))
-                        continue; // 硬币数字为运行时数值，烘焙占位不参与布局
-
-                    if (IsArenaTexture(baseName) || cx >= 1080f)
-                        continue;
-
-                    if (baseName == "mode_waku_l")
-                        parameters = RemapCard(parameters, 313f, 578f, 292.5f, 582.5f, 0.80f, 0.92f);
-                    else if (baseName == "mode_waku_r")
-                        parameters = RemapCard(parameters, 832.35f, 531.55f, 895f, 520f, 0.99f, 0.95f);
-                    else if (i >= modeSelBigStart)
-                    {
-                        if (cx < 150f && frame < 60)
-                                continue; // 标准焦点左槽原生显示 PREMIUM FREE（由下方 pfree 左复制提供）
-                        if (baseName is "mode1_txt_stamdard" or "mode2_txt_stepup" or "mode3_txt_dan")
-                            parameters = RemapCard(parameters, 579.2f, 657.85f, 590f, 775f, 1.068f, 0.907f);
-                        else if (baseName == "vipcard_black")
-                            parameters = RemapCard(parameters, 734.8f, 639.35f, 740f, 665f, 1.196f, 1.232f);
-                        else if (baseName is "modedot_1_open" or "modedot_2_open" or "modedot_3_open")
-                            parameters = RemapCard(parameters, 578.2f, 616.45f, 620f, 625f, 0.938f, 1.022f);
-                        else
-                            parameters = RemapCard(parameters, 554.15f, 599.65f, 587.5f, 563.5f, 0.857f, 0.839f);
-                    }
-                    else if (cx < 800f)
-                        parameters = RemapCard(parameters, 706.2f, 472.5f, 1109f, 537.5f, 1.282f, 1.372f);
-                    else if (cx < 950f)
-                        parameters = RemapCard(parameters, 879.3f, 440.35f, 1465f, 487.5f, 1.371f, 1.349f);
-                    else
-                    {
-                        parameters = RemapCard(parameters, 1013.6f, 415.65f, 1772.5f, 483.5f, 1.698f, 1.611f);
-                        if (frame < 60)
-                            drawLeftDuplicate = true; // 标准焦点左槽补 PREMIUM FREE
-                    }
-                    }
-                    else if (cx < 800f)
-                        parameters = RemapCard(parameters, 706.2f, 472.5f, 1109f, 537.5f, 1.282f, 1.372f);
-                    else if (cx < 950f)
-                        parameters = RemapCard(parameters, 879.3f, 440.35f, 1465f, 487.5f, 1.371f, 1.349f);
-                    else
-                    {
-                        parameters = RemapCard(parameters, 1013.6f, 415.65f, 1772.5f, 483.5f, 1.698f, 1.611f);
-                        if (frame < 60)
-                            drawLeftDuplicate = true; // 标准焦点左槽补 PREMIUM FREE
+                        if (optionIndex >= 0 && optionIndex != editSubmenuIndex)
+                        {
+                            const float dim = 0.52f;
+                            parameters.Multiply = new Vector4(
+                                parameters.Multiply.X * dim,
+                                parameters.Multiply.Y * dim,
+                                parameters.Multiply.Z * dim,
+                                parameters.Multiply.W);
+                        }
                     }
 
                     RectangleF atlas = texture.GetTextureRect();
                     parameters.Atlas = new Vector4(atlas.X, atlas.Y, atlas.Width, atlas.Height);
-                    renderer.SetBlend(command.Blend == 8 ? BlendingParameters.Additive : BlendingParameters.Mixture);
+                    renderer.SetBlend(getAfpBlend(command.Blend));
                     Vector4 bounds = parameters.Bounds;
                     ColourInfo colour = DrawColourInfo.Colour;
                     if (command.TextureIndex < 0)
@@ -981,15 +1993,6 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
                     buffers[i].Data = parameters;
                     source.shader.BindUniformBlock("m_AfpParameters", buffers[i]);
                     renderer.DrawQuad(texture, new Quad(bounds.X, bounds.Y, bounds.Z, bounds.W) * DrawInfo.Matrix, colour);
-
-                    if (drawLeftDuplicate)
-                    {
-                        parameters = RemapCard(command.Parameters, 1013.6f, 415.65f, 31.5f, 570f, 2.145f, 2.042f);
-                        bounds = parameters.Bounds;
-                        buffers[i].Data = parameters;
-                        source.shader.BindUniformBlock("m_AfpParameters", buffers[i]);
-                        renderer.DrawQuad(texture, new Quad(bounds.X, bounds.Y, bounds.Z, bounds.W) * DrawInfo.Matrix, colour);
-                    }
                 }
             }
 
@@ -1149,7 +2152,7 @@ public partial class MainMenuBeatmaniaIidx : CompositeDrawable, IKeyBindingHandl
         float M00, float M01, float M02,
         float M10, float M11, float M12,
         float M20, float M21, float M22);
-    private readonly record struct NativeMenuHostDefinition(string Name, string NativeTree, int Width, int Height);
+    private readonly record struct NativeMenuHostDefinition(string Name, string NativeTree, int Width, int Height, string ModeName);
     private readonly record struct NativeMenuHostTransform(int HostIndex, int CommandIndex, int DrawIndex, NativeHomography Transform);
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

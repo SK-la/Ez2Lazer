@@ -20,6 +20,7 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Audio;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
@@ -29,17 +30,21 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Graphics.Video;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
+using osu.Framework.Timing;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.EzOsuGame.ScriptedSkin;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
@@ -68,7 +73,7 @@ using osuTK.Input;
 /// 100% 采用 IIDX 33 原生 PNG 贴图构建：黑底白波点 + 橄榄青绿斜块 + 明黄底斜带 + 33rd 主角立绘 +
 /// 顶部 Premium Free TIME LIMIT / EXTRA STAGE / 青柠倒计时环 + 五只 33rd 果汁杯 + 无黑盒实心六维雷达 +
 /// 原版 SCORE DATA / RIVAL SCORE DATA + 黑金表头 / 蓝金属文件夹条 / 歌曲列表 / CLEAR VISUALIZATION +
-/// 1P 原版 sousa 硬件底栏与 10-key 原版按键。仅顶部 40px 保留原生 Toolbar 模式切换。
+/// 1P 原版 sousa 硬件底栏与 10-key 原版按键。顶栏按原生 1920×1080（y=0）全画面对齐。
 /// </summary>
 public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableDrawable, IKeyBindingHandler<GlobalAction>
 {
@@ -76,6 +81,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private const float design_width = 1920f;
     private const float design_height = 1080f;
+    private const string global_dlbg_overlay_tag = "iidx-dlbg";
+    private const double curtain_reveal_timeout_ms = 8000.0;
 
     // 右栏 14 行歌曲/文件夹列表（紧贴黑金表头 y=214 铺满至底栏 y=952）
     private const int visible_rows = 14;
@@ -150,7 +157,38 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private ISongSelectThemeHost? themeHost { get; set; }
 
     [Resolved(canBeNull: true)]
+    private ISongSelectHierarchyHost? hierarchyHost { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private GameHost? gameHost { get; set; }
+
+    private bool isHierarchyMode => hierarchyHost != null && themeHost == null;
+
+    // Hierarchy (BMS) 模式状态快照与本地曲绘安全加载缓存
+    private static readonly string[] hierarchy_root_tab_keys = { "tables", "commands", "folders", "backbeat", "search" };
+    private IReadOnlyList<EzSongSelectHierarchyNode> hNodes = Array.Empty<EzSongSelectHierarchyNode>();
+    private int hSelectedIndex = -1;
+    private EzSongSelectHierarchyNode? hSelectedNode;
+    private EzSongSelectHierarchyChartDetail? hSelectedDetail;
+    private readonly EzSongSelectHierarchySiblingDifficulty?[] cupSlotSiblings = new EzSongSelectHierarchySiblingDifficulty?[5];
+    private EzSongSelectHierarchySiblingDifficulty[] currentSetSiblings = Array.Empty<EzSongSelectHierarchySiblingDifficulty>();
+    private string? lastHierarchyNodeId;
+    private string? lastHierarchyArtPopupPath;
+    private IResourceStore<TextureUpload>? localFileTextureLoader;
+    private readonly Dictionary<string, Texture?> hierarchyArtCache = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<string> hierarchyArtOrder = new Queue<string>();
+    private OsuSpriteText[]? hierarchyBreadcrumbTexts;
+    private OsuSpriteText? hierarchySortModeLabel;
+    private OsuSpriteText? hierarchyModeHintText;
+
+    [Resolved(canBeNull: true)]
+    private IEzScreenTransitionOverlayHost? transitionOverlayHost { get; set; }
+
+    [Resolved(canBeNull: true)]
     private SkinEditor? skinEditor { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private Ez2ConfigManager? ezConfig { get; set; }
 
     [Resolved]
     private IBindable<WorkingBeatmap> workingBeatmap { get; set; } = null!;
@@ -160,6 +198,9 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     [Resolved]
     private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
+
+    [Resolved(canBeNull: true)]
+    private Bindable<IReadOnlyList<Mod>>? selectedMods { get; set; }
 
     [Resolved]
     private BeatmapManager beatmaps { get; set; } = null!;
@@ -181,6 +222,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private IDisposable? takeoverLease;
     private IBindable<bool>? enabledConfig;
+    private IBindable<SoloSongSelectSource>? soloSongSelectSource;
     private IBindable<string>? languageConfig;
     private IBindable<string>? previewsDirConfig;
     private IBindable<WorkingBeatmap>? beatmapBound;
@@ -191,6 +233,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private CancellationTokenSource? analysisCts;
     private ScheduledDelegate? previewDebounce;
     private bool hasUserMovedCursor;
+    private bool pendingFolderExpandPreview;
     private Guid lastPreviewSongSetId = Guid.Empty;
     private string? lastPreviewAudioKey;
     private readonly Dictionary<string, PreviewManifestEntry> previewByTrackId = new Dictionary<string, PreviewManifestEntry>(StringComparer.OrdinalIgnoreCase);
@@ -213,6 +256,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private string activeLang = "a";
     private bool isThemeActive;
+    private bool isClosingToMainMenu;
+    private bool exitScreenRequestedDuringClose;
     private Vector2 lastDrawSize = new Vector2(-1, -1);
 
     // 列表与焦点状态（100% 源自 themeHost.GetCarouselItems() 的可见快照）
@@ -264,12 +309,24 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     // 原生 AFP 二进制时间轴（select/select_anim.bin，驱动透明原生 PNG，彻底消除不透明黑底）与核心系统音效
     private IidxSelectAnimData? selectAnimData;
     private Iidx33DlbgTransition? dlbgTransition;
+    private IidxGlobalDlbgCurtain? activeExitCurtain;
     private long handledArrivalSequence;
+    private bool awaitingGlobalCurtainReveal;
+    private double curtainWaitElapsedMs;
+    private bool transitionInitialDataPopulated;
+    private int warmupFramesAfterPopulated;
+    private bool curtainPrewarmPrimed;
+    private bool immediateThumbsEnabled;
     private bool pendingTransitionItemsRefresh;
     private bool pendingTransitionScoresRefresh;
     private bool transitionScoreWarmupComplete = true;
     private int transitionScoreWarmupGeneration;
+    private bool initialChartRadarReady;
+    private bool initialLeaderboardReady;
+    private bool gpuPreuploadStarted;
+    private IidxTextureGpuPreuploader textureGpuPreuploader = null!;
     private readonly Dictionary<string, Texture?> animTexCache = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Texture?> selectTexCache = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Prefix, int Digit), Texture?> listLevelDigitTextureCache = new Dictionary<(string Prefix, int Digit), Texture?>();
     private readonly Dictionary<string, ISample?> sfxCache = new Dictionary<string, ISample?>(StringComparer.OrdinalIgnoreCase);
     private string[] decidePrewarmTextures = Array.Empty<string>();
@@ -281,7 +338,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private bool sortMenuOpen;
     private bool infoOverlayOpen;
     private bool searchBarVisible;
-    private bool lastIsDpMode;
+    private string lastPlayStyleSignature = string.Empty;
+    private bool playStyleInitialized;
     private BeatmapLeaderboardScope leaderboardScope = BeatmapLeaderboardScope.Local;
     private double wheelAccumulator;
 
@@ -292,9 +350,11 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private Container footerBarContainer = null!;
     private Container fxOverlayLayer = null!;
     private Container diffBurstLayer = null!;
-    private Sprite mainCharaSprite = null!;
+    private Container? bgVideoSlot;
+    private Video? bgVideo;
     private IidxSelectClipPlayer? bgFrameLayer3Player;
     private IidxSelectClipPlayer? bgFrameLayer2Player;
+    private IidxSelectClipPlayer? frameCharaPlayer;
     private IidxSelectClipPlayer? qproPlayer;
     private IidxSelectClipPlayer? topFrameLayer1Player;
     private IidxSelectClipPlayer? topNameMusicPlayer;
@@ -312,10 +372,11 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private IidxSelectClipPlayer? subMusicInfoClipPlayer;
     private Sprite? sortStaticBottomSprite;
 
-    // 顶部栏（y=40 下方避让原生 Toolbar）
+    // 顶部栏（对齐原生 1920×1080，y=0）
     private readonly Sprite[] pfTimerDigits = new Sprite[4];
     private Sprite pfQuitTextSprite = null!;
     private Sprite playstyleSprite = null!;
+    private Sprite? playstyleOverlaySprite;
     private Sprite stageLabelSprite = null!;
     private Container timerDigitsContainer = null!;
     private Sprite? timerSplashSprite;
@@ -418,8 +479,6 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         (SortMode.PP, null, "PP"),
     };
 
-    private double mainCharaEntranceStartMs = double.MinValue;
-
     public SongSelectBeatmaniaIidx(IScriptedSkin skin)
     {
         this.skin = skin;
@@ -430,6 +489,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private void load()
     {
         preloadCoreAnimations();
+        preloadCommonDigitTextures();
         dlbgTransition = new Iidx33DlbgTransition(this);
 
         InternalChild = rootContent = new Container
@@ -448,8 +508,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 canvas = new Container
                 {
                     Size = new Vector2(design_width, design_height),
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopLeft,
                     Masking = true,
                     Children = new Drawable[]
                     {
@@ -466,6 +526,19 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                         {
                             Position = Vector2.Zero,
                             Size = new Vector2(design_width, design_height),
+                        },
+                        textureGpuPreuploader = new IidxTextureGpuPreuploader
+                        {
+                            Position = Vector2.Zero,
+                            Size = new Vector2(1f),
+                            Alpha = 0f,
+                        },
+                        // 顶部 2px 纯黑压边封口，吞掉 y=0 处 1px 采样/混合白边，不挡 y>=2 顶栏内容
+                        new Box
+                        {
+                            Position = new Vector2(-1f, -1f),
+                            Size = new Vector2(design_width + 2f, 2f),
+                            Colour = Color4.Black,
                         },
                     },
                 },
@@ -498,6 +571,10 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             activeLang = "a";
         }
 
+        soloSongSelectSource = ezConfig?.GetBindable<SoloSongSelectSource>(Ez2Setting.SoloSongSelectSource).GetBoundCopy();
+        if (soloSongSelectSource != null)
+            soloSongSelectSource.BindValueChanged(_ => updateTakeoverLifecycle(), true);
+
         if (enabledConfig != null)
             enabledConfig.BindValueChanged(_ => updateTakeoverLifecycle(), true);
         else
@@ -509,6 +586,15 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             themeHost.LocalScoresInvalidated += onLocalScoresInvalidated;
             themeHost.ScreenActiveChanged += onHostScreenActiveChanged;
             themeHost.Arrived += onHostArrived;
+        }
+
+        if (hierarchyHost != null)
+        {
+            hierarchyHost.NodesChanged += onHierarchyNodesChanged;
+            hierarchyHost.SelectionChanged += onHierarchySelectionChanged;
+            hierarchyHost.DetailChanged += onHierarchyDetailChanged;
+            hierarchyHost.ScreenActiveChanged += onHostScreenActiveChanged;
+            hierarchyHost.Arrived += onHostArrived;
         }
 
         beatmapBound = workingBeatmap.GetBoundCopy();
@@ -535,6 +621,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 return;
 
             refreshRivalWindowRows();
+            initialLeaderboardReady = true;
             if (infoOverlayOpen)
                 rebuildInfoScoreList();
         }));
@@ -546,7 +633,16 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             if (IsDisposed)
                 return;
 
-            refreshFromHostItems();
+            if (isHierarchyMode)
+            {
+                refreshFromHierarchyHost();
+                syncHierarchyHeaderAndIndicators();
+            }
+            else
+            {
+                refreshFromHostItems();
+            }
+
             refreshPlayerSummary();
             refreshLocalizedTextures();
         });
@@ -559,59 +655,89 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         if (!isThemeActive)
             return;
 
+        if (bgVideo != null)
+        {
+            if (bgVideo.IsFaulted)
+                unmountBackgroundVideo();
+            else if (bgVideo.FramesProcessed > 0 && bgVideo.Alpha < 1f)
+                bgVideo.Alpha = 1f;
+        }
+
         if (DrawSize != lastDrawSize && DrawSize.X > 1 && DrawSize.Y > 1)
         {
             lastDrawSize = DrawSize;
             float scale = MathF.Min(DrawSize.X / design_width, DrawSize.Y / design_height);
             canvas.Scale = new Vector2(scale);
+            canvas.Position = new Vector2(
+                MathF.Floor((DrawSize.X - design_width * scale) * 0.5f),
+                MathF.Floor((DrawSize.Y - design_height * scale) * 0.5f));
+        }
+
+        double dt = Math.Clamp(Clock.ElapsedFrameTime, 0, 50);
+
+        if (isClosingToMainMenu)
+        {
+            bool closed = activeExitCurtain != null
+                ? activeExitCurtain.HasReachedCloseLoop
+                : (dlbgTransition == null || dlbgTransition.HasReachedCloseLoop);
+            if (closed && !exitScreenRequestedDuringClose)
+            {
+                exitScreenRequestedDuringClose = true;
+                unmountBackgroundVideo();
+                if (isHierarchyMode)
+                    hierarchyHost?.ExitScreen(dlbgClosedByCaller: true);
+                else
+                    themeHost?.ExitScreen(dlbgClosedByCaller: true);
+            }
+            return;
+        }
+
+        if (awaitingGlobalCurtainReveal)
+        {
+            if (transitionOverlayHost?.HasActiveOverlay != true || transitionOverlayHost.ActiveOverlayTag != global_dlbg_overlay_tag)
+            {
+                awaitingGlobalCurtainReveal = false;
+                setImmediateThumbLoading(false);
+                curtainPrewarmPrimed = false;
+                gpuPreuploadStarted = false;
+                canvas.Alpha = 1f;
+                playSongSelectEntrance();
+            }
+            else
+            {
+                tickCurtainWarmupAndCheckReveal(dt, useGlobalCurtain: true);
+                return;
+            }
         }
 
         if (dlbgTransition?.IsRunning == true)
         {
-            prewarmDecideTextures();
-            if (dlbgTransition.IsReadyToClose && themeHost?.CarouselItemsPresented == true && transitionScoreWarmupComplete)
+            if (dlbgTransition.IsClosing)
             {
-                if (pendingTransitionItemsRefresh || pendingTransitionScoresRefresh)
-                {
-                    refreshPendingTransitionData();
-                    return;
-                }
-                canvas.Alpha = 1f;
-                playSongSelectEntrance();
-                dlbgTransition.Close();
+                if (dlbgTransition.IsFinished)
+                    finishDlbgTransition();
             }
-            if (dlbgTransition.IsFinished)
-                finishDlbgTransition();
+            else if (dlbgTransition.HasReachedCloseLoop)
+            {
+                tickCurtainWarmupAndCheckReveal(dt, useGlobalCurtain: false);
+            }
             return;
         }
-
-        double dt = Math.Clamp(Clock.ElapsedFrameTime, 0, 50);
 
         // Time Freeze：顶部 TIME LIMIT 固定锁定 10:00 不递减
         if (lastPfDisplayedSeconds != 600)
             updatePfTimeLimitDigits(600);
 
-        // 转盘旋转箭头与青柠光环；左侧大立绘按 basic_frame_chara.ifs（iidx32_mselect_0X）复刻 5s 椭圆漂移（X±15/Y±4 正交相位，入场滑入完成后缓入）
+        // 转盘旋转箭头与青柠光环（左侧大立绘已改由原生 frame_chara_02 AFP 时间轴驱动）
         sousaSpinArrowSprite.Rotation = (float)((Clock.CurrentTime * 0.045) % 360.0);
         if (timerSplashSprite != null)
             timerSplashSprite.Rotation = (float)((Clock.CurrentTime * 0.012) % 360.0);
 
-        double charaDriftAge = Clock.CurrentTime - mainCharaEntranceStartMs;
-        if (charaDriftAge > 520.0)
-        {
-            float driftRamp = Math.Clamp((float)((charaDriftAge - 520.0) / 600.0), 0f, 1f);
-            float driftPhase = (float)(Clock.CurrentTime * (Math.PI * 2.0 / 5000.0));
-            mainCharaSprite.X = -56f + 15f * driftRamp * MathF.Cos(driftPhase);
-            mainCharaSprite.Y = 52f + 4f * driftRamp * MathF.Sin(driftPhase);
-        }
-        else
-        {
-            mainCharaSprite.Y = 52f;
-        }
-
         if (isDialCupMode)
         {
-            int count = Math.Min(currentSetDifficulties.Length, dialCups.Count);
+            int count = isHierarchyMode
+                ? Math.Min(currentSetSiblings.Length, dialCups.Count)
+                : Math.Min(currentSetDifficulties.Length, dialCups.Count);
             for (int i = 0; i < count; i++)
                 dialCups[i].TickSelectionRing(dt);
         }
@@ -632,7 +758,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             if (cursorSlideClipPlayer.IsFinished)
             {
                 cursorSlideClipPlayer.Alpha = 0f;
-                listCursorBase.Alpha = items.Count > 0 ? 1f : 0.25f;
+                int listCount = isHierarchyMode ? hNodes.Count : items.Count;
+                listCursorBase.Alpha = listCount > 0 ? 1f : 0.25f;
             }
         }
     }
@@ -641,15 +768,24 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void updateTakeoverLifecycle()
     {
-        bool wantActive = themeHost != null
+        bool hasHost = themeHost != null || hierarchyHost != null;
+        bool hostActive = isHierarchyMode
+            ? (hierarchyHost?.IsScreenActive ?? false)
+            : (themeHost?.IsScreenActive ?? false);
+
+        bool sourceAllowsScript = soloSongSelectSource == null || soloSongSelectSource.Value == SoloSongSelectSource.Script;
+        bool wantActive = hasHost
                           && skinEditor == null
                           && (enabledConfig?.Value ?? true)
-                          && themeHost.IsScreenActive;
+                          && sourceAllowsScript
+                          && hostActive;
 
         if (wantActive == isThemeActive)
         {
-            if (wantActive)
+            if (wantActive && !isClosingToMainMenu)
                 tryStartDlbgTransitionForLatestArrival();
+            else if (!wantActive && bgVideo != null)
+                unmountBackgroundVideo();
             return;
         }
 
@@ -657,35 +793,83 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         if (wantActive)
         {
-            takeoverLease ??= themeHost!.BeginThemeTakeover();
-            themeHost!.SetPlayerLoaderTransitionProvider(createDecideTransition);
+            isClosingToMainMenu = false;
+            exitScreenRequestedDuringClose = false;
+            activeExitCurtain = null;
+
+            if (isHierarchyMode)
+            {
+                takeoverLease ??= hierarchyHost!.BeginThemeTakeover();
+                hierarchyHost!.SetPlayerLoaderTransitionProvider(createHierarchyDecideTransition);
+            }
+            else
+            {
+                takeoverLease ??= themeHost!.BeginThemeTakeover();
+                themeHost!.SetPlayerLoaderTransitionProvider(createDecideTransition);
+            }
+
+            mountBackgroundVideo();
             rootContent.Alpha = 1f;
             hasUserMovedCursor = false;
             cancelPendingPreviewDebounce();
             updatePfTimeLimitDigits(600);
             bool transitionStarted = tryStartDlbgTransitionForLatestArrival();
-            refreshFromHostItems();
-            refreshPlayerSummary();
-            syncSearchAndSortIndicators();
+            if (isHierarchyMode)
+            {
+                refreshFromHierarchyHost();
+                syncHierarchyHeaderAndIndicators();
+            }
+            else
+            {
+                refreshFromHostItems();
+                refreshPlayerSummary();
+                syncSearchAndSortIndicators();
+            }
+
             if (!transitionStarted)
             {
                 dlbgTransition?.Stop();
+                awaitingGlobalCurtainReveal = false;
+                curtainPrewarmPrimed = false;
+                setImmediateThumbLoading(false);
                 canvas.Alpha = 1f;
                 playSongSelectEntrance();
             }
         }
+        else if (isClosingToMainMenu)
+        {
+            playStyleInitialized = false;
+            unmountBackgroundVideo();
+            hasUserMovedCursor = false;
+            pendingFolderExpandPreview = false;
+            cancelPendingPreviewDebounce();
+            themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+        }
         else
         {
-            handledArrivalSequence = Math.Max(handledArrivalSequence, themeHost?.LastArrival.Sequence ?? 0);
+            playStyleInitialized = false;
+            unmountBackgroundVideo();
+            long latestSeq = isHierarchyMode
+                ? (hierarchyHost?.LastArrival.Sequence ?? 0)
+                : (themeHost?.LastArrival.Sequence ?? 0);
+            handledArrivalSequence = Math.Max(handledArrivalSequence, latestSeq);
             transitionScoreWarmupGeneration++;
             transitionScoreWarmupComplete = true;
+            awaitingGlobalCurtainReveal = false;
+            curtainPrewarmPrimed = false;
+            activeExitCurtain = null;
+            setImmediateThumbLoading(false);
             dlbgTransition?.Stop();
             canvas.Alpha = 1f;
             rootContent.Alpha = 0f;
             hasUserMovedCursor = false;
+            pendingFolderExpandPreview = false;
             cancelPendingPreviewDebounce();
             themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
             themeHost?.SetPlayerLoaderTransitionProvider(null);
+            hierarchyHost?.SetPlayerLoaderTransitionProvider(null);
             takeoverLease?.Dispose();
             takeoverLease = null;
         }
@@ -693,26 +877,302 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private bool tryStartDlbgTransitionForLatestArrival()
     {
-        if (themeHost == null || dlbgTransition?.IsAvailable != true)
+        if (themeHost == null && hierarchyHost == null)
             return false;
 
-        EzSongSelectArrival arrival = themeHost.LastArrival;
+        EzSongSelectArrival arrival = isHierarchyMode
+            ? hierarchyHost!.LastArrival
+            : themeHost!.LastArrival;
         if (arrival.Sequence <= handledArrivalSequence
             || (arrival.Reason != EzSongSelectArrivalReason.MainMenu && arrival.Reason != EzSongSelectArrivalReason.Results))
             return false;
 
+        bool mainMenuClosedByCaller = arrival.Reason == EzSongSelectArrivalReason.MainMenu && arrival.DlbgClosedByCaller;
+        bool hasActiveGlobalCurtain = transitionOverlayHost?.HasActiveOverlay == true
+                                      && transitionOverlayHost.ActiveOverlayTag == global_dlbg_overlay_tag;
+
+        if (arrival.Reason == EzSongSelectArrivalReason.MainMenu && hasActiveGlobalCurtain)
+        {
+            handledArrivalSequence = arrival.Sequence;
+            dlbgTransition?.Stop();
+            awaitingGlobalCurtainReveal = true;
+            curtainWaitElapsedMs = 0.0;
+            warmupFramesAfterPopulated = 0;
+            transitionInitialDataPopulated = false;
+            pendingTransitionItemsRefresh = false;
+            pendingTransitionScoresRefresh = false;
+            initialChartRadarReady = false;
+            initialLeaderboardReady = false;
+            gpuPreuploadStarted = false;
+            textureGpuPreuploader?.Reset();
+            curtainPrewarmPrimed = true;
+            canvas.Alpha = 1f;
+            setImmediateThumbLoading(true);
+            primeSongSelectEntrancePaused();
+            startCurtainGpuPreupload();
+            startTransitionScoreWarmup();
+            return true;
+        }
+
+        if (mainMenuClosedByCaller && transitionOverlayHost != null)
+        {
+            // 全局幕布已不在场（被外部释放/清幕）：严禁回退调用 RestartFromCloseLoop() 播放第二次 open_in！
+            handledArrivalSequence = arrival.Sequence;
+            dlbgTransition?.Stop();
+            awaitingGlobalCurtainReveal = false;
+            curtainPrewarmPrimed = false;
+            initialChartRadarReady = true;
+            initialLeaderboardReady = true;
+            gpuPreuploadStarted = false;
+            setImmediateThumbLoading(false);
+            canvas.Alpha = 1f;
+            if (isHierarchyMode)
+            {
+                refreshFromHierarchyHost();
+                syncHierarchyHeaderAndIndicators();
+            }
+            else
+            {
+                refreshFromHostItems();
+                refreshPlayerSummary();
+                syncSearchAndSortIndicators();
+            }
+            playSongSelectEntrance();
+            return true;
+        }
+
+        if (dlbgTransition?.IsAvailable != true)
+            return false;
+
         handledArrivalSequence = arrival.Sequence;
+        awaitingGlobalCurtainReveal = false;
+        curtainWaitElapsedMs = 0.0;
+        warmupFramesAfterPopulated = 0;
+        transitionInitialDataPopulated = false;
+        pendingTransitionItemsRefresh = false;
+        pendingTransitionScoresRefresh = false;
+        initialChartRadarReady = false;
+        initialLeaderboardReady = false;
+        gpuPreuploadStarted = false;
+        textureGpuPreuploader?.Reset();
+        curtainPrewarmPrimed = false;
         canvas.Alpha = 0f;
-        playSfx("shutter");
+        if (!mainMenuClosedByCaller)
+        {
+            playSfx("shutter");
+            if (arrival.Reason == EzSongSelectArrivalReason.Results)
+                playSfx("mresult_efx");
+        }
         startTransitionScoreWarmup();
-        dlbgTransition.Restart();
+        if (mainMenuClosedByCaller)
+            dlbgTransition.RestartFromCloseLoop();
+        else
+            dlbgTransition.Restart();
         return true;
+    }
+
+    private void setImmediateThumbLoading(bool immediate)
+    {
+        if (immediateThumbsEnabled == immediate)
+            return;
+
+        immediateThumbsEnabled = immediate;
+        for (int i = 0; i < listRows.Length; i++)
+            listRows[i].SetImmediateThumbLoad(immediate);
+        focusedRowOverlay.SetImmediateThumbLoad(immediate);
+        focusedJacketThumb.BypassLoadDelay = immediate;
+    }
+
+    private bool areVisibleThumbsReady()
+    {
+        if (isHierarchyMode)
+            return true;
+
+        for (int i = 0; i < listRows.Length; i++)
+        {
+            if (!listRows[i].IsThumbReady)
+                return false;
+        }
+
+        if (!focusedRowOverlay.IsThumbReady)
+            return false;
+
+        var currentBeatmap = currentDisplayBeatmap ?? (workingBeatmap.IsDefault ? null : workingBeatmap.Value.BeatmapInfo);
+        if (currentBeatmap != null && !isFolderFocused && !focusedJacketThumb.IsContentReady)
+            return false;
+
+        return true;
+    }
+
+    private void startCurtainGpuPreupload()
+    {
+        if (gpuPreuploadStarted || textureGpuPreuploader == null)
+            return;
+
+        gpuPreuploadStarted = true;
+        var unique = new HashSet<Texture>();
+
+        foreach (Texture? tex in animTexCache.Values)
+        {
+            if (tex is { Available: true })
+                unique.Add(tex);
+        }
+
+        foreach (Texture? tex in selectTexCache.Values)
+        {
+            if (tex is { Available: true })
+                unique.Add(tex);
+        }
+
+        textureGpuPreuploader.StartUpload(unique.ToArray());
+    }
+
+    private void primeSongSelectEntrancePaused()
+    {
+        bgFrameLayer3Player?.PrimePausedAtStart();
+        bgFrameLayer2Player?.PrimePausedAtStart();
+        frameCharaPlayer?.PrimePausedAtStart();
+        qproPlayer?.PrimePausedAtStart();
+        topFrameLayer1Player?.PrimePausedAtStart();
+        topNameMusicPlayer?.PrimePausedAtStart();
+        topNameMusicE1Player?.PrimePausedAtStart();
+        topNameMusicE2Player?.PrimePausedAtStart();
+        hideAllPlayStyleClips();
+        playStyleInitialized = false;
+        resolvePlayStyleLayerTextures(out _, out _, out Texture? baseTex, out Texture? overlayTex);
+        applyPlayStyleFallbackSprites(baseTex, overlayTex);
+        topPlayerIdleClip?.SetTrackLayerTextures("txt_playstyle_sp", baseTex, overlayTex);
+        topPlayerChangeClip?.SetTrackLayerTextures("txt_playstyle_dp", baseTex, overlayTex);
+        topPlayerIdleClip?.PrimePausedAtStart();
+        topTimePlayer?.PrimePausedAtStart();
+        cursorEmphasizerClip?.PrimePausedAtStart();
+        cursorArrowsClip?.PrimePausedAtStart();
+        if (cursorSlideClipPlayer != null)
+        {
+            cursorSlideClipPlayer.PrimePausedAtStart();
+            cursorSlideClipPlayer.Alpha = 0f;
+        }
+        radarCard?.PrimeEntranceClipsPaused();
+    }
+
+    private void tickCurtainWarmupAndCheckReveal(double dt, bool useGlobalCurtain)
+    {
+        canvas.Alpha = 1f;
+        setImmediateThumbLoading(true);
+        if (!curtainPrewarmPrimed)
+        {
+            primeSongSelectEntrancePaused();
+            curtainPrewarmPrimed = true;
+        }
+
+        if (!gpuPreuploadStarted)
+            startCurtainGpuPreupload();
+
+        if (pendingTransitionItemsRefresh || pendingTransitionScoresRefresh)
+            refreshPendingTransitionData();
+
+        bool carouselReady = isHierarchyMode || themeHost?.CarouselItemsPresented == true;
+        if (!transitionInitialDataPopulated
+            && carouselReady
+            && transitionScoreWarmupComplete
+            && !pendingTransitionItemsRefresh
+            && !pendingTransitionScoresRefresh)
+        {
+            if (isHierarchyMode)
+            {
+                refreshFromHierarchyHost();
+                syncHierarchyHeaderAndIndicators();
+                initialChartRadarReady = true;
+                initialLeaderboardReady = true;
+            }
+            else
+            {
+                refreshFromHostItems();
+                refreshPlayerSummary();
+                syncSearchAndSortIndicators();
+
+                BeatmapInfo? initialBeatmap = currentDisplayBeatmap ?? (workingBeatmap.IsDefault ? null : workingBeatmap.Value.BeatmapInfo);
+                if (initialBeatmap != null && !isFolderFocused)
+                {
+                    updateFocusedJacketPopup(initialBeatmap);
+                    if (ezAnalysisCache != null)
+                        requestChartRadarAnalysis(initialBeatmap, immediate: true);
+                    else
+                        initialChartRadarReady = true;
+
+                    if (leaderboardManager == null)
+                        initialLeaderboardReady = true;
+                }
+                else
+                {
+                    initialChartRadarReady = true;
+                    initialLeaderboardReady = true;
+                }
+            }
+
+            transitionInitialDataPopulated = true;
+            warmupFramesAfterPopulated = 0;
+        }
+
+        curtainWaitElapsedMs += dt;
+
+        bool preuploadReady = textureGpuPreuploader == null || textureGpuPreuploader.IsComplete;
+        bool scoreReady = transitionScoreWarmupComplete;
+        bool initialDataReady = transitionInitialDataPopulated
+                                && !pendingTransitionItemsRefresh
+                                && !pendingTransitionScoresRefresh;
+        bool radarClipsLoaded = radarCard?.AreEntranceClipsLoaded ?? true;
+        bool thumbsReady = areVisibleThumbsReady();
+        bool chartRadarReady = initialChartRadarReady || ezAnalysisCache == null || curtainWaitElapsedMs >= 1800.0;
+        bool leaderboardReady = initialLeaderboardReady || leaderboardManager == null || curtainWaitElapsedMs >= 900.0;
+        bool bgVideoReady = bgVideo == null || bgVideo.IsFaulted || bgVideo.FramesProcessed > 0 || curtainWaitElapsedMs >= 900.0;
+
+        bool allReady = preuploadReady
+                        && carouselReady
+                        && scoreReady
+                        && initialDataReady
+                        && radarClipsLoaded
+                        && thumbsReady
+                        && chartRadarReady
+                        && leaderboardReady
+                        && bgVideoReady;
+
+        if (allReady)
+            warmupFramesAfterPopulated++;
+        else
+            warmupFramesAfterPopulated = 0;
+
+        bool gateSatisfied = allReady && warmupFramesAfterPopulated >= 3;
+
+        if (!gateSatisfied && curtainWaitElapsedMs < curtain_reveal_timeout_ms)
+            return;
+
+        if (!useGlobalCurtain && dlbgTransition?.IsReadyToClose != true)
+            return;
+
+        setImmediateThumbLoading(false);
+        curtainPrewarmPrimed = false;
+        gpuPreuploadStarted = false;
+        songSelectIdleMs = 0.0;
+        playSongSelectEntrance();
+        if (useGlobalCurtain)
+        {
+            awaitingGlobalCurtainReveal = false;
+            transitionOverlayHost?.RequestOpenOverlay(global_dlbg_overlay_tag);
+        }
+        else
+        {
+            dlbgTransition?.Close();
+        }
     }
 
     private void startTransitionScoreWarmup()
     {
         if (themeHost == null)
+        {
+            transitionScoreWarmupComplete = true;
             return;
+        }
 
         int generation = ++transitionScoreWarmupGeneration;
         transitionScoreWarmupComplete = false;
@@ -739,7 +1199,9 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     }
 
     private bool deferRefreshDuringTransition =>
-        dlbgTransition?.IsRunning == true && !dlbgTransition.IsClosing;
+        dlbgTransition?.IsRunning == true
+        && !dlbgTransition.HasReachedCloseLoop
+        && !dlbgTransition.IsClosing;
 
     private bool refreshingTransitionData;
 
@@ -776,25 +1238,39 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void playSongSelectEntrance()
     {
+        bgFrameLayer3Player?.ResumeFromPause();
         bgFrameLayer3Player?.Restart(0.0);
+        bgFrameLayer2Player?.ResumeFromPause();
         bgFrameLayer2Player?.Restart(0.0);
+        qproPlayer?.ResumeFromPause();
         qproPlayer?.Restart(120.0);
+        topFrameLayer1Player?.ResumeFromPause();
         topFrameLayer1Player?.Restart(0.0);
+        topNameMusicPlayer?.ResumeFromPause();
         topNameMusicPlayer?.Restart(60.0);
+        topNameMusicE1Player?.ResumeFromPause();
         topNameMusicE1Player?.Restart(393.3);
+        topNameMusicE2Player?.ResumeFromPause();
         topNameMusicE2Player?.Restart(393.3);
+        topTimePlayer?.ResumeFromPause();
         topTimePlayer?.Restart(0.0);
-        topPlayerIdleClip?.Restart(80.0);
+        resolvePlayStyleLayerTextures(out string baseKey, out string textKey, out Texture? baseTex, out Texture? overlayTex);
+        lastPlayStyleSignature = $"{baseKey}:{textKey}";
+        playStyleInitialized = true;
+        applyPlayStyleFallbackSprites(baseTex, overlayTex);
+        topPlayerIdleClip?.SetTrackLayerTextures("txt_playstyle_sp", baseTex, overlayTex);
+        topPlayerChangeClip?.SetTrackLayerTextures("txt_playstyle_dp", baseTex, overlayTex);
+        activatePlayStyleClip(topPlayerIdleClip, startDelayMs: 80.0);
+        cursorEmphasizerClip?.ResumeFromPause();
         cursorEmphasizerClip?.Restart(0.0);
+        cursorArrowsClip?.ResumeFromPause();
         cursorArrowsClip?.Restart(0.0);
+        cursorSlideClipPlayer?.ResumeFromPause();
         radarCard.PlayEntranceAnimation();
 
-        // 主立绘从左滑入、右栏列表从右滑入、底栏从下升起、5 只果汁杯交错弹出
-        mainCharaSprite.FinishTransforms();
-        mainCharaEntranceStartMs = Clock.CurrentTime;
-        mainCharaSprite.MoveToX(-220f).FadeTo(0f)
-                       .MoveToX(-56f, 520, Easing.OutQuint)
-                       .FadeIn(420, Easing.OutQuint);
+        // 主立绘重启原生 frame_chara_02 时间轴；右栏列表从右滑入、底栏从下升起、5 只果汁杯交错弹出
+        frameCharaPlayer?.ResumeFromPause();
+        frameCharaPlayer?.Restart(0.0);
 
         rightColumnContainer.FinishTransforms();
         rightColumnContainer.MoveToX(180f).FadeTo(0f)
@@ -825,12 +1301,25 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         return new Iidx33MusicDecideOverlay(this, beatmap, ruleset.Value, mods.Value);
     }
 
+    private ISongSelectPlayerLoaderTransition? createHierarchyDecideTransition(EzSongSelectHierarchyNode node)
+    {
+        if (!isThemeActive)
+            return null;
+
+        return new Iidx33MusicDecideOverlay(this, node);
+    }
+
     protected override void Dispose(bool isDisposing)
     {
         cancelPendingPreviewDebounce();
 
         if (isDisposing)
+        {
             themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+        }
+
+        bgVideo = null;
 
         if (themeHost != null)
         {
@@ -841,10 +1330,30 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             themeHost.SetPlayerLoaderTransitionProvider(null);
         }
 
+        if (hierarchyHost != null)
+        {
+            hierarchyHost.NodesChanged -= onHierarchyNodesChanged;
+            hierarchyHost.SelectionChanged -= onHierarchySelectionChanged;
+            hierarchyHost.DetailChanged -= onHierarchyDetailChanged;
+            hierarchyHost.ScreenActiveChanged -= onHostScreenActiveChanged;
+            hierarchyHost.Arrived -= onHostArrived;
+            hierarchyHost.SetPlayerLoaderTransitionProvider(null);
+        }
+
+        foreach (var tex in hierarchyArtCache.Values)
+            tex?.Dispose();
+        hierarchyArtCache.Clear();
+        hierarchyArtOrder.Clear();
+        localFileTextureLoader?.Dispose();
+        localFileTextureLoader = null;
+
         dlbgTransition?.Stop();
         takeoverLease?.Dispose();
         takeoverLease = null;
         isThemeActive = false;
+
+        soloSongSelectSource?.UnbindAll();
+        soloSongSelectSource = null;
 
         analysisBound?.UnbindAll();
         analysisBound = null;
@@ -875,11 +1384,17 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                     FillMode = FillMode.Stretch,
                     Texture = getSelectTex("frame/33frame_bg_01.png"),
                 },
+                // 1.5 原版循环背景视频槽位（music_sel_bg.mp4，缺失或首帧未就绪时静默透明，保留底层渐变底图）
+                bgVideoSlot = new Container
+                {
+                    Position = Vector2.Zero,
+                    Size = new Vector2(design_width, design_height),
+                },
             },
         };
 
         // 2. 原生 frame_layer3 白色半调波点渐变动画（仅 33_dot_grade.png）；缺失时静态回退
-        bgFrameLayer3Player = createClipPlayer("frame_layer3", offsetY: 24f);
+        bgFrameLayer3Player = createClipPlayer("frame_layer3", offsetY: 0f);
         if (bgFrameLayer3Player != null)
         {
             bgFrameLayer3Player.Alpha = 0.88f;
@@ -897,7 +1412,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         }
 
         // 3. 33rd Sparkle Shower 原生 AFP 完整 2520f 大框体 + 水果六边形循环动画（frame_layer2，32 轨静止层入 FBO 缓存、11 轨无跳变循环）
-        bgFrameLayer2Player = createClipPlayer("frame_layer2", offsetY: 24f, cacheStaticInLoop: true);
+        bgFrameLayer2Player = createClipPlayer("frame_layer2", offsetY: 0f, cacheStaticInLoop: true);
         if (bgFrameLayer2Player != null)
         {
             backdrop.Add(bgFrameLayer2Player);
@@ -969,17 +1484,29 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             });
         }
 
-        // 4. 左侧 33rd Sparkle Shower 实机高清大立绘 33title_chara_02.png (902x1102，缺失回退 frame_chara_02)
-        backdrop.Add(mainCharaSprite = new Sprite
+        // 4. 左侧 33rd Sparkle Shower 原生大立绘（frame_chara_02 AFP 时间轴驱动，offsetY=0f 对齐原生 f90 落点 (0,78,546,869)）
+        frameCharaPlayer = createClipPlayer("frame_chara_02", offsetY: 0f);
+        if (frameCharaPlayer != null)
         {
-            Position = new Vector2(-56f, 52f),
-            Size = new Vector2(640f, 782f),
-            FillMode = FillMode.Fit,
-            Texture = getSelectTex("chara/33title_chara_02.png") ?? getSelectTex("chara/frame_chara_02.png"),
-        });
+            backdrop.Add(frameCharaPlayer);
+        }
+        else
+        {
+            var frameCharaTex = getSelectTex("chara/frame_chara_02.png");
+            if (frameCharaTex != null)
+            {
+                backdrop.Add(new Sprite
+                {
+                    Position = new Vector2(0f, 78f),
+                    Size = new Vector2(546f, 869f),
+                    FillMode = FillMode.Fit,
+                    Texture = frameCharaTex,
+                });
+            }
+        }
 
         // 5. 中央原版 Q 版角色（qpro_music_1player AFP 时间轴驱动 usr_qpro / qpro_usr，精确对齐实机截图）
-        qproPlayer = createClipPlayer("qpro_music_1player", offsetY: 24f);
+        qproPlayer = createClipPlayer("qpro_music_1player", offsetY: 0f);
         if (qproPlayer != null)
         {
             backdrop.Add(qproPlayer);
@@ -991,7 +1518,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             {
                 backdrop.Add(new Sprite
                 {
-                    Position = new Vector2(812f, 395f),
+                    Position = new Vector2(812f, 371f),
                     Size = new Vector2(385f, 350f),
                     FillMode = FillMode.Fit,
                     Texture = qproTex,
@@ -1009,9 +1536,70 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         return backdrop;
     }
 
+    private string? resolveSelectBackgroundVideoPath()
+    {
+        string? transitionDir = skin.GetConfig<string, string>("iidx/songselect/transition_directory")?.Value;
+        if (string.IsNullOrWhiteSpace(transitionDir))
+            return null;
+
+        string? skinRoot = Path.GetDirectoryName(transitionDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(skinRoot))
+            return null;
+
+        string selectCandidate = Path.Combine(skinRoot, "select", "frame", "music_sel_bg.mp4");
+        if (File.Exists(selectCandidate))
+            return selectCandidate;
+
+        string mainMenuCandidate = Path.Combine(skinRoot, "mainmenu", "native", "basic_frame_ifs", "music_sel_bg.mp4");
+        if (File.Exists(mainMenuCandidate))
+            return mainMenuCandidate;
+
+        return null;
+    }
+
+    private void mountBackgroundVideo()
+    {
+        if (bgVideo != null || bgVideoSlot == null || IsDisposed)
+            return;
+
+        string? path = resolveSelectBackgroundVideoPath();
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        FileStream? stream = null;
+        Video? video = null;
+        try
+        {
+            stream = File.OpenRead(path);
+            video = new Video(stream, startAtCurrentTime: true)
+            {
+                RelativeSizeAxes = Axes.Both,
+                FillMode = FillMode.Stretch,
+                Loop = true,
+                Clock = new FramedClock(new StopwatchClock(true)),
+                Alpha = 0f,
+            };
+            bgVideoSlot.Add(video);
+            bgVideo = video;
+        }
+        catch
+        {
+            bgVideo = null;
+            bgVideoSlot.Clear(disposeChildren: true);
+            video?.Dispose();
+            stream?.Dispose();
+        }
+    }
+
+    private void unmountBackgroundVideo()
+    {
+        bgVideo = null;
+        bgVideoSlot?.Clear(disposeChildren: true);
+    }
+
     #endregion
 
-    #region B. Top Bar (y=40 Below Native Toolbar: TIME LIMIT + VEFX+EFFECT + EXTRA STAGE + Lime Timer)
+    #region B. Top Bar (y=0 Native 1920x1080: TIME LIMIT + VEFX+EFFECT + EXTRA STAGE + Lime Timer)
 
     private Container buildTopHeader()
     {
@@ -1021,8 +1609,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             Size = new Vector2(design_width, 232f),
         };
 
-        // 1. 顶部亮绿黄斜边底条 + 动态斜杠星形（优先用原生 frame_layer1 AFP，避让原生 40px Toolbar 下移 38px）
-        topFrameLayer1Player = createClipPlayer("frame_layer1", offsetY: 38f);
+        // 1. 顶部亮绿黄斜边底条 + 动态斜杠星形（原生 frame_layer1 AFP，对齐 y=0）
+        topFrameLayer1Player = createClipPlayer("frame_layer1", offsetY: 0f);
         if (topFrameLayer1Player != null)
         {
             header.Add(topFrameLayer1Player);
@@ -1031,7 +1619,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             header.Add(new Sprite
             {
-                Position = new Vector2(0f, 40f),
+                Position = new Vector2(0f, 0f),
                 Size = new Vector2(1684f, 104f),
                 Texture = getSelectTex("frame/33frame_parts_01.png"),
             });
@@ -1040,14 +1628,14 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         // 2. 顶部中央 Premium Free 时间条 pf_waku.png (1922x36) + VEFX+EFFECT 退出热区
         header.Add(new Sprite
         {
-            Position = new Vector2(-1f, 40f),
+            Position = new Vector2(-1f, 0f),
             Size = new Vector2(1922f, 36f),
             Texture = getSelectTex("pf/pf_waku.png"),
         });
 
         header.Add(new Iidx33Hotspot(handleBackAction)
         {
-            Position = new Vector2(1054f, 42f),
+            Position = new Vector2(1054f, 2f),
             Size = new Vector2(302f, 32f),
             Child = pfQuitTextSprite = new Sprite
             {
@@ -1058,12 +1646,12 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         });
 
         // 3. 左上 MUSIC SELECT 字标 + 独立 280f 周期旋转双 E 动画（name_music 驱动主字标 + x_txt_e 周期转 E）
-        topNameMusicPlayer = createClipPlayer("name_music", offsetY: 38f, hiddenTextures: name_music_e_placeholders);
+        topNameMusicPlayer = createClipPlayer("name_music", offsetY: 0f, hiddenTextures: name_music_e_placeholders);
         if (topNameMusicPlayer != null)
         {
             header.Add(topNameMusicPlayer);
-            topNameMusicE1Player = createClipPlayer("x_txt_e", offsetX: 231f, offsetY: 71f);
-            topNameMusicE2Player = createClipPlayer("x_txt_e", offsetX: 286f, offsetY: 71f);
+            topNameMusicE1Player = createClipPlayer("x_txt_e", offsetX: 231f, offsetY: 33f);
+            topNameMusicE2Player = createClipPlayer("x_txt_e", offsetX: 286f, offsetY: 33f);
             if (topNameMusicE1Player != null)
                 header.Add(topNameMusicE1Player);
             if (topNameMusicE2Player != null)
@@ -1073,7 +1661,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             header.Add(new Container
             {
-                Position = new Vector2(44f, 76f),
+                Position = new Vector2(44f, 38f),
                 Size = new Vector2(332f, 40f),
                 Children = new Drawable[]
                 {
@@ -1099,35 +1687,48 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             });
         }
 
-        // 4. SP / DP 徽标：翻飞入场与切换演出由 clip 内嵌徽标驱动（播完定格常驻）；自绘贴图仅在 clip 缺失时回退，落点对齐原生 (394,75)
-        topPlayerIdleClip = createClipPlayer("player_idle", offsetY: 38f);
+        // 4. PLAY STYLE 徽标：仅保留 2 个严格互斥的原生剪辑播放器（player_idle 入场 + player_change 全键数切换 360° 旋转与爆发特效），运行期动态替换徽标贴图；自绘贴图仅在所有 clip 均为空时回退，落点对齐原生 (394,37)
+        topPlayerIdleClip = createClipPlayer("player_idle", offsetY: 0f, overlayTrackTexName: "txt_playstyle_sp");
         if (topPlayerIdleClip != null)
             header.Add(topPlayerIdleClip);
 
         header.Add(playstyleSprite = new Sprite
         {
-            Position = new Vector2(394f, 75f),
+            Position = new Vector2(394f, 37f),
             Size = new Vector2(170f, 118f),
             FillMode = FillMode.Fit,
-            Texture = getSelectTex("frame/txt_playstyle_dp.png"),
-            Alpha = topPlayerIdleClip != null ? 0f : 1f,
+            Texture = getSelectTex("frame/playstyle_base_sp.png") ?? getSelectTex("frame/txt_playstyle_sp.png"),
+            Alpha = 0f,
         });
 
-        topPlayerChangeClip = createClipPlayer("player_change", offsetY: 38f);
+        header.Add(playstyleOverlaySprite = new Sprite
+        {
+            Position = new Vector2(394f, 37f),
+            Size = new Vector2(170f, 118f),
+            FillMode = FillMode.Fit,
+            Texture = getSelectTex("frame/playstyle_txt_sp.png"),
+            Alpha = 0f,
+        });
+
+        topPlayerChangeClip = createClipPlayer("player_change", offsetY: 0f, overlayTrackTexName: "txt_playstyle_dp");
         if (topPlayerChangeClip != null)
         {
             topPlayerChangeClip.Alpha = 0f;
             header.Add(topPlayerChangeClip);
         }
 
+        bool hasAnyPlayStyleClip = topPlayerIdleClip != null || topPlayerChangeClip != null;
+        playstyleSprite.Alpha = hasAnyPlayStyleClip ? 0f : 1f;
+        playstyleOverlaySprite.Alpha = (!hasAnyPlayStyleClip && playstyleOverlaySprite.Texture != null) ? 1f : 0f;
+
         // 5. 右上青柠倒计时圆环 + 动态 STAGE 标识（屏蔽 time 内写死的 stage_extra 与 25 占位数字）
-        topTimePlayer = createClipPlayer("time", offsetY: 38f, hiddenTextures: time_placeholders, frontTextures: time_front_textures);
+        topTimePlayer = createClipPlayer("time", offsetY: 0f, hiddenTextures: time_placeholders, frontTextures: time_front_textures);
         if (topTimePlayer != null)
         {
             header.Add(topTimePlayer);
             stageLabelSprite = new Sprite
             {
-                Position = new Vector2(856f, 78f),
+                Position = new Vector2(856f, 43f),
                 Size = new Vector2(260f, 36f),
                 FillMode = FillMode.Fit,
                 Alpha = 1f,
@@ -1136,7 +1737,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             header.Add(stageLabelSprite);
             header.Add(timerDigitsContainer = new Container
             {
-                Position = new Vector2(1756f, 102f),
+                Position = new Vector2(1756f, 64f),
                 Size = new Vector2(136f, 66f),
                 // 计时数字必须压在 time 片段（含青柠瓣片追光轨）之上，任何层序变化都不得让瓣片盖住数字
                 Depth = -1f,
@@ -1146,7 +1747,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             header.Add(stageLabelSprite = new Sprite
             {
-                Position = new Vector2(856f, 78f),
+                Position = new Vector2(856f, 43f),
                 Size = new Vector2(260f, 36f),
                 FillMode = FillMode.Fit,
                 Texture = getSelectTex("frame/stage_extra.png"),
@@ -1154,7 +1755,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
             header.Add(new Container
             {
-                Position = new Vector2(1736f, 42f),
+                Position = new Vector2(1736f, 8f),
                 Size = new Vector2(178f, 180f),
                 Children = new Drawable[]
                 {
@@ -1201,7 +1802,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             pfTimerDigits[i] = new Sprite
             {
-                Position = new Vector2(digitXs[i], 46f),
+                Position = new Vector2(digitXs[i], 6f),
                 Size = new Vector2(26f, 22f),
                 FillMode = FillMode.Fit,
                 Texture = getSelectTex("pf/pf_0.png"),
@@ -1620,47 +2221,62 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             Size = new Vector2(design_width, design_height),
         };
 
-        // 1. 右栏黑金表头（100% 原版 category_frame1_roc.png，x=1178, y=42）
+        // 1. 右栏黑金表头（100% 原版 category_frame1_roc.png，x=1178, y=8，完整 742×206 底边紧贴 list_y=214）
         var header = new Container
         {
-            Position = new Vector2(1178f, 42f),
-            Size = new Vector2(742f, 172f),
+            Position = new Vector2(1178f, 8f),
+            Size = new Vector2(742f, 206f),
             Masking = true,
             Children = new Drawable[]
             {
                 categoryHeaderFrameSprite = new Sprite
                 {
-                    Position = new Vector2(0f, -34f),
+                    Position = Vector2.Zero,
                     Size = new Vector2(742f, 206f),
                     Texture = getLocalizedSelectTex("category_frame1_roc.png"),
                 },
                 breadcrumbActivePosSprite = new Sprite
                 {
-                    Position = new Vector2(356f, 6f),
+                    Position = new Vector2(356f, 40f),
                     Size = new Vector2(128f, 28f),
                     Texture = getSelectTex("mselect/category_frame_pos.png"),
                     Alpha = 0.90f,
                 },
-                new Iidx33Hotspot(() => selectCategory(2))
+                new Iidx33Hotspot(() =>
                 {
-                    Position = new Vector2(20f, 6f),
+                    if (isHierarchyMode)
+                    {
+                        if (hierarchyHost?.GoBack() == true)
+                            playSfx("opt_off");
+                        return;
+                    }
+                    selectCategory(2);
+                })
+                {
+                    Position = new Vector2(20f, 40f),
                     Size = new Vector2(128f, 28f),
                 },
                 new Iidx33Hotspot(() =>
                 {
+                    if (isHierarchyMode)
+                    {
+                        if (hierarchyHost?.GoBack() == true)
+                            playSfx("opt_off");
+                        return;
+                    }
                     if (themeHost != null && themeHost.GroupMode == GroupMode.None)
                         themeHost.GroupMode = GroupMode.Difficulty;
                     syncSearchAndSortIndicators();
                 })
                 {
-                    Position = new Vector2(188f, 6f),
+                    Position = new Vector2(188f, 40f),
                     Size = new Vector2(128f, 28f),
                 },
                 buildCategoryIconRow(),
                 // 下排左侧原版 category_frame1_info1p.png（点击呼出极简搜索输入框）
                 new Iidx33Hotspot(openInlineSearch)
                 {
-                    Position = new Vector2(6f, 118f),
+                    Position = new Vector2(6f, 152f),
                     Size = new Vector2(458f, 36f),
                     Child = categoryInfoBannerSprite = new Sprite
                     {
@@ -1672,7 +2288,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 // '/' 临时弹出的极简文字输入框（平时完全隐藏）
                 inlineSearchOverlay = new Container
                 {
-                    Position = new Vector2(8f, 118f),
+                    Position = new Vector2(8f, 152f),
                     Size = new Vector2(454f, 34f),
                     Alpha = 0f,
                     Child = searchBox = new Iidx33SearchTextBox
@@ -1684,7 +2300,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 // 下排右侧原版排序窗 sort_window1.png (141x62) + sort_*.png（精准对齐图 1 右上 Default 框！）
                 new Iidx33Hotspot(toggleSortMenu)
                 {
-                    Position = new Vector2(564f, 118f),
+                    Position = new Vector2(564f, 152f),
                     Size = new Vector2(141f, 44f),
                     Children = new Drawable[]
                     {
@@ -1711,10 +2327,37 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                             Font = OsuFont.Default.With(size: 13f, weight: FontWeight.Bold),
                             Colour = new Color4(255, 210, 96, 255),
                         },
+                        hierarchySortModeLabel = new TruncatingSpriteText
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Position = new Vector2(-6f, 0f),
+                            MaxWidth = 108f,
+                            Text = string.Empty,
+                            Font = OsuFont.Default.With(size: 13f, weight: FontWeight.Bold),
+                            Colour = new Color4(255, 238, 168, 255),
+                            Alpha = 0f,
+                        },
                     },
                 },
             },
         };
+        hierarchyBreadcrumbTexts = new OsuSpriteText[3];
+        float[] bcXs = { 20f, 188f, 356f };
+        for (int i = 0; i < 3; i++)
+        {
+            var bc = new TruncatingSpriteText
+            {
+                Position = new Vector2(bcXs[i], 45f),
+                MaxWidth = 128f,
+                Text = string.Empty,
+                Font = OsuFont.Default.With(size: 14f, weight: FontWeight.Bold),
+                Colour = new Color4(226, 248, 255, 255),
+                Alpha = 0f,
+            };
+            hierarchyBreadcrumbTexts[i] = bc;
+            header.Add(bc);
+        }
         right.Add(header);
 
         // 2. 14 行列表容器（x=1178, y=214, 宽 650）
@@ -1731,7 +2374,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             {
                 Position = new Vector2(0f, rowIdx * row_height),
                 Size = new Vector2(row_width, row_height),
-                OnRowClicked = () => onRowClicked(rowIdx),
+                BoundRowIndex = rowIdx,
             };
             listRows[i] = row;
             listContainer.Add(row);
@@ -1897,7 +2540,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     {
         var row = new Container
         {
-            Position = new Vector2(14f, 38f),
+            Position = new Vector2(14f, 72f),
             Size = new Vector2(510f, 74f),
         };
 
@@ -2136,6 +2779,17 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                     Font = OsuFont.Default.With(size: 14f, weight: FontWeight.Bold),
                     Colour = Color4.White,
                 },
+                hierarchyModeHintText = new TruncatingSpriteText
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    Position = new Vector2(210f, -6f),
+                    MaxWidth = 980f,
+                    Text = string.Empty,
+                    Font = OsuFont.Default.With(size: 13f, weight: FontWeight.Bold),
+                    Colour = new Color4(198, 242, 255, 235),
+                    Alpha = 0f,
+                },
             },
         };
 
@@ -2325,7 +2979,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         searchBox.Current.BindValueChanged(e =>
         {
-            if (suppressSearchCallback || themeHost == null)
+            if (suppressSearchCallback || isHierarchyMode || themeHost == null)
                 return;
 
             themeHost.SearchText = e.NewValue ?? string.Empty;
@@ -2379,23 +3033,924 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         if (IsDisposed)
             return;
 
-        Schedule(updateTakeoverLifecycle);
+        if (IsLoaded)
+            updateTakeoverLifecycle();
+        else
+            Schedule(updateTakeoverLifecycle);
     }
 
-    private void onHostScreenActiveChanged(bool active) => Schedule(() =>
+    private void onHostScreenActiveChanged(bool active)
     {
         if (IsDisposed)
             return;
 
-        // 进入选歌或从结算/游玩返场：重置游标移动标志，保持系统 BGM 连续播放，等玩家首次移动光标停稳 250ms 后再触发试听
-        hasUserMovedCursor = false;
-        cancelPendingPreviewDebounce();
+        void apply()
+        {
+            if (IsDisposed)
+                return;
 
-        if (!active)
-            themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            // 进入选歌或从结算/游玩返场：重置游标移动标志，保持系统 BGM 连续播放，等玩家首次移动光标停稳 250ms 后再触发试听
+            hasUserMovedCursor = false;
+            pendingFolderExpandPreview = false;
+            cancelPendingPreviewDebounce();
 
-        updateTakeoverLifecycle();
-    });
+            if (!active)
+            {
+                themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+                hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+            }
+
+            updateTakeoverLifecycle();
+        }
+
+        if (active && IsLoaded)
+            apply();
+        else
+            Schedule(apply);
+    }
+
+    #region Hierarchy (BMS) Host Integration
+
+    private void onHierarchyNodesChanged()
+    {
+        if (IsDisposed || !isHierarchyMode)
+            return;
+
+        Schedule(() =>
+        {
+            if (IsDisposed)
+                return;
+
+            refreshFromHierarchyHost();
+            syncHierarchyHeaderAndIndicators();
+            scheduleHierarchySongPreview(hSelectedNode);
+        });
+    }
+
+    private void onHierarchySelectionChanged()
+    {
+        if (IsDisposed || !isHierarchyMode)
+            return;
+
+        Schedule(() =>
+        {
+            if (IsDisposed || hierarchyHost == null)
+                return;
+
+            int nextIdx = hierarchyHost.SelectedIndex;
+            bool changed = nextIdx != hSelectedIndex;
+            hSelectedIndex = nextIdx;
+            hSelectedNode = hierarchyHost.SelectedNode;
+            hSelectedDetail = hierarchyHost.SelectedChartDetail;
+            isFolderFocused = hSelectedNode == null
+                              || hSelectedNode.IsDirectory
+                              || hSelectedNode.Kind == EzSongSelectHierarchyNodeKind.SectionHeader;
+
+            if (changed)
+            {
+                hasUserMovedCursor = true;
+                triggerCursorSlideAnimation();
+            }
+
+            lastHierarchyNodeId = hSelectedNode?.NodeId;
+            refreshHierarchyVisibleRows();
+            refreshHierarchyLeftPanel();
+            syncHierarchyHeaderAndIndicators();
+            scheduleHierarchySongPreview(hSelectedNode);
+        });
+    }
+
+    private void onHierarchyDetailChanged()
+    {
+        if (IsDisposed || !isHierarchyMode)
+            return;
+
+        Schedule(() =>
+        {
+            if (IsDisposed || hierarchyHost == null)
+                return;
+
+            hSelectedNode = hierarchyHost.SelectedNode;
+            hSelectedDetail = hierarchyHost.SelectedChartDetail;
+            refreshHierarchyLeftPanel();
+        });
+    }
+
+    private void refreshFromHierarchyHost()
+    {
+        if (IsDisposed || hierarchyHost == null)
+            return;
+
+        hNodes = hierarchyHost.CurrentNodes;
+        hSelectedIndex = hNodes.Count > 0 ? Math.Clamp(hierarchyHost.SelectedIndex, 0, hNodes.Count - 1) : -1;
+        hSelectedNode = hierarchyHost.SelectedNode;
+        hSelectedDetail = hierarchyHost.SelectedChartDetail;
+        isFolderFocused = hSelectedNode == null
+                          || hSelectedNode.IsDirectory
+                          || hSelectedNode.Kind == EzSongSelectHierarchyNodeKind.SectionHeader;
+        lastHierarchyNodeId = hSelectedNode?.NodeId;
+
+        refreshHierarchyVisibleRows();
+        refreshHierarchyLeftPanel();
+        rebuildHierarchyClearVisualizationBar();
+    }
+
+    private void syncHierarchyHeaderAndIndicators()
+    {
+        if (hierarchyHost == null)
+            return;
+
+        // 顶部 5 个分类按钮映射到 RootTabs: tables / commands / folders / backbeat / search
+        string activeTab = hierarchyHost.ActiveRootTabKey ?? string.Empty;
+        for (int i = 0; i < hierarchy_root_tab_keys.Length && i < categoryButtons.Length; i++)
+            categoryButtons[i].SetSelected(string.Equals(activeTab, hierarchy_root_tab_keys[i], StringComparison.OrdinalIgnoreCase));
+
+        // 顶部 3 段面包屑 (ROOT / BMS / ALL 或最后 3 段)
+        if (hierarchyBreadcrumbTexts != null)
+        {
+            var segs = hierarchyHost.BreadcrumbSegments;
+            string s0, s1, s2;
+            if (segs.Count == 0 || hierarchyHost.IsAtRoot)
+            {
+                s0 = "ROOT";
+                s1 = "BMS";
+                s2 = "ALL";
+            }
+            else if (segs.Count == 1)
+            {
+                s0 = segs[0].ToUpperInvariant();
+                s1 = "BMS";
+                s2 = "ALL";
+            }
+            else if (segs.Count == 2)
+            {
+                s0 = segs[0].ToUpperInvariant();
+                s1 = segs[1].ToUpperInvariant();
+                s2 = "ITEMS";
+            }
+            else
+            {
+                s0 = segs[segs.Count - 3].ToUpperInvariant();
+                s1 = segs[segs.Count - 2].ToUpperInvariant();
+                s2 = segs[segs.Count - 1].ToUpperInvariant();
+            }
+
+            hierarchyBreadcrumbTexts[0].Text = s0;
+            hierarchyBreadcrumbTexts[1].Text = s1;
+            hierarchyBreadcrumbTexts[2].Text = s2;
+            for (int i = 0; i < 3; i++)
+                hierarchyBreadcrumbTexts[i].Alpha = 1f;
+        }
+
+        // 面包屑高亮框位置
+        if (hierarchyHost.IsAtRoot)
+            breadcrumbActivePosSprite.X = 20f;
+        else if (isFolderFocused)
+            breadcrumbActivePosSprite.X = 188f;
+        else
+            breadcrumbActivePosSprite.X = 356f;
+
+        // 排序标签与模式过滤标签
+        string sortLabel = string.IsNullOrWhiteSpace(hierarchyHost.CurrentSortLabel) ? "DEFAULT" : hierarchyHost.CurrentSortLabel.ToUpperInvariant();
+        string modeLabel = string.IsNullOrWhiteSpace(hierarchyHost.CurrentModeFilterLabel) ? "ALL" : hierarchyHost.CurrentModeFilterLabel.ToUpperInvariant();
+        sortValueSprite.Alpha = 0f;
+        sortDirArrowText.Alpha = 0f;
+        if (hierarchySortModeLabel != null)
+        {
+            hierarchySortModeLabel.Text = sortLabel;
+            hierarchySortModeLabel.Alpha = 1f;
+        }
+
+        if (hierarchyModeHintText != null)
+        {
+            string pageInfo = hierarchyHost.HasPreviousPage || hierarchyHost.HasNextPage ? $"  |  PAGE {hierarchyHost.PageIndex + 1}" : string.Empty;
+            hierarchyModeHintText.Text = $"[2] SORT: {sortLabel}  |  [3] MODE: {modeLabel}  |  [4] SAME FOLDER  |  [F5] REFRESH  [F6] SYNC  [F7] ADD URL  [F8] FOLDER{pageInfo}";
+            hierarchyModeHintText.Alpha = 1f;
+        }
+
+        // 同步搜索框文本（仅在未聚焦时）
+        if (!searchBox.HasFocus && !string.Equals(searchBox.Text, hierarchyHost.SearchText, StringComparison.Ordinal))
+        {
+            suppressSearchCallback = true;
+            searchBox.Text = hierarchyHost.SearchText ?? string.Empty;
+            suppressSearchCallback = false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(hierarchyHost.SearchText) && !searchBarVisible)
+        {
+            searchBarVisible = true;
+            inlineSearchOverlay.Alpha = 1f;
+        }
+    }
+
+    private void refreshHierarchyVisibleRows()
+    {
+        int count = hNodes.Count;
+        Span<int> targetItemIndices = stackalloc int[visible_rows];
+        Span<bool> targetHideText = stackalloc bool[visible_rows];
+
+        for (int row = 0; row < visible_rows; row++)
+        {
+            if (count == 0)
+            {
+                targetItemIndices[row] = -1;
+                targetHideText[row] = false;
+                continue;
+            }
+
+            int offset = row - cursor_anchor_row;
+            int itemIndex;
+            if (count >= visible_rows)
+            {
+                itemIndex = ((hSelectedIndex + offset) % count + count) % count;
+            }
+            else
+            {
+                itemIndex = hSelectedIndex + offset;
+                if (itemIndex < 0 || itemIndex >= count)
+                    itemIndex = -1;
+            }
+
+            targetItemIndices[row] = itemIndex;
+            targetHideText[row] = itemIndex == hSelectedIndex && row == cursor_anchor_row;
+        }
+
+        for (int row = 0; row < visible_rows; row++)
+        {
+            var rowDrawable = listRows[row];
+            rowDrawable.Y = row * row_height;
+            rowDrawable.BoundRowIndex = row;
+
+            int targetIdx = targetItemIndices[row];
+            if (targetIdx < 0 || targetIdx >= count)
+                rowDrawable.BindEmpty();
+            else
+                rowDrawable.BindHierarchyNode(hNodes[targetIdx], targetIdx, hideTextForCursorOverlay: targetHideText[row]);
+        }
+
+        if (count > 0 && hSelectedIndex >= 0 && hSelectedIndex < count)
+        {
+            focusedRowOverlay.BindHierarchyNode(hNodes[hSelectedIndex]);
+            focusedRowOverlay.Alpha = 1f;
+            listCursorBase.Alpha = cursorSlideClipPlayer is { IsPlaying: true } ? 0f : 1f;
+            listCursorGlow.Alpha = 0.72f;
+            if (cursorArrowsClip != null)
+                cursorArrowsClip.Alpha = 1f;
+        }
+        else
+        {
+            focusedRowOverlay.Alpha = 0f;
+            listCursorBase.Alpha = 0.25f;
+            listCursorGlow.Alpha = 0f;
+            if (cursorArrowsClip != null)
+                cursorArrowsClip.Alpha = 0f;
+        }
+
+        if (count > 1 && hSelectedIndex >= 0)
+            scrollThumbLight.Y = 20f + ((float)hSelectedIndex / (count - 1)) * 628f;
+        else
+            scrollThumbLight.Y = 20f;
+    }
+
+    private void rebuildHierarchyClearVisualizationBar()
+    {
+        if (clearVizSegments[0] == null)
+        {
+            for (int i = 0; i < clearVizSegments.Length; i++)
+            {
+                clearVizSegments[i] = new Sprite
+                {
+                    FillMode = FillMode.Stretch,
+                    Alpha = 0f,
+                };
+                clearVizBarContainer.Add(clearVizSegments[i]);
+            }
+        }
+
+        if (hNodes.Count == 0)
+        {
+            for (int i = 0; i < clearVizSegments.Length; i++)
+                clearVizSegments[i].Alpha = 0f;
+            return;
+        }
+
+        Span<int> counts = stackalloc int[8];
+        int total = 0;
+
+        for (int i = 0; i < hNodes.Count; i++)
+        {
+            var n = hNodes[i];
+            if (n.Kind != EzSongSelectHierarchyNodeKind.Chart)
+                continue;
+
+            counts[(int)n.Lamp]++;
+            total++;
+        }
+
+        if (total == 0)
+        {
+            for (int i = 0; i < clearVizSegments.Length; i++)
+                clearVizSegments[i].Alpha = 0f;
+            return;
+        }
+
+        float totalH = clearVizBarContainer.Height;
+        float barW = clearVizBarContainer.Width;
+        float curY = 0f;
+
+        for (int l = 0; l < 8; l++)
+        {
+            var seg = clearVizSegments[l];
+            if (counts[l] <= 0)
+            {
+                seg.Alpha = 0f;
+                continue;
+            }
+
+            float segH = MathF.Max(2f, totalH * counts[l] / total);
+            if (curY + segH > totalH)
+                segH = totalH - curY;
+
+            if (segH > 0.5f)
+            {
+                var lampEnum = (EzIidxClearLamp)l;
+                Texture? nativeLampTex = getSelectTex($"mselect/{GetVisualLampTextureName(lampEnum)}");
+                seg.Position = new Vector2(0f, curY);
+                seg.Size = new Vector2(barW, segH);
+                seg.Texture = nativeLampTex ?? renderer?.WhitePixel;
+                seg.Colour = nativeLampTex != null ? Color4.White : GetLampColour(lampEnum);
+                seg.Alpha = seg.Texture != null ? 1f : 0f;
+                curY += segH;
+            }
+            else
+            {
+                seg.Alpha = 0f;
+            }
+        }
+    }
+
+    private void refreshHierarchyLeftPanel()
+    {
+        if (hierarchyHost == null)
+            return;
+
+        refreshModeHeader();
+
+        int songsCount = hierarchyHost.TotalChartsInCurrentView;
+        renderMusicNumberDigits(songsCount > 0 ? songsCount : (hSelectedNode?.ChildCount ?? 0));
+        renderTimerGreenDigits(songsCount);
+
+        var node = hSelectedNode;
+        var detail = hSelectedDetail;
+
+        if (node == null)
+        {
+            songBrowsingLayer.Alpha = 1f;
+            folderFocusedLayer.Alpha = 0f;
+            lowerWindowsContainer.Alpha = 1f;
+            titleText.Text = "No Items";
+            titleShadowText.Text = "No Items";
+            artistMapperText.Text = "Select a root tab or search";
+            artistShadowText.Text = "Select a root tab or search";
+            genreText.Text = "BMS";
+            genreShadowText.Text = "BMS";
+            updateHierarchyJacketPopup(null);
+            rebuildHierarchyDifficultyCups(null, null);
+            radarCard.SetNoData();
+            refreshHierarchyRivalRows(null);
+            return;
+        }
+
+        if (node.IsDirectory || node.Kind == EzSongSelectHierarchyNodeKind.SectionHeader)
+        {
+            songBrowsingLayer.Alpha = 0f;
+            folderFocusedLayer.Alpha = 1f;
+            lowerWindowsContainer.Alpha = 0f;
+            activeDiffStripText.Alpha = 0f;
+            activeDiffStripShadow.Alpha = 0f;
+            updateHierarchyJacketPopup(null);
+
+            folderTitleBannerSprite.Texture = resolveHierarchyFolderHeaderTexture(node.Kind);
+            folderLogoBannerSprite.Texture = resolveFolderBannerTexture(node.Title);
+
+            radarCard.SetMode(isPlayerMode: true);
+            radarCard.SetNoData();
+            return;
+        }
+
+        songBrowsingLayer.Alpha = 1f;
+        folderFocusedLayer.Alpha = 0f;
+        lowerWindowsContainer.Alpha = 1f;
+        radarCard.SetMode(isPlayerMode: false);
+
+        string displayTitle = string.IsNullOrWhiteSpace(node.Title) ? "Untitled" : node.Title;
+        if (node.Kind == EzSongSelectHierarchyNodeKind.MissingChart)
+            displayTitle = node.CanDownload ? $"{displayTitle}  [未导入 · 可下载]" : $"{displayTitle}  [未导入]";
+
+        string displayArtist = !string.IsNullOrWhiteSpace(node.Artist) ? node.Artist : node.Subtitle;
+        string genre = !string.IsNullOrWhiteSpace(node.Genre) ? node.Genre.ToUpperInvariant() : "BMS";
+
+        titleText.Text = displayTitle;
+        titleShadowText.Text = displayTitle;
+        artistMapperText.Text = displayArtist;
+        artistShadowText.Text = displayArtist;
+        genreText.Text = genre;
+        genreShadowText.Text = genre;
+
+        string? artPath = detail?.BannerPath ?? detail?.BackgroundPath ?? node.ArtworkPath;
+        updateHierarchyJacketPopup(artPath);
+
+        rebuildHierarchyDifficultyCups(node, detail);
+        refreshHierarchyChartMetrics(node, detail);
+        applyHierarchyRadar(detail);
+        refreshHierarchyRivalRows(detail?.Leaderboard);
+
+        if (infoOverlayOpen)
+        {
+            infoHeaderTitleText.Text = $"{node.Title}  [{node.DifficultyName}]";
+            infoHeaderSubText.Text = "Local Leaderboard Snapshot  |  [ESC] Close";
+            rebuildHierarchyInfoScoreList(detail?.Leaderboard);
+        }
+    }
+
+    private void updateHierarchyJacketPopup(string? artworkPath)
+    {
+        if (string.IsNullOrWhiteSpace(artworkPath) || !File.Exists(artworkPath))
+        {
+            lastHierarchyArtPopupPath = null;
+            focusedJacketThumb.SetArtworkPath(null);
+            jacketPopupContainer.FadeOut(80, Easing.OutQuint);
+            return;
+        }
+
+        bool changed = !string.Equals(lastHierarchyArtPopupPath, artworkPath, StringComparison.OrdinalIgnoreCase);
+        lastHierarchyArtPopupPath = artworkPath;
+        focusedJacketThumb.SetArtworkPath(artworkPath);
+
+        if (changed || jacketPopupContainer.Alpha < 0.99f)
+        {
+            jacketPopupContainer.FinishTransforms();
+            jacketPopupContainer.MoveToY(388f)
+                                .MoveToY(360f, 167, Easing.OutQuint)
+                                .FadeIn(110, Easing.OutQuint);
+        }
+    }
+
+    private void rebuildHierarchyDifficultyCups(EzSongSelectHierarchyNode? selected, EzSongSelectHierarchyChartDetail? detail)
+    {
+        Array.Clear(cupSlotSiblings, 0, cupSlotSiblings.Length);
+        selectedCupSlot = -1;
+        selectedCupColorIndex = -1;
+
+        var siblings = detail?.SiblingDifficulties;
+        if (selected == null || siblings == null || siblings.Count == 0)
+        {
+            currentSetSiblings = Array.Empty<EzSongSelectHierarchySiblingDifficulty>();
+            currentSetDiffIndex = -1;
+            isDialCupMode = false;
+            fixedCupsContainer.Alpha = 1f;
+            dialCupViewport.Alpha = 0f;
+            dialLeftHint.Alpha = 0f;
+            dialRightHint.Alpha = 0f;
+            activeDiffStripText.Alpha = 0f;
+            activeDiffStripShadow.Alpha = 0f;
+            for (int i = 0; i < 5; i++)
+                diffCups[i].BindEmpty();
+            return;
+        }
+
+        var ordered = siblings.ToArray();
+        currentSetSiblings = ordered;
+        currentSetDiffIndex = Array.FindIndex(ordered, s => s.IsCurrent || string.Equals(s.NodeId, selected.NodeId, StringComparison.Ordinal));
+        if (currentSetDiffIndex < 0)
+            currentSetDiffIndex = 0;
+
+        if (ordered.Length <= 5)
+        {
+            isDialCupMode = false;
+            fixedCupsContainer.Alpha = 1f;
+            dialCupViewport.Alpha = 0f;
+            dialLeftHint.Alpha = 0f;
+            dialRightHint.Alpha = 0f;
+
+            int[] assigned = assignHierarchySiblingCupSlots(ordered);
+            for (int i = 0; i < ordered.Length; i++)
+                cupSlotSiblings[assigned[i]] = ordered[i];
+
+            for (int slot = 0; slot < 5; slot++)
+            {
+                var sib = cupSlotSiblings[slot];
+                if (sib != null)
+                {
+                    bool isSel = sib.IsCurrent || string.Equals(sib.NodeId, selected.NodeId, StringComparison.Ordinal);
+                    if (isSel)
+                    {
+                        selectedCupSlot = slot;
+                        selectedCupColorIndex = Math.Clamp(sib.DifficultyTier, 0, diff_slot_colours.Length - 1);
+                    }
+                    diffCups[slot].BindHierarchySibling(sib, isSel, overrideCupType: Math.Clamp(sib.DifficultyTier, 0, 4));
+                }
+                else
+                {
+                    diffCups[slot].BindEmpty();
+                }
+            }
+        }
+        else
+        {
+            isDialCupMode = true;
+            fixedCupsContainer.Alpha = 0f;
+            dialCupViewport.Alpha = 1f;
+
+            while (dialCups.Count < ordered.Length)
+            {
+                int diffIdx = dialCups.Count;
+                var cup = new Iidx33DiffCupSlot(this, 1)
+                {
+                    Position = new Vector2(80f + diffIdx * 130f, 106f),
+                    OnSelected = () =>
+                    {
+                        if (isHierarchyMode && diffIdx >= 0 && diffIdx < currentSetSiblings.Length)
+                        {
+                            playSfx("diff_change");
+                            hierarchyHost?.SelectSiblingDifficulty(currentSetSiblings[diffIdx].NodeId);
+                        }
+                        else if (diffIdx >= 0 && diffIdx < currentSetDifficulties.Length)
+                        {
+                            selectDifficultyByIndex(diffIdx);
+                        }
+                    },
+                };
+                dialCups.Add(cup);
+                dialCupTrack.Add(cup);
+            }
+
+            int windowStart = Math.Clamp(currentSetDiffIndex - 2, 0, ordered.Length - 5);
+            selectedCupSlot = Math.Clamp(currentSetDiffIndex - windowStart, 0, 4);
+
+            for (int i = 0; i < dialCups.Count; i++)
+            {
+                if (i < ordered.Length)
+                {
+                    var sib = ordered[i];
+                    bool isSel = i == currentSetDiffIndex;
+                    int cupType = Math.Clamp(sib.DifficultyTier, 0, 4);
+                    if (isSel)
+                        selectedCupColorIndex = cupType;
+                    dialCups[i].BindHierarchySibling(sib, isSel, overrideCupType: cupType);
+                }
+                else
+                {
+                    dialCups[i].BindEmpty();
+                    dialCups[i].Alpha = 0f;
+                }
+            }
+
+            dialCupTrack.Width = MathF.Max(680f, ordered.Length * 130f + 160f);
+            dialCupTrack.FinishTransforms();
+            dialCupTrack.MoveToX(-windowStart * 130f, 165, Easing.OutQuint);
+            dialLeftHint.Alpha = windowStart > 0 ? 0.92f : 0f;
+            dialRightHint.Alpha = windowStart < ordered.Length - 5 ? 0.92f : 0f;
+        }
+
+        if (selectedCupSlot >= 0)
+        {
+            var cur = ordered[currentSetDiffIndex];
+            int colorIdx = Math.Clamp(selectedCupColorIndex >= 0 ? selectedCupColorIndex : cur.DifficultyTier, 0, diff_slot_colours.Length - 1);
+            string keyPrefix = cur.KeyCount > 0 ? $"{cur.KeyCount}K  ·  " : string.Empty;
+            string pageHint = ordered.Length > 5 ? $"  ({currentSetDiffIndex + 1}/{ordered.Length})" : string.Empty;
+            string lvDisplay = !string.IsNullOrWhiteSpace(cur.LevelText) ? cur.LevelText : cur.LevelValue.ToString(CultureInfo.InvariantCulture);
+            string strip = $"{keyPrefix}{cur.DifficultyName}  LV {lvDisplay}{pageHint}";
+            activeDiffStripText.Text = strip;
+            activeDiffStripShadow.Text = strip;
+            activeDiffStripText.Colour = diff_slot_colours[colorIdx];
+            activeDiffStripText.Alpha = 1f;
+            activeDiffStripShadow.Alpha = 1f;
+        }
+        else
+        {
+            activeDiffStripText.Alpha = 0f;
+            activeDiffStripShadow.Alpha = 0f;
+        }
+    }
+
+    private static int[] assignHierarchySiblingCupSlots(EzSongSelectHierarchySiblingDifficulty[] ordered)
+    {
+        int n = ordered.Length;
+        int[] slots = new int[n];
+        for (int i = 0; i < n; i++)
+            slots[i] = Math.Clamp(ordered[i].DifficultyTier, 0, 4);
+
+        for (int i = 0; i < n; i++)
+        {
+            int minSlot = i == 0 ? 0 : slots[i - 1] + 1;
+            int maxSlot = 5 - (n - i);
+            slots[i] = Math.Clamp(slots[i], minSlot, maxSlot);
+        }
+
+        for (int i = n - 2; i >= 0; i--)
+        {
+            if (slots[i] >= slots[i + 1])
+                slots[i] = slots[i + 1] - 1;
+        }
+
+        return slots;
+    }
+
+    private void stepHierarchySiblingDifficulty(int delta)
+    {
+        if (hierarchyHost == null || currentSetSiblings.Length <= 1)
+            return;
+
+        int next = (currentSetDiffIndex + delta + currentSetSiblings.Length) % currentSetSiblings.Length;
+        if (next == currentSetDiffIndex)
+            return;
+
+        playSfx("diff_change");
+        hierarchyHost.SelectSiblingDifficulty(currentSetSiblings[next].NodeId);
+    }
+
+    private void refreshHierarchyChartMetrics(EzSongSelectHierarchyNode node, EzSongSelectHierarchyChartDetail? detail)
+    {
+        renderBpmDigits((int)Math.Round(node.Bpm));
+
+        var ts = TimeSpan.FromMilliseconds(Math.Max(0, node.DurationMs));
+        string keyLabel = node.KeyCount > 0 ? $"{node.KeyCount}K  ·  " : string.Empty;
+        string lvLabel = !string.IsNullOrWhiteSpace(node.LevelText) ? node.LevelText : (node.LevelValue > 0 ? node.LevelValue.ToString(CultureInfo.InvariantCulture) : "--");
+        string bpmRange = node.MinBpm > 0 && node.MaxBpm > node.MinBpm + 0.5
+            ? $"  ·  BPM {node.MinBpm:0}-{node.MaxBpm:0}"
+            : string.Empty;
+        string stats = $"{keyLabel}NOTES {node.NoteCount}  ·  {(int)ts.TotalMinutes}:{ts.Seconds:D2}  ·  LV {lvLabel}{bpmRange}";
+        chartStatsText.Text = stats;
+        chartStatsShadowText.Text = stats;
+
+        var best = detail?.BestScore;
+        if (best.HasValue)
+        {
+            var s = best.Value;
+            string lvKey = s.BestDjLevel.ToLowerInvariant();
+            scoreDjLevelSprite.Texture = getSelectTex($"status/lv_{lvKey}s.png") ?? getSelectTex($"mselect/visual_djlevel_{lvKey}.png");
+            scoreDjLevelSprite.Alpha = 1f;
+
+            renderSpDigits(scoreExDigitsContainer, s.BestExScore.ToString(CultureInfo.InvariantCulture));
+            renderSpDigits(scoreMissDigitsContainer, s.BestMissCount.HasValue ? s.BestMissCount.Value.ToString(CultureInfo.InvariantCulture) : "--");
+
+            double exRatio = s.MaxExScore > 0 ? Math.Clamp((double)s.BestExScore / s.MaxExScore, 0.0, 1.0) : Math.Clamp(s.BestAccuracy, 0.0, 1.0);
+            scoreExtraMetaText.Text = $"{s.BestAccuracy * 100.0:0.00}%   PLAYS {s.PlayCount}";
+
+            bool isFc = s.BestLamp == EzIidxClearLamp.FullCombo;
+            string barTex = s.BestDjLevel switch
+            {
+                "AAA" => isFc ? "status/data_aaa_fc_bar.png" : "status/data_aaa_bar.png",
+                "AA" => isFc ? "status/data_aa_fc_bar.png" : "status/data_aa_bar.png",
+                "A" => isFc ? "status/data_a_fc_bar.png" : "status/data_a_bar.png",
+                _ => isFc ? "status/data_bcdef_fc_bar.png" : "status/data_bcdef_bar.png",
+            };
+            scoreGaugeFillSprite.Texture = getSelectTex(barTex) ?? getSelectTex("status/data_aaa_bar.png");
+            scoreGaugeFillClip.ResizeWidthTo((float)(442.0 * exRatio), 180, Easing.OutQuint);
+        }
+        else
+        {
+            scoreDjLevelSprite.Alpha = 0f;
+            renderSpDigits(scoreExDigitsContainer, "----");
+            renderSpDigits(scoreMissDigitsContainer, "--");
+            scoreExtraMetaText.Text = "NO PLAY  ·  0 PLAYS";
+            scoreGaugeFillClip.ResizeWidthTo(0f, 140, Easing.OutQuint);
+        }
+    }
+
+    private void applyHierarchyRadar(EzSongSelectHierarchyChartDetail? detail)
+    {
+        var ratios = detail?.NotesRadarRatios;
+        if (ratios == null || ratios.Count < 6)
+        {
+            radarCard.SetNoData();
+            return;
+        }
+
+        // ISongSelectHierarchyHost 六轴顺序对齐 NOTES RADAR: NOTES, PEAK, SCRATCH, SOF-LAN, CHARGE, CHORD
+        radarCard.SetValues(
+            notes: Math.Clamp(ratios[0], 0.08f, 1f),
+            chord: Math.Clamp(ratios[5], 0.08f, 1f),
+            peak: Math.Clamp(ratios[1], 0.08f, 1f),
+            charge: Math.Clamp(ratios[4], 0.08f, 1f),
+            scratch: Math.Clamp(ratios[2], 0.08f, 1f),
+            sofLan: Math.Clamp(ratios[3], 0.08f, 1f));
+    }
+
+    private void refreshHierarchyRivalRows(IReadOnlyList<EzSongSelectHierarchyLeaderboardEntry>? entries)
+    {
+        int count = entries?.Count ?? 0;
+        rivalEmptyHintText.Alpha = count == 0 ? 1f : 0f;
+
+        for (int i = 0; i < rivalRows.Length; i++)
+        {
+            if (entries != null && i < count)
+                rivalRows[i].BindHierarchyEntry(entries[i]);
+            else
+                rivalRows[i].BindEmpty();
+        }
+    }
+
+    private void rebuildHierarchyInfoScoreList(IReadOnlyList<EzSongSelectHierarchyLeaderboardEntry>? entries)
+    {
+        infoScoreListFlow.Clear();
+        if (entries == null || entries.Count == 0)
+        {
+            infoScoreListFlow.Add(new OsuSpriteText
+            {
+                Margin = new MarginPadding { Top = 40f, Left = 20f },
+                Text = "NO SCORES RECORDED FOR THIS CHART YET",
+                Font = OsuFont.Default.With(size: 24f, weight: FontWeight.SemiBold),
+                Colour = new Color4(175, 204, 232, 220),
+            });
+            return;
+        }
+
+        foreach (var entry in entries.Take(30))
+        {
+            string missStr = entry.MissCount.HasValue ? entry.MissCount.Value.ToString(CultureInfo.InvariantCulture) : "--";
+            infoScoreListFlow.Add(new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 46f,
+                Children = new Drawable[]
+                {
+                    new Sprite
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Texture = getSelectTex("status/rival_sco_bar.png"),
+                        Alpha = entry.RankPosition % 2 == 1 ? 0.52f : 0.34f,
+                    },
+                    new Sprite
+                    {
+                        Position = new Vector2(12f, 12f),
+                        Size = new Vector2(96f, 22f),
+                        FillMode = FillMode.Fit,
+                        Texture = getSelectTex($"status/{GetRivalLampTextureName(entry.Lamp)}"),
+                    },
+                    new OsuSpriteText
+                    {
+                        Position = new Vector2(120f, 11f),
+                        Text = $"#{entry.RankPosition}",
+                        Font = OsuFont.Default.With(size: 22f, weight: FontWeight.Bold),
+                        Colour = entry.RankPosition == 1 ? new Color4(255, 218, 96, 255) : Color4.White,
+                    },
+                    new TruncatingSpriteText
+                    {
+                        Position = new Vector2(182f, 12f),
+                        MaxWidth = 220f,
+                        Text = string.IsNullOrWhiteSpace(entry.PlayerName) ? "PLAYER" : entry.PlayerName,
+                        Font = OsuFont.Default.With(size: 20f, weight: FontWeight.SemiBold),
+                        Colour = Color4.White,
+                    },
+                    new Sprite
+                    {
+                        Position = new Vector2(416f, 12f),
+                        Size = new Vector2(68f, 22f),
+                        FillMode = FillMode.Fit,
+                        Texture = getSelectTex($"status/rival_{entry.DjLevel.ToLowerInvariant()}.png"),
+                    },
+                    new OsuSpriteText
+                    {
+                        Position = new Vector2(500f, 12f),
+                        Text = $"EX {entry.ExScore:N0}  ({entry.Accuracy * 100.0:0.00}%)",
+                        Font = OsuFont.Default.With(size: 20f, weight: FontWeight.Bold),
+                        Colour = new Color4(190, 238, 255, 255),
+                    },
+                    new OsuSpriteText
+                    {
+                        Position = new Vector2(784f, 13f),
+                        Text = $"MISS {missStr}  |  {entry.AchievedAt:yyyy-MM-dd}",
+                        Font = OsuFont.Default.With(size: 17f, weight: FontWeight.Medium),
+                        Colour = new Color4(220, 234, 248, 235),
+                    },
+                },
+            });
+        }
+    }
+
+    internal Texture? GetHierarchyFolderBarTexture(EzSongSelectHierarchyNodeKind kind)
+    {
+        string file = kind switch
+        {
+            EzSongSelectHierarchyNodeKind.Table => "mselect/so_b_version.png",
+            EzSongSelectHierarchyNodeKind.Level => "mselect/so_b_difficulty.png",
+            EzSongSelectHierarchyNodeKind.Command => "mselect/so_b_djlevel.png",
+            EzSongSelectHierarchyNodeKind.Search => "mselect/so_b_alphabet.png",
+            EzSongSelectHierarchyNodeKind.Course => "mselect/so_b_all.png",
+            EzSongSelectHierarchyNodeKind.RandomAction => "mselect/so_b_all.png",
+            _ => "mselect/so_b_version.png",
+        };
+        return getSelectTex(file) ?? getSelectTex("mselect/so_b_version.png") ?? getSelectTex("mselect/so_b_all.png");
+    }
+
+    private Texture? resolveHierarchyFolderHeaderTexture(EzSongSelectHierarchyNodeKind kind)
+    {
+        string file = kind switch
+        {
+            EzSongSelectHierarchyNodeKind.Level => "ss_difficulty.png",
+            EzSongSelectHierarchyNodeKind.Search => "ss_alphabet.png",
+            EzSongSelectHierarchyNodeKind.Command => "ss_notes_radar.png",
+            EzSongSelectHierarchyNodeKind.Course => "ss_favorite.png",
+            _ => "ss_version.png",
+        };
+        return getLocalizedSelectTex(file) ?? getLocalizedSelectTex("ss_version.png");
+    }
+
+    internal static string MapTierToDifficultyPrefix(int tier) => Math.Clamp(tier, 0, 4) switch
+    {
+        0 => "g",
+        1 => "b",
+        2 => "y",
+        3 => "a",
+        _ => "m",
+    };
+
+    private sealed class LocalFileByteStore : IResourceStore<byte[]>
+    {
+        public byte[]? Get(string name)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(name) && File.Exists(name) ? File.ReadAllBytes(name) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public Task<byte[]?> GetAsync(string name, CancellationToken cancellationToken = default) =>
+            Task.Run(() => Get(name), cancellationToken);
+
+        public Stream? GetStream(string name)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(name) && File.Exists(name) ? File.OpenRead(name) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    internal Texture? LoadLocalArtworkTexture(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || renderer == null || gameHost == null)
+            return null;
+
+        if (hierarchyArtCache.TryGetValue(filePath, out var cached))
+            return cached;
+
+        if (!File.Exists(filePath))
+        {
+            hierarchyArtCache[filePath] = null;
+            return null;
+        }
+
+        try
+        {
+            localFileTextureLoader ??= gameHost.CreateTextureLoaderStore(new LocalFileByteStore());
+            TextureUpload? upload = localFileTextureLoader?.Get(filePath);
+            if (upload == null || upload.Width <= 0 || upload.Height <= 0)
+            {
+                upload?.Dispose();
+                hierarchyArtCache[filePath] = null;
+                return null;
+            }
+
+            Texture tex = renderer.CreateTexture(upload.Width, upload.Height);
+            tex.SetData(upload);
+
+            const int max_cached_artwork = 64;
+            while (hierarchyArtOrder.Count >= max_cached_artwork)
+            {
+                string oldKey = hierarchyArtOrder.Dequeue();
+                if (hierarchyArtCache.Remove(oldKey, out var oldTex))
+                    oldTex?.Dispose();
+            }
+
+            hierarchyArtCache[filePath] = tex;
+            hierarchyArtOrder.Enqueue(filePath);
+            return tex;
+        }
+        catch
+        {
+            hierarchyArtCache[filePath] = null;
+            return null;
+        }
+    }
+
+    #endregion
 
     private void loadPreviewManifest(string? previewsDir)
     {
@@ -2551,6 +4106,46 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     {
         previewDebounce?.Cancel();
         previewDebounce = null;
+    }
+
+    private static string getHierarchyPreviewKey(EzSongSelectHierarchyNode node)
+        => !string.IsNullOrEmpty(node.ContentHash) ? node.ContentHash : node.NodeId;
+
+    private void scheduleHierarchySongPreview(EzSongSelectHierarchyNode? node)
+    {
+        cancelPendingPreviewDebounce();
+
+        if (!isThemeActive || !(hierarchyHost?.IsScreenActive ?? false))
+            return;
+
+        if (node == null || node.Kind != EzSongSelectHierarchyNodeKind.Chart || infoOverlayOpen || sortMenuOpen || searchBarVisible)
+        {
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+            return;
+        }
+
+        string songKey = getHierarchyPreviewKey(node);
+        string nodeId = node.NodeId;
+
+        // 严格遵循拍板规则：光标停止移动 250ms 后触发当前曲目试听
+        previewDebounce = Scheduler.AddDelayed(() =>
+        {
+            previewDebounce = null;
+            if (IsDisposed || !isThemeActive || !(hierarchyHost?.IsScreenActive ?? false))
+                return;
+
+            if (infoOverlayOpen || sortMenuOpen || searchBarVisible)
+                return;
+
+            var current = hierarchyHost?.SelectedNode;
+            if (current == null || current.Kind != EzSongSelectHierarchyNodeKind.Chart)
+                return;
+
+            if (!string.Equals(current.NodeId, nodeId, StringComparison.Ordinal))
+                return;
+
+            hierarchyHost?.RequestThemeSongPreview(songKey, externalPreviewPath: null, fallbackDurationSec: 10.0);
+        }, 250);
     }
 
     private void scheduleSongPreviewForCurrentFocus(BeatmapInfo? target)
@@ -2740,7 +4335,18 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         focusedModel = focusedIndex >= 0 && focusedIndex < items.Count ? items[focusedIndex].Model : null;
 
+        bool wasFolder = isFolderFocused;
         updateFocusDerivedState(triggerHostSelect: false);
+        if ((wasFolder || pendingFolderExpandPreview) && !isFolderFocused && currentDisplayBeatmap != null)
+        {
+            pendingFolderExpandPreview = false;
+            hasUserMovedCursor = true;
+            scheduleSongPreviewForCurrentFocus(currentDisplayBeatmap);
+        }
+        else if (isFolderFocused)
+        {
+            pendingFolderExpandPreview = false;
+        }
         refreshVisibleRows();
         refreshLeftPanel();
         rebuildClearVisualizationBar();
@@ -2894,6 +4500,18 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void moveFocus(int delta)
     {
+        if (isHierarchyMode)
+        {
+            if (hierarchyHost != null && hNodes.Count > 0)
+            {
+                playSfx("turn");
+                cancelPendingPreviewDebounce();
+                hierarchyHost.CancelThemeSongPreview(clearCompletedState: false);
+                hierarchyHost.MoveSelection(delta);
+            }
+            return;
+        }
+
         if (items.Count == 0)
             return;
 
@@ -3062,9 +4680,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             }
 
             var rowDrawable = listRows[slot];
-            int capturedRow = row;
             rowDrawable.Y = row * row_height;
-            rowDrawable.OnRowClicked = () => onRowClicked(capturedRow);
+            rowDrawable.BoundRowIndex = row;
 
             int targetIdx = targetItemIndices[row];
             if (targetIdx < 0)
@@ -3520,6 +5137,21 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void selectDifficultyCup(int slotIndex)
     {
+        if (isHierarchyMode)
+        {
+            if (slotIndex < 0 || slotIndex >= cupSlotSiblings.Length)
+                return;
+
+            var sib = cupSlotSiblings[slotIndex];
+            if (sib == null)
+                return;
+
+            playSfx("diff_change");
+            hierarchyHost?.SelectSiblingDifficulty(sib.NodeId);
+            triggerDifficultyBurst(slotIndex, Math.Clamp(sib.DifficultyTier, 0, 4));
+            return;
+        }
+
         if (slotIndex < 0 || slotIndex >= cupSlotBeatmaps.Length)
             return;
 
@@ -3536,6 +5168,12 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void stepDifficulty(int delta)
     {
+        if (isHierarchyMode)
+        {
+            stepHierarchySiblingDifficulty(delta);
+            return;
+        }
+
         if (isFolderFocused || currentSetDifficulties.Length <= 1)
             return;
 
@@ -3820,54 +5458,157 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         }
     }
 
-    private void refreshModeHeader(bool forceSplash = false)
+    private int resolveCurrentPlayStyleKeyCount()
     {
-        var keyFilter = themeHost?.KeyModeFilter;
-        bool isDp;
-
-        if (ruleset.Value.OnlineID == 3 && keyFilter != null && keyFilter.Count > 0)
+        if (isHierarchyMode)
         {
-            bool has16 = keyFilter.Contains(16);
-            bool has8 = keyFilter.Contains(8);
-            isDp = has16 && !has8;
-        }
-        else
-        {
-            isDp = ruleset.Value.OnlineID == 3
-                   && currentDisplayBeatmap != null
-                   && (int)Math.Round(currentDisplayBeatmap.Difficulty.CircleSize) >= 10;
-        }
-
-        playstyleSprite.Texture = getSelectTex(isDp ? "frame/txt_playstyle_dp.png" : "frame/txt_playstyle_sp.png");
-        if (topPlayerIdleClip != null)
-        {
-            // 徽标常驻由原生 clip 定格持有：SP 态 idle 定格、DP 态 change 定格；自绘贴图仅作 clip 缺失回退
-            topPlayerIdleClip.Alpha = isDp ? 0f : 1f;
-        }
-
-        if (isThemeActive && (forceSplash || isDp != lastIsDpMode))
-        {
-            lastIsDpMode = isDp;
-            if (topPlayerChangeClip != null)
+            var siblings = hSelectedDetail?.SiblingDifficulties;
+            if (siblings != null)
             {
-                topPlayerChangeClip.FinishTransforms();
-                if (isDp)
+                for (int i = 0; i < siblings.Count; i++)
                 {
-                    // 原生 style_change 仅编码 SP→DP：播完定格 DP 徽标
-                    topPlayerChangeClip.Alpha = 1f;
-                    topPlayerChangeClip.Restart(0.0);
-                }
-                else
-                {
-                    // 原生无 DP→SP 段：淡出 change 定格，露出 idle 的 SP 徽标
-                    topPlayerChangeClip.FadeOut(240, Easing.OutQuint);
+                    if (siblings[i].IsCurrent && siblings[i].KeyCount > 0)
+                        return siblings[i].KeyCount;
                 }
             }
+
+            if (hSelectedNode != null && hSelectedNode.KeyCount > 0)
+                return hSelectedNode.KeyCount;
+
+            string modeLabel = hierarchyHost?.CurrentModeFilterLabel?.ToUpperInvariant() ?? string.Empty;
+            if (modeLabel.Contains("14K")) return 14;
+            if (modeLabel.Contains("10K")) return 10;
+            if (modeLabel.Contains("5K")) return 5;
+            if (modeLabel.Contains("7K")) return 7;
+            if (modeLabel.Contains("DP")) return 14;
+            if (modeLabel.Contains("SP")) return 7;
+            return 7;
+        }
+
+        var keyFilter = themeHost?.KeyModeFilter;
+
+        if (ruleset.Value.OnlineID == 3 && keyFilter != null && keyFilter.Count == 1)
+            return keyFilter[0];
+        if (ruleset.Value.OnlineID == 3 && currentDisplayBeatmap != null)
+            return (int)Math.Round(currentDisplayBeatmap.Difficulty.CircleSize);
+        return 8;
+    }
+
+    private static string resolvePlayStyleBaseKey(int kc) => kc >= 10 ? "dp" : "sp";
+
+    private string resolvePlayStyleTextKey(int kc) => kc switch
+    {
+        4 => "4k",
+        5 or 6 => "5k",
+        7 or 8 => "sp",
+        10 or 12 => "10k",
+        14 or 16 => "dp",
+        _ => getSelectTex($"frame/playstyle_txt_{kc}k.png") != null ? $"{kc}k" : (kc >= 10 ? "dp" : "sp"),
+    };
+
+    private void resolvePlayStyleLayerTextures(out string baseKey, out string textKey, out Texture? baseTex, out Texture? overlayTex)
+    {
+        int kc = resolveCurrentPlayStyleKeyCount();
+        baseKey = resolvePlayStyleBaseKey(kc);
+        textKey = resolvePlayStyleTextKey(kc);
+
+        Texture? candidateBase = getSelectTex($"frame/playstyle_base_{baseKey}.png");
+        Texture? candidateOverlay = getSelectTex($"frame/playstyle_txt_{textKey}.png");
+
+        if (candidateBase != null && candidateOverlay != null)
+        {
+            baseTex = candidateBase;
+            overlayTex = candidateOverlay;
+            return;
+        }
+
+        baseTex = getSelectTex($"frame/txt_playstyle_{textKey}.png")
+                  ?? getSelectTex(baseKey == "dp" ? "frame/txt_playstyle_dp.png" : "frame/txt_playstyle_sp.png");
+        overlayTex = null;
+    }
+
+    private void applyPlayStyleFallbackSprites(Texture? baseTex, Texture? overlayTex)
+    {
+        bool hasAnyPlayStyleClip = topPlayerIdleClip != null || topPlayerChangeClip != null;
+        playstyleSprite.Texture = baseTex;
+        playstyleSprite.Alpha = hasAnyPlayStyleClip ? 0f : (baseTex != null ? 1f : 0f);
+        if (playstyleOverlaySprite != null)
+        {
+            playstyleOverlaySprite.Texture = overlayTex;
+            playstyleOverlaySprite.Alpha = (!hasAnyPlayStyleClip && overlayTex != null) ? 1f : 0f;
+        }
+    }
+
+    private void hideAllPlayStyleClips()
+    {
+        if (topPlayerIdleClip != null)
+        {
+            topPlayerIdleClip.FinishTransforms();
+            topPlayerIdleClip.Stop();
+        }
+
+        if (topPlayerChangeClip != null)
+        {
+            topPlayerChangeClip.FinishTransforms();
+            topPlayerChangeClip.Stop();
+        }
+    }
+
+    private void activatePlayStyleClip(IidxSelectClipPlayer? target, double startDelayMs = 0.0, double initialElapsedMs = 0.0)
+    {
+        hideAllPlayStyleClips();
+        if (target != null)
+        {
+            target.ResumeFromPause();
+            target.Restart(startDelayMs, initialElapsedMs);
+        }
+    }
+
+    private void refreshModeHeader(bool forceSplash = false)
+    {
+        resolvePlayStyleLayerTextures(out string baseKey, out string textKey, out Texture? baseTex, out Texture? overlayTex);
+        string signature = $"{baseKey}:{textKey}";
+
+        applyPlayStyleFallbackSprites(baseTex, overlayTex);
+
+        if (!isThemeActive || !playStyleInitialized)
+        {
+            lastPlayStyleSignature = signature;
+            if (!awaitingGlobalCurtainReveal && dlbgTransition?.IsRunning != true)
+            {
+                bool anyVisible = (topPlayerIdleClip?.Alpha ?? 0f) > 0f
+                                  || (topPlayerChangeClip?.Alpha ?? 0f) > 0f;
+                if (!anyVisible)
+                {
+                    topPlayerIdleClip?.SetTrackLayerTextures("txt_playstyle_sp", baseTex, overlayTex);
+                    topPlayerChangeClip?.SetTrackLayerTextures("txt_playstyle_dp", baseTex, overlayTex);
+                    activatePlayStyleClip(topPlayerIdleClip, startDelayMs: 0.0, initialElapsedMs: 1000.0);
+                }
+            }
+
+            return;
+        }
+
+        if (forceSplash || !string.Equals(signature, lastPlayStyleSignature, StringComparison.OrdinalIgnoreCase))
+        {
+            lastPlayStyleSignature = signature;
+            topPlayerIdleClip?.SetTrackLayerTextures("txt_playstyle_sp", baseTex, overlayTex);
+            topPlayerChangeClip?.SetTrackLayerTextures("txt_playstyle_dp", baseTex, overlayTex);
+            activatePlayStyleClip(topPlayerChangeClip, startDelayMs: 0.0);
         }
     }
 
     private void toggleSpDpKeyMode()
     {
+        if (isHierarchyMode)
+        {
+            playSfx("spdp_change");
+            hierarchyHost?.CycleModeFilter();
+            refreshModeHeader(forceSplash: true);
+            syncHierarchyHeaderAndIndicators();
+            return;
+        }
+
         if (themeHost == null || ruleset.Value.OnlineID != 3)
             return;
 
@@ -3950,7 +5691,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             sofLan: (clearRate + aaaRate) * 0.5f);
     }
 
-    private void requestChartRadarAnalysis(BeatmapInfo beatmap)
+    private void requestChartRadarAnalysis(BeatmapInfo beatmap, bool immediate = false)
     {
         analysisBound?.UnbindAll();
         analysisBound = null;
@@ -3961,7 +5702,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         try
         {
-            analysisBound = ezAnalysisCache.GetBindableAnalysis(beatmap, analysisCts.Token, computationDelay: 80);
+            analysisBound = ezAnalysisCache.GetBindableAnalysis(beatmap, analysisCts.Token, computationDelay: immediate ? 0 : 80);
             analysisBound.BindValueChanged(e => Schedule(() => applyChartRadar(beatmap, e.NewValue)), true);
         }
         catch
@@ -3974,6 +5715,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     {
         if (currentDisplayBeatmap == null || !currentDisplayBeatmap.Equals(beatmap) || isFolderFocused)
             return;
+
+        initialChartRadarReady = true;
 
         if (result.AverageKps <= 0 && result.MaxKps <= 0 && result.Axes.Count == 0)
         {
@@ -4027,6 +5770,9 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void applyFallbackRadarFromMetadata(BeatmapInfo beatmap)
     {
+        if (currentDisplayBeatmap != null && currentDisplayBeatmap.Equals(beatmap))
+            initialChartRadarReady = true;
+
         float sr = (float)Math.Clamp(beatmap.StarRating / 10.0, 0.16, 1.0);
         double secs = Math.Max(1.0, beatmap.Length / 1000.0);
         float density = (float)Math.Clamp((beatmap.TotalObjectCount / secs) / 22.0, 0.14, 1.0);
@@ -4052,7 +5798,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         listCursorGlow.FinishTransforms();
         listCursorGlow.FadeTo(1f, 35, Easing.OutQuint).Then().FadeTo(0.72f, 260, Easing.OutQuint);
 
-        if (cursorSlideClipPlayer != null && items.Count > 0)
+        int count = isHierarchyMode ? hNodes.Count : items.Count;
+        if (cursorSlideClipPlayer != null && count > 0)
         {
             // 使用透明原生 AFP x_music_sel 驱动 listr.png 从右平滑滑入，绝无不透明黑底
             listCursorBase.Alpha = 0f;
@@ -4061,13 +5808,32 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         }
         else
         {
-            listCursorBase.Alpha = items.Count > 0 ? 1f : 0.25f;
+            listCursorBase.Alpha = count > 0 ? 1f : 0.25f;
         }
     }
 
     private void onRowClicked(int rowIdx)
     {
         int itemIndex = listRows[rowIdx].BoundItemIndex;
+        if (isHierarchyMode)
+        {
+            if (itemIndex < 0 || itemIndex >= hNodes.Count)
+                return;
+
+            var clicked = hNodes[itemIndex];
+            if (!clicked.IsSelectable || clicked.Kind == EzSongSelectHierarchyNodeKind.SectionHeader)
+                return;
+
+            if (itemIndex == hSelectedIndex)
+                hierarchyHost?.OpenSelected();
+            else
+            {
+                playSfx("turn");
+                hierarchyHost?.SelectIndex(itemIndex);
+            }
+            return;
+        }
+
         if (itemIndex < 0 || itemIndex >= items.Count)
             return;
 
@@ -4082,6 +5848,20 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void activateFocusedItem()
     {
+        if (isHierarchyMode)
+        {
+            if (hierarchyHost == null || hSelectedNode == null)
+                return;
+
+            cancelPendingPreviewDebounce();
+            hierarchyHost.CancelThemeSongPreview(clearCompletedState: true);
+
+            if (hSelectedNode.IsDirectory)
+                playSfx("folder_open");
+            hierarchyHost.OpenSelected();
+            return;
+        }
+
         if (themeHost == null || focusedIndex < 0 || focusedIndex >= items.Count)
             return;
 
@@ -4090,6 +5870,9 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         if (item.Model is GroupDefinition)
         {
             playSfx("folder_open");
+            cancelPendingPreviewDebounce();
+            themeHost.CancelThemeSongPreview(clearCompletedState: true);
+            pendingFolderExpandPreview = true;
             themeHost.ActivateItem(item);
             return;
         }
@@ -4109,6 +5892,12 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void startCurrentSelection()
     {
+        if (isHierarchyMode)
+        {
+            activateFocusedItem();
+            return;
+        }
+
         if (themeHost == null)
             return;
 
@@ -4151,6 +5940,31 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void selectCategory(int idx)
     {
+        if (isHierarchyMode)
+        {
+            if (hierarchyHost == null || idx < 0 || idx >= hierarchy_root_tab_keys.Length)
+                return;
+
+            playSfx("folder_open");
+            cancelPendingPreviewDebounce();
+            hierarchyHost.CancelThemeSongPreview(clearCompletedState: true);
+            categoryButtons[idx].PlayDecideFlash();
+            triggerMusicChangeBurst(alpha: 0.85f);
+            string tabKey = hierarchy_root_tab_keys[idx];
+            if (string.Equals(tabKey, "search", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(searchBox.Text))
+                    hierarchyHost.JumpToRootTab("search");
+                openInlineSearch();
+            }
+            else
+            {
+                hierarchyHost.JumpToRootTab(tabKey);
+            }
+            syncHierarchyHeaderAndIndicators();
+            return;
+        }
+
         if (themeHost == null || idx < 0 || idx >= category_specs.Length)
             return;
 
@@ -4184,6 +5998,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         searchBarVisible = true;
         cancelPendingPreviewDebounce();
         themeHost?.CancelThemeSongPreview(clearCompletedState: false);
+        hierarchyHost?.CancelThemeSongPreview(clearCompletedState: false);
         inlineSearchOverlay.FadeIn(110, Easing.OutQuint);
         GetContainingFocusManager()?.ChangeFocus(searchBox);
     }
@@ -4199,12 +6014,21 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private void toggleSortMenu()
     {
+        if (isHierarchyMode)
+        {
+            playSfx("opt_on");
+            hierarchyHost?.CycleSort();
+            syncHierarchyHeaderAndIndicators();
+            return;
+        }
+
         sortMenuOpen = !sortMenuOpen;
         if (sortMenuOpen)
         {
             playSfx("opt_on");
             cancelPendingPreviewDebounce();
             themeHost?.CancelThemeSongPreview(clearCompletedState: false);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: false);
 
             if (sortCloseClipPlayer != null)
                 sortCloseClipPlayer.Alpha = 0f;
@@ -4312,6 +6136,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             playSfx("opt_on");
             cancelPendingPreviewDebounce();
             themeHost?.CancelThemeSongPreview(clearCompletedState: false);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: false);
             sortMenuOpen = false;
             sortMenuContainer.FadeOut(80);
             if (subMusicInfoClipPlayer == null)
@@ -4329,7 +6154,19 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
             subMusicInfoClipPlayer?.Restart(0.0);
             infoOverlayContainer.FadeIn(160, Easing.OutQuint);
-            requestLeaderboardForCurrent(force: true);
+            if (isHierarchyMode)
+            {
+                if (hSelectedNode != null)
+                {
+                    infoHeaderTitleText.Text = $"{hSelectedNode.Title}  [{hSelectedNode.DifficultyName}]";
+                    infoHeaderSubText.Text = "Local Leaderboard Snapshot  |  [ESC] Close";
+                }
+                rebuildHierarchyInfoScoreList(hSelectedDetail?.Leaderboard);
+            }
+            else
+            {
+                requestLeaderboardForCurrent(force: true);
+            }
         }
         else
         {
@@ -4521,13 +6358,138 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             return;
         }
 
+        if (isHierarchyMode)
+        {
+            if (hierarchyHost != null && hierarchyHost.GoBack())
+            {
+                cancelPendingPreviewDebounce();
+                hierarchyHost.CancelThemeSongPreview(clearCompletedState: true);
+                playSfx("opt_off");
+                return;
+            }
+        }
+
+        if (isClosingToMainMenu)
+            return;
+
+        if (transitionOverlayHost != null && dlbgTransition?.IsAvailable == true)
+        {
+            isClosingToMainMenu = true;
+            exitScreenRequestedDuringClose = false;
+            cancelPendingPreviewDebounce();
+            themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+            canvas.Alpha = 1f;
+            var curtain = new IidxGlobalDlbgCurtain(skin, transitionOverlayHost);
+            activeExitCurtain = curtain;
+            curtain.StartClosing();
+            transitionOverlayHost.ShowOverlay(global_dlbg_overlay_tag, curtain, () => curtain.HasReachedCloseLoop, () => curtain.RequestOpen());
+            playSfx("shutter");
+            return;
+        }
+
+        if (dlbgTransition?.IsAvailable == true)
+        {
+            isClosingToMainMenu = true;
+            exitScreenRequestedDuringClose = false;
+            cancelPendingPreviewDebounce();
+            themeHost?.CancelThemeSongPreview(clearCompletedState: true);
+            hierarchyHost?.CancelThemeSongPreview(clearCompletedState: true);
+            canvas.Alpha = 1f;
+            playSfx("shutter");
+            dlbgTransition.Restart();
+            return;
+        }
+
         themeHost?.ExitScreen();
+    }
+
+    private void clearAllSelectedMods()
+    {
+        if (isHierarchyMode || selectedMods == null || selectedMods.Disabled || selectedMods.Value.Count == 0)
+            return;
+
+        selectedMods.Value = Array.Empty<Mod>();
+        playSfx("opt_on");
+    }
+
+    private void jumpToAdjacentGroup(int direction)
+    {
+        if (isHierarchyMode || items.Count == 0 || direction == 0)
+            return;
+
+        int start = focusedIndex < 0 ? 0 : focusedIndex;
+        for (int step = 1; step < items.Count; step++)
+        {
+            int idx = (((start + direction * step) % items.Count) + items.Count) % items.Count;
+            if (items[idx].Model is GroupDefinition)
+            {
+                setFocusedIndex(idx, triggerHostSelect: true);
+                return;
+            }
+        }
+    }
+
+    private void toggleCurrentGroupItem()
+    {
+        if (isHierarchyMode || themeHost == null || items.Count == 0 || focusedIndex < 0 || focusedIndex >= items.Count)
+            return;
+
+        if (items[focusedIndex].Model is GroupDefinition)
+        {
+            themeHost.ActivateItem(items[focusedIndex]);
+            return;
+        }
+
+        for (int i = focusedIndex; i >= 0; i--)
+        {
+            if (items[i].Model is GroupDefinition)
+            {
+                themeHost.ActivateItem(items[i]);
+                setFocusedIndex(i, triggerHostSelect: false);
+                return;
+            }
+        }
+    }
+
+    private void jumpToEdgeItem(bool toEnd)
+    {
+        if (isHierarchyMode)
+        {
+            if (hierarchyHost != null && hNodes.Count > 0)
+            {
+                playSfx("turn");
+                cancelPendingPreviewDebounce();
+                hierarchyHost.CancelThemeSongPreview(clearCompletedState: false);
+                hierarchyHost.SelectIndex(toEnd ? hNodes.Count - 1 : 0);
+            }
+            return;
+        }
+
+        if (items.Count == 0)
+            return;
+
+        setFocusedIndex(toEnd ? items.Count - 1 : 0, triggerHostSelect: true);
+    }
+
+    private static char? tryConvertDirectSearchKey(Key key, bool shiftPressed)
+    {
+        if (key >= Key.A && key <= Key.Z)
+        {
+            char baseChar = shiftPressed ? 'A' : 'a';
+            return (char)(baseChar + (key - Key.A));
+        }
+
+        return null;
     }
 
     public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
     {
         if (!isThemeActive || searchBox.HasFocus)
             return false;
+
+        if (isClosingToMainMenu)
+            return true;
 
         switch (e.Action)
         {
@@ -4541,6 +6503,71 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                     moveFocus(-1);
                 return true;
 
+            case GlobalAction.ActivatePreviousSet:
+                if (!infoOverlayOpen)
+                {
+                    if (isHierarchyMode)
+                    {
+                        if (!e.Repeat)
+                            handleBackAction();
+                    }
+                    else
+                    {
+                        stepDifficulty(-1);
+                    }
+                }
+                return true;
+
+            case GlobalAction.ActivateNextSet:
+                if (!infoOverlayOpen)
+                {
+                    if (isHierarchyMode)
+                    {
+                        if (!e.Repeat)
+                            hierarchyHost?.OpenSelected();
+                    }
+                    else
+                    {
+                        stepDifficulty(1);
+                    }
+                }
+                return true;
+
+            case GlobalAction.SelectNextRandom:
+                if (!isHierarchyMode && !infoOverlayOpen && !e.Repeat)
+                    triggerNextRandom();
+                return true;
+
+            case GlobalAction.SelectPreviousRandom:
+                if (!isHierarchyMode && !infoOverlayOpen && !e.Repeat)
+                    triggerPreviousRandom();
+                return true;
+
+            case GlobalAction.ToggleBeatmapOptions:
+                if (!e.Repeat)
+                    toggleInfoOverlay();
+                return true;
+
+            case GlobalAction.DeselectAllMods:
+                if (!isHierarchyMode && !e.Repeat)
+                    clearAllSelectedMods();
+                return true;
+
+            case GlobalAction.ExpandPreviousGroup:
+                if (!isHierarchyMode && !infoOverlayOpen)
+                    jumpToAdjacentGroup(-1);
+                return true;
+
+            case GlobalAction.ExpandNextGroup:
+                if (!isHierarchyMode && !infoOverlayOpen)
+                    jumpToAdjacentGroup(1);
+                return true;
+
+            case GlobalAction.ToggleCurrentGroup:
+                if (!isHierarchyMode && !infoOverlayOpen && !e.Repeat)
+                    toggleCurrentGroupItem();
+                return true;
+
             case GlobalAction.Select:
                 if (infoOverlayOpen)
                     return true;
@@ -4548,7 +6575,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 return true;
 
             case GlobalAction.ToggleModSelection:
-                themeHost?.OpenModSelect();
+                if (!isHierarchyMode)
+                    themeHost?.OpenModSelect();
                 return true;
 
             case GlobalAction.Back:
@@ -4563,10 +6591,27 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     {
     }
 
+    protected override bool OnMouseDown(MouseDownEvent e)
+    {
+        if (isClosingToMainMenu)
+            return true;
+
+        if (isHierarchyMode && e.Button == MouseButton.Right && !searchBox.HasFocus)
+        {
+            handleBackAction();
+            return true;
+        }
+
+        return base.OnMouseDown(e);
+    }
+
     protected override bool OnKeyDown(KeyDownEvent e)
     {
         if (!isThemeActive)
             return false;
+
+        if (isClosingToMainMenu)
+            return true;
 
         if (searchBox.HasFocus)
         {
@@ -4580,12 +6625,127 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
             if (e.Key == Key.Enter || e.Key == Key.KeypadEnter)
             {
+                if (isHierarchyMode)
+                    hierarchyHost?.Search(searchBox.Text ?? string.Empty);
+
                 GetContainingFocusManager()?.ChangeFocus(null);
                 closeInlineSearchIfEmpty();
                 return true;
             }
 
             return false;
+        }
+
+        if (isHierarchyMode && hierarchyHost != null)
+        {
+            if (e.ControlPressed && e.Key == Key.F && !e.Repeat)
+            {
+                openInlineSearch();
+                return true;
+            }
+
+            switch (e.Key)
+            {
+                case Key.BackSpace:
+                    if (!e.Repeat)
+                        handleBackAction();
+                    return true;
+
+                case Key.PageUp:
+                    if (!infoOverlayOpen)
+                        hierarchyHost.PreviousPage();
+                    return true;
+
+                case Key.PageDown:
+                    if (!infoOverlayOpen)
+                        hierarchyHost.NextPage();
+                    return true;
+
+                case Key.Home:
+                    if (!infoOverlayOpen)
+                        jumpToEdgeItem(toEnd: false);
+                    return true;
+
+                case Key.End:
+                    if (!infoOverlayOpen)
+                        jumpToEdgeItem(toEnd: true);
+                    return true;
+
+                case Key.Tab:
+                    if (!e.Repeat)
+                        toggleInfoOverlay();
+                    return true;
+
+                case Key.Number1:
+                case Key.Keypad1:
+                    if (!e.Repeat && !infoOverlayOpen)
+                    {
+                        stepHierarchySiblingDifficulty(1);
+                        return true;
+                    }
+                    break;
+
+                case Key.Number2:
+                case Key.Keypad2:
+                    if (!e.Repeat && !infoOverlayOpen)
+                    {
+                        playSfx("opt_on");
+                        hierarchyHost.CycleSort();
+                        syncHierarchyHeaderAndIndicators();
+                        return true;
+                    }
+                    break;
+
+                case Key.Number3:
+                case Key.Keypad3:
+                    if (!e.Repeat && !infoOverlayOpen)
+                    {
+                        toggleSpDpKeyMode();
+                        return true;
+                    }
+                    break;
+
+                case Key.Number4:
+                case Key.Keypad4:
+                    if (!e.Repeat && !infoOverlayOpen)
+                    {
+                        playSfx("folder_open");
+                        hierarchyHost.ShowSameFolder();
+                        return true;
+                    }
+                    break;
+
+                case Key.F5:
+                    if (!e.Repeat)
+                        hierarchyHost.RefreshLibrary();
+                    return true;
+
+                case Key.F6:
+                    if (!e.Repeat)
+                        hierarchyHost.SyncBuiltinTables();
+                    return true;
+
+                case Key.F7:
+                    if (!e.Repeat)
+                        hierarchyHost.PromptAddTableUrl();
+                    return true;
+
+                case Key.F8:
+                    if (!e.Repeat)
+                        hierarchyHost.OpenTablesFolder();
+                    return true;
+
+                case Key.Slash:
+                    if (!e.Repeat)
+                        openInlineSearch();
+                    return true;
+            }
+        }
+
+        if (!isHierarchyMode && e.ControlPressed && e.Key == Key.E && !e.Repeat && currentDisplayBeatmap != null)
+        {
+            themeHost?.EditBeatmap(currentDisplayBeatmap);
+            return true;
         }
 
         switch (e.Key)
@@ -4600,33 +6760,21 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                     moveFocus(visible_rows / 2);
                 return true;
 
-            case Key.Left:
+            case Key.Home:
                 if (!infoOverlayOpen)
-                    stepDifficulty(-1);
+                    jumpToEdgeItem(toEnd: false);
                 return true;
 
-            case Key.Right:
+            case Key.End:
                 if (!infoOverlayOpen)
-                    stepDifficulty(1);
+                    jumpToEdgeItem(toEnd: true);
                 return true;
 
             case Key.Tab:
-            case Key.F3:
             case Key.Number4:
             case Key.Keypad4:
                 if (!e.Repeat)
                     toggleInfoOverlay();
-                return true;
-
-            case Key.F2:
-                if (!e.Repeat)
-                {
-                    if (e.ShiftPressed)
-                        triggerPreviousRandom();
-                    else
-                        triggerNextRandom();
-                }
-
                 return true;
 
             case Key.Number1:
@@ -4660,7 +6808,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 break;
 
             case Key.P:
-                if (!e.Repeat && !infoOverlayOpen)
+                if (!isHierarchyMode && !e.Repeat && !infoOverlayOpen)
                 {
                     themeHost?.ToggleBeatmapPreview();
                     return true;
@@ -4674,13 +6822,30 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 return true;
 
             case Key.Delete:
-                if (!e.Repeat && e.ShiftPressed && currentDisplayBeatmap?.BeatmapSet != null)
+                if (!isHierarchyMode && !e.Repeat && e.ShiftPressed && currentDisplayBeatmap?.BeatmapSet != null)
                 {
                     themeHost?.DeleteBeatmapSet(currentDisplayBeatmap.BeatmapSet);
                     return true;
                 }
 
                 break;
+        }
+
+        if (!searchBox.HasFocus
+            && !infoOverlayOpen
+            && !sortMenuOpen
+            && !e.ControlPressed
+            && !e.AltPressed
+            && !e.SuperPressed
+            && !e.Repeat)
+        {
+            char? typedChar = tryConvertDirectSearchKey(e.Key, e.ShiftPressed);
+            if (typedChar.HasValue)
+            {
+                openInlineSearch();
+                searchBox.Text = typedChar.Value.ToString();
+                return true;
+            }
         }
 
         return base.OnKeyDown(e);
@@ -4751,7 +6916,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             selectAnimData = null;
         }
 
-        string[] sfxKeys = { "turn", "diff_change", "folder_open", "opt_on", "opt_off", "spdp_change", "music_decide", "shutter" };
+        string[] sfxKeys = { "turn", "diff_change", "folder_open", "opt_on", "opt_off", "spdp_change", "music_decide", "shutter", "mresult_efx" };
         for (int i = 0; i < sfxKeys.Length; i++)
         {
             string k = sfxKeys[i];
@@ -4766,13 +6931,25 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         }
     }
 
+    private static readonly BindableDouble sfx_vol_turn = new BindableDouble(0.35);
+    private static readonly BindableDouble sfx_vol_ui = new BindableDouble(0.55);
+    private static readonly BindableDouble sfx_vol_decide = new BindableDouble(0.75);
+
+    private static BindableDouble getSfxVolumeBindable(string key) => key switch
+    {
+        "turn" => sfx_vol_turn,
+        "diff_change" or "folder_open" or "opt_on" or "opt_off" or "spdp_change" => sfx_vol_ui,
+        "music_decide" or "shutter" or "mresult_efx" => sfx_vol_decide,
+        _ => sfx_vol_decide,
+    };
+
     internal ISampleChannel? playSfx(string key)
     {
         if (sfxCache.TryGetValue(key, out ISample? sample) && sample != null)
         {
             try
             {
-                return sample.GetChannel() is { } ch ? playChannel(ch) : null;
+                return sample.GetChannel() is { } ch ? playChannel(ch, getSfxVolumeBindable(key)) : null;
             }
             catch
             {
@@ -4783,8 +6960,10 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         return null;
     }
 
-    private static ISampleChannel playChannel(ISampleChannel channel)
+    private static ISampleChannel playChannel(ISampleChannel channel, BindableDouble volume)
     {
+        if (channel is IAdjustableAudioComponent adjustable)
+            adjustable.AddAdjustment(AdjustableProperty.Volume, volume);
         channel.Play();
         return channel;
     }
@@ -4797,12 +6976,13 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         HashSet<string>? hiddenTextures = null,
         string? onlyTexture = null,
         bool cacheStaticInLoop = false,
-        HashSet<string>? frontTextures = null)
+        HashSet<string>? frontTextures = null,
+        string? overlayTrackTexName = null)
     {
         if (selectAnimData == null || !selectAnimData.TryGetClip(clipName, out var clip))
             return null;
 
-        return new IidxSelectClipPlayer(this, selectAnimData, clip, offsetX, offsetY, textureOverrides, hiddenTextures, onlyTexture, cacheStaticInLoop, frontTextures);
+        return new IidxSelectClipPlayer(this, selectAnimData, clip, offsetX, offsetY, textureOverrides, hiddenTextures, onlyTexture, cacheStaticInLoop, frontTextures, overlayTrackTexName);
     }
 
     internal Texture? resolveAnimTex(string name)
@@ -4817,7 +6997,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             return cached;
 
         bool isNativeDecideCharacter = name == "chara_01" || name == "chara_02" || name == "chara_03";
-        Texture? tex = isNativeDecideCharacter
+        bool isNativeFrameCharacter = name == "frame_chara_01" || name == "frame_chara_02" || name == "frame_chara_03";
+        Texture? tex = (isNativeDecideCharacter || isNativeFrameCharacter)
             ? getSelectTex($"chara/{name}.png")
             : getSelectTex($"mselect/{name}.png")
               ?? getSelectTex($"frame/{name}.png")
@@ -4833,6 +7014,16 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             // 原生 GEO 的 UV 跳过 602×642 PNG 四边各 1px，实际绘制区域为 600×640。
             tex = tex.Crop(new RectangleF(1, 1, 600, 640), Axes.None);
+        }
+        else if (tex != null && isNativeFrameCharacter)
+        {
+            // 原生 frame_chara_01~03 裁边区域为 700×800（四边跳过 1px）。
+            tex = tex.Crop(new RectangleF(1, 1, 700, 800), Axes.None);
+        }
+        else if (tex != null && string.Equals(name, "33frame_parts_01", StringComparison.OrdinalIgnoreCase) && tex.Width >= 1684 && tex.Height >= 104)
+        {
+            // 与 select_anim.bin 元数据 1682×102 精确对齐，杜绝 PNG y=103 透明白边参与双线性采样。
+            tex = tex.Crop(new RectangleF(1, 1, 1682, 102), Axes.None);
         }
 
         animTexCache[name] = tex;
@@ -4916,12 +7107,57 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             sortOptionRows[i].RefreshTexture();
 
         if (isFolderFocused)
-            folderTitleBannerSprite.Texture = resolveFolderGroupHeaderTexture();
+            folderTitleBannerSprite.Texture = isHierarchyMode && hSelectedNode != null
+                ? resolveHierarchyFolderHeaderTexture(hSelectedNode.Kind)
+                : resolveFolderGroupHeaderTexture();
 
-        syncSearchAndSortIndicators();
+        if (isHierarchyMode)
+            syncHierarchyHeaderAndIndicators();
+        else
+            syncSearchAndSortIndicators();
     }
 
-    internal Texture? getSelectTex(string relPath) => skin.GetTexture($"select/{relPath}");
+    private void preloadCommonDigitTextures()
+    {
+        for (int d = 0; d <= 9; d++)
+        {
+            _ = getSelectTex($"pf/pf_{d}.png");
+            _ = getSelectTex($"mselect/mn_{d}.png");
+            _ = getSelectTex($"status/sp_num{d}.png");
+            _ = getSelectTex($"mselect/bpm{d}.png");
+            _ = getSelectTex($"frame/time{d}_g.png");
+        }
+
+        foreach (string path in new[]
+        {
+            "frame/playstyle_base_sp.png",
+            "frame/playstyle_base_dp.png",
+            "frame/playstyle_txt_4k.png",
+            "frame/playstyle_txt_5k.png",
+            "frame/playstyle_txt_sp.png",
+            "frame/playstyle_txt_10k.png",
+            "frame/playstyle_txt_dp.png",
+        })
+            _ = getSelectTex(path);
+    }
+
+    internal Texture? getSelectTex(string relPath)
+    {
+        if (string.IsNullOrWhiteSpace(relPath))
+            return null;
+
+        if (selectTexCache.TryGetValue(relPath, out Texture? cached))
+        {
+            if (cached == null || cached.Available)
+                return cached;
+
+            selectTexCache.Remove(relPath);
+        }
+
+        Texture? tex = skin.GetTexture($"select/{relPath}");
+        selectTexCache[relPath] = tex;
+        return tex;
+    }
 
     internal Texture? getLocalizedSelectTex(string name) =>
         skin.GetTexture($"select/{activeLang}/{name}")
@@ -5166,6 +7402,32 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         private readonly double loadDelayMs;
         private readonly Container dynamicLayer;
         private string? boundKey;
+        private BeatmapInfo? boundMap;
+        private DelayedLoadUnloadWrapper? activeWrapper;
+        private bool hasLoadedContent;
+        private bool loadFailed;
+        private bool bypassLoadDelay;
+
+        public bool BypassLoadDelay
+        {
+            get => bypassLoadDelay;
+            set
+            {
+                if (bypassLoadDelay == value)
+                    return;
+
+                bypassLoadDelay = value;
+                if (value && boundMap != null && !IsContentReady)
+                    mountWrapper(boundMap);
+            }
+        }
+
+        public bool IsContentReady =>
+            boundKey == null
+            || activeWrapper == null
+            || loadFailed
+            || hasLoadedContent
+            || activeWrapper.Content is { IsLoaded: true };
 
         public Iidx33SafeBeatmapThumb(SongSelectBeatmaniaIidx owner, bool usePanel, double loadDelayMs)
         {
@@ -5202,40 +7464,108 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 return;
 
             boundKey = key;
+            boundMap = map;
+            activeWrapper = null;
+            hasLoadedContent = false;
+            loadFailed = false;
             dynamicLayer.Clear();
 
             if (map == null || string.IsNullOrEmpty(bgFile))
                 return;
 
-            var targetMap = map;
-            dynamicLayer.Add(new DelayedLoadUnloadWrapper(() =>
+            mountWrapper(map);
+        }
+
+        private void mountWrapper(BeatmapInfo targetMap)
+        {
+            hasLoadedContent = false;
+            loadFailed = false;
+            dynamicLayer.Clear();
+
+            var wrapper = new DelayedLoadUnloadWrapper(() =>
             {
                 try
                 {
                     var working = owner.GetWorkingBeatmap(targetMap);
                     if (!usePanel)
                     {
-                        return new Iidx33SafeFullBackgroundSprite(working);
+                        return new Iidx33SafeFullBackgroundSprite(working, instantShow: bypassLoadDelay);
                     }
 
-                    return new Iidx33SafePanelBackgroundSprite(working);
+                    return new Iidx33SafePanelBackgroundSprite(working, instantShow: bypassLoadDelay);
                 }
                 catch
                 {
+                    loadFailed = true;
                     return Empty();
                 }
-            }, timeBeforeLoad: loadDelayMs, timeBeforeUnload: 4000)
+            }, timeBeforeLoad: bypassLoadDelay ? 0 : loadDelayMs, timeBeforeUnload: 4000)
             {
                 RelativeSizeAxes = Axes.Both,
-            });
+            };
+            wrapper.DelayedLoadComplete += _ => hasLoadedContent = true;
+            activeWrapper = wrapper;
+            dynamicLayer.Add(wrapper);
+        }
+
+        public void SetArtworkPath(string? filePath)
+        {
+            string? key = !string.IsNullOrWhiteSpace(filePath) ? $"file:{filePath}" : null;
+            if (string.Equals(boundKey, key, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            boundKey = key;
+            boundMap = null;
+            activeWrapper = null;
+            hasLoadedContent = false;
+            loadFailed = false;
+            dynamicLayer.Clear();
+
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                return;
+
+            string capturedPath = filePath;
+            var wrapper = new DelayedLoadUnloadWrapper(() =>
+            {
+                try
+                {
+                    Texture? tex = owner.LoadLocalArtworkTexture(capturedPath);
+                    if (tex is { Available: true })
+                    {
+                        return new Sprite
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            FillMode = FillMode.Fill,
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Texture = tex,
+                        };
+                    }
+                }
+                catch
+                {
+                    loadFailed = true;
+                }
+
+                return Empty();
+            }, timeBeforeLoad: bypassLoadDelay ? 0 : loadDelayMs, timeBeforeUnload: 4000)
+            {
+                RelativeSizeAxes = Axes.Both,
+            };
+            wrapper.DelayedLoadComplete += _ => hasLoadedContent = true;
+            activeWrapper = wrapper;
+            dynamicLayer.Add(wrapper);
         }
     }
 
     private sealed partial class Iidx33SafeFullBackgroundSprite : BeatmapBackgroundSprite
     {
-        public Iidx33SafeFullBackgroundSprite(IWorkingBeatmap working)
+        private readonly bool instantShow;
+
+        public Iidx33SafeFullBackgroundSprite(IWorkingBeatmap working, bool instantShow = false)
             : base(working)
         {
+            this.instantShow = instantShow;
             RelativeSizeAxes = Axes.Both;
             FillMode = FillMode.Fill;
             Anchor = Anchor.Centre;
@@ -5248,7 +7578,10 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             base.LoadComplete();
             if (Texture is { Available: true })
             {
-                this.FadeIn(110, Easing.OutQuint);
+                if (instantShow)
+                    Alpha = 1f;
+                else
+                    this.FadeIn(110, Easing.OutQuint);
             }
             else
             {
@@ -5261,10 +7594,12 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     private sealed partial class Iidx33SafePanelBackgroundSprite : Sprite
     {
         private readonly IWorkingBeatmap working;
+        private readonly bool instantShow;
 
-        public Iidx33SafePanelBackgroundSprite(IWorkingBeatmap working)
+        public Iidx33SafePanelBackgroundSprite(IWorkingBeatmap working, bool instantShow = false)
         {
             this.working = working;
+            this.instantShow = instantShow;
             RelativeSizeAxes = Axes.Both;
             FillMode = FillMode.Fill;
             Anchor = Anchor.Centre;
@@ -5291,9 +7626,189 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             base.LoadComplete();
             if (Texture is { Available: true })
-                this.FadeIn(110, Easing.OutQuint);
+            {
+                if (instantShow)
+                    Alpha = 1f;
+                else
+                    this.FadeIn(110, Easing.OutQuint);
+            }
             else
                 Alpha = 0f;
+        }
+    }
+
+    /// <summary>
+    /// 合幕期间在绘制线程分批（每帧最多 24 张）真实提交 DrawQuad，提前完成 GPU 上传与 TextureAtlas 分配。
+    /// 不在 DrawNode 中直接修改 Drawable 属性，使用快照 + volatile 已绘制进度保障线程安全。
+    /// </summary>
+    private sealed partial class IidxTextureGpuPreuploader : Drawable
+    {
+        private const int batch_size = 24;
+
+        private Texture[] textures = Array.Empty<Texture>();
+        private int uploadCursor;
+        private int pendingBatchStart;
+        private int pendingBatchCount;
+        private int pendingDrawSeq;
+        private bool awaitingDraw;
+        private bool finalizeDrawQueued;
+        private volatile int lastDrawSeq;
+        private volatile bool complete;
+
+        public bool IsComplete => complete;
+
+        public void StartUpload(IReadOnlyList<Texture> sourceTextures)
+        {
+            var list = new List<Texture>(sourceTextures.Count);
+            for (int i = 0; i < sourceTextures.Count; i++)
+            {
+                Texture tex = sourceTextures[i];
+                if (tex is { Available: true })
+                    list.Add(tex);
+            }
+
+            uploadCursor = 0;
+            pendingBatchStart = 0;
+            pendingBatchCount = 0;
+            awaitingDraw = false;
+            finalizeDrawQueued = false;
+            pendingDrawSeq = 0;
+            lastDrawSeq = 0;
+
+            if (list.Count == 0)
+            {
+                textures = Array.Empty<Texture>();
+                complete = true;
+                Alpha = 0f;
+                return;
+            }
+
+            textures = list.ToArray();
+            complete = false;
+            Alpha = 1f;
+            queueNextBatch();
+        }
+
+        public void Reset()
+        {
+            textures = Array.Empty<Texture>();
+            uploadCursor = 0;
+            pendingBatchStart = 0;
+            pendingBatchCount = 0;
+            pendingDrawSeq = 0;
+            awaitingDraw = false;
+            finalizeDrawQueued = false;
+            lastDrawSeq = 0;
+            complete = false;
+            Alpha = 0f;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (complete || textures.Length == 0)
+            {
+                Alpha = 0f;
+                return;
+            }
+
+            if (!awaitingDraw || lastDrawSeq < pendingDrawSeq)
+                return;
+
+            uploadCursor = Math.Min(textures.Length, pendingBatchStart + pendingBatchCount);
+            awaitingDraw = false;
+
+            if (uploadCursor < textures.Length)
+            {
+                queueNextBatch();
+            }
+            else if (!finalizeDrawQueued)
+            {
+                finalizeDrawQueued = true;
+                pendingBatchStart = uploadCursor;
+                pendingBatchCount = 0;
+                pendingDrawSeq++;
+                awaitingDraw = true;
+                Invalidate(Invalidation.DrawNode);
+            }
+            else
+            {
+                complete = true;
+                textures = Array.Empty<Texture>();
+                Alpha = 0f;
+            }
+        }
+
+        private void queueNextBatch()
+        {
+            pendingBatchStart = uploadCursor;
+            pendingBatchCount = Math.Min(batch_size, textures.Length - uploadCursor);
+            pendingDrawSeq++;
+            awaitingDraw = true;
+            Invalidate(Invalidation.DrawNode);
+        }
+
+        private void markDrawCompleted(int drawSeq)
+        {
+            int current = lastDrawSeq;
+            while (drawSeq > current)
+            {
+                int prev = Interlocked.CompareExchange(ref lastDrawSeq, drawSeq, current);
+                if (prev == current)
+                    break;
+                current = prev;
+            }
+        }
+
+        protected override DrawNode CreateDrawNode() => new PreuploadDrawNode(this);
+
+        private sealed class PreuploadDrawNode : DrawNode
+        {
+            private IidxTextureGpuPreuploader source => (IidxTextureGpuPreuploader)Source;
+            private Texture[] snapshotTextures = Array.Empty<Texture>();
+            private int snapshotStart;
+            private int snapshotCount;
+            private int snapshotDrawSeq;
+            private bool shouldMark;
+
+            public PreuploadDrawNode(IidxTextureGpuPreuploader source)
+                : base(source)
+            {
+            }
+
+            public override void ApplyState()
+            {
+                base.ApplyState();
+                snapshotTextures = source.textures;
+                snapshotStart = source.pendingBatchStart;
+                snapshotCount = source.pendingBatchCount;
+                snapshotDrawSeq = source.pendingDrawSeq;
+                shouldMark = source.awaitingDraw;
+            }
+
+            protected override void Draw(IRenderer renderer)
+            {
+                base.Draw(renderer);
+
+                if (snapshotCount > 0 && snapshotTextures.Length > 0)
+                {
+                    int end = Math.Min(snapshotStart + snapshotCount, snapshotTextures.Length);
+                    Quad quad = new Quad(0, 0, 1, 1) * DrawInfo.Matrix;
+                    ColourInfo white = ColourInfo.SingleColour(Color4.White);
+
+                    for (int i = snapshotStart; i < end; i++)
+                    {
+                        Texture tex = snapshotTextures[i];
+                        if (tex is { Available: true })
+                            renderer.DrawQuad(tex, quad, white);
+                    }
+                }
+
+                if (shouldMark)
+                    source.markDrawCompleted(snapshotDrawSeq);
+            }
         }
     }
 
@@ -5491,6 +8006,32 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         private IidxSelectClipPlayer? unfoldSongClip;
         private IidxSelectClipPlayer? unfoldPlayerClip;
+
+        public bool AreEntranceClipsLoaded =>
+            (unfoldSongClip == null || unfoldSongClip.IsLoaded)
+            && (unfoldPlayerClip == null || unfoldPlayerClip.IsLoaded);
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            unfoldSongClip = createRadarUnfoldClip(isPlayer: false);
+            unfoldPlayerClip = createRadarUnfoldClip(isPlayer: true);
+            PrimeEntranceClipsPaused();
+        }
+
+        public void PrimeEntranceClipsPaused()
+        {
+            if (unfoldSongClip != null)
+            {
+                unfoldSongClip.PrimePausedAtStart();
+                unfoldSongClip.Alpha = 0f;
+            }
+            if (unfoldPlayerClip != null)
+            {
+                unfoldPlayerClip.PrimePausedAtStart();
+                unfoldPlayerClip.Alpha = 0f;
+            }
+        }
         private readonly Box[] spokeLines = new Box[6];
         private readonly Box[] borderLines = new Box[6];
         private readonly float[] scratchValues = new float[6];
@@ -5535,18 +8076,16 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         public void PlayEntranceAnimation()
         {
-            // 按 Song/Player 模式分别驱动 x_notes_radar，过滤 icon_hell 与静态占位点/重复标签
+            // 按 Song/Player 模式分别驱动预建的 x_notes_radar，绝不在揭幕瞬间懒建
             IidxSelectClipPlayer? activeClip;
             if (playerMode)
             {
-                unfoldPlayerClip ??= createRadarUnfoldClip(isPlayer: true);
                 activeClip = unfoldPlayerClip;
                 if (unfoldSongClip != null)
                     unfoldSongClip.Alpha = 0f;
             }
             else
             {
-                unfoldSongClip ??= createRadarUnfoldClip(isPlayer: false);
                 activeClip = unfoldSongClip;
                 if (unfoldPlayerClip != null)
                     unfoldPlayerClip.Alpha = 0f;
@@ -5554,6 +8093,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
             if (activeClip != null)
             {
+                activeClip.ResumeFromPause();
                 activeClip.FinishTransforms();
                 activeClip.Alpha = 0.72f;
                 activeClip.Restart(0.0);
@@ -5944,6 +8484,93 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             this.ScaleTo(selected ? 1.04f : 0.96f, 130, Easing.OutQuint);
         }
 
+        public void BindHierarchySibling(EzSongSelectHierarchySiblingDifficulty sibling, bool selected, int? overrideCupType = null)
+        {
+            ApplyCupType(overrideCupType ?? Math.Clamp(sibling.DifficultyTier, 0, 4));
+
+            bool selectionChanged = isSelected != selected;
+            hasBeatmap = true;
+            isSelected = selected;
+            Alpha = selected ? 1f : 0.88f;
+
+            if (selectionChanged)
+            {
+                strawSprite.FinishTransforms();
+                strawSprite.RotateTo(selected ? -30f : 0f, 167, Easing.OutQuint);
+
+                wakuMaskSprite.FinishTransforms();
+                wakuMaskSprite.FadeTo(selected ? 0.34f : 0f, 167, Easing.OutQuint);
+
+                selRing.FinishTransforms();
+                if (selected)
+                {
+                    selRing.ScaleTo(0.25f).ScaleTo(1f, 167, Easing.OutBack);
+                    selRing.FadeIn(140, Easing.OutQuint);
+                    txSprite.FinishTransforms();
+                    txSprite.ScaleTo(1f).ScaleTo(0.90f, 65, Easing.OutQuad).Then().ScaleTo(1f, 110, Easing.OutBack);
+                    glowPhaseSec = 0.0;
+                }
+                else
+                {
+                    selRing.FadeOut(120, Easing.OutQuint);
+                    levelGlowSprite.Alpha = 0f;
+                }
+            }
+            else
+            {
+                selRing.Alpha = selected ? 1f : 0f;
+                wakuMaskSprite.Alpha = selected ? 0.34f : 0f;
+                if (!selected)
+                    levelGlowSprite.Alpha = 0f;
+            }
+
+            int lv = sibling.LevelValue > 0 ? sibling.LevelValue : 0;
+            if (lv <= 0 && !string.IsNullOrWhiteSpace(sibling.LevelText))
+            {
+                var m = Regex.Match(sibling.LevelText, @"\d+");
+                if (m.Success)
+                    int.TryParse(m.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out lv);
+            }
+
+            string suffix = selected ? "_sel" : string.Empty;
+            Texture? lvTex = lv >= 1 && lv <= 12
+                ? (owner.getSelectTex($"mselect/n_{slotCode}{lv:D2}{suffix}.png")
+                   ?? owner.getSelectTex($"mselect/n_{slotCode}{lv:D2}.png"))
+                : null;
+
+            if (lvTex != null)
+            {
+                levelNumberSprite.Texture = lvTex;
+                levelNumberSprite.Size = selected ? new Vector2(74f, 74f) : new Vector2(66f, 62f);
+                levelNumberSprite.Alpha = 1f;
+                levelGlowSprite.Texture = selected ? lvTex : null;
+                levelFallbackText.Alpha = 0f;
+            }
+            else
+            {
+                levelNumberSprite.Alpha = 0f;
+                levelGlowSprite.Texture = null;
+                levelGlowSprite.Alpha = 0f;
+                levelFallbackText.Text = !string.IsNullOrWhiteSpace(sibling.LevelText) ? sibling.LevelText : (lv > 0 ? lv.ToString(CultureInfo.InvariantCulture) : "?");
+                levelFallbackText.Colour = selected ? Color4.White : diff_slot_colours[activeCupTypeIndex];
+                levelFallbackText.Scale = new Vector2(selected ? 1.12f : 1.0f);
+                levelFallbackText.Alpha = 1f;
+            }
+
+            string? lampTex = GetCupClearLampTextureName(sibling.Lamp);
+            if (lampTex != null)
+            {
+                clearLampGlow.Texture = owner.getSelectTex($"mselect/{lampTex}");
+                clearLampGlow.Alpha = 0.92f;
+            }
+            else
+            {
+                clearLampGlow.Alpha = 0f;
+            }
+
+            this.ScaleTo(selected ? 1.04f : 0.96f, 130, Easing.OutQuint);
+        }
+
         protected override bool OnClick(ClickEvent e)
         {
             if (!hasBeatmap)
@@ -6047,6 +8674,16 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             playerText.Text = string.IsNullOrWhiteSpace(score.User?.Username) ? "PLAYER" : score.User.Username.ToUpperInvariant();
             exText.Text = ex.ToString("N0", CultureInfo.InvariantCulture);
         }
+
+        public void BindHierarchyEntry(EzSongSelectHierarchyLeaderboardEntry entry)
+        {
+            boundScore = null;
+            Alpha = 1f;
+            lampSprite.Texture = owner.getSelectTex($"status/{GetRivalLampTextureName(entry.Lamp)}");
+            djLevelSprite.Texture = owner.getSelectTex($"status/rival_{entry.DjLevel.ToLowerInvariant()}.png");
+            playerText.Text = string.IsNullOrWhiteSpace(entry.PlayerName) ? "PLAYER" : entry.PlayerName.ToUpperInvariant();
+            exText.Text = entry.ExScore.ToString("N0", CultureInfo.InvariantCulture);
+        }
     }
 
     private sealed partial class Iidx33ListLevelNumber : CompositeDrawable
@@ -6106,10 +8743,10 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
         public int BoundItemIndex { get; private set; } = -1;
         public object? BoundModel { get; private set; }
+        public int BoundRowIndex { get; set; } = -1;
         private bool boundIsGroup;
         private bool boundHasLevelTex;
         private BeatmapInfo? boundBeatmap;
-        public Action? OnRowClicked;
 
         public Iidx33SongRow(SongSelectBeatmaniaIidx owner)
         {
@@ -6200,6 +8837,9 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             if (!hide && boundBeatmap != null)
                 miniThumb.SetBeatmap(boundBeatmap);
         }
+
+        public bool IsThumbReady => !IsPresent || Alpha <= 0f || miniThumb.Alpha <= 0f || miniThumb.IsContentReady;
+        public void SetImmediateThumbLoad(bool immediate) => miniThumb.BypassLoadDelay = immediate;
 
         public void BindItem(CarouselItem item, int itemIndex, bool hideTextForCursorOverlay)
         {
@@ -6292,11 +8932,135 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             miniThumb.SetBeatmap(map);
         }
 
+        public void BindHierarchyNode(EzSongSelectHierarchyNode node, int itemIndex, bool hideTextForCursorOverlay)
+        {
+            BoundItemIndex = itemIndex;
+            BoundModel = node;
+            Alpha = 1f;
+
+            if (node.Kind == EzSongSelectHierarchyNodeKind.SectionHeader)
+            {
+                boundIsGroup = true;
+                boundHasLevelTex = false;
+                boundBeatmap = null;
+                bgSprite.Texture = owner.GetHierarchyFolderBarTexture(node.Kind);
+                bgSprite.Colour = new Color4(170, 195, 220, 255);
+                Alpha = 0.55f;
+                lampBar.Alpha = 0f;
+                levelSprite.Alpha = 0f;
+                levelFallbackText.Alpha = 0f;
+
+                string hTitle = (node.Title ?? string.Empty).ToUpperInvariant();
+                titleText.Position = new Vector2(30f, 0f);
+                titleShadow.Position = new Vector2(32f, 2f);
+                titleText.MaxWidth = 540f;
+                titleShadow.MaxWidth = 540f;
+                titleText.Text = hTitle;
+                titleShadow.Text = hTitle;
+                titleText.Colour = new Color4(255, 232, 152, 230);
+                titleText.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                titleShadow.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                miniThumb.SetArtworkPath(null);
+                miniThumb.Alpha = 0f;
+                return;
+            }
+
+            if (node.IsDirectory)
+            {
+                boundIsGroup = true;
+                boundHasLevelTex = false;
+                boundBeatmap = null;
+                bgSprite.Texture = owner.GetHierarchyFolderBarTexture(node.Kind);
+                bgSprite.Colour = Color4.White;
+                lampBar.Alpha = 0f;
+                levelSprite.Alpha = 0f;
+                levelFallbackText.Alpha = 0f;
+
+                string gTitle = (node.Title ?? string.Empty).ToUpperInvariant();
+                if (node.ChildCount > 0)
+                    gTitle = $"{gTitle}  ({node.ChildCount})";
+
+                titleText.Position = new Vector2(30f, 0f);
+                titleShadow.Position = new Vector2(32f, 2f);
+                titleText.MaxWidth = 520f;
+                titleShadow.MaxWidth = 520f;
+                titleText.Text = gTitle;
+                titleShadow.Text = gTitle;
+                titleText.Colour = Color4.White;
+                titleText.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                titleShadow.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                miniThumb.SetArtworkPath(null);
+                miniThumb.Alpha = 0f;
+                return;
+            }
+
+            boundIsGroup = false;
+            boundBeatmap = null;
+            bool isMissing = node.Kind == EzSongSelectHierarchyNodeKind.MissingChart;
+
+            bgSprite.Texture = owner.getSelectTex("mselect/listb.png");
+            bgSprite.Colour = isMissing ? new Color4(170, 178, 190, 255) : Color4.White;
+            Alpha = isMissing ? 0.68f : 1f;
+
+            lampBar.Alpha = 1f;
+            lampBar.Colour = isMissing ? new Color4(88, 124, 152, 220) : GetLampColour(node.Lamp);
+
+            int level = node.LevelValue;
+            if (level <= 0 && !string.IsNullOrWhiteSpace(node.LevelText))
+            {
+                var m = Regex.Match(node.LevelText, @"\d+");
+                if (m.Success)
+                    int.TryParse(m.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out level);
+            }
+
+            int slotIdx = Math.Clamp(node.DifficultyTier, 0, diff_slot_colours.Length - 1);
+            string prefix = MapTierToDifficultyPrefix(slotIdx);
+            boundHasLevelTex = level >= 1 && level <= 15 && levelSprite.SetLevel(prefix, level);
+
+            if (boundHasLevelTex)
+            {
+                levelSprite.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                levelFallbackText.Alpha = 0f;
+            }
+            else
+            {
+                levelSprite.Alpha = 0f;
+                levelFallbackText.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                levelFallbackText.Colour = diff_slot_colours[slotIdx];
+                levelFallbackText.Text = !string.IsNullOrWhiteSpace(node.LevelText) ? node.LevelText : (level > 0 ? level.ToString(CultureInfo.InvariantCulture) : "--");
+            }
+
+            string shown = string.IsNullOrWhiteSpace(node.Title) ? "Untitled" : node.Title;
+            if (isMissing)
+                shown = node.CanDownload ? $"{shown}  [未导入 · 可下载]" : $"{shown}  [未导入]";
+
+            titleText.Position = new Vector2(74f, 0f);
+            titleShadow.Position = new Vector2(76f, 2f);
+            titleText.MaxWidth = 486f;
+            titleShadow.MaxWidth = 486f;
+            titleText.Text = shown;
+            titleShadow.Text = shown;
+            titleText.Colour = isMissing ? new Color4(200, 214, 228, 235) : new Color4(242, 248, 255, 255);
+            titleText.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+            titleShadow.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+
+            if (!isMissing && !string.IsNullOrWhiteSpace(node.ArtworkPath))
+            {
+                miniThumb.Alpha = hideTextForCursorOverlay ? 0f : 1f;
+                miniThumb.SetArtworkPath(node.ArtworkPath);
+            }
+            else
+            {
+                miniThumb.SetArtworkPath(null);
+                miniThumb.Alpha = 0f;
+            }
+        }
+
         protected override bool OnClick(ClickEvent e)
         {
-            if (BoundItemIndex >= 0)
+            if (BoundItemIndex >= 0 && BoundRowIndex >= 0)
             {
-                OnRowClicked?.Invoke();
+                owner.onRowClicked(BoundRowIndex);
                 return true;
             }
 
@@ -6423,11 +9187,83 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             miniThumb.SetBeatmap(map);
         }
 
+        public void BindHierarchyNode(EzSongSelectHierarchyNode node)
+        {
+            if (node.IsDirectory || node.Kind == EzSongSelectHierarchyNodeKind.SectionHeader)
+            {
+                levelSprite.Alpha = 0f;
+                levelFallbackText.Alpha = 0f;
+                string gTitle = (node.Title ?? string.Empty).ToUpperInvariant();
+                if (node.ChildCount > 0)
+                    gTitle = $"{gTitle}  ({node.ChildCount})";
+                titleText.Position = new Vector2(30f, 0f);
+                titleShadow.Position = new Vector2(32f, 2f);
+                titleText.MaxWidth = 520f;
+                titleShadow.MaxWidth = 520f;
+                titleText.Text = gTitle;
+                titleShadow.Text = gTitle;
+                miniThumb.SetArtworkPath(null);
+                miniThumb.Alpha = 0f;
+                return;
+            }
+
+            bool isMissing = node.Kind == EzSongSelectHierarchyNodeKind.MissingChart;
+            int level = node.LevelValue;
+            if (level <= 0 && !string.IsNullOrWhiteSpace(node.LevelText))
+            {
+                var m = Regex.Match(node.LevelText, @"\d+");
+                if (m.Success)
+                    int.TryParse(m.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out level);
+            }
+
+            int slotIdx = Math.Clamp(node.DifficultyTier, 0, diff_slot_colours.Length - 1);
+            string prefix = MapTierToDifficultyPrefix(slotIdx);
+            bool hasLevelTexture = level >= 1 && level <= 15 && levelSprite.SetLevel(prefix, level);
+
+            if (hasLevelTexture)
+            {
+                levelSprite.Alpha = 1f;
+                levelFallbackText.Alpha = 0f;
+            }
+            else
+            {
+                levelSprite.Alpha = 0f;
+                levelFallbackText.Alpha = 1f;
+                levelFallbackText.Colour = diff_slot_colours[slotIdx];
+                levelFallbackText.Text = !string.IsNullOrWhiteSpace(node.LevelText) ? node.LevelText : (level > 0 ? level.ToString(CultureInfo.InvariantCulture) : "--");
+            }
+
+            string shown = string.IsNullOrWhiteSpace(node.Title) ? "Untitled" : node.Title;
+            if (isMissing)
+                shown = node.CanDownload ? $"{shown}  [未导入 · 可下载]" : $"{shown}  [未导入]";
+
+            titleText.Position = new Vector2(74f, 0f);
+            titleShadow.Position = new Vector2(76f, 2f);
+            titleText.MaxWidth = 486f;
+            titleShadow.MaxWidth = 486f;
+            titleText.Text = shown;
+            titleShadow.Text = shown;
+
+            if (!isMissing && !string.IsNullOrWhiteSpace(node.ArtworkPath))
+            {
+                miniThumb.Alpha = 1f;
+                miniThumb.SetArtworkPath(node.ArtworkPath);
+            }
+            else
+            {
+                miniThumb.SetArtworkPath(null);
+                miniThumb.Alpha = 0f;
+            }
+        }
+
         protected override bool OnClick(ClickEvent e)
         {
             OnActivated?.Invoke();
             return true;
         }
+
+        public bool IsThumbReady => !IsPresent || Alpha <= 0f || miniThumb.Alpha <= 0f || miniThumb.IsContentReady;
+        public void SetImmediateThumbLoad(bool immediate) => miniThumb.BypassLoadDelay = immediate;
     }
 
     private sealed partial class Iidx33CategoryButton : CompositeDrawable
@@ -6994,10 +9830,33 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             float u = Math.Clamp((float)((evalT - k0.TimeMs) / dt), 0f, 1f);
             // ±180° 最短弧归一化，彻底消除跨 180° 边界时的单帧 358° 倒转闪烁
             float dRot = ((k1.RotDeg - k0.RotDeg + 180f) % 360f + 360f) % 360f - 180f;
+            float tx = k0.Tx + (k1.Tx - k0.Tx) * u;
+            float ty = k0.Ty + (k1.Ty - k0.Ty) * u;
+            if (MathF.Abs(dRot) > 15f && MathF.Abs(dRot) < 175f
+                && MathF.Abs(k0.Sx - k1.Sx) < 0.001f && MathF.Abs(k0.Sy - k1.Sy) < 0.001f)
+            {
+                float dr = dRot * (MathF.PI / 180f);
+                float halfTan = MathF.Tan(dr * 0.5f);
+                if (MathF.Abs(halfTan) > 0.0001f)
+                {
+                    float cot = 1f / halfTan;
+                    float vx = k1.Tx - k0.Tx;
+                    float vy = k1.Ty - k0.Ty;
+                    float p0x = 0.5f * (vx - cot * vy);
+                    float p0y = 0.5f * (cot * vx + vy);
+                    float cx = k0.Tx + p0x;
+                    float cy = k0.Ty + p0y;
+                    float ru = dr * u;
+                    float cu = MathF.Cos(ru);
+                    float su = MathF.Sin(ru);
+                    tx = cx - (cu * p0x - su * p0y);
+                    ty = cy - (su * p0x + cu * p0y);
+                }
+            }
             result = new IidxSelectKeyframe(
                 (float)evalT,
-                k0.Tx + (k1.Tx - k0.Tx) * u,
-                k0.Ty + (k1.Ty - k0.Ty) * u,
+                tx,
+                ty,
                 k0.Sx + (k1.Sx - k0.Sx) * u,
                 k0.Sy + (k1.Sy - k0.Sy) * u,
                 k0.RotDeg + dRot * u,
@@ -7020,6 +9879,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         private double elapsedMs;
         private bool clockPrimed;
         private bool playing;
+        private bool paused;
         private int activeCount;
 
         public bool IsPlaying => playing;
@@ -7031,15 +9891,19 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             public readonly IidxSelectTrack Track;
             public readonly Sprite Sprite;
+            public Sprite? OverlaySprite;
+            public readonly string OriginalTexName;
             public readonly bool StaticInLoop;
             public readonly bool InStaticBuffer;
             public int Cursor;
             public bool Settled;
 
-            public Node(IidxSelectTrack track, Sprite sprite, bool staticInLoop, bool inStaticBuffer)
+            public Node(IidxSelectTrack track, Sprite sprite, string originalTexName, bool staticInLoop, bool inStaticBuffer, Sprite? overlaySprite = null)
             {
                 Track = track;
                 Sprite = sprite;
+                OverlaySprite = overlaySprite;
+                OriginalTexName = originalTexName;
                 StaticInLoop = staticInLoop;
                 InStaticBuffer = inStaticBuffer;
                 Cursor = 0;
@@ -7085,7 +9949,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             HashSet<string>? hiddenTextures = null,
             string? onlyTexture = null,
             bool cacheStaticInLoop = false,
-            HashSet<string>? frontTextures = null)
+            HashSet<string>? frontTextures = null,
+            string? overlayTrackTexName = null)
         {
             this.clip = clip;
             Position = new Vector2(offsetX, offsetY);
@@ -7139,17 +10004,42 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                         Alpha = 0f,
                     };
 
+                Sprite? overlaySprite = null;
+                if (overlayTrackTexName != null && string.Equals(texEntry.Name, overlayTrackTexName, StringComparison.OrdinalIgnoreCase))
+                {
+                    overlaySprite = new Sprite
+                    {
+                        Origin = Anchor.TopLeft,
+                        Size = sp.Size,
+                        Blending = sp.Blending,
+                        Alpha = 0f,
+                    };
+                }
+
                 bool staticInLoop = isTrackStaticInLoop(tr.Keyframes, clip.DurationMs, clip.LoopMs);
                 bool putInBuffer = staticLoopBuffer != null && staticInLoop;
 
                 if (frontTextures != null && frontTextures.Contains(texEntry.Name))
-                    (deferredFrontSprites ??= new List<Sprite>()).Add(sp);
+                {
+                    var deferred = deferredFrontSprites ??= new List<Sprite>();
+                    deferred.Add(sp);
+                    if (overlaySprite != null)
+                        deferred.Add(overlaySprite);
+                }
                 else if (putInBuffer)
+                {
                     staticLoopBuffer!.Add(sp);
+                    if (overlaySprite != null)
+                        staticLoopBuffer!.Add(overlaySprite);
+                }
                 else
+                {
                     AddInternal(sp);
+                    if (overlaySprite != null)
+                        AddInternal(overlaySprite);
+                }
 
-                list.Add(new Node(tr, sp, staticInLoop, putInBuffer));
+                list.Add(new Node(tr, sp, texEntry.Name, staticInLoop, putInBuffer, overlaySprite));
             }
 
             if (deferredFrontSprites != null)
@@ -7162,12 +10052,62 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             activeCount = nodes.Length;
         }
 
+        public void SetTrackLayerTextures(string originalTrackTexName, Texture? baseTex, Texture? overlayTex)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!string.Equals(nodes[i].OriginalTexName, originalTrackTexName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                nodes[i].Sprite.Texture = baseTex;
+                if (nodes[i].OverlaySprite != null)
+                {
+                    nodes[i].OverlaySprite.Texture = overlayTex;
+                    nodes[i].OverlaySprite.Alpha = overlayTex != null ? nodes[i].Sprite.Alpha : 0f;
+                }
+            }
+        }
+
+        public void ReplaceTrackTexture(string originalTrackTexName, Texture? newTexture)
+        {
+            if (newTexture == null)
+                return;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (string.Equals(nodes[i].OriginalTexName, originalTrackTexName, StringComparison.OrdinalIgnoreCase))
+                    nodes[i].Sprite.Texture = newTexture;
+            }
+        }
+
+        public void PrimePausedAtStart()
+        {
+            delayMs = 0.0;
+            elapsedMs = 0.0;
+            clockPrimed = false;
+            playing = false;
+            paused = true;
+            Alpha = 1f;
+            activeCount = nodes.Length;
+
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                nodes[i].Cursor = 0;
+                nodes[i].Settled = false;
+            }
+
+            EvaluateAt(0.0);
+            staticLoopBuffer?.ForceRedraw();
+        }
+
+        public void ResumeFromPause() => paused = false;
+
         public void Restart(double startDelayMs = 0.0, double initialElapsedMs = 0.0)
         {
             delayMs = Math.Max(0.0, startDelayMs);
             elapsedMs = initialElapsedMs;
             clockPrimed = false;
             playing = true;
+            paused = false;
             Alpha = 1f;
             activeCount = nodes.Length;
 
@@ -7183,6 +10123,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         public void Stop()
         {
             playing = false;
+            paused = false;
             activeCount = 0;
             Alpha = 0f;
         }
@@ -7191,7 +10132,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         {
             base.Update();
 
-            if (!playing || activeCount <= 0)
+            if (paused || !playing || activeCount <= 0)
                 return;
 
             if (!clockPrimed)
@@ -7236,6 +10177,8 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 if (!vis || MathF.Abs(kf.Sx) < 0.0001f || MathF.Abs(kf.Sy) < 0.0001f)
                 {
                     node.Sprite.Alpha = 0f;
+                    if (node.OverlaySprite != null)
+                        node.OverlaySprite.Alpha = 0f;
                     continue;
                 }
 
@@ -7244,6 +10187,22 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 node.Sprite.Rotation = kf.RotDeg;
                 node.Sprite.Colour = new Color4(kf.R, kf.G, kf.B, 255);
                 node.Sprite.Alpha = kf.A / 255f;
+
+                if (node.OverlaySprite != null)
+                {
+                    if (node.OverlaySprite.Texture == null)
+                    {
+                        node.OverlaySprite.Alpha = 0f;
+                    }
+                    else
+                    {
+                        node.OverlaySprite.Position = node.Sprite.Position;
+                        node.OverlaySprite.Scale = node.Sprite.Scale;
+                        node.OverlaySprite.Rotation = node.Sprite.Rotation;
+                        node.OverlaySprite.Colour = node.Sprite.Colour;
+                        node.OverlaySprite.Alpha = node.Sprite.Alpha;
+                    }
+                }
             }
 
             if (staticBufferDirty)
@@ -7497,6 +10456,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
 
     private sealed partial class Iidx33DlbgTransition : CompositeDrawable
     {
+        private const double close_loop_ms = 60 * 1000.0 / 60;
         private const double open_in_ms = 80 * 1000.0 / 60;
         private const double duration_ms = 150 * 1000.0 / 60;
         private const double expanded_hold_ms = 79 * 1000.0 / 60;
@@ -7508,6 +10468,7 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
         public bool IsRunning { get; private set; }
         private bool closing;
         public bool IsClosing => closing;
+        public bool HasReachedCloseLoop => IsRunning && !closing && player.ElapsedMs >= close_loop_ms;
         public bool IsReadyToClose => IsRunning && !closing && player.ElapsedMs >= expanded_hold_ms;
         public bool IsFinished => IsRunning && closing && player.ElapsedMs >= duration_ms;
 
@@ -7540,6 +10501,17 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             player.Restart(initialElapsedMs: 0, endMs: expanded_hold_ms);
         }
 
+        public void RestartFromCloseLoop()
+        {
+            if (!IsAvailable)
+                return;
+
+            IsRunning = true;
+            closing = false;
+            Alpha = 1f;
+            player.Restart(initialElapsedMs: close_loop_ms, endMs: expanded_hold_ms);
+        }
+
         public void Close()
         {
             if (!IsReadyToClose)
@@ -7570,19 +10542,168 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
     }
 
     /// <summary>
+    /// 独立可跨屏存活的全局顶层 DLBG 幕布（挂载于 IEzScreenTransitionOverlayHost）。
+    /// 不依赖 SongSelectBeatmaniaIidx 实例生命周期，内置 6000ms 硬超时自释放与满屏纯黑 Letterbox。
+    /// </summary>
+    private sealed partial class IidxGlobalDlbgCurtain : CompositeDrawable
+    {
+        private const double close_loop_ms = 60 * 1000.0 / 60;
+        private const double open_in_ms = 80 * 1000.0 / 60;
+        private const double open_exit_ms = 130 * 1000.0 / 60;
+        private const double open_pass_through_ms = 105 * 1000.0 / 60;
+        private const double expanded_hold_ms = 79 * 1000.0 / 60;
+        private const double hard_timeout_ms = 6000.0;
+
+        private readonly IidxNativeDlbgPlayer player;
+        private readonly IEzScreenTransitionOverlayHost? overlayHost;
+        private readonly Container canvas;
+        private readonly Box topLetterbox;
+        private readonly Box bottomLetterbox;
+        private readonly Box leftLetterbox;
+        private readonly Box rightLetterbox;
+        private Vector2 lastDrawSize = new Vector2(-1, -1);
+        private bool opening;
+        private bool released;
+        private double timeoutElapsedMs;
+
+        public bool IsAvailable => player.IsAvailable;
+        public bool HasReachedCloseLoop => !opening && player.ElapsedMs >= close_loop_ms;
+        public bool IsFinished => opening && player.ElapsedMs >= open_exit_ms;
+
+        public IidxGlobalDlbgCurtain(IScriptedSkin skin, IEzScreenTransitionOverlayHost? overlayHost)
+        {
+            this.overlayHost = overlayHost;
+            RelativeSizeAxes = Axes.Both;
+            Masking = true;
+
+            player = new IidxNativeDlbgPlayer(skin);
+
+            InternalChildren = new Drawable[]
+            {
+                canvas = new Container
+                {
+                    Size = new Vector2(design_width, design_height),
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Masking = true,
+                    Children = new Drawable[] { player },
+                },
+                topLetterbox = new Box
+                {
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Colour = Color4.Black,
+                    Alpha = 0f,
+                },
+                bottomLetterbox = new Box
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Colour = Color4.Black,
+                    Alpha = 0f,
+                },
+                leftLetterbox = new Box
+                {
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopLeft,
+                    RelativeSizeAxes = Axes.Y,
+                    Colour = Color4.Black,
+                    Alpha = 0f,
+                },
+                rightLetterbox = new Box
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    RelativeSizeAxes = Axes.Y,
+                    Colour = Color4.Black,
+                    Alpha = 0f,
+                },
+            };
+        }
+
+        public void StartClosing()
+        {
+            if (!IsAvailable)
+                return;
+
+            opening = false;
+            released = false;
+            timeoutElapsedMs = 0.0;
+            player.Restart(initialElapsedMs: 0, endMs: expanded_hold_ms);
+        }
+
+        public void RequestOpen()
+        {
+            if (opening || !IsAvailable)
+                return;
+
+            opening = true;
+            timeoutElapsedMs = 0.0;
+            player.Restart(initialElapsedMs: open_in_ms, endMs: open_exit_ms);
+        }
+
+        private void releaseSelf()
+        {
+            if (released)
+                return;
+
+            released = true;
+            player.Stop();
+            overlayHost?.ReleaseOverlay(this);
+        }
+
+        protected override bool OnMouseDown(MouseDownEvent e) => !(opening && player.ElapsedMs >= open_pass_through_ms);
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (DrawSize != lastDrawSize && DrawSize.X > 1 && DrawSize.Y > 1)
+            {
+                lastDrawSize = DrawSize;
+                float scale = MathF.Min(DrawSize.X / design_width, DrawSize.Y / design_height);
+                canvas.Scale = new Vector2(scale);
+                float padX = MathF.Max(0f, (DrawSize.X - design_width * scale) * 0.5f);
+                float padY = MathF.Max(0f, (DrawSize.Y - design_height * scale) * 0.5f);
+                float hBar = padY > 0.5f ? MathF.Ceiling(padY) + 1f : 0f;
+                float vBar = padX > 0.5f ? MathF.Ceiling(padX) + 1f : 0f;
+                topLetterbox.Height = hBar;
+                bottomLetterbox.Height = hBar;
+                leftLetterbox.Width = vBar;
+                rightLetterbox.Width = vBar;
+                topLetterbox.Alpha = bottomLetterbox.Alpha = hBar > 0f ? 1f : 0f;
+                leftLetterbox.Alpha = rightLetterbox.Alpha = vBar > 0f ? 1f : 0f;
+            }
+
+            if (released)
+                return;
+
+            if (!opening && player.ElapsedMs >= expanded_hold_ms)
+                player.Restart(initialElapsedMs: close_loop_ms, endMs: expanded_hold_ms);
+
+            timeoutElapsedMs += Math.Clamp(Clock.ElapsedFrameTime, 0, 50);
+            if ((opening && player.ElapsedMs >= open_exit_ms) || timeoutElapsedMs >= hard_timeout_ms)
+                releaseSelf();
+        }
+    }
+
+    /// <summary>
     /// 1:1 IIDX 33rd Sparkle Shower 决定切入过渡覆层（挂载于 PlayerLoader 顶层，与后台 Player 加载并发执行）。
     /// 播放 150 帧原生 music_decide_1p AFP 时间轴 + syssd_music_decide_se_v1.wav，并按实机坐标叠加当前曲目信息与难度杯。
     /// </summary>
     private sealed partial class Iidx33MusicDecideOverlay : CompositeDrawable, ISongSelectPlayerLoaderTransition
     {
-        // 对齐 300 帧 / 60fps 的选曲决定角色动画；其余 AFP 时间轴提前结束后维持全黑，直至角色演出收尾。
-        private const double decide_full_duration_ms = 5000.0;
+        // 对齐 150 帧 / 60fps 原生决定演出与 music_decide_flash 落黑帧，消除尾段纯黑空等。
+        private const double decide_full_duration_ms = 2500.0;
         private const double decide_min_skip_ms = 550.0;
 
         private readonly SongSelectBeatmaniaIidx owner;
-        private readonly BeatmapInfo beatmap;
-        private readonly RulesetInfo ruleset;
-        private readonly IReadOnlyList<Mod> activeMods;
+        private readonly BeatmapInfo? beatmap;
+        private readonly RulesetInfo? ruleset;
+        private readonly IReadOnlyList<Mod>? activeMods;
+        private readonly EzSongSelectHierarchyNode? hierarchyNode;
 
         private Container canvas = null!;
         private IidxSelectClipPlayer? decideClip;
@@ -7605,6 +10726,10 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             elapsedMs >= decide_full_duration_ms
             || (skipRequested && elapsedMs >= decide_min_skip_ms);
 
+        // 前 2.5s 决定演出全程零后台/硬解/GPU 争抢，确保 150 帧动画 100% 连续无停顿；
+        // 到达 2.5s 落黑点或玩家提前按键跳过瞬间立即启动 Player 加载与皮肤预热，不再空等任何一帧。
+        public bool IsReadyToStartLoading => IsReadyToEnterGameplay;
+
         public Iidx33MusicDecideOverlay(SongSelectBeatmaniaIidx owner, BeatmapInfo beatmap, RulesetInfo ruleset, IReadOnlyList<Mod> activeMods)
         {
             this.owner = owner;
@@ -7614,11 +10739,54 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
             RelativeSizeAxes = Axes.Both;
         }
 
+        public Iidx33MusicDecideOverlay(SongSelectBeatmaniaIidx owner, EzSongSelectHierarchyNode node)
+        {
+            this.owner = owner;
+            hierarchyNode = node;
+            RelativeSizeAxes = Axes.Both;
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
-            string diffCode = MapDifficultyCupCode(beatmap.StarRating, beatmap.DifficultyName);
-            int level = ResolveIidxDisplayLevel(beatmap.StarRating, beatmap.DifficultyName);
+            string diffCode;
+            int level;
+            string displayTitle;
+            string artistLine;
+            string genre;
+            string chartLine;
+
+            if (hierarchyNode != null)
+            {
+                int tier = Math.Clamp(hierarchyNode.DifficultyTier, 0, diff_slot_codes.Length - 1);
+                diffCode = diff_slot_codes[tier];
+                level = hierarchyNode.LevelValue > 0 ? hierarchyNode.LevelValue : 1;
+                displayTitle = !string.IsNullOrWhiteSpace(hierarchyNode.Title) ? hierarchyNode.Title : "Untitled";
+                artistLine = !string.IsNullOrWhiteSpace(hierarchyNode.Artist) ? hierarchyNode.Artist : hierarchyNode.Subtitle;
+                genre = !string.IsNullOrWhiteSpace(hierarchyNode.Genre) ? hierarchyNode.Genre.ToUpperInvariant() : "BEATMANIA IIDX 33";
+                string keyStr = hierarchyNode.KeyCount > 0 ? $"{hierarchyNode.KeyCount}K  ·  " : string.Empty;
+                string lvText = !string.IsNullOrWhiteSpace(hierarchyNode.LevelText) ? hierarchyNode.LevelText : level.ToString(CultureInfo.InvariantCulture);
+                chartLine = $"{keyStr}{hierarchyNode.DifficultyName.ToUpperInvariant()}  ·  LV {lvText}  ·  BPM {(int)Math.Round(hierarchyNode.Bpm)}";
+            }
+            else
+            {
+                diffCode = MapDifficultyCupCode(beatmap!.StarRating, beatmap.DifficultyName);
+                level = ResolveIidxDisplayLevel(beatmap.StarRating, beatmap.DifficultyName);
+                var meta = beatmap.Metadata;
+                displayTitle = !string.IsNullOrWhiteSpace(meta.TitleUnicode) ? meta.TitleUnicode : meta.Title;
+                string displayArtist = !string.IsNullOrWhiteSpace(meta.ArtistUnicode) ? meta.ArtistUnicode : meta.Artist;
+                string mapper = meta.Author?.Username ?? string.Empty;
+                artistLine = string.IsNullOrEmpty(mapper) ? displayArtist : $"{displayArtist}  //  {mapper}";
+                genre = !string.IsNullOrWhiteSpace(meta.Source)
+                    ? meta.Source.ToUpperInvariant()
+                    : (!string.IsNullOrWhiteSpace(meta.Tags) ? meta.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant() ?? "BEATMANIA IIDX 33" : "BEATMANIA IIDX 33");
+
+                double rate = ModUtils.CalculateRateWithMods(activeMods ?? Array.Empty<Mod>());
+                int bpm = (int)Math.Round(beatmap.BPM * rate);
+                string keyStr = ruleset?.OnlineID == 3 ? $"{(int)Math.Round(beatmap.Difficulty.CircleSize)}K  ·  " : string.Empty;
+                chartLine = $"{keyStr}{beatmap.DifficultyName.ToUpperInvariant()}  ·  ★{beatmap.StarRating:0.00}  ·  BPM {bpm}";
+            }
+
             int clampedLv = diffCode == "b" ? Math.Clamp(level, 1, 3) : (diffCode == "l" ? Math.Clamp(level, 9, 12) : Math.Clamp(level, 1, 12));
 
             var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -7628,20 +10796,6 @@ public partial class SongSelectBeatmaniaIidx : CompositeDrawable, ISerialisableD
                 ["decide_ef_a"] = $"decide_ef_{diffCode}",
                 ["stage_decideex"] = "stage_decide1st",
             };
-
-            var meta = beatmap.Metadata;
-            string displayTitle = !string.IsNullOrWhiteSpace(meta.TitleUnicode) ? meta.TitleUnicode : meta.Title;
-            string displayArtist = !string.IsNullOrWhiteSpace(meta.ArtistUnicode) ? meta.ArtistUnicode : meta.Artist;
-            string mapper = meta.Author?.Username ?? string.Empty;
-            string artistLine = string.IsNullOrEmpty(mapper) ? displayArtist : $"{displayArtist}  //  {mapper}";
-            string genre = !string.IsNullOrWhiteSpace(meta.Source)
-                ? meta.Source.ToUpperInvariant()
-                : (!string.IsNullOrWhiteSpace(meta.Tags) ? meta.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant() ?? "BEATMANIA IIDX 33" : "BEATMANIA IIDX 33");
-
-            double rate = ModUtils.CalculateRateWithMods(activeMods);
-            int bpm = (int)Math.Round(beatmap.BPM * rate);
-            string keyStr = ruleset.OnlineID == 3 ? $"{(int)Math.Round(beatmap.Difficulty.CircleSize)}K  ·  " : string.Empty;
-            string chartLine = $"{keyStr}{beatmap.DifficultyName.ToUpperInvariant()}  ·  ★{beatmap.StarRating:0.00}  ·  BPM {bpm}";
 
             InternalChildren = new Drawable[]
             {

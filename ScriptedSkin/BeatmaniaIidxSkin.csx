@@ -53,7 +53,7 @@ using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 
-public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
+public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware, IScriptedSongSelectSkin
 {
     public const int LANE_WHITE = 0;
     public const int LANE_BLACK = 1;
@@ -93,6 +93,10 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     private readonly Dictionary<string, Texture?> stageAnimCropCache = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
     private string? cachedStageAnimKey;
     private byte[]? cachedStageAnimBin;
+    private string? cachedSpStageAnimKey;
+    private byte[]? cachedSpStageAnimBin;
+    private string? cachedSpGraphAtlasKey;
+    private string? cachedSpGraphAtlasText;
     private double? cachedStageExpandMs;
     private string? cachedStageFailedKey;
     private byte[]? cachedStageFailedBin;
@@ -157,6 +161,10 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     public string Name => "Beatmania IIDX";
     public string Author => "KazamataNeri (IIBMS Assets)";
     public Version Version => new Version(1, 1, 0);
+
+    // 声明支持上游 SoloSongSelectSource.Script 路由；返回 null 由宿主在 Mania 走 ISongSelectThemeHost、
+    // 在 BMS 走 BmsScriptedHierarchySongSelect 复用完整筛选/难度表与 SongSelectBeatmaniaIidx.csx。
+    public ScriptedSongSelectScreen? CreateSongSelectScreen(RulesetInfo? ruleset) => null;
 
     #region [SkinConfig] Options (Aligned with IIBMS options.lua)
 
@@ -363,9 +371,27 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     [SkinConfig("Fail Audio Mode (失败音轨行为)", Options = new[] { "stop", "fade", "default" }, DefaultValue = "stop", Description = "街机关门接管失败时的音轨处理：stop=立即停轨静音(IIBMS原版)；fade=快速淡出；default=保留原生减速与音效")]
     public string FailAudioMode { get; set; } = "stop";
 
-    // 7. Result Screen (33rd Sparkle Shower DP)
-    [SkinConfig("Result Side (结算玩家侧)", Options = new[] { "1P", "2P" }, DefaultValue = "1P", Description = "33rd DP 结算布局侧：1P=左侧成绩+右侧排名；2P=右侧成绩+左侧排名")]
-    public string ResultPlayerSide { get; set; } = "1P";
+    // 1.5 SP Mode (7K+1S)
+    [SkinConfig("SP Player Side (SP 游玩侧)", Options = new[] { "1P", "2P" }, DefaultValue = "1P", Description = "SP (7K+1S) play side (1P = left lane & left scratch, 2P = right lane & right scratch). Also drives SP Results when ResultPlayerSide is Follow.")]
+    public string SpPlayerSide { get; set; } = "1P";
+
+    [SkinConfig("SP Lane Width (SP 轨道宽度)", Options = new[] { "Arcade", "Wide" }, DefaultValue = "Arcade", Description = "SP lane width: Arcade (432px) or Wide (576px).")]
+    public string SpLaneWidth { get; set; } = "Arcade";
+
+    [SkinConfig("SP Lane Centering (SP 轨道居中)", DefaultValue = false, Description = "Center the SP lane toward the middle of the screen (IIBMS Lane Centering).")]
+    public bool SpLaneCentering { get; set; } = false;
+
+    [SkinConfig("SP Score Graph (SP 分数曲线位置)", Options = new[] { "OFF", "ON - Lane", "ON - Edge" }, DefaultValue = "ON - Lane", Description = "SP Score Graph panel placement (mirrors automatically between 1P and 2P).")]
+    public string SpScoreGraph { get; set; } = "ON - Lane";
+
+    private readonly Bindable<string> spPlayerSideBindable = new Bindable<string>("1P");
+    private readonly Bindable<string> spLaneWidthBindable = new Bindable<string>("Arcade");
+    private readonly Bindable<bool> spLaneCenteringBindable = new Bindable<bool>(false);
+    private readonly Bindable<string> spScoreGraphBindable = new Bindable<string>("ON - Lane");
+
+    // 7. Result Screen (33rd Sparkle Shower DP / SP)
+    [SkinConfig("Result Side (结算玩家侧)", Options = new[] { "Follow", "1P", "2P" }, DefaultValue = "Follow", Description = "33rd 结算布局侧：Follow=SP 跟随 SpPlayerSide（DP 默认 1P）；1P/2P=强制指定结算侧别")]
+    public string ResultPlayerSide { get; set; } = "Follow";
 
     [SkinConfig("Result Language (结算语言)", Options = new[] { "A", "J" }, DefaultValue = "A", Description = "33rd DP 结算局部标签语言：A=英文 (result/a)；J=日文 (result/j)")]
     public string ResultLanguage { get; set; } = "A";
@@ -373,12 +399,12 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     [SkinConfig("Result FAST/SLOW (结算快慢样式)", Options = new[] { "Standard", "EX" }, DefaultValue = "Standard", Description = "Standard=标准 FAST/SLOW + COMBO BREAK；EX=转盘与按键分离")]
     public string ResultFastSlowMode { get; set; } = "Standard";
 
-    private readonly Bindable<string> resultPlayerSideBindable = new Bindable<string>("1P");
+    private readonly Bindable<string> resultPlayerSideBindable = new Bindable<string>("Follow");
     private readonly Bindable<string> resultLanguageBindable = new Bindable<string>("A");
     private readonly Bindable<string> resultFastSlowModeBindable = new Bindable<string>("Standard");
 
     // 8. Song Select Screen (33rd Sparkle Shower, loaded via independent SongSelectBeatmaniaIidx.csx on Edge)
-    [SkinConfig("Song Select Theme (33rd 选歌界面)", DefaultValue = true, Description = "启用 beatmania IIDX 33rd Sparkle Shower 1:1 选歌主题（需 Edge 宿主支持，原生 SK-la 自动回退默认选歌）")]
+    [SkinConfig("Song Select Theme (33rd 选歌界面)", DefaultValue = true, Description = "启用 beatmania IIDX 33rd Sparkle Shower 1:1 选歌主题（须在「设置 → 用户界面 → 主菜单 → 单人选歌界面来源」选择「脚本皮肤选歌界面」方可启用；选「标准选歌界面」或「规则集专用选歌界面」时自动退让不接管；原生 SK-la 自动回退默认选歌）")]
     public bool EnableCustomSongSelect { get; set; } = true;
 
     [SkinConfig("Song Select Language (选歌语言)", Options = new[] { "A", "J", "K" }, DefaultValue = "A", Description = "33rd 选歌分类图标与排序标签语言：A=英文 / J=日文 / K=韩文")]
@@ -421,6 +447,10 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     private DateTime cachedMainMenuScriptWriteUtc;
     private bool mainMenuLoadFailed;
 
+    public IBindable<string> SpPlayerSideBindable => spPlayerSideBindable;
+    public IBindable<string> SpLaneWidthBindable => spLaneWidthBindable;
+    public IBindable<bool> SpLaneCenteringBindable => spLaneCenteringBindable;
+    public IBindable<string> SpScoreGraphBindable => spScoreGraphBindable;
     public IBindable<string> ResultPlayerSideBindable => resultPlayerSideBindable;
     public IBindable<string> ResultLanguageBindable => resultLanguageBindable;
     public IBindable<string> ResultFastSlowModeBindable => resultFastSlowModeBindable;
@@ -557,7 +587,30 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
 
     private void syncResultConfigBindables()
     {
-        string side = string.Equals(ResultPlayerSide, "2P", StringComparison.OrdinalIgnoreCase) ? "2P" : "1P";
+        string spSide = string.Equals(SpPlayerSide, "2P", StringComparison.OrdinalIgnoreCase) ? "2P" : "1P";
+        string spWidth = string.Equals(SpLaneWidth, "Wide", StringComparison.OrdinalIgnoreCase) ? "Wide" : "Arcade";
+        bool spCentered = SpLaneCentering;
+        string spGraph = string.Equals(SpScoreGraph, "OFF", StringComparison.OrdinalIgnoreCase)
+            ? "OFF"
+            : string.Equals(SpScoreGraph, "ON - Edge", StringComparison.OrdinalIgnoreCase)
+                ? "ON - Edge"
+                : "ON - Lane";
+
+        SpPlayerSide = spSide;
+        SpLaneWidth = spWidth;
+        SpLaneCentering = spCentered;
+        SpScoreGraph = spGraph;
+
+        spPlayerSideBindable.Value = spSide;
+        spLaneWidthBindable.Value = spWidth;
+        spLaneCenteringBindable.Value = spCentered;
+        spScoreGraphBindable.Value = spGraph;
+
+        string side = string.Equals(ResultPlayerSide, "1P", StringComparison.OrdinalIgnoreCase)
+            ? "1P"
+            : string.Equals(ResultPlayerSide, "2P", StringComparison.OrdinalIgnoreCase)
+                ? "2P"
+                : "Follow";
         string lang = string.Equals(ResultLanguage, "J", StringComparison.OrdinalIgnoreCase) ? "J" : "A";
         string fs = string.Equals(ResultFastSlowMode, "EX", StringComparison.OrdinalIgnoreCase) ? "EX" : "Standard";
 
@@ -1294,11 +1347,55 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
                 string resolved = isAnimatedStageActive() ? "Animated" : "Static";
                 return SkinUtils.As<TValue>(new Bindable<string>(resolved));
             }
+            else if (key.Equals("iidx/sp/player_side", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(string))
+                    return SkinUtils.As<TValue>(spPlayerSideBindable.GetBoundCopy());
+            }
+            else if (key.Equals("iidx/sp/lane_width", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(string))
+                    return SkinUtils.As<TValue>(spLaneWidthBindable.GetBoundCopy());
+            }
+            else if (key.Equals("iidx/sp/lane_centering", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(bool))
+                    return SkinUtils.As<TValue>(spLaneCenteringBindable.GetBoundCopy());
+            }
+            else if (key.Equals("iidx/sp/score_graph", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(string))
+                    return SkinUtils.As<TValue>(spScoreGraphBindable.GetBoundCopy());
+            }
+            else if (key.StartsWith("ez/gameplay/stage_offset_x_px/", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(float)
+                    && int.TryParse(key.Substring("ez/gameplay/stage_offset_x_px/".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int keyCount)
+                    && keyCount is 4 or 5 or 6 or 7 or 8)
+                    return SkinUtils.As<TValue>(new Bindable<float>(computeSpStageOffsetXPx(keyCount)));
+            }
             else if (key.Equals("iidx/stage/anim_bin", StringComparison.OrdinalIgnoreCase))
             {
                 byte[]? bin = GetStageAnimBin();
                 if (bin != null)
                     return SkinUtils.As<TValue>(new Bindable<byte[]>(bin));
+            }
+            else if (key.Equals("iidx/stage/sp_anim_bin", StringComparison.OrdinalIgnoreCase))
+            {
+                byte[]? bin = GetSpStageAnimBin();
+                if (bin != null)
+                    return SkinUtils.As<TValue>(new Bindable<byte[]>(bin));
+            }
+            else if (key.Equals("iidx/stage/sp_variant", StringComparison.OrdinalIgnoreCase))
+            {
+                if (typeof(TValue) == typeof(string))
+                    return SkinUtils.As<TValue>(new Bindable<string>(resolveSpStageVariant()));
+            }
+            else if (key.Equals("iidx/stage/sp_graph_atlas_text", StringComparison.OrdinalIgnoreCase))
+            {
+                string? atlasText = GetSpGraphAtlasText();
+                if (atlasText != null)
+                    return SkinUtils.As<TValue>(new Bindable<string>(atlasText));
             }
             else if (key.Equals("iidx/stage/failed_bin", StringComparison.OrdinalIgnoreCase))
             {
@@ -1502,6 +1599,8 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
             case "iidx/cover/lanecover": return GetCoverTexture(Lanecover, "lane000", allowOff: false);
             case "iidx/cover/lift": return GetCoverTexture(Lift, "lane000", allowOff: false);
             case "iidx/cover/graphbg": return GetCoverTexture(GraphBg, "off", allowOff: true);
+            case "iidx/cover/5key_ac": return LoadLocalTexture("native/cover5key_ac.png");
+            case "iidx/cover/5key_wide": return LoadLocalTexture("native/cover5key_wide.png");
         }
 
         const string graph_prefix = "iidx/graph/";
@@ -1512,7 +1611,8 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
         if (key.StartsWith(stage_atlas_prefix, StringComparison.OrdinalIgnoreCase))
         {
             string page = key.Substring(stage_atlas_prefix.Length);
-            return LoadLocalTexture($"stages/{Stage}/anim/{page}");
+            return LoadLocalTexture($"stages/{Stage}/anim/{page}")
+                   ?? LoadLocalTexture($"stages/33 Sparkle Shower/anim/{page}");
         }
 
         const string stage_effector_prefix = "iidx/stage/effector/";
@@ -2207,6 +2307,109 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
         return cachedStageAnimBin;
     }
 
+    private static readonly float[] sp_ac_1p_width = { 90f, 52f, 40f, 52f, 40f, 52f, 40f, 52f };
+    private static readonly float[] sp_ac_1p_left = { 0f, 92f, 146f, 188f, 242f, 284f, 338f, 380f };
+    private static readonly float[] sp_ac_2p_width = { 52f, 40f, 52f, 40f, 52f, 40f, 52f, 90f };
+    private static readonly float[] sp_ac_2p_left = { 0f, 54f, 96f, 150f, 192f, 246f, 288f, 342f };
+    private static readonly float[] sp_wide_1p_width = { 120f, 68f, 52f, 68f, 52f, 68f, 52f, 68f };
+    private static readonly float[] sp_wide_1p_left = { 0f, 124f, 196f, 252f, 324f, 380f, 452f, 508f };
+    private static readonly float[] sp_wide_2p_width = { 68f, 52f, 68f, 52f, 68f, 52f, 68f, 120f };
+    private static readonly float[] sp_wide_2p_left = { 0f, 72f, 128f, 200f, 256f, 328f, 384f, 456f };
+
+    private static readonly int[] sp_4k_1p_slots = { 1, 3, 5, 7 };
+    private static readonly int[] sp_4k_2p_slots = { 0, 2, 4, 6 };
+    private static readonly int[] sp_5k_1p_slots = { 1, 2, 3, 4, 5 };
+    private static readonly int[] sp_5k_2p_slots = { 2, 3, 4, 5, 6 };
+    private static readonly int[] sp_6k_1p_slots = { 0, 1, 2, 3, 4, 5 };
+    private static readonly int[] sp_6k_2p_slots = { 2, 3, 4, 5, 6, 7 };
+    private static readonly int[] sp_7k_1p_slots = { 1, 2, 3, 4, 5, 6, 7 };
+    private static readonly int[] sp_7k_2p_slots = { 0, 1, 2, 3, 4, 5, 6 };
+    private static readonly int[] sp_8k_slots = { 0, 1, 2, 3, 4, 5, 6, 7 };
+
+    private static readonly int[] dp_10k_slots = { 1, 2, 3, 4, 5, 10, 11, 12, 13, 14 };
+    private static readonly int[] dp_12k_slots = { 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15 };
+    private static readonly int[] dp_14k_slots = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
+    private static readonly int[] dp_16k_slots = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+
+    public static int[]? GetSpPhysicalSlots(int keyCount, bool is2P) => keyCount switch
+    {
+        4 => is2P ? sp_4k_2p_slots : sp_4k_1p_slots,
+        5 => is2P ? sp_5k_2p_slots : sp_5k_1p_slots,
+        6 => is2P ? sp_6k_2p_slots : sp_6k_1p_slots,
+        7 => is2P ? sp_7k_2p_slots : sp_7k_1p_slots,
+        8 => sp_8k_slots,
+        _ => null,
+    };
+
+    public static int[]? GetDpPhysicalSlots(int keyCount) => keyCount switch
+    {
+        10 => dp_10k_slots,
+        12 => dp_12k_slots,
+        14 => dp_14k_slots,
+        16 => dp_16k_slots,
+        _ => null,
+    };
+
+    private float computeSpStageOffsetXPx(int keyCount)
+    {
+        bool isWide = string.Equals(SpLaneWidth, "Wide", StringComparison.OrdinalIgnoreCase);
+        bool is2P = string.Equals(SpPlayerSide, "2P", StringComparison.OrdinalIgnoreCase);
+        bool centered = SpLaneCentering;
+
+        float laneX = !isWide
+            ? (!is2P ? (centered ? 461f : 75f) : (centered ? 1027f : 1413f))
+            : (!is2P ? (centered ? 460f : 75f) : (centered ? 885f : 1270f));
+
+        float[] slotLeft = !isWide
+            ? (is2P ? sp_ac_2p_left : sp_ac_1p_left)
+            : (is2P ? sp_wide_2p_left : sp_wide_1p_left);
+        float[] slotWidth = !isWide
+            ? (is2P ? sp_ac_2p_width : sp_ac_1p_width)
+            : (is2P ? sp_wide_2p_width : sp_wide_1p_width);
+
+        int[] slots = GetSpPhysicalSlots(keyCount, is2P) ?? sp_8k_slots;
+        float activeCenter = laneX + (slotLeft[slots[0]] + slotLeft[slots[^1]] + slotWidth[slots[^1]]) * 0.5f;
+        return (activeCenter - 960f) * 0.64f;
+    }
+
+    private string resolveSpStageVariant()
+    {
+        bool is2P = string.Equals(SpPlayerSide, "2P", StringComparison.OrdinalIgnoreCase);
+        if (!SpLaneCentering && string.Equals(SpScoreGraph, "OFF", StringComparison.OrdinalIgnoreCase))
+            return is2P ? "sp2p" : "sp1p";
+
+        if (!SpLaneCentering && string.Equals(SpScoreGraph, "ON - Edge", StringComparison.OrdinalIgnoreCase))
+            return is2P ? "sp2pg_edge" : "sp1pg_edge";
+
+        return is2P ? "sp2pg_lane" : "sp1pg_lane";
+    }
+
+    public byte[]? GetSpStageAnimBin()
+    {
+        string stageKey = Stage ?? string.Empty;
+        string variant = resolveSpStageVariant();
+        string cacheKey = $"{stageKey}|{variant}";
+        if (string.Equals(cachedSpStageAnimKey, cacheKey, StringComparison.OrdinalIgnoreCase))
+            return cachedSpStageAnimBin;
+
+        cachedSpStageAnimKey = cacheKey;
+        cachedSpStageAnimBin = ReadLocalBytes($"stages/{stageKey}/anim/anim_{variant}.bin")
+                               ?? ReadLocalBytes($"stages/33 Sparkle Shower/anim/anim_{variant}.bin");
+        return cachedSpStageAnimBin;
+    }
+
+    public string? GetSpGraphAtlasText()
+    {
+        string stageKey = Stage ?? string.Empty;
+        if (string.Equals(cachedSpGraphAtlasKey, stageKey, StringComparison.OrdinalIgnoreCase))
+            return cachedSpGraphAtlasText;
+
+        cachedSpGraphAtlasKey = stageKey;
+        cachedSpGraphAtlasText = ReadLocalText($"stages/{stageKey}/anim/graph_atlas.ini")
+                                 ?? ReadLocalText("stages/33 Sparkle Shower/anim/graph_atlas.ini");
+        return cachedSpGraphAtlasText;
+    }
+
     public byte[]? GetStageFailedBin()
     {
         string stageKey = Stage ?? string.Empty;
@@ -2557,6 +2760,10 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
     {
         cachedStageAnimKey = null;
         cachedStageAnimBin = null;
+        cachedSpStageAnimKey = null;
+        cachedSpStageAnimBin = null;
+        cachedSpGraphAtlasKey = null;
+        cachedSpGraphAtlasText = null;
         cachedStageExpandMs = null;
         cachedStageFailedKey = null;
         cachedStageFailedBin = null;
@@ -2890,6 +3097,10 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
         stageAnimCropCache.Clear();
         cachedStageAnimBin = null;
         cachedStageAnimKey = null;
+        cachedSpStageAnimBin = null;
+        cachedSpStageAnimKey = null;
+        cachedSpGraphAtlasText = null;
+        cachedSpGraphAtlasKey = null;
         cachedStageExpandMs = null;
         cachedStageFailedBin = null;
         cachedStageFailedKey = null;
@@ -2900,6 +3111,13 @@ public class BeatmaniaIidxSkin : IScriptedSkin, IScriptedSkinConfigAware
         introAdjustActive.Value = false;
         introAdjustActive.UnbindAll();
         introAdjustPulse.UnbindAll();
+        spPlayerSideBindable.UnbindAll();
+        spLaneWidthBindable.UnbindAll();
+        spLaneCenteringBindable.UnbindAll();
+        spScoreGraphBindable.UnbindAll();
+        resultPlayerSideBindable.UnbindAll();
+        resultLanguageBindable.UnbindAll();
+        resultFastSlowModeBindable.UnbindAll();
         songSelectEnabledBindable.UnbindAll();
         songSelectLanguageBindable.UnbindAll();
         lock (songSelectScriptLock)
@@ -3706,19 +3924,28 @@ internal static class Iidx33ScoreHelper
         public int DetectedKeyCount;
     }
 
-    public static TimingBreakdown AnalyzeScore(IScoreInfo score)
+    public static bool IsSupportedKeyCount(int keyCount) => keyCount is 4 or 5 or 6 or 7 or 8 or 10 or 12 or 14 or 16;
+
+    public static bool IsSinglePlay(int keyCount) => keyCount is 4 or 5 or 6 or 7 or 8;
+
+    public static TimingBreakdown AnalyzeScore(IScoreInfo score, bool isSp2P = false)
     {
+        int kc = GetKeyCount(score);
         var result = new TimingBreakdown
         {
-            DetectedKeyCount = GetKeyCount(score),
+            DetectedKeyCount = kc,
         };
 
         if (score is not IScoreWithReplayData replay)
             return result;
 
         var events = replay.HitEvents;
-        int maxColSeen = -1;
         int runningEx = 0;
+        bool isSp = IsSinglePlay(kc);
+        int[]? slotMap = isSp
+            ? BeatmaniaIidxSkin.GetSpPhysicalSlots(kc, isSp2P)
+            : BeatmaniaIidxSkin.GetDpPhysicalSlots(kc);
+        int spScratchSlot = isSp2P ? 7 : 0;
 
         for (int i = 0; i < events.Count; i++)
         {
@@ -3727,24 +3954,8 @@ internal static class Iidx33ScoreHelper
             bool isValidJudge = ev.Result != HitResult.None && ev.Result != HitResult.IgnoreHit && ev.Result != HitResult.IgnoreMiss;
             bool isNonPerfect = isValidJudge && ev.Result != HitResult.Perfect;
 
-            int col = -1;
-            if (ev.HitObject is ManiaHitObject mho)
-            {
-                col = mho.Column;
-                if (col > maxColSeen)
-                    maxColSeen = col;
-            }
-
-            int slot = -1;
-            if (col >= 0)
-            {
-                if (result.DetectedKeyCount >= 16)
-                    slot = Math.Clamp(col, 0, 15);
-                else if (result.DetectedKeyCount == 14)
-                    slot = Math.Clamp(col + 1, 1, 14);
-                else
-                    slot = Math.Clamp(col, 0, 15);
-            }
+            int col = ev.HitObject is ManiaHitObject mho ? mho.Column : -1;
+            int physSlot = (slotMap != null && col >= 0 && col < slotMap.Length) ? slotMap[col] : -1;
 
             if (isValidJudge)
             {
@@ -3752,10 +3963,10 @@ internal static class Iidx33ScoreHelper
                 runningEx += gain;
                 result.CumulativeEx.Add(runningEx);
 
-                if (slot >= 0 && slot < 16)
+                if (physSlot >= 0 && physSlot < 16)
                 {
-                    result.ColumnMaxEx[slot] += 2;
-                    result.ColumnEx[slot] += gain;
+                    result.ColumnMaxEx[physSlot] += 2;
+                    result.ColumnEx[physSlot] += gain;
                 }
             }
 
@@ -3765,7 +3976,9 @@ internal static class Iidx33ScoreHelper
                 if (isFast) result.FastTotal++;
                 else result.SlowTotal++;
 
-                bool isScratch = result.DetectedKeyCount >= 16 && (col == 0 || col == 15);
+                bool isScratch = isSp
+                    ? ((kc == 6 || kc == 8) && physSlot == spScratchSlot)
+                    : ((kc == 12 || kc == 16) && (physSlot == 0 || physSlot == 15));
                 if (isScratch)
                 {
                     if (isFast) result.FastScratch++;
@@ -3778,9 +3991,6 @@ internal static class Iidx33ScoreHelper
                 }
             }
         }
-
-        if (maxColSeen >= 14 && result.DetectedKeyCount < 16)
-            result.DetectedKeyCount = 16;
 
         if (!IsPassed(score) && replay.HealthGraph.Count > 1)
         {
@@ -4103,6 +4313,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
     private IBindable<IScoreInfo>? scoreBound;
     private IBindable<LeaderboardScores?>? leaderboardScoresBound;
     private IBindable<string>? sideBound;
+    private IBindable<string>? spSideBound;
     private IBindable<string>? langBound;
     private IBindable<string>? fsModeBound;
     private IBindable<bool>? bgmEnabledBound;
@@ -4224,8 +4435,8 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
             "tx_your_rank", "arrow_rank", "your_rank_kurai",
             "usr_rival_penel", "penel_shop", "sco_data_max_bar", "aaa_to_f",
             "rival_waku2", "tsujigiri_window",
-            "waku_style_diff", "diff_dp", "notes_bg",
-            "lane_judge_dp", "result_score_lead", "score_lead_line_0_graph", "score_lead_line_dot_graph", "score_lead_numplus", "sabun_minus_w",
+            "waku_style_diff", "diff_dp", "diff_sp", "notes_bg",
+            "lane_judge_dp", "lane_judge_1p", "lane_judge_2p", "txt_play_assist", "result_score_lead", "score_lead_line_0_graph", "score_lead_line_dot_graph", "score_lead_numplus", "sabun_minus_w",
             "ranking_sabun_plus", "ranking_sabun_minus", "ranking_sabun_plus_w", "ranking_sabun_minus_w",
             "l_full", "l_exclear", "l_hclear", "l_clear", "l_eclear", "l_asclear", "l_failed", "l_noplay",
             "pl_clear2", "pl_exclear", "pl_hard", "pl_clear", "pl_eclear", "pl_asclear", "pl_noplay",
@@ -4280,7 +4491,72 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
     {
         base.LoadComplete();
 
-        if (resultsScreen != null)
+        scoreBound = score.GetBoundCopy();
+        scoreBound.BindValueChanged(_ =>
+        {
+            hasRequestedLeaderboard = false;
+            lastRankingSignature = string.Empty;
+            cachedTiming = null;
+
+            if (IsUnsupportedKeyMode)
+            {
+                ReleaseUiTakeoverForUnsupportedMode();
+                RebuildAll(playIntro: false, autoStart: false);
+                return;
+            }
+
+            EnsureUiTakeoverForSupportedMode();
+            RequestLeaderboardIfNeeded();
+            RebuildAll(playIntro: true, autoStart: false);
+            if (skinEditor == null)
+                syncResultBgmPlayback();
+        }, true);
+
+        if (leaderboardManager != null)
+        {
+            leaderboardScoresBound = leaderboardManager.Scores.GetBoundCopy();
+            leaderboardScoresBound.BindValueChanged(_ => UpdateLeaderboardIncremental());
+        }
+
+        sideBound = skin.ResultPlayerSideBindable.GetBoundCopy();
+        sideBound.BindValueChanged(_ =>
+        {
+            cachedTiming = null;
+            RebuildAll(playIntro: false);
+        });
+
+        spSideBound = skin.SpPlayerSideBindable.GetBoundCopy();
+        spSideBound.BindValueChanged(_ =>
+        {
+            if (IsSpMode && string.Equals(skin.ResultPlayerSide, "Follow", StringComparison.OrdinalIgnoreCase))
+            {
+                cachedTiming = null;
+                RebuildAll(playIntro: false);
+            }
+        });
+
+        langBound = skin.ResultLanguageBindable.GetBoundCopy();
+        langBound.BindValueChanged(_ => RebuildAll(playIntro: false));
+
+        fsModeBound = skin.ResultFastSlowModeBindable.GetBoundCopy();
+        fsModeBound.BindValueChanged(_ =>
+        {
+            if (!IsUnsupportedKeyMode)
+                RebuildPlayerPanel(snapNumbers: introSettled);
+        });
+
+        if (skinEditor == null)
+        {
+            bgmEnabledBound = skin.ThemeBgmEnabledBindable.GetBoundCopy();
+            bgmEnabledBound.BindValueChanged(_ => syncResultBgmPlayback(), true);
+        }
+    }
+
+    private void EnsureUiTakeoverForSupportedMode()
+    {
+        Alpha = 1f;
+
+        if (resultsScreen != null && leasedFooterContent == null)
         {
             leasedFooterContent = resultsScreen.FooterContent.BeginLease(true);
             leasedFooterContent.Value = ScreenFooterContent.None;
@@ -4291,49 +4567,39 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
             osuGame.Toolbar.Hide();
             Schedule(() =>
             {
-                if (!IsDisposed && skinEditor == null)
+                if (!IsDisposed && skinEditor == null && !IsUnsupportedKeyMode)
                     osuGame?.Toolbar.Hide();
             });
         }
 
         SuppressEzResultsLayoutIfNeeded();
+    }
 
-        scoreBound = score.GetBoundCopy();
-        scoreBound.BindValueChanged(_ =>
-        {
-            hasRequestedLeaderboard = false;
-            lastRankingSignature = string.Empty;
-            cachedTiming = null;
-            RequestLeaderboardIfNeeded();
-            RebuildAll(playIntro: true, autoStart: false);
-        }, true);
+    private void ReleaseUiTakeoverForUnsupportedMode()
+    {
+        Alpha = 0f;
+        leasedFooterContent?.Return();
+        leasedFooterContent = null;
 
-        if (leaderboardManager != null)
+        if (suppressedEzResultsContainer && ezLayoutLayer?.ResultsContainer != null)
         {
-            leaderboardScoresBound = leaderboardManager.Scores.GetBoundCopy();
-            leaderboardScoresBound.BindValueChanged(_ => UpdateLeaderboardIncremental());
+            ezLayoutLayer.ResultsContainer.Alpha = 1;
+            suppressedEzResultsContainer = false;
         }
 
-        sideBound = skin.ResultPlayerSideBindable.GetBoundCopy();
-        sideBound.BindValueChanged(_ => RebuildAll(playIntro: false));
-
-        langBound = skin.ResultLanguageBindable.GetBoundCopy();
-        langBound.BindValueChanged(_ => RebuildAll(playIntro: false));
-
-        fsModeBound = skin.ResultFastSlowModeBindable.GetBoundCopy();
-        fsModeBound.BindValueChanged(_ => RebuildPlayerPanel(snapNumbers: introSettled));
-
-        if (skinEditor == null)
-        {
-            bgmEnabledBound = skin.ThemeBgmEnabledBindable.GetBoundCopy();
-            bgmEnabledBound.BindValueChanged(_ => syncResultBgmPlayback(), true);
-        }
+        stopResultBgm();
     }
 
     private void syncResultBgmPlayback()
     {
         if (IsDisposed || skinEditor != null)
             return;
+
+        if (IsUnsupportedKeyMode)
+        {
+            stopResultBgm();
+            return;
+        }
 
         string path = (bgmEnabledBound?.Value ?? true) ? skin.ResultBgmPath : string.Empty;
         if (string.IsNullOrEmpty(path) || !File.Exists(path) || audioManager == null)
@@ -4399,7 +4665,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
 
     private void SuppressEzResultsLayoutIfNeeded()
     {
-        if (skinEditor != null || ezLayoutLayer?.ResultsContainer == null)
+        if (skinEditor != null || ezLayoutLayer?.ResultsContainer == null || IsUnsupportedKeyMode)
             return;
 
         if (ezLayoutLayer.ResultsContainer.Alpha > 0)
@@ -4497,12 +4763,23 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         }
     }
 
-    protected override bool OnScroll(ScrollEvent e) => true;
+    protected override bool OnScroll(ScrollEvent e) => !IsUnsupportedKeyMode;
 
-    protected override bool OnDragStart(DragStartEvent e) => true;
+    protected override bool OnDragStart(DragStartEvent e) => !IsUnsupportedKeyMode;
+
+    protected override bool OnClick(ClickEvent e)
+    {
+        if (IsUnsupportedKeyMode)
+            return false;
+
+        return base.OnClick(e);
+    }
 
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+        if (IsUnsupportedKeyMode)
+            return false;
+
         if (e.Key == Key.Number5 || e.Key == Key.Keypad5)
         {
             CycleTopBoxMode();
@@ -4523,6 +4800,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         scoreBound?.UnbindAll();
         leaderboardScoresBound?.UnbindAll();
         sideBound?.UnbindAll();
+        spSideBound?.UnbindAll();
         langBound?.UnbindAll();
         fsModeBound?.UnbindAll();
         bgmEnabledBound?.UnbindAll();
@@ -4651,7 +4929,29 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         }
     }
 
-    private bool Is2P => string.Equals(skin.ResultPlayerSide, "2P", StringComparison.OrdinalIgnoreCase);
+    private bool IsUnsupportedKeyMode
+    {
+        get
+        {
+            var current = score.Value;
+            return current != null && !Iidx33ScoreHelper.IsSupportedKeyCount(Iidx33ScoreHelper.GetKeyCount(current));
+        }
+    }
+
+    private bool IsSpMode
+    {
+        get
+        {
+            int kc = cachedTiming?.DetectedKeyCount ?? (score.Value != null ? Iidx33ScoreHelper.GetKeyCount(score.Value) : 14);
+            return Iidx33ScoreHelper.IsSinglePlay(kc);
+        }
+    }
+
+    private bool Is2P =>
+        string.Equals(skin.ResultPlayerSide, "2P", StringComparison.OrdinalIgnoreCase)
+        || (string.Equals(skin.ResultPlayerSide, "Follow", StringComparison.OrdinalIgnoreCase)
+            && IsSpMode
+            && string.Equals(skin.SpPlayerSide, "2P", StringComparison.OrdinalIgnoreCase));
     private string CurrentLang => skin.ResultLanguage;
     private bool IsExFastSlow => string.Equals(skin.ResultFastSlowMode, "EX", StringComparison.OrdinalIgnoreCase);
 
@@ -4709,6 +5009,31 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
 
     private void RebuildAll(bool playIntro, bool autoStart = true)
     {
+        if (IsUnsupportedKeyMode)
+        {
+            bgLayer.Clear();
+            stageLayer.Clear();
+            playerLayer.Clear();
+            deadPointLayer.Clear();
+            rankingLayer.Clear();
+            musicLayer.Clear();
+            headerLayer.Clear();
+            shimmerSprites.Clear();
+            rollUpNumbers.Clear();
+            bgClipPlayer = null;
+            stageClipPlayer = null;
+            headerClipPlayer = null;
+            levelClipPlayer = null;
+            deadPointClipPlayer = null;
+            topScoreLeadLayer = null;
+            bestComparisonLayer = null;
+            rivalRowLayer = null;
+            introActive = false;
+            introSettled = true;
+            Alpha = 0f;
+            return;
+        }
+
         var current = score.Value;
         if (current == null)
             return;
@@ -4753,6 +5078,9 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
     /// <summary>排行榜/本地成绩异步返回时增量更新左侧 BEST/Rival、Score Lead 与侧边排名，不拆建整块玩家面板与动画轨道。</summary>
     private void UpdateLeaderboardIncremental()
     {
+        if (IsUnsupportedKeyMode)
+            return;
+
         var current = score.Value;
         if (current == null)
             return;
@@ -4769,7 +5097,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
 
         if (topBoxMode == 2 && topScoreLeadLayer != null)
         {
-            var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current);
+            var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current, isSp2P: IsSpMode && Is2P);
             int bestEx = bestScore != null ? Iidx33ScoreHelper.GetExScore(bestScore) : 0;
             RebuildTopScoreLeadOnly(current, timing, bestEx, rivalScore);
         }
@@ -4862,7 +5190,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         float graphBg2X = Is2P ? 1370f : 46f;
         float graph14Ox = Is2P ? 1324f : 0f;
 
-        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current);
+        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current, isSp2P: IsSpMode && Is2P);
         var (bestScore, rivalScore) = hasPrecomputed
             ? (precomputedBest, precomputedRival)
             : ResolveBestAndRival(current, precomputedRanked);
@@ -4886,7 +5214,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
 
         if (canRetry)
         {
-            playerLayer.Add(new Iidx33ClickZone(50f, 44f, () => resultsScreen?.PerformRetry())
+            playerLayer.Add(new Iidx33ClickZone(50f, 44f, () => resultsScreen?.PerformRetry(false))
             {
                 Position = new Vector2(retryX, 357f),
             });
@@ -4901,7 +5229,10 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         {
             AddTex(playerLayer, "graph_bg2", graphBg2X, 69.1f, 504f, 260f, 0.50f, additive: true);
             AddTex(playerLayer, Iidx33ScoreHelper.GetGaugeBackgroundTexture(current), graphX, 71f, 500f, 256f);
-            BuildTop14KColumnRating(graph14Ox, timing);
+            if (IsSpMode)
+                BuildTop7KColumnRating(timing);
+            else
+                BuildTop14KColumnRating(graph14Ox, timing);
         }
         else
         {
@@ -5218,8 +5549,6 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
             new Vector2(479, 268),
         };
 
-        bool is16K = timing.DetectedKeyCount >= 16;
-
         for (int s = 0; s < 16; s++)
         {
             int dataIdx = s switch
@@ -5230,18 +5559,56 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
                 _ => s - 1,
             };
 
-            string keyTex;
-            if ((!is16K && (s == 0 || s == 8)) || timing.ColumnMaxEx[dataIdx] <= 0)
-            {
-                keyTex = "key_level_none";
-            }
-            else
-            {
-                double rate = (double)timing.ColumnEx[dataIdx] / timing.ColumnMaxEx[dataIdx];
-                keyTex = $"key_level_{Iidx33ScoreHelper.GetDjLevel(rate).ToLowerInvariant()}";
-            }
+            if (timing.ColumnMaxEx[dataIdx] <= 0)
+                continue;
 
+            double rate = (double)timing.ColumnEx[dataIdx] / timing.ColumnMaxEx[dataIdx];
+            string keyTex = $"key_level_{Iidx33ScoreHelper.GetDjLevel(rate).ToLowerInvariant()}";
             AddTex(playerLayer, keyTex, graph14Ox + slotCoords[s].X, slotCoords[s].Y, 50f, 20f);
+        }
+    }
+
+    private void BuildTop7KColumnRating(Iidx33ScoreHelper.TimingBreakdown timing)
+    {
+        bool is2P = Is2P;
+
+        if (is2P)
+            AddTex(playerLayer, "lane_judge_2p", 1372f, 98f, 502f, 202f);
+        else
+            AddTex(playerLayer, "lane_judge_1p", 48f, 98f, 502f, 202f);
+
+        Vector2[] slotCoords = is2P
+            ? new[]
+            {
+                new Vector2(1468, 268),
+                new Vector2(1496, 133),
+                new Vector2(1526, 268),
+                new Vector2(1554, 133),
+                new Vector2(1584, 268),
+                new Vector2(1612, 133),
+                new Vector2(1642, 268),
+                new Vector2(1694, 133),
+            }
+            : new[]
+            {
+                new Vector2(175, 133),
+                new Vector2(229, 268),
+                new Vector2(257, 133),
+                new Vector2(287, 268),
+                new Vector2(315, 133),
+                new Vector2(345, 268),
+                new Vector2(373, 133),
+                new Vector2(403, 268),
+            };
+
+        for (int physSlot = 0; physSlot < 8; physSlot++)
+        {
+            if (timing.ColumnMaxEx[physSlot] <= 0)
+                continue;
+
+            double rate = (double)timing.ColumnEx[physSlot] / timing.ColumnMaxEx[physSlot];
+            string keyTex = $"key_level_{Iidx33ScoreHelper.GetDjLevel(rate).ToLowerInvariant()}";
+            AddTex(playerLayer, keyTex, slotCoords[physSlot].X, slotCoords[physSlot].Y, 52f, 22f);
         }
     }
 
@@ -5496,7 +5863,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
             return;
 
         float bx = Is2P ? 1131f : 559f;
-        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current);
+        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current, isSp2P: IsSpMode && Is2P);
         string dpClipName = Is2P ? "deadpoint_2p" : "deadpoint_1p";
 
         if (animData != null && animData.TryGetClip(dpClipName, out var dpClip))
@@ -5695,7 +6062,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
     private void BuildRadarTab(float baseX, float dx, List<IScoreInfo> ranked)
     {
         var current = score.Value;
-        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current);
+        var timing = cachedTiming ??= Iidx33ScoreHelper.AnalyzeScore(current, isSp2P: IsSpMode && Is2P);
         string category = radar_categories[activeRadarCategoryIndex];
         var (thisPlay, ratePct, playerRadar, nextRank) = Iidx33ScoreHelper.ComputeNotesRadar(current, timing, category);
 
@@ -5893,7 +6260,7 @@ public partial class Iidx33DPResultsRoot : CompositeDrawable, ISerialisableDrawa
         if (AddTex(musicLayer, $"diff_{diffPrefix}{iidxLv:00}", 719f, 1036f, 200f, 22f) == null)
             AddTex(musicLayer, $"diff_{diffLabel.ToLowerInvariant()}", 739f, 1037f, 160f, 20f);
 
-        AddTex(musicLayer, "diff_dp", 920f, 1030f, 80f, 50f);
+        AddTex(musicLayer, IsSpMode ? "diff_sp" : "diff_dp", 920f, 1030f, 80f, 50f);
 
         AddTexAffine(musicLayer, "waku_style_diff", 1226f, 1031f, 250f, 32f, -1f, 0f, 0f, 1f);
         AddTex(musicLayer, "notes_bg", 1106f, 1037f, 94f, 20f);
