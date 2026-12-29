@@ -17,6 +17,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public int TotalColumns { get; set; } = 8;
 
         /// <summary>
+        /// Key mode inferred by the decoder and used to select the matching LR2 gauge table.
+        /// </summary>
+        public BmsMode Mode { get; set; } = BmsMode.SP;
+
+        /// <summary>
         /// Whether this beatmap includes a scratch object in the resolved hit objects.
         /// </summary>
         public bool HasScratch { get; set; }

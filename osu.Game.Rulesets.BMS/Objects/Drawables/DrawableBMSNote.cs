@@ -10,6 +10,7 @@ using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osuTK.Graphics;
@@ -51,10 +52,29 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)
         {
-            if (HitObject is BMSHoldNoteTail tail)
+            if (HitObject is BMSHoldNoteTail)
             {
                 var hold = this.FindClosestParent<DrawableBMSHoldNote>();
                 bool isRelease = tailDrawable.TryConsumeRelease(out bool wasHolding);
+
+                if (hold != null && HitObject.HitWindows is BmsLr2HitWindows tailWindows)
+                {
+                    if (!hold.HeadWasHit)
+                    {
+                        if (!HitObject.HitWindows.CanBeHit(timeOffset) || timeOffset >= 0)
+                            applyFinalResult(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                        return;
+                    }
+
+                    if (isRelease || timeOffset >= 0)
+                    {
+                        HitResult finalResult = BmsLr2LongNoteRules.EvaluateRelease(tailWindows, hold.HeadJudgeResult, timeOffset);
+                        applyFinalResult(finalResult);
+                    }
+
+                    return;
+                }
+
                 var resolution = hold == null
                     ? drawableRuleset.EvaluateNote(this, timeOffset, isRelease)
                     : drawableRuleset.EvaluateHoldTail(this, timeOffset, isRelease, hold.HeadWasHit, wasHolding || hold.IsHolding, hold.HoldBroken);
@@ -103,6 +123,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                     break;
             }
         }
+
+        protected void EmitEmptyPoor(double timeOffset) => drawableRuleset.ApplyPoorHitResult(Time.Current, timeOffset);
 
         private void applyFinalResult(HitResult result)
         {
@@ -156,3 +178,4 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
     }
 }
+

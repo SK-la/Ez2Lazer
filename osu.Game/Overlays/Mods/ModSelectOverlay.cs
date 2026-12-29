@@ -141,7 +141,7 @@ namespace osu.Game.Overlays.Mods
             MainAreaContent.Padding = new MarginPadding
             {
                 Top = PADDING,
-                Bottom = ScreenFooter.HEIGHT + PADDING,
+                Bottom = PADDING,
             };
 
             columnAppearSample = audio.Samples.Get(@"SongSelect/mod-column-pop-in");

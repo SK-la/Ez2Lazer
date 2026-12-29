@@ -10,6 +10,7 @@ using osu.Framework.Input.Events;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osuTK.Graphics;
@@ -33,11 +34,15 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         internal bool IsHolding { get; private set; }
 
-        internal bool HeadWasHit => Head?.IsHit == true;
+        internal HitResult HeadJudgeResult { get; private set; } = HitResult.None;
+
+        internal bool HeadWasHit => HeadJudgeResult != HitResult.None;
 
         internal DrawableBMSHoldNoteHead? Head { get; private set; }
 
         internal bool HoldBroken => false;
+
+        internal bool IsChartNoteJudged => HeadWasHit || tail?.Judged == true || AllJudged;
 
         public DrawableBMSHoldNote()
             : this(null!)
@@ -185,8 +190,33 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                 if (Time.Current > tail.HitObject.StartTime && !tail.HitObject.HitWindows.CanBeHit(Time.Current - tail.HitObject.StartTime))
                     return false;
 
+                if (Head.HitObject.HitWindows is BmsLr2HitWindows headWindows)
+                {
+                    double headOffset = Time.Current - Head.HitObject.StartTime;
+                    var outcome = BmsLr2LongNoteRules.EvaluateHeadPress(headWindows, headOffset);
+
+                    if (outcome.StartsHold)
+                    {
+                        HeadJudgeResult = outcome.HeadResult;
+                        IsHolding = true;
+                        Head.MarkHeld();
+                        return true;
+                    }
+
+                    if (outcome.IsEmptyPoor)
+                    {
+                        column?.MarkTransientPoor();
+                        Head.TriggerEmptyPoor(headOffset);
+                        return true;
+                    }
+
+                    return false;
+                }
+
                 bool consumed = Head.TriggerUpdate(true);
                 IsHolding = Head.IsHit;
+                if (IsHolding)
+                    HeadJudgeResult = HitResult.Perfect;
                 return consumed || column?.ConsumeTransientPoor() == true;
             }
 
@@ -242,6 +272,10 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
 
         public bool TriggerUpdate(bool userTriggered) => UpdateResult(userTriggered);
+
+        public void MarkHeld() => ApplyResult(HitResult.IgnoreHit);
+
+        public void TriggerEmptyPoor(double timeOffset) => EmitEmptyPoor(timeOffset);
     }
 
     public partial class DrawableBMSHoldNoteTail : DrawableBMSNote
@@ -288,3 +322,4 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
     }
 }
+

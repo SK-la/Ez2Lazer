@@ -2,16 +2,24 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Audio;
+using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Mania hold note with BMS keysound samples attached.
+    /// Mania hold note with BMS keysound samples and LR2 judgement windows attached.
     /// </summary>
     public class BmsManiaHoldNote : HoldNote, IBmsKeysoundProvider
     {
         public bool IsScratch { get; init; }
+
+        /// <summary>
+        /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
+        /// </summary>
+        public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
         // 私有字段 + init 属性：对外仍是初始化后不可替换，但 Clone() 能给副本换上自己的列表。
         private List<HitSampleInfo> keysoundSamples = new List<HitSampleInfo>();
@@ -26,6 +34,42 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override IList<HitSampleInfo> AuxiliarySamples => KeysoundSamples;
 
+        /// <summary>
+        /// LR2 long notes are judged once, on the tail. EZ2AC tick generation would add judgements that the
+        /// BMS hold drawable never applies, so the score processor would never see the play as complete.
+        /// </summary>
+        public override void EnsureEz2AcTicks(CancellationToken cancellationToken = default)
+        {
+        }
+
+        protected override void CreateNestedHitObjects(CancellationToken cancellationToken)
+        {
+            NodeSamples ??= CreateDefaultNodeSamples(this);
+
+            AddNested(Head = new BmsManiaHeadNote
+            {
+                StartTime = StartTime,
+                Column = Column,
+                Samples = GetNodeSamples(0),
+                Lr2JudgePercent = Lr2JudgePercent,
+            });
+
+            AddNested(Tail = new BmsManiaTailNote
+            {
+                StartTime = EndTime,
+                Column = Column,
+                Samples = GetNodeSamples(NodeSamples.Count - 1),
+                Lr2JudgePercent = Lr2JudgePercent,
+            });
+
+            AddNested(Body = new HoldNoteBody
+            {
+                StartTime = StartTime,
+                Column = Column,
+                Duration = Duration,
+            });
+        }
+
         public override BmsManiaHoldNote Clone()
         {
             var clone = (BmsManiaHoldNote)base.Clone();
@@ -35,5 +79,24 @@ namespace osu.Game.Rulesets.BMS.Objects
 
             return clone;
         }
+    }
+
+    public class BmsManiaHeadNote : HeadNote
+    {
+        public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+        // LR2 LNTYPE_LONGNOTE scores the long note once, at the end. The head only records the press.
+        public override Judgement CreateJudgement() => new IgnoreJudgement();
+
+        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: false);
+    }
+
+    public class BmsManiaTailNote : TailNote
+    {
+        public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: true);
+
+        public override double MaximumJudgementOffset => HitWindows.WindowFor(HitResult.Miss);
     }
 }

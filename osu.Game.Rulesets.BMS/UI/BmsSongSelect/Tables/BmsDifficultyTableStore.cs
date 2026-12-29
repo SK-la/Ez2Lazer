@@ -39,8 +39,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             var tables = new List<BmsDifficultyTable>();
 
             foreach (string path in Directory.EnumerateFiles(TablesDirectory)
-                                             .Where(p => p.EndsWith(".bmt", StringComparison.OrdinalIgnoreCase)
-                                                         || p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                                             .Where(BmsFileExtensions.IsDifficultyTablePath)
                                              .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
                 // Skip Qwilight-style header companions named "#foo.json"
@@ -125,7 +124,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                     continue;
                 }
 
-                string destPath = Path.Combine(TablesDirectory, fileNameForUrl(entry.Url.Trim()) + ".bmt");
+                string destPath = Path.Combine(TablesDirectory, fileNameForUrl(entry.Url.Trim()) + BmsFileExtensions.BMT);
 
                 if (!force && File.Exists(destPath))
                 {
@@ -159,7 +158,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
 
         private async Task<BmsDifficultyTable?> importFromUrlAsync(HttpClient http, string url, bool skipIfCached, CancellationToken cancellationToken)
         {
-            string destPath = Path.Combine(TablesDirectory, fileNameForUrl(url) + ".bmt");
+            string destPath = Path.Combine(TablesDirectory, fileNameForUrl(url) + BmsFileExtensions.BMT);
 
             if (skipIfCached && File.Exists(destPath))
             {
@@ -211,7 +210,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             if (string.IsNullOrWhiteSpace(dataUrl))
             {
                 // Header URL itself may point at body when ends with .json body list
-                if (headerSourceUrl.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                if (headerSourceUrl.EndsWith(BmsFileExtensions.JSON, StringComparison.OrdinalIgnoreCase))
                 {
                     var elementsOnly = JsonSerializer.Deserialize<List<DifficultyTableElementDto>>(headerJson, json_options);
 

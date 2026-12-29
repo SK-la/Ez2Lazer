@@ -10,13 +10,26 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public double Total { get; }
         public int TotalNotes { get; }
         public bool HasExplicitTotal { get; }
+        public BmsMode Mode { get; }
 
-        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal)
+        /// <summary>
+        /// STOP intervals copied from the BMS source chart. Gameplay scrolling freezes during these intervals.
+        /// </summary>
+        public List<BmsStopEvent> StopEvents { get; } = new List<BmsStopEvent>();
+
+        public List<BmsBgaEvent> BgaEvents { get; } = new List<BmsBgaEvent>();
+
+        public List<BmsMineNote> MineNotes { get; } = new List<BmsMineNote>();
+
+        public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();
+
+        public BmsManiaBeatmap(StageDefinition defaultStage, double total, int totalNotes, bool hasExplicitTotal, BmsMode mode)
             : base(defaultStage)
         {
             Total = total;
             TotalNotes = totalNotes;
             HasExplicitTotal = hasExplicitTotal;
+            Mode = mode;
         }
     }
 }

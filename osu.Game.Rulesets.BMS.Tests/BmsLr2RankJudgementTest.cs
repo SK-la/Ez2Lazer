@@ -9,6 +9,7 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Scoring;
 
@@ -155,6 +156,13 @@ namespace osu.Game.Rulesets.BMS.Tests
             var afterRank = decode("#RANK 0\n#RANK -1");
             Assert.That(afterRank.Rank, Is.EqualTo(-1));
             Assert.That(afterRank.Lr2JudgePercent, Is.EqualTo(25));
+
+            // #RANK 4 is accepted by the parser and LR2 maps it to the Normal percentage.
+            var rankFourAfterHard = decode("#RANK 0\n#RANK 4");
+            Assert.That(rankFourAfterHard.Rank, Is.EqualTo(4));
+            Assert.That(rankFourAfterHard.JudgementRank, Is.EqualTo(4));
+            Assert.That(rankFourAfterHard.JudgeRankSource, Is.EqualTo(BmsJudgeRankSource.Rank));
+            Assert.That(rankFourAfterHard.Lr2JudgePercent, Is.EqualTo(75));
         }
 
         [Test]
@@ -244,6 +252,42 @@ namespace osu.Game.Rulesets.BMS.Tests
             var normal = new BmsLr2HitWindows(75, longNoteEnd: false);
             normal.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
             Assert.That(normal.WindowFor(HitResult.Perfect), Is.EqualTo(windows.WindowFor(HitResult.Perfect)).Within(0.001));
+        }
+
+        [TestCase(-1, 75, 18.0)]
+        [TestCase(0, 25, 8.0)]
+        [TestCase(1, 50, 15.0)]
+        [TestCase(2, 75, 18.0)]
+        [TestCase(3, 100, 21.0)]
+        [TestCase(4, 75, 18.0)]
+        [TestCase(5, 75, 18.0)]
+        public void TestManiaCompatibilityRouteUsesLr2HitWindows(int rawRank, int expectedPercent, double expectedPerfectMs)
+        {
+            BMSBeatmap decoded = decode($"#LNTYPE 1\n#RANK {rawRank}\n#00152:0101");
+            ManiaBeatmap converted = ManiaConvertedWorkingBeatmap.ConvertToManiaBeatmap(decoded);
+
+            var notes = converted.HitObjects.OfType<BmsManiaNote>().ToList();
+            var holds = converted.HitObjects.OfType<BmsManiaHoldNote>().ToList();
+
+            Assert.That(notes, Is.Not.Empty);
+            Assert.That(holds, Is.Not.Empty);
+
+            foreach (var note in notes)
+            {
+                Assert.That(note.Lr2JudgePercent, Is.EqualTo(expectedPercent));
+                Assert.That(note.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
+                Assert.That(note.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(expectedPerfectMs).Within(0.01));
+            }
+
+            foreach (var hold in holds)
+            {
+                Assert.That(hold.Lr2JudgePercent, Is.EqualTo(expectedPercent));
+                Assert.That(hold.Head.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
+                Assert.That(hold.Tail.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
+                Assert.That(((BmsLr2HitWindows)hold.Tail.HitWindows).IsLongNoteEnd, Is.True);
+                Assert.That(hold.Head.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(expectedPerfectMs).Within(0.01));
+                Assert.That(hold.Tail.MaximumJudgementOffset, Is.EqualTo(200.0).Within(0.01));
+            }
         }
     }
 }

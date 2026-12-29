@@ -83,11 +83,13 @@ namespace osu.Game.Rulesets.BMS.UI
             int perfect = get(HitResult.Perfect);
             int great = get(HitResult.Great);
             int good = get(HitResult.Good) + get(HitResult.Ok);
-            int bad = get(HitResult.Meh) + get(HitResult.Poor);
+            int bad = get(HitResult.Meh);
+            int emptyPoor = get(HitResult.Poor);
             int miss = get(HitResult.Miss);
             int total = perfect + great + good + bad + miss;
 
             var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
+            BmsPlayMode playMode = DrawableBMSRuleset.ResolveStoredMode(score.ScoreInfo, bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2);
             bool cleared = bmsHealthProcessor?.IsCleared == true;
 
             var context = new BmsLampContext(
@@ -100,9 +102,10 @@ namespace osu.Game.Rulesets.BMS.UI
                 BadCount: bad,
                 PerfectGreatCount: perfect,
                 TotalNotes: total,
-                UsedHighestJudgementWindow: false);
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: emptyPoor);
 
-            lampStore.ReportPlay(beatmapInfo, context);
+            lampStore.ReportPlay(beatmapInfo, context, playMode);
         }
 
         [BackgroundDependencyLoader]

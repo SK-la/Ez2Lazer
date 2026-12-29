@@ -13,7 +13,62 @@ namespace osu.Game.Rulesets.BMS
     /// </summary>
     internal static class BmsLocalScoreQueries
     {
-        private const string bms_ruleset_short_name = "bms";
+        private const string bms_ruleset_short_name = BMSRuleset.SHORT_NAME;
+
+        /// <summary>
+        /// Looks up the best local BMS score by stable chart content hash (<see cref="BeatmapInfo.Hash"/>),
+        /// independent of file path.
+        /// </summary>
+        public static ScoreInfo? GetBestLocalScoreByContentHash(RealmAccess realm, string contentHash)
+        {
+            if (string.IsNullOrEmpty(contentHash))
+                return null;
+
+            return realm.Run(r =>
+            {
+                ScoreInfo? best = r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                                   .OrderByDescending(s => s.TotalScore)
+                                   .FirstOrDefault();
+                return best?.Detach();
+            });
+        }
+
+        public static List<ScoreInfo> GetTopLocalScoresByContentHash(RealmAccess realm, string contentHash, int take = 5)
+        {
+            if (string.IsNullOrEmpty(contentHash))
+                return new List<ScoreInfo>();
+
+            return realm.Run(r => r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Where(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending)
+                                   .OrderByDescending(s => s.TotalScore)
+                                   .Take(take)
+                                   .Select(s => s.Detach())
+                                   .ToList());
+        }
+
+        public static int CountLocalScoresByContentHash(RealmAccess? realm, string contentHash)
+        {
+            if (realm == null || string.IsNullOrEmpty(contentHash))
+                return 0;
+
+            return realm.Run(r => r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending));
+        }
+
+        public static string? GetContentHashForBeatmapId(RealmAccess? realm, Guid beatmapId)
+        {
+            if (realm == null || beatmapId == Guid.Empty)
+                return null;
+
+            return realm.Run(r => r.Find<BeatmapInfo>(beatmapId)?.Hash);
+        }
 
         public static ScoreInfo? GetBestLocalScore(RealmAccess realm, string beatmapPathKey)
         {
@@ -86,6 +141,55 @@ namespace osu.Game.Rulesets.BMS
                         .Take(take)
                         .Select(s => s.Detach())
                         .ToList();
+            });
+        }
+
+        /// <summary>
+        /// Number of locally saved (not deleted) BMS scores for the chart with the given path key.
+        /// Returns 0 when the realm is unavailable.
+        /// </summary>
+        public static int CountLocalScores(RealmAccess? realm, string beatmapPathKey)
+        {
+            if (realm == null || string.IsNullOrEmpty(beatmapPathKey))
+                return 0;
+
+            return realm.Run(r =>
+            {
+                var bmsRuleset = r.Find<RulesetInfo>(bms_ruleset_short_name);
+                if (bmsRuleset == null)
+                    return 0;
+
+                BeatmapInfo? bm = r.All<BeatmapInfo>()
+                                   .FirstOrDefault(b => b.MD5Hash == beatmapPathKey && b.Ruleset == bmsRuleset);
+                if (bm == null)
+                    return 0;
+
+                return r.All<ScoreInfo>()
+                        .Where(s => s.BeatmapHash == bm.Hash)
+                        .ToArray()
+                        .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending);
+            });
+        }
+
+        /// <summary>
+        /// Number of locally saved (not deleted) BMS scores for the beatmap with the given id (used for Backbeat charts).
+        /// Returns 0 when the realm is unavailable.
+        /// </summary>
+        public static int CountLocalScoresForBeatmapId(RealmAccess? realm, Guid beatmapId)
+        {
+            if (realm == null || beatmapId == Guid.Empty)
+                return 0;
+
+            return realm.Run(r =>
+            {
+                BeatmapInfo? beatmap = r.Find<BeatmapInfo>(beatmapId);
+                if (beatmap == null || beatmap.Ruleset.ShortName != bms_ruleset_short_name)
+                    return 0;
+
+                return r.All<ScoreInfo>()
+                        .Where(s => s.BeatmapHash == beatmap.Hash)
+                        .ToArray()
+                        .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending);
             });
         }
     }

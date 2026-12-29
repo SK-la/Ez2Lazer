@@ -314,6 +314,12 @@ namespace osu.Game.EzOsuGame.Edit
         {
             performer?.PerformFromScreen(screen =>
             {
+                if (IEzCustomSongSelectHudScreen.From(screen) != null)
+                {
+                    // A custom song select screen is edited in place; replacing it with solo song select would hide it.
+                    return;
+                }
+
                 if (screen is SongSelect)
                 {
                     // Same re-plug path as leaving gameplay: drop expanded preview / carousel state on the old instance.
@@ -331,7 +337,7 @@ namespace osu.Game.EzOsuGame.Edit
                 }
 
                 screen.Push(new SoloSongSelect());
-            }, new[] { typeof(SongSelect) });
+            }, new[] { typeof(SongSelect), typeof(IEzCustomSongSelectHudScreen) });
         }
 
         /// <summary>

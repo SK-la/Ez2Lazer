@@ -207,8 +207,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 {
                     mode = mode switch
                     {
-                        BmsMode.Beat5K => BmsMode.Beat7K,
-                        BmsMode.Beat10K => BmsMode.Beat14K,
+                        BmsMode.Beat5K => BmsMode.SP,
+                        BmsMode.Beat10K => BmsMode.DP,
                         _ => mode,
                     };
                 }
@@ -219,7 +219,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     mode = mode switch
                     {
                         BmsMode.Beat5K => BmsMode.Beat10K,
-                        BmsMode.Beat7K => BmsMode.Beat14K,
+                        BmsMode.SP => BmsMode.DP,
                         _ => mode,
                     };
                 }

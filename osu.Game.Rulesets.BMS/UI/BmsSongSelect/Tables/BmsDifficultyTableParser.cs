@@ -218,7 +218,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         {
             var file = File.OpenRead(path);
 
-            if (path.EndsWith(".bmt", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith(BmsFileExtensions.BMT, StringComparison.OrdinalIgnoreCase))
                 return new GZipStream(file, CompressionMode.Decompress);
 
             return file;

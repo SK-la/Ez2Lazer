@@ -129,7 +129,7 @@ namespace osu.Game.Rulesets.Mania.Objects
         /// 后者是为了让 tick 集合取决于 JudgeMode 而不是转换时机：按 EZ2AC 作用域取出的仿真 / 分析副本，
         /// 若在全局设置不是 EZ2AC 时转换，转换期不会生成 tick，只有这里补上才不会把 EZ2AC 的 LN 算成官方头尾语义。
         /// </remarks>
-        public void EnsureEz2AcTicks(CancellationToken cancellationToken = default)
+        public virtual void EnsureEz2AcTicks(CancellationToken cancellationToken = default)
         {
             // 消融开关在 DEBUG 下要求「全局不生成 tick」，两处都必须遵守，否则测量会自相矛盾。
             if (ManiaHoldAblation.DisableHoldTickGeneration)

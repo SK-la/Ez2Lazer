@@ -104,7 +104,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 new StageDefinition(columnCount),
                 sourceBmsBeatmap?.Total ?? 100,
                 bmsHitObjects.Count,
-                sourceBmsBeatmap?.HasExplicitTotal == true)
+                sourceBmsBeatmap?.HasExplicitTotal == true,
+                sourceBmsBeatmap?.Mode ?? BmsMode.SP)
             {
                 BeatmapInfo = bmsBeatmap.BeatmapInfo,
                 Difficulty = new BeatmapDifficulty(bmsBeatmap.Difficulty)
@@ -116,6 +117,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ControlPointInfo = bmsBeatmap.ControlPointInfo.DeepClone()
             };
 
+            if (sourceBmsBeatmap != null && maniaBeatmap is BmsManiaBeatmap bmsManiaBeatmap)
+            {
+                bmsManiaBeatmap.StopEvents.AddRange(sourceBmsBeatmap.StopEvents);
+                bmsManiaBeatmap.BgaEvents.AddRange(sourceBmsBeatmap.BgaEvents);
+                bmsManiaBeatmap.MineNotes.AddRange(sourceBmsBeatmap.MineNotes);
+                bmsManiaBeatmap.HiddenNotes.AddRange(sourceBmsBeatmap.HiddenNotes);
+            }
+
             foreach (var hitObject in bmsHitObjects)
             {
                 int column = sourceBmsBeatmap == null
@@ -123,6 +132,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     : hitObject.Column;
 
                 var samples = hitObject.Samples.ToList();
+
+                int judgePercent = sourceBmsBeatmap?.Lr2JudgePercent ?? hitObject.Lr2JudgePercent;
 
                 ManiaHitObject maniaHitObject = hitObject switch
                 {
@@ -134,6 +145,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     },
                     _ => new BmsManiaNote
                     {
@@ -142,6 +154,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeysoundSamples = samples,
                         IsScratch = hitObject.IsScratch,
+                        Lr2JudgePercent = judgePercent,
                     }
                 };
 

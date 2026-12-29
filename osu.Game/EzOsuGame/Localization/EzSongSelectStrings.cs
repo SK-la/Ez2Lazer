@@ -7,6 +7,14 @@ namespace osu.Game.EzOsuGame.Localization
 {
     public static class EzSongSelectStrings
     {
+        public static readonly LocalisableString SOLO_SCREEN_SOURCE = new EzLocalizationManager.EzLocalisableString("单人选歌界面来源", "Solo song select source");
+        public static readonly LocalisableString SOLO_SCREEN_SOURCE_DESCRIPTION = new EzLocalizationManager.EzLocalisableString(
+            "对所有规则集生效。脚本皮肤或规则集未提供对应界面时，将回退到可用的标准选歌界面。",
+            "Applies to all rulesets. If the skin or ruleset does not provide the selected screen, the available standard screen is used.");
+        public static readonly LocalisableString SOLO_SCREEN_SOURCE_GENERIC = new EzLocalizationManager.EzLocalisableString("标准选歌界面", "Standard song select");
+        public static readonly LocalisableString SOLO_SCREEN_SOURCE_SCRIPT = new EzLocalizationManager.EzLocalisableString("脚本皮肤选歌界面", "Scripted skin song select");
+        public static readonly LocalisableString SOLO_SCREEN_SOURCE_DEDICATED = new EzLocalizationManager.EzLocalisableString("规则集专用选歌界面", "Ruleset-specific song select");
+
         public static readonly LocalisableString SEARCH_HISTORY_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
             "搜索历史。搜索变化后及进入时自动保存。",
             "Search history. Searches are saved after edits and when starting a beatmap.");

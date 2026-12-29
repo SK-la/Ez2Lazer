@@ -42,5 +42,14 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 
         /// <summary>Assist gauge (full assist).</summary>
         Assist = 9,
+
+        /// <summary>LR2 Class course gauge.</summary>
+        Class = 10,
+
+        /// <summary>LR2 Ex-Class course gauge.</summary>
+        ExClass = 11,
+
+        /// <summary>LR2 Ex-Hard Class course gauge.</summary>
+        ExHardClass = 12,
     }
 }

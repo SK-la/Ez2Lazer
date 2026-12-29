@@ -160,7 +160,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public bool HasScratch { get; set; }
 
-
         /// <summary>
         /// Whether this chart has long notes.
         /// </summary>

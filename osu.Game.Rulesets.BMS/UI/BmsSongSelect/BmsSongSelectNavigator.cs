@@ -104,6 +104,216 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Changed?.Invoke();
         }
 
+        /// <summary>The open group, selection and focus of this navigator, so a rebuilt navigator can return to the same place.</summary>
+        internal sealed class Location
+        {
+            internal BmsDirectoryBar? Directory;
+            internal BmsTableBar? Table;
+            internal BmsHashBar? Level;
+            internal BmsSongSelectSourceKind Kind;
+            internal BmsSongSelectFocusPane Focus;
+            internal int SourceIndex;
+            internal int ListIndex;
+            internal BmsBar? SelectedListBar;
+            internal Guid? SelectedSongId;
+            internal string ListFilter = string.Empty;
+        }
+
+        internal Location CaptureLocation() => new Location
+        {
+            Directory = currentDirectory,
+            Table = ActiveTable,
+            Level = ActiveLevel,
+            Kind = SourceKind,
+            Focus = FocusPane,
+            SourceIndex = SourceIndex,
+            ListIndex = ListIndex,
+            SelectedListBar = GetSelectedListBar(),
+            SelectedSongId = GetSelectedSong()?.BeatmapId,
+            ListFilter = listFilterText,
+        };
+
+        /// <summary>
+        /// Opens the group stored in <paramref name="location"/> on this (fresh) navigator and restores its selection.
+        /// </summary>
+        internal void RestoreLocation(Location location)
+        {
+            Reset();
+
+            if (location.Directory == null && location.Table == null && location.Level == null)
+            {
+                SourceIndex = findNearestSelectable(SourceBars, location.SourceIndex);
+                FocusPane = BmsSongSelectFocusPane.Source;
+                updateBreadcrumb();
+                Changed?.Invoke();
+                return;
+            }
+
+            if (location.Table != null && location.Level == null)
+                openTable(findTable(location.Table) ?? location.Table);
+            else if (location.Level != null)
+            {
+                ActiveTable = location.Table == null ? null : findTable(location.Table) ?? location.Table;
+                openLevel(findLevel(location.Level) ?? location.Level);
+            }
+            else if (location.Directory != null)
+                openDirectory(location.Directory, location.Kind);
+
+            restoreSelection(location);
+        }
+
+        private void restoreSelection(Location location)
+        {
+            listFilterText = location.ListFilter;
+            context.ListFilterText = location.ListFilter;
+
+            if (location.ListFilter.Length > 0 && (ActiveLevel != null || currentDirectory != null))
+                refreshList();
+
+            SourceIndex = findNearestSelectable(SourceBars, location.SourceIndex);
+
+            if (ListBars.Count > 0)
+            {
+                int restored = findListBar(location.SelectedListBar);
+                ListIndex = restored >= 0 ? restored : findNearestSelectable(ListBars, location.ListIndex);
+                rebuildDifficulties();
+            }
+
+            if (location.SelectedSongId is Guid songId)
+            {
+                int difficulty = DifficultyBars.ToList().FindIndex(d => d.BeatmapId == songId);
+                if (difficulty >= 0)
+                    DifficultyIndex = difficulty;
+            }
+
+            var focus = location.Focus;
+
+            if (focus == BmsSongSelectFocusPane.List && ListBars.Count == 0)
+                focus = BmsSongSelectFocusPane.Source;
+            if (focus == BmsSongSelectFocusPane.Difficulty && DifficultyBars.Count == 0)
+                focus = ListBars.Count > 0 ? BmsSongSelectFocusPane.List : BmsSongSelectFocusPane.Source;
+
+            FocusPane = focus;
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Rebuilds the current source, folder or table level in place after a sort, key-mode or library change.
+        /// Unlike <see cref="Reset"/>, the open group, the selection and the focus pane are kept, so the list does not
+        /// jump back to the top level.
+        /// </summary>
+        public void ReloadPreservingLocation()
+        {
+            var focus = FocusPane;
+            int sourceIndex = SourceIndex;
+            int listIndex = ListIndex;
+            BmsBar? selectedListBar = GetSelectedListBar();
+            Guid? selectedSongId = GetSelectedSong()?.BeatmapId;
+            string savedFilter = listFilterText;
+
+            if (currentDirectory == null && ActiveTable == null && ActiveLevel == null)
+            {
+                rebuildSourceRoot();
+                SourceIndex = findNearestSelectable(SourceBars, sourceIndex);
+                updateBreadcrumb();
+                Changed?.Invoke();
+                return;
+            }
+
+            if (ActiveTable != null && ActiveLevel == null)
+            {
+                BmsTableBar table = findTable(ActiveTable) ?? ActiveTable;
+                openTable(table);
+            }
+            else if (ActiveLevel != null)
+            {
+                ActiveTable = ActiveTable == null ? null : findTable(ActiveTable) ?? ActiveTable;
+                BmsHashBar level = findLevel(ActiveLevel) ?? ActiveLevel;
+                openLevel(level);
+            }
+            else if (currentDirectory != null)
+            {
+                openDirectory(currentDirectory, SourceKind);
+            }
+
+            listFilterText = savedFilter;
+            context.ListFilterText = savedFilter;
+
+            if (ActiveLevel != null || currentDirectory != null)
+                refreshList();
+
+            SourceIndex = findNearestSelectable(SourceBars, sourceIndex);
+
+            if (ListBars.Count > 0)
+            {
+                int restored = findListBar(selectedListBar);
+                ListIndex = restored >= 0 ? restored : findNearestSelectable(ListBars, listIndex);
+                rebuildDifficulties();
+            }
+
+            if (selectedSongId is Guid songId)
+            {
+                int difficulty = DifficultyBars.ToList().FindIndex(d => d.BeatmapId == songId);
+                if (difficulty >= 0)
+                    DifficultyIndex = difficulty;
+            }
+
+            if (focus == BmsSongSelectFocusPane.List && ListBars.Count == 0)
+                focus = BmsSongSelectFocusPane.Source;
+            if (focus == BmsSongSelectFocusPane.Difficulty && DifficultyBars.Count == 0)
+                focus = ListBars.Count > 0 ? BmsSongSelectFocusPane.List : BmsSongSelectFocusPane.Source;
+
+            FocusPane = focus;
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Selects a difficulty of the selected song by beatmap id. Returns false when it is not one of them.</summary>
+        public bool SelectDifficulty(Guid beatmapId)
+        {
+            int index = DifficultyBars.ToList().FindIndex(d => d.BeatmapId == beatmapId);
+
+            if (index < 0)
+                return false;
+
+            DifficultyIndex = index;
+            Changed?.Invoke();
+            return true;
+        }
+
+        private BmsTableBar? findTable(BmsTableBar table)
+            => tableProvider.GetTables().FirstOrDefault(t => t.Title == table.Title && t.Subtitle == table.Subtitle);
+
+        private BmsHashBar? findLevel(BmsHashBar level)
+        {
+            BmsTableBar? table = ActiveTable == null ? null : findTable(ActiveTable);
+
+            return table?.GetChildren(context).OfType<BmsHashBar>().FirstOrDefault(l => l.Title == level.Title);
+        }
+
+        private int findListBar(BmsBar? previous)
+        {
+            if (previous == null)
+                return -1;
+
+            for (int i = 0; i < ListBars.Count; i++)
+            {
+                BmsBar bar = ListBars[i];
+
+                if (previous is BmsSongBar previousSong && bar is BmsSongBar song && song.BeatmapId == previousSong.BeatmapId)
+                    return i;
+
+                if (previous is BmsSongPackBar previousPack && bar is BmsSongPackBar pack && pack.FolderPath == previousPack.FolderPath)
+                    return i;
+
+                if (bar.GetType() == previous.GetType() && bar.Title == previous.Title && previous is not BmsSongBar and not BmsSongPackBar)
+                    return i;
+            }
+
+            return -1;
+        }
+
         public void SetListFilter(string text)
         {
             listFilterText = text.Trim();

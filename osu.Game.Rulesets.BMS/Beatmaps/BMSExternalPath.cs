@@ -17,8 +17,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public const string LEGACY_HASH_PREFIX = "bms-ext:set:";
 
-        private static readonly string[] chart_extensions = { ".bms", ".bme", ".bml", ".pms" };
-
         public static string Encode(string? folderPath) => ExternalBeatmapPathEncoding.Encode(folderPath ?? string.Empty);
 
         /// <summary>
@@ -92,7 +90,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             string? chartFilename = beatmapPath;
 
             if (string.IsNullOrEmpty(chartFilename))
-                chartFilename = setFilenames.FirstOrDefault(name => chart_extensions.Any(ext => name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)));
+                chartFilename = setFilenames.FirstOrDefault(BmsFileExtensions.HasChartExtensionSuffix);
 
             if (string.IsNullOrEmpty(chartFilename))
                 return false;

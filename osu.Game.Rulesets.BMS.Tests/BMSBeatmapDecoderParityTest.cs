@@ -179,6 +179,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             BMSBeatmap beatmap = (BMSBeatmap)new BMSBeatmapDecoder().Decode(reader);
 
             Assert.That(beatmap.TotalColumns, Is.EqualTo(6), "stream-only decoder cannot infer a .pms extension");
+            Assert.That(beatmap.Mode, Is.EqualTo(BmsMode.Beat5K));
         }
 
         [Test]
@@ -192,16 +193,25 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestModeInferenceFromChannels()
         {
-            Assert.That(decode("#WAV01 a.wav\n#00111:01").TotalColumns, Is.EqualTo(6), "default is 5K");
+            var beat5 = decode("#WAV01 a.wav\n#00111:01");
+            Assert.That(beat5.TotalColumns, Is.EqualTo(6), "default is 5K");
+            Assert.That(beat5.Mode, Is.EqualTo(BmsMode.Beat5K));
 
-            Assert.That(decode("#WAV01 a.wav\n#00111:01\n#00118:01").TotalColumns, Is.EqualTo(8), "7th key channel switches 5K to 7K");
+            var sevenKey = decode("#WAV01 a.wav\n#00111:01\n#00118:01");
+            Assert.That(sevenKey.TotalColumns, Is.EqualTo(8), "7th key channel switches 5K to 7K");
+            Assert.That(sevenKey.Mode, Is.EqualTo(BmsMode.SP));
 
-            Assert.That(decode("#WAV01 a.wav\n#00111:01\n#00121:01").TotalColumns, Is.EqualTo(12), "2P channel switches 5K to 10K");
+            var beat10 = decode("#WAV01 a.wav\n#00111:01\n#00121:01");
+            Assert.That(beat10.TotalColumns, Is.EqualTo(12), "2P channel switches 5K to 10K");
+            Assert.That(beat10.Mode, Is.EqualTo(BmsMode.Beat10K));
 
-            Assert.That(decode("#WAV01 a.wav\n#00111:01\n#00118:01\n#00121:01").TotalColumns, Is.EqualTo(16), "7K plus 2P switches to 14K");
+            var doublePlay = decode("#WAV01 a.wav\n#00111:01\n#00118:01\n#00121:01");
+            Assert.That(doublePlay.TotalColumns, Is.EqualTo(16), "7K plus 2P switches to 14K");
+            Assert.That(doublePlay.Mode, Is.EqualTo(BmsMode.DP));
 
             var pms = decode("#WAV01 a.wav\n#00111:01\n#00121:01", new BMSBeatmapDecoder(isPms: true));
             Assert.That(pms.TotalColumns, Is.EqualTo(9), "PMS defaults to POPN 9K");
+            Assert.That(pms.Mode, Is.EqualTo(BmsMode.PMS));
             Assert.That(pms.HitObjects.OfType<BMSHitObject>().Count(), Is.EqualTo(1), "2P note channels are unmapped in PMS");
         }
 

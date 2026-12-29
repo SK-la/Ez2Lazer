@@ -44,6 +44,7 @@ using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Online;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Pets;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
@@ -163,6 +164,9 @@ namespace osu.Game.Screens.Select
         private OsuLogo? logo { get; set; }
 
         [Resolved]
+        private SkinManager skinManager { get; set; } = null!;
+
+        [Resolved]
         private BeatmapSetOverlay? beatmapOverlay { get; set; }
 
         [Resolved]
@@ -216,6 +220,8 @@ namespace osu.Game.Screens.Select
         private const int preview_mod_reload_debounce = 220;
 
         private IDisposable? modSelectOverlayRegistration;
+        private Bindable<SoloSongSelectSource> soloSongSelectSource = null!;
+        private bool skipRulesetScreenRedirectOnResume;
 
         protected SongSelect()
         {
@@ -226,6 +232,7 @@ namespace osu.Game.Screens.Select
         private void load(AudioManager audio, OsuConfigManager config, Ez2ConfigManager ezConfig)
         {
             errorSample = audio.Samples.Get(@"UI/generic-error");
+            soloSongSelectSource = ezConfig.GetBindable<SoloSongSelectSource>(Ez2Setting.SoloSongSelectSource);
 
             AddRangeInternal(new Drawable[]
             {
@@ -890,7 +897,9 @@ namespace osu.Game.Screens.Select
             reloadBackgroundFromSettings();
 
             this.FadeIn(fade_duration, Easing.OutQuint);
-            onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying);
+            bool skipRedirect = skipRulesetScreenRedirectOnResume;
+            skipRulesetScreenRedirectOnResume = false;
+            onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying, skipRulesetScreenRedirect: skipRedirect);
 
             // 保持原样
             ensureGlobalBeatmapValid(refetch: true);
@@ -938,7 +947,7 @@ namespace osu.Game.Screens.Select
             return carousel.GetFilteredBeatmaps();
         }
 
-        private void onArrivingAtScreen(bool preserveCurrentTrackPosition = false)
+        private void onArrivingAtScreen(bool preserveCurrentTrackPosition = false, bool skipRulesetScreenRedirect = false)
         {
             manageCollectionsDialog?.FilteredBeatmapsProvider = getFilteredBeatmaps;
 
@@ -976,7 +985,8 @@ namespace osu.Game.Screens.Select
             Ruleset.BindValueChanged(updateBeatmapPreviewSelection);
             Mods.BindValueChanged(updatePreviewSelectionFromModsChange, true);
 
-            tryPushRulesetSoloSongSelect(Ruleset.Value);
+            if (!skipRulesetScreenRedirect)
+                tryPushRulesetSoloSongSelect(Ruleset.Value);
         }
 
         private void updateVariousState(ValueChangedEvent<WorkingBeatmap> e)
@@ -1009,12 +1019,46 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen() || GetType() != typeof(SoloSongSelect))
                 return false;
 
+            Ruleset rulesetInstance;
+
             try
             {
-                if (ruleset.CreateInstance() is not IRulesetSoloSongSelectFactory factory)
+                rulesetInstance = ruleset.CreateInstance();
+
+                if (soloSongSelectSource.Value == SoloSongSelectSource.Script)
+                {
+                    var scriptedScreen = IScriptedSongSelectSkin.TryCreateScreen(skinManager.CurrentSkin.Value, ruleset);
+
+                    if (scriptedScreen != null)
+                    {
+                        skipRulesetScreenRedirectOnResume = true;
+                        this.Push(scriptedScreen);
+                        return true;
+                    }
+                }
+
+                if (soloSongSelectSource.Value == SoloSongSelectSource.Dedicated
+                    && rulesetInstance is IRulesetDedicatedSoloSongSelectFactory dedicatedFactory)
+                {
+                    try
+                    {
+                        var dedicatedScreen = dedicatedFactory.CreateDedicatedSoloSongSelect();
+                        skipRulesetScreenRedirectOnResume = true;
+                        this.Push(dedicatedScreen);
+                        return true;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error(ex, $"Failed to create dedicated solo song select for ruleset '{ruleset.ShortName}'. Falling back to the generic screen.");
+                    }
+                }
+
+                if (rulesetInstance is not IRulesetSoloSongSelectFactory factory)
                     return false;
 
-                this.Push(factory.CreateSoloSongSelect());
+                var genericScreen = factory.CreateSoloSongSelect();
+                skipRulesetScreenRedirectOnResume = true;
+                this.Push(genericScreen);
                 return true;
             }
             catch (Exception ex)
