@@ -156,6 +156,13 @@ namespace osu.Game.Rulesets.BMS.Tests
             var afterRank = decode("#RANK 0\n#RANK -1");
             Assert.That(afterRank.Rank, Is.EqualTo(-1));
             Assert.That(afterRank.Lr2JudgePercent, Is.EqualTo(25));
+
+            // #RANK 4 is accepted by the parser and LR2 maps it to the Normal percentage.
+            var rankFourAfterHard = decode("#RANK 0\n#RANK 4");
+            Assert.That(rankFourAfterHard.Rank, Is.EqualTo(4));
+            Assert.That(rankFourAfterHard.JudgementRank, Is.EqualTo(4));
+            Assert.That(rankFourAfterHard.JudgeRankSource, Is.EqualTo(BmsJudgeRankSource.Rank));
+            Assert.That(rankFourAfterHard.Lr2JudgePercent, Is.EqualTo(75));
         }
 
         [Test]
@@ -284,4 +291,3 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
     }
 }
-

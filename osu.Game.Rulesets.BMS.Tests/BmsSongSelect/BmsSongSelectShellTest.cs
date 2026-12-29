@@ -92,10 +92,10 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var (shell, _, _) = createShell();
             Type type = typeof(BmsSongSelectShell);
 
-            var scoreData = (BmsScoreDataPanel)type.GetField("scoreDataPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-            var gradeLamp = (BmsGradeLampPanel)type.GetField("gradeLampPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-            var leaderboard = (BmsScoreLeaderboardPanel)type.GetField("leaderboardPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-            var radar = (BmsNotesRadarPanel)type.GetField("notesRadarPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var scoreData = (BmsScoreDataPanel)type.GetProperty("ScoreDataPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var gradeLamp = (BmsGradeLampPanel)type.GetProperty("GradeLampPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var leaderboard = (BmsScoreLeaderboardPanel)type.GetProperty("LeaderboardPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var radar = (BmsNotesRadarPanel)type.GetProperty("NotesRadarPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
             Assert.Multiple(() =>
             {
