@@ -7,6 +7,8 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.Mods;
@@ -101,7 +103,9 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         [Test]
         public void TestRowsAreRankedInDisplayedOrder()
         {
-            var rows = BmsScoreLeaderboardQuery.BuildRows(new[] { score(300, 0.9), score(100, 0.5, 0, 0, 1, "SV2") });
+            var failed = score(100, 0.5, 0, 0, 1, "SV2");
+            failed.Passed = false;
+            var rows = BmsScoreLeaderboardQuery.BuildRows(new[] { score(300, 0.9), failed });
 
             Assert.Multiple(() =>
             {
@@ -109,8 +113,59 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(rows[1].Rank, Is.EqualTo(2));
                 Assert.That(rows[0].Score, Is.EqualTo(300));
                 Assert.That(rows[1].Mods, Is.EqualTo("SV2"));
-                Assert.That(rows[0].Passed, Is.True);
+                Assert.That(rows[0].Lamp, Is.Null);
+                Assert.That(rows[1].Lamp, Is.Null);
             });
+        }
+
+        [Test]
+        public void TestRowsUseRecordedLampAndLeaveUnknownLampUnspecified()
+        {
+            BmsPlayOutcomeCache.Clear();
+
+            var played = score(300, 0.9);
+            var unknown = score(200, 0.8);
+            BmsPlayOutcomeCache.Record(played, new BmsPlayOutcome(
+                Mode: BmsPlayMode.IIDX,
+                GaugeType: BmsGaugeType.ExHard,
+                FinalGauge: 0.75,
+                Lamp: BmsClearLamp.ExHard,
+                ExScore: 300,
+                MaxExScore: 400,
+                Bp: 2));
+
+            var rows = BmsScoreLeaderboardQuery.BuildRows(new[] { played, unknown });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rows[0].Lamp, Is.EqualTo(BmsClearLamp.ExHard));
+                Assert.That(rows[1].Lamp, Is.Null);
+            });
+
+            BmsPlayOutcomeCache.Clear();
+        }
+
+        [TestCase(BmsClearLamp.NoPlay, false)]
+        [TestCase(BmsClearLamp.Failed, false)]
+        [TestCase(BmsClearLamp.AssistEasy, true)]
+        [TestCase(BmsClearLamp.LightAssistEasy, true)]
+        [TestCase(BmsClearLamp.Easy, true)]
+        [TestCase(BmsClearLamp.Normal, true)]
+        [TestCase(BmsClearLamp.Hard, true)]
+        [TestCase(BmsClearLamp.ExHard, true)]
+        [TestCase(BmsClearLamp.FullCombo, true)]
+        [TestCase(BmsClearLamp.Perfect, true)]
+        [TestCase(BmsClearLamp.Max, true)]
+        public void TestLampClearStateComesFromLampTier(BmsClearLamp lamp, bool isClear)
+        {
+            Assert.That(lamp.IsClear(), Is.EqualTo(isClear));
+        }
+
+        [TestCase(BmsClearLamp.ExHard, "EX HARD")]
+        [TestCase(BmsClearLamp.FullCombo, "FULL COMBO")]
+        public void TestLampDisplayNameUsesLampTier(BmsClearLamp lamp, string displayName)
+        {
+            Assert.That(lamp.GetDisplayName(), Is.EqualTo(displayName));
         }
 
         [Test]

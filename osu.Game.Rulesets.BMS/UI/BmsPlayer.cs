@@ -112,15 +112,6 @@ namespace osu.Game.Rulesets.BMS.UI
             BmsGaugeType gaugeType = bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal;
             double finalGauge = bmsHealthProcessor?.Health.Value ?? 0;
 
-            BmsPlayOutcomeCache.Record(score.ScoreInfo, new BmsPlayOutcome(
-                Mode: playMode,
-                GaugeType: gaugeType,
-                FinalGauge: finalGauge,
-                Cleared: cleared,
-                ExScore: BmsLr2ScoreMetrics.ComputeExScore(stats),
-                MaxExScore: total * 2,
-                Bp: BmsLr2ScoreMetrics.ComputeBp(stats)));
-
             var context = new BmsLampContext(
                 HasPlayed: true,
                 Cleared: cleared,
@@ -135,7 +126,16 @@ namespace osu.Game.Rulesets.BMS.UI
                 EmptyPoorCount: emptyPoor,
                 FinalGauge: finalGauge);
 
-            lampStore.ReportPlay(beatmapInfo, context, playMode);
+            BmsClearLamp lamp = lampStore.ReportPlay(beatmapInfo, context, playMode);
+
+            BmsPlayOutcomeCache.Record(score.ScoreInfo, new BmsPlayOutcome(
+                Mode: playMode,
+                GaugeType: gaugeType,
+                FinalGauge: finalGauge,
+                Lamp: lamp,
+                ExScore: BmsLr2ScoreMetrics.ComputeExScore(stats),
+                MaxExScore: total * 2,
+                Bp: BmsLr2ScoreMetrics.ComputeBp(stats)));
         }
 
         [BackgroundDependencyLoader]

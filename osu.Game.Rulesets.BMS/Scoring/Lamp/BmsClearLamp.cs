@@ -51,4 +51,28 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         /// <summary>Max - perfect score with the strictest possible judgement window.</summary>
         Max = 10,
     }
+
+    /// <summary>Common display and state helpers for BMS clear-lamp tiers.</summary>
+    public static class BmsClearLampExtensions
+    {
+        /// <summary>Whether the lamp represents any clear tier.</summary>
+        public static bool IsClear(this BmsClearLamp lamp) => lamp is not BmsClearLamp.NoPlay and not BmsClearLamp.Failed;
+
+        /// <summary>Display name of the lamp tier.</summary>
+        public static string GetDisplayName(this BmsClearLamp lamp)
+        {
+            string name = lamp.ToString();
+            var builder = new System.Text.StringBuilder(name.Length + 2);
+
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]))
+                    builder.Append(' ');
+
+                builder.Append(char.ToUpperInvariant(name[i]));
+            }
+
+            return builder.ToString();
+        }
+    }
 }

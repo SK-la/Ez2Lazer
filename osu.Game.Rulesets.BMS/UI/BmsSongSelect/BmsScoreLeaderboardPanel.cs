@@ -17,6 +17,7 @@ using osu.Game.Skinning;
 using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BMS.Localization;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osuTK;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -252,9 +253,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 RelativeSizeAxes = Axes.X;
                 Height = row_height;
 
-                string clear = row.Passed ? "CLEAR" : "FAILED";
+                string lamp = row.Lamp?.GetDisplayName() ?? "—";
                 string player = string.IsNullOrEmpty(row.Player) ? "—" : row.Player;
-                string middle = string.IsNullOrEmpty(row.Mods) ? $"{row.Mode}  {row.Grade}  {clear}   {player}" : $"{row.Mode}  {row.Grade}  {clear}   {player}  [{row.Mods}]";
+                string middle = string.IsNullOrEmpty(row.Mods) ? $"{row.Mode}  {row.Grade}  {lamp}   {player}" : $"{row.Mode}  {row.Grade}  {lamp}   {player}  [{row.Mods}]";
+                Colour4 lampColour = row.Lamp == null ? muted_colour : row.Lamp.Value.IsClear() ? grade_colour : failed_colour;
 
                 InternalChildren = new Drawable[]
                 {
@@ -281,7 +283,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Width = 1,
                         Padding = new MarginPadding { Right = 120 },
                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
-                        Colour = row.Passed ? grade_colour : failed_colour,
+                        Colour = lampColour,
                         Text = middle,
                     },
                     new OsuSpriteText
@@ -298,4 +300,3 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
-

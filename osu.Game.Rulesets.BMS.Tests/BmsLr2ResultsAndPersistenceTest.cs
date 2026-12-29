@@ -130,7 +130,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             store.ReportPlay(beatmap, clear(BmsGaugeType.Easy) with { BadCount = 1 }, BmsPlayMode.LR2);
             store.ReportPlay(beatmap, clear(BmsGaugeType.Normal) with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX);
 
-            Assert.That(store.TryGetRecord(beatmap.ID, BmsPlayMode.LR2, out var lr2), Is.True);
+            Assert.That(store.TryGetRecord(beatmap.ID, BmsPlayMode.LR2, out _), Is.True);
 
             Assert.That(store.GetLamp(beatmap.ID, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.Easy));
             Assert.That(store.GetLamp(beatmap.ID, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
@@ -352,7 +352,7 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
                 Mode: BmsPlayMode.LR2,
                 GaugeType: BmsGaugeType.Normal,
                 FinalGauge: 0.74,
-                Cleared: false,
+                Lamp: BmsClearLamp.Failed,
                 ExScore: 150,
                 MaxExScore: 200,
                 Bp: 6));
@@ -365,7 +365,7 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
             Mode: BmsPlayMode.LR2,
             GaugeType: BmsGaugeType.Normal,
             FinalGauge: finalGauge,
-            Cleared: true,
+            Lamp: BmsClearLamp.Hard,
             ExScore: 100,
             MaxExScore: 200,
             Bp: 3);

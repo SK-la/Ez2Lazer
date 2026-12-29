@@ -12,7 +12,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         BmsPlayMode Mode,
         BmsGaugeType GaugeType,
         double FinalGauge,
-        bool Cleared,
+        BmsClearLamp Lamp,
         int ExScore,
         int MaxExScore,
         int Bp);

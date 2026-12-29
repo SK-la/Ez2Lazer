@@ -89,19 +89,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// Display name of a clear lamp, derived from the enum member name (EX HARD, FULL COMBO, NO PLAY, ...).
         /// </summary>
         public static string GetLampDisplayName(BmsClearLamp lamp)
-        {
-            string name = lamp.ToString();
-            var builder = new System.Text.StringBuilder(name.Length + 2);
-
-            for (int i = 0; i < name.Length; i++)
-            {
-                if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]))
-                    builder.Append(' ');
-
-                builder.Append(char.ToUpperInvariant(name[i]));
-            }
-
-            return builder.ToString();
-        }
+            => lamp.GetDisplayName();
     }
 }

@@ -6,6 +6,7 @@ using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -16,12 +17,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// #417 step 3: one row of the dedicated song select score leaderboard.
     /// </summary>
     /// <param name="Rank">1-based position in the displayed order.</param>
+    /// <param name="Mode">BMS play mode stored on the score.</param>
     /// <param name="Grade">BMS DJ LEVEL computed from the score, not the stored osu <see cref="ScoreInfo.Rank"/>.</param>
-    /// <param name="Passed">Whether the play cleared.</param>
+    /// <param name="Lamp">The exact clear lamp when available for this score.</param>
     /// <param name="Player">Player name, or empty when unknown.</param>
     /// <param name="Mods">Mod acronyms of the play.</param>
     /// <param name="Score">Total score (EX SCORE for BMS).</param>
-    internal readonly record struct BmsScoreLeaderboardRow(int Rank, BmsPlayMode Mode, string Grade, bool Passed, string Player, string Mods, long Score);
+    internal readonly record struct BmsScoreLeaderboardRow(int Rank, BmsPlayMode Mode, string Grade, BmsClearLamp? Lamp, string Player, string Mods, long Score);
 
     /// <summary>
     /// #417 step 3: score lookups and row building for the dedicated song select leaderboard.
@@ -112,12 +114,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 var score = scores[i];
                 string mods = string.Join(" ", score.Mods.Select(m => m.Acronym).Where(a => a != "NM"));
+                BmsClearLamp? lamp = BmsPlayOutcomeCache.TryGet(score, out var outcome) ? outcome.Lamp : null;
 
                 rows.Add(new BmsScoreLeaderboardRow(
                     Rank: i + 1,
                     Mode: PlayModeOf(score),
                     Grade: GradeOf(score),
-                    Passed: score.Passed,
+                    Lamp: lamp,
                     Player: score.User.Username,
                     Mods: mods,
                     Score: score.TotalScore));

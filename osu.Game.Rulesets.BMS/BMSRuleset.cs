@@ -19,6 +19,7 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Mods;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.MenuEntry;
@@ -306,8 +307,7 @@ namespace osu.Game.Rulesets.BMS
             int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
 
             bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
-            bool cleared = hasOutcome ? outcome.Cleared : score.Passed;
-            string resultText = cleared ? "CLEAR" : "FAILED";
+            string resultText = hasOutcome ? outcome.Lamp.GetDisplayName() : "N/A";
             string gaugeText = hasOutcome
                 ? $"{outcome.Mode} {outcome.GaugeType} ({outcome.FinalGauge * 100.0:0.0}%)"
                 : "N/A";
