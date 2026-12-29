@@ -42,6 +42,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         internal bool HoldBroken => false;
 
+        internal bool IsChartNoteJudged => HeadWasHit || tail?.Judged == true || AllJudged;
+
         public DrawableBMSHoldNote()
             : this(null!)
         {

@@ -59,6 +59,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestEmptyPoorEligibilityRequiresAnUnjudgedEarlyWindowNote()
+        {
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(true, true), Is.True);
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(true, false), Is.False);
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(false, true), Is.False);
+        }
+
+        [Test]
         public void TestEarlyReleaseSettlesAsBadAndLateHoldPreservesHeadJudgement()
         {
             // Early release well before EndTime -> BAD
