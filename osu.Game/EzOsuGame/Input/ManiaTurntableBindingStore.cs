@@ -112,7 +112,8 @@ namespace osu.Game.EzOsuGame.Input
 
         public override bool Equals(object? obj) => obj is ControllerButtonBinding other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(DeviceKey.ToLowerInvariant(), (int)Button);
+        public override int GetHashCode() =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(DeviceKey ?? string.Empty), (int)Button);
     }
 
     /// <summary>

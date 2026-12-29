@@ -382,5 +382,28 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(value, Is.EqualTo(0.42f));
             Assert.That(tracker.MatchesDevice(sharedGuid, soleKey, sharedGuid), Is.True);
         }
+
+        [Test]
+        public void DisconnectingDevicePrunesStateAndRestoresLegacyGuidFallback()
+        {
+            const string sharedGuid = "0300ac32735f00001100000000000000";
+            string dev1Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&2FE9A13&0&0000", 1);
+            string dev2Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&24D1800F&0&0000", 2);
+
+            var tracker = new ScratchAxisDeviceTracker();
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(1, sharedGuid, dev1Key, "Yuancon", 0, 0.25f));
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(2, sharedGuid, dev2Key, "Yuancon", 0, -0.75f));
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out _), Is.False);
+
+            // 拔出第二台后，应清理残留轴值并恢复单台旧版纯 GUID 兼容回退
+            tracker.DisconnectDeviceForTesting(dev2Key);
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(dev2Key, 0), out _), Is.False);
+            Assert.That(tracker.GetDeviceName(dev2Key), Is.Null);
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out float remaining), Is.True);
+            Assert.That(remaining, Is.EqualTo(0.25f));
+            Assert.That(tracker.MatchesDevice(sharedGuid, dev1Key, sharedGuid), Is.True);
+        }
     }
 }

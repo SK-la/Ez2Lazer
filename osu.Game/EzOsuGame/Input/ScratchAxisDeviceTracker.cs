@@ -74,6 +74,7 @@ namespace osu.Game.EzOsuGame.Input
             {
                 joystickHandler.DeviceAxisChanged += onDeviceAxisChanged;
                 joystickHandler.DeviceButtonChanged += onDeviceButtonChanged;
+                joystickHandler.DeviceDisconnected += onDeviceDisconnected;
             }
 
             turntableBindings = ezConfigStore.ManiaTurntableBindings;
@@ -116,6 +117,7 @@ namespace osu.Game.EzOsuGame.Input
             {
                 joystickHandler.DeviceAxisChanged -= onDeviceAxisChanged;
                 joystickHandler.DeviceButtonChanged -= onDeviceButtonChanged;
+                joystickHandler.DeviceDisconnected -= onDeviceDisconnected;
             }
 
             if (isDisposing && turntableBindings != null)
@@ -192,6 +194,32 @@ namespace osu.Game.EzOsuGame.Input
         internal void RegisterSampleForTesting(JoystickDeviceAxis axis) => recordAxis(axis, dispatchToScheduler: false);
 
         internal void EnqueueButtonForTesting(JoystickDeviceButton button) => onDeviceButtonChanged(button);
+
+        internal void DisconnectDeviceForTesting(string deviceKey) => onDeviceDisconnected(deviceKey);
+
+        private void onDeviceDisconnected(string deviceKey)
+        {
+            if (string.IsNullOrEmpty(deviceKey))
+                return;
+
+            namesByDevice.TryRemove(deviceKey, out _);
+
+            foreach (var entry in valuesByDevice)
+            {
+                if (string.Equals(entry.Key.deviceKey, deviceKey, StringComparison.OrdinalIgnoreCase))
+                    valuesByDevice.TryRemove(entry.Key, out _);
+            }
+
+            string baseGuid = JoystickDeviceIdentity.ExtractBaseGuid(deviceKey);
+
+            if (!string.IsNullOrEmpty(baseGuid) && devicesByBaseGuid.TryGetValue(baseGuid, out var set))
+            {
+                set.TryRemove(deviceKey, out _);
+
+                if (set.IsEmpty)
+                    devicesByBaseGuid.TryRemove(baseGuid, out _);
+            }
+        }
 
         private void onDeviceAxisChanged(JoystickDeviceAxis axis) => recordAxis(axis, dispatchToScheduler: true);
 

@@ -84,6 +84,7 @@ namespace osu.Game.EzOsuGame.Input
 
         public override bool Equals(object? obj) => obj is ScratchAxisBinding other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(DeviceGuid.ToLowerInvariant(), AxisIndex);
+        public override int GetHashCode() =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(DeviceGuid ?? string.Empty), AxisIndex);
     }
 }

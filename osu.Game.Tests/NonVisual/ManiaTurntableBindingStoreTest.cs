@@ -139,5 +139,20 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(loadedAfterAxis.GetButtonBinding(14, 1), Is.EqualTo(ControllerButtonBinding.Empty));
             Assert.That(loadedAfterAxis.GetBinding(14, 1), Is.EqualTo(axis));
         }
+
+        [Test]
+        public void TestButton1AndDefaultBindingHashSafety()
+        {
+            var button1 = new ControllerButtonBinding("guid#p:AAAA1111", JoystickButton.Button1);
+            Assert.That(button1.IsEmpty, Is.False);
+            Assert.That(ControllerButtonBinding.Parse(button1.ToString()), Is.EqualTo(button1));
+
+            ControllerButtonBinding defaultBinding = default;
+            Assert.That(defaultBinding.IsEmpty, Is.True);
+            Assert.DoesNotThrow(() => _ = defaultBinding.GetHashCode());
+
+            ScratchAxisBinding defaultAxis = default;
+            Assert.DoesNotThrow(() => _ = defaultAxis.GetHashCode());
+        }
     }
 }
