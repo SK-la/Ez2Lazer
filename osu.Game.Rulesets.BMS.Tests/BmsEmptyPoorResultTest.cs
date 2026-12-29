@@ -30,7 +30,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(scoreProcessor.HitEvents[0].HitObject, Is.InstanceOf<BmsEmptyPoorHitObject>());
             Assert.That(scoreProcessor.JudgedHits, Is.Zero);
             Assert.That(scoreProcessor.GetScoreProcessorStatistics().AccuracyJudgementCount, Is.EqualTo(accuracyJudgementsBefore));
-            Assert.That(healthProcessor.Health.Value, Is.EqualTo(0.18).Within(1e-10));
+            Assert.That(healthProcessor.Health.Value, Is.EqualTo(0.14).Within(1e-10));
         }
     }
 }
