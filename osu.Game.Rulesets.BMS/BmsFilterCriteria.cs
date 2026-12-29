@@ -5,6 +5,7 @@ using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.Rulesets.Filter;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
@@ -19,6 +20,14 @@ namespace osu.Game.Rulesets.BMS
     {
         private readonly HashSet<int> includedKeyCounts = Enumerable.Range(1, LegacyBeatmapDecoder.MAX_MANIA_KEY_COUNT).ToHashSet();
         private FilterCriteria.OptionalRange<float> longNotePercentage;
+        private IReadOnlySet<string> localChartHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public void SetLocalChartHashes(IEnumerable<string> hashes)
+        {
+            localChartHashes = hashes.Where(hash => !string.IsNullOrWhiteSpace(hash))
+                                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+
 
         /// <summary>
         /// Restricts matches to the BMS modes selected on the song-select chips.
@@ -42,6 +51,13 @@ namespace osu.Game.Rulesets.BMS
 
         public bool Matches(BeatmapInfo beatmapInfo, FilterCriteria criteria)
         {
+            if (BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmapInfo))
+            {
+                if (BmsContentHash.LooksLikeSha256(beatmapInfo.Hash) && localChartHashes.Contains(beatmapInfo.Hash)
+                    || BmsContentHash.LooksLikeMd5(beatmapInfo.MD5Hash) && localChartHashes.Contains(beatmapInfo.MD5Hash))
+                    return false;
+            }
+
             int keyCount = Math.Max(1, (int)Math.Round(beatmapInfo.Difficulty.CircleSize));
             bool keyCountMatch = includedKeyCounts.Contains(keyCount);
             bool longNotePercentageMatch = !longNotePercentage.HasFilter

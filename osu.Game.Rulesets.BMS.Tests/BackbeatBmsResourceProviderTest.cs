@@ -164,6 +164,33 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestFolderResourceProviderCannotReadBackbeatProviderAssets()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "bms-provider-isolation-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            string chartPath = Path.Combine(root, "chart.bms");
+            File.WriteAllText(chartPath, "#TITLE local");
+            var folderProvider = new BmsFolderChartResourceProvider(chartPath);
+            var backbeatProvider = new FakeSource(Array.Empty<byte>(), new Dictionary<string, byte[]>
+            {
+                ["hit.wav"] = new byte[] { 1, 2, 3 },
+            });
+
+            try
+            {
+                using Stream? localAsset = folderProvider.OpenStream("hit.wav");
+                using Stream? backbeatAsset = backbeatProvider.OpenStream("hit.wav");
+
+                Assert.That(localAsset, Is.Null);
+                Assert.That(backbeatAsset, Is.Not.Null);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
         public void TestFolderProviderStaysInsideItsSelectedFolder()
         {
             string root = Path.Combine(Path.GetTempPath(), "bms-provider-root-" + Guid.NewGuid().ToString("N"));

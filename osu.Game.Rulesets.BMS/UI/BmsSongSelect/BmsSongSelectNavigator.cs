@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
@@ -41,6 +42,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Stack<BmsBarPageCursor?> previousListPages = new Stack<BmsBarPageCursor?>();
 
         private BmsDirectoryBar? currentDirectory;
+        private readonly Dictionary<string, (string BundleId, BmsChartSummary Summary)> backbeatBundleByHash = new Dictionary<string, (string, BmsChartSummary)>(StringComparer.OrdinalIgnoreCase);
         private BmsBarPageCursor? currentListPage;
         private BmsBarPageCursor? nextListPage;
         private string listFilterText = string.Empty;
@@ -82,6 +84,91 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             this.context = context;
             this.tableProvider = tableProvider;
+        }
+
+        public void SetGlobalBackbeatHashIndex(BmsBackbeatHashIndex index)
+        {
+            backbeatBundleByHash.Clear();
+
+            if (context.BackbeatContentSource == null)
+                return;
+
+            IReadOnlyList<BackbeatBundleEntry> bundles;
+            try
+            {
+                bundles = context.BackbeatContentSource.EnumerateBmsBundles();
+            }
+            catch
+            {
+                return;
+            }
+
+            IReadOnlyDictionary<string, int> keyCounts;
+            try
+            {
+                keyCounts = context.BackbeatKeyCountLookup?.Invoke(bundles.Select(bundle => bundle.BundleId).ToArray())
+                            ?? new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+            catch
+            {
+                keyCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+
+            foreach (BackbeatBundleEntry bundle in bundles)
+            {
+                if (context.IsBackbeatDuplicateOfLocal(bundle.BundleId))
+                    continue;
+
+                BackbeatBmsChart? chart;
+                try
+                {
+                    chart = context.BackbeatContentSource.TryOpenChart(bundle.BundleId);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (chart == null || chart.ChartData.IsEmpty)
+                    continue;
+
+                BmsContentHashes hashes = BmsContentHash.ComputeBytes(chart.ChartData.Span);
+                string hash = BmsContentHash.LooksLikeSha256(hashes.Sha256) ? hashes.Sha256 : hashes.Md5;
+                if (index.TryGetBundleId(hash, out string indexedBundleId))
+                {
+                    int keyCount = keyCounts.GetValueOrDefault(indexedBundleId, BmsChartKeyCounter.FALLBACK_KEY_COUNT);
+                    var summary = new BmsChartSummary(
+                        BackbeatVirtualLibrary.CreateBeatmapId(indexedBundleId),
+                        BackbeatVirtualLibrary.CreateSetId(indexedBundleId),
+                        $"backbeat:{indexedBundleId}",
+                        BackbeatVirtualLibrary.GetVirtualChartPath(indexedBundleId, bundle.Extension),
+                        string.Empty,
+                        BackbeatVirtualLibrary.GetChartFilename(indexedBundleId, bundle.Extension),
+                        string.IsNullOrWhiteSpace(bundle.Description) ? indexedBundleId : bundle.Description,
+                        "Backbeat",
+                        BmsBackbeatLibraryBar.ParseLevel(bundle.Description),
+                        keyCount,
+                        0,
+                        -1,
+                        -1);
+                    backbeatBundleByHash.TryAdd(hash, (indexedBundleId, summary));
+                }
+            }
+        }
+
+        public void RefreshOpenSearch() => RefreshOpenHashBackedSource(BmsSongSelectSourceKind.Search);
+
+        public void RefreshOpenFilter() => RefreshOpenHashBackedSource(BmsSongSelectSourceKind.Filter);
+
+        public void RefreshOpenCollection() => RefreshOpenHashBackedSource(BmsSongSelectSourceKind.Filter);
+
+        private void RefreshOpenHashBackedSource(BmsSongSelectSourceKind kind)
+        {
+            if (currentDirectory == null || SourceKind != kind)
+                return;
+
+            refreshList();
+            Changed?.Invoke();
         }
 
         public void Reset()
@@ -664,6 +751,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsBarPage? page = dir.GetPage(context, cursor, list_page_size);
             IReadOnlyList<BmsBar> children = page?.Bars ?? dir.GetChildren(context);
             IEnumerable<BmsBar> filtered = children;
+
+            if (currentDirectory is BmsSearchBar search && backbeatBundleByHash.Count > 0)
+            {
+                filtered = filtered.Concat(backbeatBundleByHash.Values
+                                                     .Select(entry => new BmsSongBar(entry.Summary, entry.BundleId))
+                                                     .Where(bar => barMatchesFilter(bar, search.Query)));
+            }
 
             if (!string.IsNullOrEmpty(listFilterText)
                 && (ActiveLevel != null || SourceKind == BmsSongSelectSourceKind.TableLevel))

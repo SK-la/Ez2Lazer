@@ -72,6 +72,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         // resumes naturally after the user backs out of song select.
         private bool capturedMusicControllerState;
         private bool savedAllowTrackControl;
+        private BmsBackbeatHashIndex? globalBackbeatHashIndex;
 
         [Resolved]
         private AudioManager audioManager { get; set; } = null!;
@@ -136,6 +137,22 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             {
                 EnabledBindable = { Value = true },
             });
+        }
+
+        protected override void onFilterCriteriaCreated(FilterCriteria criteria)
+        {
+            if (criteria.RulesetCriteria is not BmsFilterCriteria bmsCriteria)
+                return;
+
+            if (bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true)
+            {
+                globalBackbeatHashIndex ??= new BmsBackbeatHashIndex(beatmapManager, BackbeatContentService.INSTANCE);
+                globalBackbeatHashIndex.Refresh();
+            }
+
+            bmsCriteria.SetLocalChartHashes(beatmapManager.GetChartPage(0, beatmapManager.ChartCount)
+                                                             .SelectMany(chart => new[] { chart.ContentSha256, chart.ContentMd5 })
+                                                             .Where(hash => BmsContentHash.LooksLikeSha256(hash) || BmsContentHash.LooksLikeMd5(hash)));
         }
 
         protected override void LoadComplete()
@@ -405,6 +422,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                             return;
 
                         ensureBeatmapInfoExistsInRealm();
+                        globalBackbeatHashIndex?.Refresh();
                         requestCarouselCriteriaRefresh();
                     });
                 }

@@ -47,6 +47,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BMSBeatmapManager beatmapManager = null!;
         private BmsSongSelectNavigator navigator = null!;
         private BmsBarContext barContext = null!;
+        private BmsBackbeatHashIndex globalBackbeatHashIndex = null!;
         private BmsSongSelectShell shell = null!;
         private BmsSongSelectBackgroundLayer chartBackground = null!;
         private BmsChartPreviewPlayer previewPlayer = null!;
@@ -163,6 +164,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             rebuildBarContext();
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
+            navigator.SetGlobalBackbeatHashIndex(globalBackbeatHashIndex);
             navigator.Reset();
 
             InternalChild = new Container
@@ -346,6 +348,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.Changed -= onSelectionChanged;
             rebuildBarContext();
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
+            navigator.SetGlobalBackbeatHashIndex(globalBackbeatHashIndex);
             navigator.Changed += onSelectionChanged;
             shell.Rebind(navigator, barContext);
             navigator.RestoreLocation(previousLocation);
@@ -587,14 +590,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         CancellationToken.None).ConfigureAwait(false);
 
                     context.BuildBackbeatHashIndex();
+                    globalBackbeatHashIndex.Refresh();
 
                     Schedule(() =>
                     {
                         if (!this.IsCurrentScreen() || context != barContext)
                             return;
 
+                        navigator.SetGlobalBackbeatHashIndex(globalBackbeatHashIndex);
                         navigator.RefreshOpenBackbeatSource();
                         navigator.RefreshOpenTableLevel();
+                        navigator.RefreshOpenSearch();
+                        navigator.RefreshOpenFilter();
+                        navigator.RefreshOpenCollection();
                     });
                 }
                 catch (Exception ex)
@@ -629,6 +637,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     rebuildBarContext();
                     tableStore.Invalidate();
                     navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
+                    navigator.SetGlobalBackbeatHashIndex(globalBackbeatHashIndex);
                     navigator.Changed += onSelectionChanged;
                     shell.Rebind(navigator, barContext);
                     refreshFilterDatabase();
@@ -837,6 +846,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             var folderTree = BmsFolderTree.Build(beatmapManager.RootPaths);
             string filterPath = BmsStoragePaths.GetFilterDatabasePath(storage);
             bool enabled = bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true;
+            globalBackbeatHashIndex = new BmsBackbeatHashIndex(beatmapManager, enabled ? BackbeatContentService.INSTANCE : null);
+            globalBackbeatHashIndex.Refresh();
 
             barContext = new BmsBarContext
             {
@@ -850,6 +861,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 BackbeatContentSource = enabled ? BackbeatContentService.INSTANCE : null,
                 BackbeatKeyCountLookup = enabled ? getBackbeatKeyCounts : null,
             };
+
+            barContext.BuildBackbeatHashIndex();
         }
 
         private IReadOnlyDictionary<string, int> getBackbeatKeyCounts(IReadOnlyCollection<string> bundleIds)

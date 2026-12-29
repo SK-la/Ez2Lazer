@@ -147,7 +147,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             return (matched.Skip(pageOffset).Take(limit).ToArray(), pageOffset + limit < matched.Length ? pageOffset + limit : null);
         }
 
-        internal static int ParseLevel(string title)
+        public static int ParseLevel(string title)
         {
             const string lv_marker = "Lv.";
             const string level_marker = "level ";

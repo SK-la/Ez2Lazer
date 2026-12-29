@@ -16,6 +16,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Lock backbeatHashLock = new Lock();
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionBySha256;
         private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionByMd5;
+        private HashSet<string> localChartSha256 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> localChartMd5 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private IReadOnlyList<BmsBackbeatChartProjection> backbeatProjections = Array.Empty<BmsBackbeatChartProjection>();
+        private readonly Lock localHashSync = new Lock();
 
         public required BMSBeatmapManager BeatmapManager { get; init; }
 
@@ -46,9 +50,35 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public void BuildBackbeatHashIndex()
         {
+            HashSet<string> localSha256 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> localMd5 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int offset = 0; offset < BeatmapManager.ChartCount; offset += 500)
+            {
+                foreach (BMSChartCache chart in BeatmapManager.GetChartPage(offset, 500))
+                {
+                    if (BmsContentHash.LooksLikeSha256(chart.ContentSha256))
+                        localSha256.Add(chart.ContentSha256);
+
+                    if (BmsContentHash.LooksLikeMd5(chart.ContentMd5))
+                        localMd5.Add(chart.ContentMd5);
+                }
+            }
+
             if (BackbeatContentSource == null)
             {
-                setBackbeatProjections(Array.Empty<BmsBackbeatChartProjection>());
+                lock (localHashSync)
+                {
+                    localChartSha256 = localSha256;
+                    localChartMd5 = localMd5;
+                }
+
+                lock (backbeatHashLock)
+                {
+                    backbeatProjections = Array.Empty<BmsBackbeatChartProjection>();
+                    backbeatProjectionBySha256 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
+                    backbeatProjectionByMd5 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
+                }
                 return;
             }
 
@@ -65,7 +95,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
             catch
             {
-                setBackbeatProjections(Array.Empty<BmsBackbeatChartProjection>());
+                lock (backbeatHashLock)
+                {
+                    backbeatProjections = Array.Empty<BmsBackbeatChartProjection>();
+                    rebuildBackbeatHashIndexes();
+                }
                 return;
             }
 
@@ -92,14 +126,48 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return result;
             });
 
-            IReadOnlyDictionary<string, int> keyCounts = BackbeatKeyCountLookup?.Invoke(projections.Select(projection => projection.Bundle.BundleId).ToArray())
-                                                         ?? new Dictionary<string, int>(StringComparer.Ordinal);
+            IReadOnlyDictionary<string, int> keyCounts;
+            try
+            {
+                keyCounts = BackbeatKeyCountLookup?.Invoke(projections.Select(projection => projection.Bundle.BundleId).ToArray())
+                            ?? new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+            catch
+            {
+                keyCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
 
-            setBackbeatProjections(projections.Select(projection => new BmsBackbeatChartProjection(
-                projection.Bundle,
-                projection.Sha256,
-                projection.Md5,
-                keyCounts.TryGetValue(projection.Bundle.BundleId, out int keyCount) ? keyCount : projection.KeyCount)));
+            lock (localHashSync)
+            {
+                localChartSha256 = localSha256;
+                localChartMd5 = localMd5;
+            }
+
+            lock (backbeatHashLock)
+            {
+                backbeatProjections = projections.Select(projection => new BmsBackbeatChartProjection(
+                    projection.Bundle,
+                    projection.Sha256,
+                    projection.Md5,
+                    keyCounts.TryGetValue(projection.Bundle.BundleId, out int keyCount) ? keyCount : projection.KeyCount))
+                                             .ToArray();
+                rebuildBackbeatHashIndexes();
+            }
+        }
+
+        internal bool IsBackbeatDuplicateOfLocal(string bundleId)
+        {
+            BmsBackbeatChartProjection match;
+            lock (backbeatHashLock)
+            {
+                match = backbeatProjections.FirstOrDefault(projection => string.Equals(projection.Bundle.BundleId, bundleId, StringComparison.Ordinal));
+                if (match.Bundle == null)
+                    return false;
+            }
+
+            lock (localHashSync)
+                return BmsContentHash.LooksLikeSha256(match.Sha256) && localChartSha256.Contains(match.Sha256)
+                       || BmsContentHash.LooksLikeMd5(match.Md5) && localChartMd5.Contains(match.Md5);
         }
 
         internal bool TryGetBackbeatBundleByContentHash(string hash, out BmsBackbeatChartProjection projection)
@@ -122,27 +190,40 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         internal void SetBackbeatProjectionsForTesting(IEnumerable<BmsBackbeatChartProjection> projections)
-            => setBackbeatProjections(projections);
+        {
+            lock (backbeatHashLock)
+            {
+                backbeatProjections = projections.ToArray();
+                rebuildBackbeatHashIndexes();
+            }
+        }
 
-        private void setBackbeatProjections(IEnumerable<BmsBackbeatChartProjection> projections)
+        private void rebuildBackbeatHashIndexes()
         {
             var bySha256 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
             var byMd5 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (BmsBackbeatChartProjection projection in projections.OrderBy(p => p.Bundle.BundleId, StringComparer.Ordinal))
+            HashSet<string> localSha256;
+            HashSet<string> localMd5;
+            lock (localHashSync)
             {
-                if (BmsContentHash.LooksLikeSha256(projection.Sha256))
+                localSha256 = new HashSet<string>(localChartSha256, StringComparer.OrdinalIgnoreCase);
+                localMd5 = new HashSet<string>(localChartMd5, StringComparer.OrdinalIgnoreCase);
+            }
+
+            foreach (BmsBackbeatChartProjection projection in backbeatProjections.OrderBy(p => p.Bundle.BundleId, StringComparer.Ordinal))
+            {
+                if (BmsContentHash.LooksLikeSha256(projection.Sha256)
+                    && !localSha256.Contains(projection.Sha256))
                     bySha256.TryAdd(projection.Sha256, projection);
 
-                if (BmsContentHash.LooksLikeMd5(projection.Md5))
+                if (BmsContentHash.LooksLikeMd5(projection.Md5)
+                    && !localMd5.Contains(projection.Md5))
                     byMd5.TryAdd(projection.Md5, projection);
             }
 
-            lock (backbeatHashLock)
-            {
-                backbeatProjectionBySha256 = bySha256;
-                backbeatProjectionByMd5 = byMd5;
-            }
+            backbeatProjectionBySha256 = bySha256;
+            backbeatProjectionByMd5 = byMd5;
         }
 
         /// <summary>

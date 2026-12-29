@@ -141,6 +141,13 @@ namespace osu.Game.Screens.Select
         }
 
         public event Action<FilterCriteria>? CriteriaChanged;
+        public Action<FilterCriteria>? OnCriteriaCreated { get; set; }
+
+        public FilterCriteria CurrentCriteria
+        {
+            get => currentCriteria;
+            set => currentCriteria = value;
+        }
 
         private FilterCriteria currentCriteria = null!;
 
@@ -505,6 +512,7 @@ namespace osu.Game.Screens.Select
             updateEzControlVisibility();
             updateVisibleResultsActionAvailability();
             updateCriteria();
+            OnCriteriaCreated?.Invoke(currentCriteria);
         }
 
         private void updateEzControlVisibility()
@@ -706,6 +714,7 @@ namespace osu.Game.Screens.Select
             FilterQueryParser.ApplyQueries(criteria, query);
 
             ApplyRequiredCriteria?.Invoke(criteria);
+            OnCriteriaCreated?.Invoke(criteria);
 
             return criteria;
         }

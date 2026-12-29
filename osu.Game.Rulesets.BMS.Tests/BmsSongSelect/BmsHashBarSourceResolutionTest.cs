@@ -63,6 +63,27 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void TestGlobalSearchUsesBackbeatForUnmatchedChartHash()
+        {
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
+            var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
+            BmsBarContext context = createContext(createManager(), backbeat);
+            context.SetBackbeatProjectionsForTesting(new[]
+            {
+                new BmsBackbeatChartProjection(new BackbeatBundleEntry(bundle_id, "Backbeat chart", "bms"), hashes.Sha256, hashes.Md5, 7),
+            });
+            var table = new BmsDifficultyTable();
+            var navigator = new BmsSongSelectNavigator(context, new SingleTableProvider(table));
+            var hashIndex = new BmsBackbeatHashIndex(createManager(), backbeat);
+            hashIndex.Refresh();
+            navigator.SetGlobalBackbeatHashIndex(hashIndex);
+            navigator.Reset();
+            navigator.AddSearch("Backbeat chart");
+
+            Assert.That(navigator.ListBars.OfType<BmsSongBar>().Select(song => song.BackbeatBundleId), Is.EqualTo(new[] { bundle_id }));
+        }
+
+        [Test]
         public void TestOpenTableLevelRefreshesWhenBackbeatProjectionArrives()
         {
             BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_text));
@@ -245,6 +266,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
             public int OpenCount { get; private set; }
             public bool ThrowOnOpen { get; set; }
+            public Func<string, Stream?>? AssetResolver { get; set; }
 
             public void AddBundle(string id, string chart)
                 => charts[id] = Encoding.UTF8.GetBytes(chart);
@@ -258,7 +280,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 if (ThrowOnOpen)
                     throw new InvalidOperationException("bundle unavailable");
 
-                return charts.TryGetValue(bundleId, out byte[]? chart) ? new BackbeatBmsChart(bundleId, "Backbeat chart", "bms", chart, _ => null) : null;
+                return charts.TryGetValue(bundleId, out byte[]? chart) ? new BackbeatBmsChart(bundleId, "Backbeat chart", "bms", chart, path => AssetResolver?.Invoke(path)) : null;
             }
         }
     }
