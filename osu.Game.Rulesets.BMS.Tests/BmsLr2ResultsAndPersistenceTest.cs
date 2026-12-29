@@ -27,12 +27,9 @@ namespace osu.Game.Rulesets.BMS.Tests
     public class BmsLr2ResultsAndPersistenceTest
     {
         [Test]
-        public void TestLr2LampSchemeDoesNotProduceBeatorajaPerfectOrMax()
+        public void TestLr2LampRulesCapAtFullCombo()
         {
-            var scheme = new Lr2LampScheme();
-
             var allPg = new BmsLampContext(
-                HasPlayed: true,
                 Cleared: true,
                 Gauge: BmsGaugeType.ExHard,
                 MissCount: 0,
@@ -40,21 +37,18 @@ namespace osu.Game.Rulesets.BMS.Tests
                 GoodCount: 0,
                 BadCount: 0,
                 PerfectGreatCount: 500,
-                TotalNotes: 500,
-                UsedHighestJudgementWindow: true);
+                TotalNotes: 500);
 
-            // LR2 caps at FullCombo; never returns beatoraja Perfect or Max.
-            Assert.That(scheme.ResolveLamp(allPg), Is.EqualTo(BmsClearLamp.FullCombo));
+            // LR2 stops at FullCombo.
+            Assert.That(BmsLampRules.ResolveLamp(allPg, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.FullCombo));
 
             // BAD breaks combo in LR2 -> falls back to clearing gauge lamp (Hard), NOT FullCombo.
             var withBad = allPg with { Gauge = BmsGaugeType.Hard, BadCount = 1, PerfectGreatCount = 499 };
-            Assert.That(scheme.ResolveLamp(withBad), Is.EqualTo(BmsClearLamp.Hard));
+            Assert.That(BmsLampRules.ResolveLamp(withBad, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.Hard));
 
             // Not cleared -> Failed regardless of gauge.
             var failed = allPg with { Cleared = false, Gauge = BmsGaugeType.Normal, MissCount = 10 };
-            Assert.That(scheme.ResolveLamp(failed), Is.EqualTo(BmsClearLamp.Failed));
-
-            Assert.That(scheme.ResolveLamp(BmsLampContext.NoPlay()), Is.EqualTo(BmsClearLamp.NoPlay));
+            Assert.That(BmsLampRules.ResolveLamp(failed, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.Failed));
         }
 
         [TestCase(BmsGaugeType.LightAssistEasy, BmsClearLamp.LightAssistEasy)]
@@ -65,7 +59,6 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestExtendedLr2GaugesMapToTheirClearLamps(BmsGaugeType gauge, BmsClearLamp expected)
         {
             var context = new BmsLampContext(
-                HasPlayed: true,
                 Cleared: true,
                 Gauge: gauge,
                 MissCount: 1,
@@ -73,19 +66,15 @@ namespace osu.Game.Rulesets.BMS.Tests
                 GoodCount: 2,
                 BadCount: 1,
                 PerfectGreatCount: 100,
-                TotalNotes: 124,
-                UsedHighestJudgementWindow: false);
+                TotalNotes: 124);
 
-            Assert.That(new Lr2LampScheme().ResolveLamp(context), Is.EqualTo(expected));
-            Assert.That(new BeatorajaLampScheme().ResolveLamp(context), Is.EqualTo(expected));
+            Assert.That(BmsLampRules.ResolveLamp(context, BmsPlayMode.LR2), Is.EqualTo(expected));
         }
 
         [Test]
         public void TestIidxLampUsesBpForFullComboAndDoesNotCreatePerfectOrMax()
         {
-            var scheme = new Lr2LampScheme();
             var fullCombo = new BmsLampContext(
-                HasPlayed: true,
                 Cleared: true,
                 Gauge: BmsGaugeType.Normal,
                 MissCount: 0,
@@ -93,19 +82,17 @@ namespace osu.Game.Rulesets.BMS.Tests
                 GoodCount: 0,
                 BadCount: 0,
                 PerfectGreatCount: 100,
-                TotalNotes: 100,
-                UsedHighestJudgementWindow: true);
+                TotalNotes: 100);
 
-            Assert.That(scheme.ResolveLamp(fullCombo, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.FullCombo));
-            Assert.That(scheme.ResolveLamp(fullCombo with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
-            Assert.That(scheme.ResolveLamp(fullCombo with { BadCount = 1, PerfectGreatCount = 99 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(BmsLampRules.ResolveLamp(fullCombo, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.FullCombo));
+            Assert.That(BmsLampRules.ResolveLamp(fullCombo with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(BmsLampRules.ResolveLamp(fullCombo with { BadCount = 1, PerfectGreatCount = 99 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
         }
 
         [Test]
-        public void TestLr2LampSchemeUsesExplicitPlayMode()
+        public void TestLampRulesUseExplicitPlayMode()
         {
             var context = new BmsLampContext(
-                HasPlayed: true,
                 Cleared: true,
                 Gauge: BmsGaugeType.Normal,
                 MissCount: 0,
@@ -114,19 +101,45 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BadCount: 0,
                 PerfectGreatCount: 100,
                 TotalNotes: 100,
-                UsedHighestJudgementWindow: false,
                 EmptyPoorCount: 1);
-            var scheme = new Lr2LampScheme();
 
-            Assert.That(scheme.ResolveLamp(context, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.FullCombo));
-            Assert.That(scheme.ResolveLamp(context, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(BmsLampRules.ResolveLamp(context, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.FullCombo));
+            Assert.That(BmsLampRules.ResolveLamp(context, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+        }
+
+        [Test]
+        public void TestLampContextMapsScoreStatistics()
+        {
+            var statistics = new Dictionary<HitResult, int>
+            {
+                [HitResult.Perfect] = 10,
+                [HitResult.Great] = 4,
+                [HitResult.Good] = 2,
+                [HitResult.Ok] = 1,
+                [HitResult.Meh] = 3,
+                [HitResult.Miss] = 5,
+                [HitResult.Poor] = 6,
+            };
+
+            var context = BmsLampContext.FromStatistics(statistics, cleared: true, gauge: BmsGaugeType.Hard, finalGauge: 0.75);
+
+            Assert.That(context.PerfectGreatCount, Is.EqualTo(10));
+            Assert.That(context.GreatCount, Is.EqualTo(4));
+            Assert.That(context.GoodCount, Is.EqualTo(3));
+            Assert.That(context.BadCount, Is.EqualTo(3));
+            Assert.That(context.MissCount, Is.EqualTo(5));
+            Assert.That(context.EmptyPoorCount, Is.EqualTo(6));
+            Assert.That(context.TotalNotes, Is.EqualTo(25));
+            Assert.That(context.Bp, Is.EqualTo(14));
+            Assert.That(context.ExScore, Is.EqualTo(24));
+            Assert.That(context.FinalGauge, Is.EqualTo(0.75));
         }
 
         [Test]
         public void TestLampStoreKeepsModeRecordsSeparate()
         {
             var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "same_chart_content" };
-            var store = new BmsLampStore(new Lr2LampScheme());
+            var store = new BmsLampStore();
             store.ReportPlay(beatmap, clear(BmsGaugeType.Easy) with { BadCount = 1 }, BmsPlayMode.LR2);
             store.ReportPlay(beatmap, clear(BmsGaugeType.Normal) with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX);
 
@@ -262,7 +275,7 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
         }
 
         [Test]
-        public void TestLampStorePersistsGaugeExScoreMinBpAndContentHashAcrossRestart()
+        public void TestLampStoreMergesMetricsAndContentHashAcrossReload()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"bms-lamp-v2-{Guid.NewGuid():N}");
             string dbPath = Path.Combine(tempDir, "lamps.sqlite");
@@ -272,34 +285,31 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
                 var diffA = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "sha256_diff_hyper" };
                 var diffB = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "sha256_diff_another" };
 
+                var store = new BmsLampStore();
+
+                // Play 1 on diffA: Normal Clear, EX=150, BP=8
+                var play1 = new BmsLampContext(
+                    Cleared: true, Gauge: BmsGaugeType.Normal,
+                    MissCount: 5, GreatCount: 30, GoodCount: 5, BadCount: 2, PerfectGreatCount: 60,
+                    TotalNotes: 102, EmptyPoorCount: 1, FinalGauge: 0.86);
+                store.ReportPlay(diffA, play1);
+
+                // Play 2 on diffA: Failed on Hard, but higher EX=170 and lower BP=4 -> updates BestExScore & MinBp without downgrading Lamp!
+                var play2 = new BmsLampContext(
+                    Cleared: false, Gauge: BmsGaugeType.Hard,
+                    MissCount: 3, GreatCount: 30, GoodCount: 0, BadCount: 1, PerfectGreatCount: 70,
+                    TotalNotes: 104, EmptyPoorCount: 0, FinalGauge: 0.0);
+                store.ReportPlay(diffA, play2);
+
+                Assert.That(store.TryGetRecord(diffA.ID, out var merged), Is.True);
+
                 using (var repo = new BmsLampSqliteRepository(dbPath))
-                {
-                    var store = new BmsLampStore(new Lr2LampScheme());
-                    store.AttachRepository(repo);
-
-                    // Play 1 on diffA: Normal Clear, EX=150, BP=8
-                    var play1 = new BmsLampContext(
-                        HasPlayed: true, Cleared: true, Gauge: BmsGaugeType.Normal,
-                        MissCount: 5, GreatCount: 30, GoodCount: 5, BadCount: 2, PerfectGreatCount: 60,
-                        TotalNotes: 102, UsedHighestJudgementWindow: false, EmptyPoorCount: 1, FinalGauge: 0.86);
-                    store.ReportPlay(diffA, play1);
-
-                    // Play 2 on diffA: Failed on Hard, but higher EX=170 and lower BP=4 -> updates BestExScore & MinBp without downgrading Lamp!
-                    var play2 = new BmsLampContext(
-                        HasPlayed: true, Cleared: false, Gauge: BmsGaugeType.Hard,
-                        MissCount: 3, GreatCount: 30, GoodCount: 0, BadCount: 1, PerfectGreatCount: 70,
-                        TotalNotes: 104, UsedHighestJudgementWindow: false, EmptyPoorCount: 0, FinalGauge: 0.0);
-                    store.ReportPlay(diffA, play2);
-
-                    // Directly upsert synchronously to avoid async threadpool race in unit test
-                    Assert.That(store.TryGetRecord(diffA.ID, out var merged), Is.True);
                     repo.Upsert(merged);
-                }
 
                 // Simulate app restart with fresh repository + store
                 using (var repo2 = new BmsLampSqliteRepository(dbPath))
                 {
-                    var store2 = new BmsLampStore(new Lr2LampScheme());
+                    var store2 = new BmsLampStore();
                     store2.AttachRepository(repo2);
 
                     // Lookup by BeatmapId AND by stable ContentHash (even if BeatmapId changed after rescan/move!)
@@ -326,10 +336,9 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
         }
 
         [Test]
-        public void TestReplayLampContextKeepsEmptyPoorOutOfBadCount()
+        public void TestLampContextKeepsEmptyPoorOutOfBadCount()
         {
             var context = new BmsLampContext(
-                HasPlayed: true,
                 Cleared: true,
                 Gauge: BmsGaugeType.Normal,
                 MissCount: 1,
@@ -338,7 +347,6 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
                 BadCount: 3,
                 PerfectGreatCount: 8,
                 TotalNotes: 19,
-                UsedHighestJudgementWindow: false,
                 EmptyPoorCount: 4);
 
             Assert.That(context.BadCount, Is.EqualTo(3));
@@ -459,9 +467,9 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
         }
 
         private static BmsLampContext clear(BmsGaugeType gauge) => new BmsLampContext(
-            HasPlayed: true, Cleared: true, Gauge: gauge,
+            Cleared: true, Gauge: gauge,
             MissCount: 0, GreatCount: 10, GoodCount: 0, BadCount: 0, PerfectGreatCount: 90,
-            TotalNotes: 100, UsedHighestJudgementWindow: false, EmptyPoorCount: 0, FinalGauge: 0.9);
+            TotalNotes: 100, EmptyPoorCount: 0, FinalGauge: 0.9);
 
         [Test]
         public void TestAttachRepositoryDropsRecordsOfPreviousRepository()
@@ -470,7 +478,7 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
             var onlyInFirst = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_only_first" };
 
             var first = new MemoryLampRepository();
-            var store = new BmsLampStore(new Lr2LampScheme());
+            var store = new BmsLampStore();
             store.AttachRepository(first);
             store.ReportPlay(shared, clear(BmsGaugeType.Hard));
             store.ReportPlay(onlyInFirst, clear(BmsGaugeType.Normal));
@@ -488,29 +496,105 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
         }
 
         [Test]
-        public void TestSetLampDowngradeUpdatesContentHashIndex()
+        public void TestReportPlayRebuildsContentHashIndexWhenChartHashChanges()
         {
-            var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_downgrade" };
-            var store = new BmsLampStore(new Lr2LampScheme());
-            store.ReportPlay(beatmap, clear(BmsGaugeType.Hard));
+            var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_before_update" };
+            var otherBeatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_before_update" };
+            var store = new BmsLampStore();
+            store.ReportPlay(beatmap, clear(BmsGaugeType.ExHard) with { BadCount = 1 });
+            store.ReportPlay(otherBeatmap, clear(BmsGaugeType.Normal) with { BadCount = 1 });
 
-            BmsClearLamp higher = store.GetLamp(beatmap.ID);
-            Assert.That(higher, Is.Not.EqualTo(BmsClearLamp.Failed));
+            beatmap.Hash = "hash_after_update";
+            store.ReportPlay(beatmap, clear(BmsGaugeType.Easy) with { BadCount = 1 });
 
-            store.SetLamp(beatmap, BmsClearLamp.Failed);
+            Assert.That(store.GetLampByContentHash("hash_before_update"), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(store.GetLampByContentHash("hash_after_update"), Is.EqualTo(BmsClearLamp.ExHard));
+        }
 
-            Assert.That(store.GetLamp(beatmap.ID), Is.EqualTo(BmsClearLamp.Failed));
-            Assert.That(store.GetLampByContentHash("hash_downgrade"), Is.EqualTo(BmsClearLamp.Failed));
+        [Test]
+        public void TestLampRepositoryMergesBestLampAndMetrics()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-lamp-merge-{Guid.NewGuid():N}");
+            string dbPath = Path.Combine(tempDir, "lamps.sqlite");
 
-            var reimported = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_downgrade" };
-            Assert.That(store.GetLamp(reimported), Is.EqualTo(BmsClearLamp.Failed));
+            try
+            {
+                using var repo = new BmsLampSqliteRepository(dbPath);
+                Guid beatmapId = Guid.NewGuid();
+
+                repo.Upsert(new BmsLampRecord(
+                    BeatmapId: beatmapId,
+                    Lamp: BmsClearLamp.ExHard,
+                    MissCount: 0,
+                    GreatCount: 10,
+                    GoodCount: 0,
+                    BadCount: 0,
+                    PerfectGreatCount: 90,
+                    TotalNotes: 100,
+                    UpdatedAtUnixMs: 1,
+                    GaugeType: BmsGaugeType.ExHard,
+                    BestExScore: 100,
+                    MinBp: 10,
+                    ContentHash: "hash_before_update"));
+
+                repo.Upsert(new BmsLampRecord(
+                    BeatmapId: beatmapId,
+                    Lamp: BmsClearLamp.Failed,
+                    MissCount: 10,
+                    GreatCount: 20,
+                    GoodCount: 0,
+                    BadCount: 0,
+                    PerfectGreatCount: 70,
+                    TotalNotes: 100,
+                    UpdatedAtUnixMs: 2,
+                    GaugeType: BmsGaugeType.Normal,
+                    BestExScore: 120,
+                    MinBp: 4,
+                    ContentHash: "hash_after_update"));
+
+                BmsLampRecord merged = repo.LoadAll().Single();
+
+                Assert.That(merged.Lamp, Is.EqualTo(BmsClearLamp.ExHard));
+                Assert.That(merged.GaugeType, Is.EqualTo(BmsGaugeType.ExHard));
+                Assert.That(merged.BestExScore, Is.EqualTo(120));
+                Assert.That(merged.MinBp, Is.EqualTo(4));
+                Assert.That(merged.ContentHash, Is.EqualTo("hash_after_update"));
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        [Test]
+        public void TestLampRecordMergeKeepsNewestTimestampWhenLampImproves()
+        {
+            var existing = new BmsLampRecord(
+                BeatmapId: Guid.NewGuid(),
+                Lamp: BmsClearLamp.Normal,
+                MissCount: 1,
+                GreatCount: 10,
+                GoodCount: 0,
+                BadCount: 0,
+                PerfectGreatCount: 89,
+                TotalNotes: 100,
+                UpdatedAtUnixMs: 20);
+
+            BmsLampRecord incoming = existing with
+            {
+                Lamp = BmsClearLamp.ExHard,
+                UpdatedAtUnixMs = 10,
+            };
+
+            Assert.That(existing.Merge(incoming).UpdatedAtUnixMs, Is.EqualTo(20));
         }
 
         [Test]
         public void TestClearPersistentIsNotUndoneByQueuedPersist()
         {
             var repo = new MemoryLampRepository();
-            var store = new BmsLampStore(new Lr2LampScheme());
+            var store = new BmsLampStore();
             store.AttachRepository(repo);
 
             var inserted = new List<BeatmapInfo>();

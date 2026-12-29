@@ -26,5 +26,43 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
         int MinBp = -1,
         double FinalGauge = 0,
         string ContentHash = "",
-        BmsPlayMode PlayMode = BmsPlayMode.LR2);
+        BmsPlayMode PlayMode = BmsPlayMode.LR2)
+    {
+        internal BmsLampRecord Merge(BmsLampRecord incoming)
+        {
+            bool betterLamp = incoming.Lamp > Lamp;
+            int bestExScore = Math.Max(BestExScore, incoming.BestExScore);
+            long updatedAt = Math.Max(UpdatedAtUnixMs, incoming.UpdatedAtUnixMs);
+            int minBp = MinBp < 0
+                ? incoming.MinBp
+                : incoming.MinBp < 0
+                    ? MinBp
+                    : Math.Min(MinBp, incoming.MinBp);
+            string hash = !string.IsNullOrEmpty(incoming.ContentHash) ? incoming.ContentHash : ContentHash;
+
+            if (betterLamp)
+            {
+                return incoming with
+                {
+                    BestExScore = bestExScore,
+                    MinBp = minBp,
+                    ContentHash = hash,
+                    UpdatedAtUnixMs = updatedAt,
+                };
+            }
+
+            if (bestExScore != BestExScore || minBp != MinBp || !string.Equals(hash, ContentHash, StringComparison.Ordinal) || updatedAt != UpdatedAtUnixMs)
+            {
+                return this with
+                {
+                    BestExScore = bestExScore,
+                    MinBp = minBp,
+                    ContentHash = hash,
+                    UpdatedAtUnixMs = updatedAt,
+                };
+            }
+
+            return this;
+        }
+    }
 }
