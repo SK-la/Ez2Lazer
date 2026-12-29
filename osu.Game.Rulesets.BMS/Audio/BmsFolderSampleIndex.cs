@@ -9,8 +9,6 @@ namespace osu.Game.Rulesets.BMS.Audio
     /// </summary>
     public sealed class BmsFolderSampleIndex
     {
-        private static readonly string[] sample_extensions = { string.Empty, ".wav", ".ogg", ".mp3", ".flac" };
-
         private readonly Dictionary<string, string> lookupToRelative = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> missedLookups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -50,7 +48,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             {
                 foreach (string variant in buildCaseVariants(baseName))
                 {
-                    foreach (string ext in sample_extensions)
+                    foreach (string ext in BmsFileExtensions.SAMPLE_LOOKUP_EXTENSIONS)
                     {
                         string candidateRelative = string.IsNullOrEmpty(directory)
                             ? variant + ext
@@ -74,7 +72,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             foreach (string fullPath in Directory.EnumerateFiles(folderPath, "*.*", SearchOption.AllDirectories))
             {
                 string ext = Path.GetExtension(fullPath);
-                if (!isAudioExtension(ext))
+                if (!BmsFileExtensions.IsAudioExtension(ext))
                     continue;
 
                 string relative = Path.GetRelativePath(folderPath, fullPath).Replace('\\', '/');
@@ -100,12 +98,6 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (!string.Equals(normalised, alias, StringComparison.Ordinal))
                 lookupToRelative.TryAdd(normalised, relativePath);
         }
-
-        private static bool isAudioExtension(string ext)
-            => ext.Equals(".wav", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".ogg", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".flac", StringComparison.OrdinalIgnoreCase);
 
         private static string[] buildCaseVariants(string baseName)
         {

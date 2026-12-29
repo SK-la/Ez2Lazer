@@ -34,9 +34,6 @@ namespace osu.Game.Rulesets.BMS.UI
     /// </summary>
     internal partial class BmsGameplayExtensionOverlay : CompositeDrawable, IKeyBindingHandler<ManiaAction>, IKeyBindingHandler<BMSAction>
     {
-        private static readonly string[] video_extensions = { ".mp4", ".wmv", ".m4v", ".webm", ".mpg", ".mpeg", ".m1v", ".m2v", ".avi" };
-        private static readonly string[] image_extensions = { ".bmp", ".png", ".jpg", ".jpeg", ".gif", ".tga" };
-
         private readonly IBeatmap playableBeatmap;
         private readonly List<BmsBgaEvent> bgaEvents;
         private readonly List<BmsMineNote> mines;
@@ -361,7 +358,7 @@ namespace osu.Game.Rulesets.BMS.UI
                     {
                         string stem = Path.ChangeExtension(filename, null);
 
-                        foreach (string ext in image_extensions)
+                        foreach (string ext in BmsFileExtensions.BGA_IMAGE_EXTENSIONS)
                         {
                             texture = textureStore.Get(stem + ext);
 
@@ -409,7 +406,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
             string stem = Path.Combine(sourceBeatmap.FolderPath, Path.ChangeExtension(filename, null));
 
-            foreach (string ext in video_extensions.Concat(image_extensions))
+            foreach (string ext in BmsFileExtensions.BGA_FALLBACK_EXTENSIONS)
             {
                 if (File.Exists(stem + ext))
                     return File.OpenRead(stem + ext);
@@ -419,7 +416,7 @@ namespace osu.Game.Rulesets.BMS.UI
         }
 
         private static bool isVideo(string filename)
-            => video_extensions.Contains(Path.GetExtension(filename).ToLowerInvariant());
+            => BmsFileExtensions.IsVideoPath(filename);
 
         private void updateMines(double time)
         {

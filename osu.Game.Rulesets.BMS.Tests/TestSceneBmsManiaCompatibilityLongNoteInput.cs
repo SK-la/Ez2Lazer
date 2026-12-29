@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Screens;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Replays;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
@@ -135,6 +136,27 @@ namespace osu.Game.Rulesets.BMS.Tests
             assertJudgedNotes(HitResult.Miss);
         }
 
+        /// <summary>
+        /// EZ2AC and Malody bind mania tails to an ignore-only judgement. LR2 still scores the long note on the tail,
+        /// so a held release must apply Good/Perfect instead of throwing an invalid hit result.
+        /// </summary>
+        [Test]
+        public void TestEz2AcJudgeModeStillScoresLr2Tail()
+        {
+            var previous = GlobalConfigStore.EzConfig.Get<EzEnumJudgeMode>(Ez2Setting.ManiaJudgeMode);
+            AddStep("use EZ2AC mania judge mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, EzEnumJudgeMode.EZ2AC));
+
+            performTest(new List<ReplayFrame>
+            {
+                new ManiaReplayFrame(time_head, ManiaAction.Key1),
+                new ManiaReplayFrame(time_tail),
+            });
+
+            assertHead(HitResult.IgnoreHit);
+            assertTail(HitResult.Perfect);
+            assertJudgedNotes(HitResult.Perfect);
+            AddStep("restore mania judge mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, previous));
+        }
         private void assertHead(HitResult result)
             => AddAssert($"head judged as {result}", () => judgementResults.Where(j => j.HitObject is HeadNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { result }));
 

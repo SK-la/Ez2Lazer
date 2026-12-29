@@ -73,8 +73,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public int SongCount => indexRepository.SongCount;
 
-        private static readonly string[] bms_extensions = { ".bms", ".bme", ".bml", ".pms" };
-
         private readonly BmsLibraryIndexRepository indexRepository;
         private readonly List<string> rootPaths = new List<string>();
 
@@ -364,8 +362,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 {
                     try
                     {
-                        var extensions = new HashSet<string>(bms_extensions, StringComparer.OrdinalIgnoreCase);
-
                         foreach (string rootPath in configuredPaths)
                         {
                             pipelineToken.ThrowIfCancellationRequested();
@@ -376,7 +372,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                                 {
                                     pipelineToken.ThrowIfCancellationRequested();
 
-                                    if (!extensions.Contains(Path.GetExtension(file)))
+                                    if (!BmsFileExtensions.IsChartPath(file))
                                         continue;
 
                                     int found = Interlocked.Increment(ref discoveredFiles);
@@ -725,11 +721,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         private static string? findImageFile(string folderPath, params string[] patterns)
         {
-            string[] imageExtensions = { ".png", ".jpg", ".jpeg", ".bmp" };
-
             foreach (string pattern in patterns)
             {
-                foreach (string ext in imageExtensions)
+                foreach (string ext in BmsFileExtensions.IMAGE_EXTENSIONS)
                 {
                     string[] files = Directory.GetFiles(folderPath, $"*{pattern}*{ext}", SearchOption.TopDirectoryOnly);
                     if (files.Length > 0)

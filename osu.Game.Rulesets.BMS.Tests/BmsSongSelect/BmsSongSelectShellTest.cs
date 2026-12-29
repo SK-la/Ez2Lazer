@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Graphics;
@@ -40,8 +41,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             }
         }
 
-        [Test]
-        public void TestEmptyNavigatorInitialisesDetailsAndThreePaneFlows()
+        private (BmsSongSelectShell shell, BmsBarContext context, BmsSongSelectNavigator navigator) createShell()
         {
             var manager = new BMSBeatmapManager(root);
             var context = new BmsBarContext
@@ -57,24 +57,74 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var navigator = new BmsSongSelectNavigator(context, new BmsEmptyDifficultyTableProvider());
             navigator.Reset();
 
-            var shell = new BmsSongSelectShell(navigator, context);
+            return (new BmsSongSelectShell(navigator, context), context, navigator);
+        }
+
+        [Test]
+        public void TestRootSourcesRenderInRightThirdListWithoutLeftLibraryColumn()
+        {
+            var (shell, _, navigator) = createShell();
             Type type = typeof(BmsSongSelectShell);
+
+            var listPanel = (Container)type.GetField("listPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var listFlow = (FillFlowContainer)type.GetField("listFlow", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
             Assert.Multiple(() =>
             {
-                Assert.That(type.GetField("detailTitle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailMeta", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailResult", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
-                Assert.That(type.GetField("detailAnalytics", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell), Is.Not.Null);
+                Assert.That(type.GetField("sourcePanel", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+                Assert.That(type.GetField("detailPanel", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
 
-                foreach (string name in new[] { "sourceFlow", "listFlow", "difficultyFlow" })
-                {
-                    var flow = (FillFlowContainer)type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-                    Assert.That(flow.Direction, Is.EqualTo(FillDirection.Vertical));
-                    Assert.That(flow.RelativeSizeAxes, Is.EqualTo(Axes.X));
-                    Assert.That(flow.AutoSizeAxes, Is.EqualTo(Axes.Y));
-                }
+                Assert.That(listPanel.Anchor, Is.EqualTo(Anchor.TopRight));
+                Assert.That(listPanel.Origin, Is.EqualTo(Anchor.TopRight));
+                Assert.That(listPanel.Width, Is.InRange(0.30f, 0.36f));
+
+                Assert.That(listFlow.Direction, Is.EqualTo(FillDirection.Vertical));
+                Assert.That(listFlow.RelativeSizeAxes, Is.EqualTo(Axes.X));
+                Assert.That(listFlow.AutoSizeAxes, Is.EqualTo(Axes.Y));
+                Assert.That(listFlow.Count, Is.EqualTo(navigator.SourceBars.Count));
+                Assert.That(listFlow.Children.OfType<BmsSongListBarRow>().Any(), Is.True);
             });
+        }
+
+        [Test]
+        public void TestPanelPlacementMatches417Arrangement()
+        {
+            var (shell, _, _) = createShell();
+            Type type = typeof(BmsSongSelectShell);
+
+            var scoreData = (BmsScoreDataPanel)type.GetProperty("ScoreDataPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var gradeLamp = (BmsGradeLampPanel)type.GetProperty("GradeLampPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var leaderboard = (BmsScoreLeaderboardPanel)type.GetProperty("LeaderboardPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var radar = (BmsNotesRadarPanel)type.GetProperty("NotesRadarPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(radar, Is.Not.Null);
+                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(scoreData.Margin.Bottom + scoreData.Height));
+                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(leaderboard.Margin.Bottom + leaderboard.Height));
+                Assert.That(leaderboard.Height, Is.LessThan(gradeLamp.Margin.Bottom - leaderboard.Margin.Bottom));
+            });
+        }
+
+        [Test]
+        public void TestHeaderFilterBarSelectsSortMode()
+        {
+            var (shell, context, _) = createShell();
+            Type type = typeof(BmsSongSelectShell);
+
+            var header = (BmsSongHeaderPanel)type.GetField("songHeaderPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+
+            header.SelectCategory(BmsSongFilterCategory.Level);
+            Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Level));
+            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.Level));
+
+            header.SelectCategory(BmsSongFilterCategory.Custom);
+            Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Folder));
+            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.Custom));
+
+            header.SelectCategory(BmsSongFilterCategory.SongTitle);
+            Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Title));
+            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.SongTitle));
         }
     }
 }

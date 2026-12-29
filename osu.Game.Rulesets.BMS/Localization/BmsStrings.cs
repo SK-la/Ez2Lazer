@@ -83,12 +83,6 @@ namespace osu.Game.Rulesets.BMS.Localization
             "ManiaCompatibility：复用 Mania 渲染与判定（推荐）。BmsNative：使用 BMS 原生流水线（实验性）。",
             "ManiaCompatibility: reuse Mania rendering and judgement (recommended). BmsNative: experimental native BMS pipeline.");
 
-        public static readonly LocalisableString SETTINGS_JUDGEMENT_OVERRIDE = new BmsLocalizationManager.BmsLocalisableString("判定覆盖", "Judgement override");
-
-        public static readonly LocalisableString SETTINGS_JUDGEMENT_OVERRIDE_HINT = new BmsLocalizationManager.BmsLocalisableString(
-            "默认使用谱面的 #RANK / #DEFEXRANK。选择固定的 LR2 档位后，LR2 判定改用该档位。固定档位只作用于 LR2；BMS Mode 为 IIDX 时，IIDX 仍使用固定判定窗口。",
-            "Chart rank uses the chart's #RANK / #DEFEXRANK. A fixed LR2 rank replaces the chart rank for LR2 judgement. The fixed ranks only apply to LR2; while BMS Mode is IIDX, IIDX keeps its fixed windows.");
-
         public static readonly LocalisableString SETTINGS_MANIA_SCROLL_NOTE = new BmsLocalizationManager.BmsLocalisableString("BMS 复用 mania 设置及快捷键（含 LAlt 加速步进）。",
             "BMS reuses mania scroll settings and shortcuts (including LAlt fast step).");
 
@@ -296,6 +290,41 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString BMS_SELECT_DIFFICULTY_LIST_HEADER = new BmsLocalizationManager.BmsLocalisableString("同曲难度", "SAME SONG");
 
         public static readonly LocalisableString BMS_SELECT_ANALYTICS_NONE = new BmsLocalizationManager.BmsLocalisableString("尚无分析数据", "No analytics yet");
+
+        // #417 step 7: bottom control bar.
+        public static readonly LocalisableString BMS_SELECT_BAR_SELECT = new BmsLocalizationManager.BmsLocalisableString("选择", "Select");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_SORT = new BmsLocalizationManager.BmsLocalisableString("排序", "Sort");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_CONFIRM = new BmsLocalizationManager.BmsLocalisableString("确认", "Confirm");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_GAME_OPTIONS = new BmsLocalizationManager.BmsLocalisableString("游戏选项", "Change Game Options");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_KEY_MODE = new BmsLocalizationManager.BmsLocalisableString("键数", "Key Mode");
+
+        public static readonly LocalisableString BMS_SELECT_BAR_CHANGE_DIFFICULTY = new BmsLocalizationManager.BmsLocalisableString("切换难度", "Change Difficulty");
+
+        // #417 step 3: score leaderboard.
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_LOCAL = new BmsLocalizationManager.BmsLocalisableString("本地", "Local");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_ONLINE = new BmsLocalizationManager.BmsLocalisableString("在线", "Online");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_MOD_SCORES = new BmsLocalizationManager.BmsLocalisableString("显示mod成绩", "Mod Scores");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_SELECT_CHART = new BmsLocalizationManager.BmsLocalisableString("选择谱面", "Select a chart");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_NO_SCORES = new BmsLocalizationManager.BmsLocalisableString("暂无成绩", "No scores yet");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_LOADING = new BmsLocalizationManager.BmsLocalisableString("正在读取成绩", "Loading scores");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_NOT_LOGGED_IN = new BmsLocalizationManager.BmsLocalisableString("请登录后查看在线排行榜", "Sign in to view online leaderboards");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_ONLINE_UNAVAILABLE = new BmsLocalizationManager.BmsLocalisableString("该谱面没有在线排行榜", "No online leaderboard for this chart");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_RULESET_UNAVAILABLE =
+            new BmsLocalizationManager.BmsLocalisableString("该规则集没有在线排行榜", "Online leaderboards are not available for this ruleset");
+
+        public static readonly LocalisableString BMS_SELECT_LEADERBOARD_FETCH_FAILED = new BmsLocalizationManager.BmsLocalisableString("无法获取成绩", "Couldn't fetch scores");
 
         public static readonly LocalisableString BMS_SELECT_SAME_FOLDER_FILTER_TITLE = new BmsLocalizationManager.BmsLocalisableString("同文件夹", "SAME FOLDER");
 

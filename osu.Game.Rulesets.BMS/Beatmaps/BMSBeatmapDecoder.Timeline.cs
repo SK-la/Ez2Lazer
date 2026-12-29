@@ -271,6 +271,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap is BMSBeatmap bmsBeatmap)
             {
                 bmsBeatmap.TotalColumns = laneCount;
+                bmsBeatmap.Mode = currentMode;
                 bmsBeatmap.BackgroundSoundEvents.AddRange(objects.BackgroundEvents);
                 bmsBeatmap.BgaEvents.AddRange(bgaEvents.OrderBy(e => e.Time));
                 bmsBeatmap.ScrollEvents.AddRange(buildEffectiveScrollEvents());
@@ -517,4 +518,3 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         }
     }
 }
-

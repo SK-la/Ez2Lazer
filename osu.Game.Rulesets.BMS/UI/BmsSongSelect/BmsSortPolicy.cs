@@ -20,6 +20,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsChartSort IndexSort => (BmsChartSort)Mode;
 
+        public void SetMode(BmsSortMode mode) => Mode = mode;
+
         public void CycleNext()
         {
             Mode = (BmsSortMode)(((int)Mode + 1) % Enum.GetValues<BmsSortMode>().Length);

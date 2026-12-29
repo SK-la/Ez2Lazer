@@ -7,21 +7,45 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp;
 namespace osu.Game.Rulesets.BMS.Configuration
 {
     /// <summary>
-    /// User-selectable BMS groove gauge for normal play (LR2 / IIDX).
+    /// User-selectable LR2 gauge. Gauge selection remains independent from the chart judgement rank.
     /// </summary>
     public enum BmsGaugeSelection
     {
+        /// <summary>LR2 Easy gauge.</summary>
         [Description("Easy")]
         Easy = 0,
 
+        /// <summary>LR2 Normal gauge.</summary>
         [Description("Normal")]
         Normal = 1,
 
+        /// <summary>LR2 Hard gauge.</summary>
         [Description("Hard")]
         Hard = 2,
 
+        /// <summary>LR2 Ex-Hard gauge.</summary>
         [Description("Ex-Hard")]
         ExHard = 3,
+
+        /// <summary>LR2 Assist Easy gauge with its own chart-mode-specific recovery and damage values.</summary>
+        [Description("Assist Easy")]
+        LightAssistEasy = 4,
+
+        /// <summary>LR2 Hazard gauge, which clears only when the survival gauge remains above zero.</summary>
+        [Description("Hazard")]
+        Hazard = 5,
+
+        /// <summary>LR2 Class course gauge.</summary>
+        [Description("Class")]
+        Class = 6,
+
+        /// <summary>LR2 Ex-Class course gauge.</summary>
+        [Description("Ex-Class")]
+        ExClass = 7,
+
+        /// <summary>LR2 Ex-Hard Class course gauge.</summary>
+        [Description("Ex-Hard Class")]
+        ExHardClass = 8,
     }
 
     public static class BmsGaugeSelectionExtensions
@@ -29,8 +53,14 @@ namespace osu.Game.Rulesets.BMS.Configuration
         public static BmsGaugeType ToGaugeType(this BmsGaugeSelection selection) => selection switch
         {
             BmsGaugeSelection.Easy => BmsGaugeType.Easy,
+            BmsGaugeSelection.Normal => BmsGaugeType.Normal,
             BmsGaugeSelection.Hard => BmsGaugeType.Hard,
             BmsGaugeSelection.ExHard => BmsGaugeType.ExHard,
+            BmsGaugeSelection.LightAssistEasy => BmsGaugeType.LightAssistEasy,
+            BmsGaugeSelection.Hazard => BmsGaugeType.FullCombo,
+            BmsGaugeSelection.Class => BmsGaugeType.Class,
+            BmsGaugeSelection.ExClass => BmsGaugeType.ExClass,
+            BmsGaugeSelection.ExHardClass => BmsGaugeType.ExHardClass,
             _ => BmsGaugeType.Normal,
         };
     }

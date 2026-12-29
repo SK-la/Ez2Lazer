@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Screens.Select;
 
 namespace osu.Game.Rulesets.BMS
@@ -12,14 +14,17 @@ namespace osu.Game.Rulesets.BMS
     /// </summary>
     public static class BmsSongSelectModeFilter
     {
-        public static readonly FilterControlKeyModeItem[] ITEMS =
+        private static readonly BmsMode[] modes =
         {
-            new FilterControlKeyModeItem("5k", "5K"),
-            new FilterControlKeyModeItem("7k", "7K"),
-            new FilterControlKeyModeItem("9k", "9K"),
-            new FilterControlKeyModeItem("10k", "10K"),
-            new FilterControlKeyModeItem("14k", "14K"),
+            BmsMode.Beat5K,
+            BmsMode.SP,
+            BmsMode.PMS,
+            BmsMode.Beat10K,
+            BmsMode.DP,
         };
+
+        public static readonly FilterControlKeyModeItem[] ITEMS =
+            modes.Select(mode => new FilterControlKeyModeItem(mode.GetFilterId(), mode.GetDescription())).ToArray();
 
         public static FilterControlKeyModeOverride CreateOverride(Bindable<string>? persistedSelection) => new FilterControlKeyModeOverride
         {
@@ -29,15 +34,16 @@ namespace osu.Game.Rulesets.BMS
             Apply = apply,
         };
 
-        public static IReadOnlyCollection<int> KeyCountsFor(string modeId) => modeId switch
+        public static IReadOnlyCollection<int> KeyCountsFor(string modeId)
         {
-            "5k" => new[] { 5, 6 },
-            "7k" => new[] { 7, 8 },
-            "9k" => new[] { 9 },
-            "10k" => new[] { 10, 12 },
-            "14k" => new[] { 14, 16 },
-            _ => Array.Empty<int>(),
-        };
+            foreach (BmsMode mode in modes)
+            {
+                if (mode.GetFilterId() == modeId)
+                    return mode.GetCompatibleKeyCounts();
+            }
+
+            return Array.Empty<int>();
+        }
 
         private static void apply(FilterCriteria criteria, IReadOnlyCollection<string> selectedIds)
         {

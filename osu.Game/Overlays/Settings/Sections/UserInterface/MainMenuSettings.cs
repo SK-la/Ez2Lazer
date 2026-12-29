@@ -13,6 +13,7 @@ using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
+using osu.Game.Rulesets;
 
 namespace osu.Game.Overlays.Settings.Sections.UserInterface
 {
@@ -27,9 +28,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
         protected override LocalisableString Header => UserInterfaceStrings.MainMenuHeader;
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config, Ez2ConfigManager ezConfig,
-                          PixivBackgroundCoordinator pixivBackgroundCoordinator,
-                          INotificationOverlay? notifications)
+        private void load(OsuConfigManager config, Ez2ConfigManager ezConfig, PixivBackgroundCoordinator pixivBackgroundCoordinator, INotificationOverlay? notifications)
         {
             var backgroundSource = config.GetBindable<BackgroundSource>(OsuSetting.MenuBackgroundSource);
             var menuLogoPath = ezConfig.GetBindable<string>(Ez2Setting.MenuLogoPath);
@@ -99,6 +98,12 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 {
                     Caption = UserInterfaceStrings.IntroSequence,
                     Current = config.GetBindable<IntroSequence>(OsuSetting.IntroSequence),
+                }),
+                new SettingsItemV2(new FormEnumDropdown<SoloSongSelectSource>
+                {
+                    Caption = EzSongSelectStrings.SOLO_SCREEN_SOURCE,
+                    HintText = EzSongSelectStrings.SOLO_SCREEN_SOURCE_DESCRIPTION,
+                    Current = ezConfig.GetBindable<SoloSongSelectSource>(Ez2Setting.SoloSongSelectSource),
                 }),
                 new SettingsItemV2(new FormEnumDropdown<BackgroundSource>
                 {

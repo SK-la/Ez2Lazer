@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
+using Microsoft.Data.Sqlite;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
@@ -54,6 +55,210 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(scheme.ResolveLamp(failed), Is.EqualTo(BmsClearLamp.Failed));
 
             Assert.That(scheme.ResolveLamp(BmsLampContext.NoPlay()), Is.EqualTo(BmsClearLamp.NoPlay));
+        }
+
+        [TestCase(BmsGaugeType.LightAssistEasy, BmsClearLamp.LightAssistEasy)]
+        [TestCase(BmsGaugeType.FullCombo, BmsClearLamp.FullCombo)]
+        [TestCase(BmsGaugeType.Class, BmsClearLamp.Normal)]
+        [TestCase(BmsGaugeType.ExClass, BmsClearLamp.Hard)]
+        [TestCase(BmsGaugeType.ExHardClass, BmsClearLamp.ExHard)]
+        public void TestExtendedLr2GaugesMapToTheirClearLamps(BmsGaugeType gauge, BmsClearLamp expected)
+        {
+            var context = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: gauge,
+                MissCount: 1,
+                GreatCount: 20,
+                GoodCount: 2,
+                BadCount: 1,
+                PerfectGreatCount: 100,
+                TotalNotes: 124,
+                UsedHighestJudgementWindow: false);
+
+            Assert.That(new Lr2LampScheme().ResolveLamp(context), Is.EqualTo(expected));
+            Assert.That(new BeatorajaLampScheme().ResolveLamp(context), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TestIidxLampUsesBpForFullComboAndDoesNotCreatePerfectOrMax()
+        {
+            var scheme = new Lr2LampScheme();
+            var fullCombo = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: BmsGaugeType.Normal,
+                MissCount: 0,
+                GreatCount: 0,
+                GoodCount: 0,
+                BadCount: 0,
+                PerfectGreatCount: 100,
+                TotalNotes: 100,
+                UsedHighestJudgementWindow: true);
+
+            Assert.That(scheme.ResolveLamp(fullCombo, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.FullCombo));
+            Assert.That(scheme.ResolveLamp(fullCombo with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(scheme.ResolveLamp(fullCombo with { BadCount = 1, PerfectGreatCount = 99 }, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+        }
+
+        [Test]
+        public void TestLr2LampSchemeUsesExplicitPlayMode()
+        {
+            var context = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: BmsGaugeType.Normal,
+                MissCount: 0,
+                GreatCount: 0,
+                GoodCount: 0,
+                BadCount: 0,
+                PerfectGreatCount: 100,
+                TotalNotes: 100,
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: 1);
+            var scheme = new Lr2LampScheme();
+
+            Assert.That(scheme.ResolveLamp(context, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.FullCombo));
+            Assert.That(scheme.ResolveLamp(context, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+        }
+
+        [Test]
+        public void TestLampStoreKeepsModeRecordsSeparate()
+        {
+            var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "same_chart_content" };
+            var store = new BmsLampStore(new Lr2LampScheme());
+            store.ReportPlay(beatmap, clear(BmsGaugeType.Easy) with { BadCount = 1 }, BmsPlayMode.LR2);
+            store.ReportPlay(beatmap, clear(BmsGaugeType.Normal) with { EmptyPoorCount = 1 }, BmsPlayMode.IIDX);
+
+            Assert.That(store.TryGetRecord(beatmap.ID, BmsPlayMode.LR2, out _), Is.True);
+
+            Assert.That(store.GetLamp(beatmap.ID, BmsPlayMode.LR2), Is.EqualTo(BmsClearLamp.Easy));
+            Assert.That(store.GetLamp(beatmap.ID, BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(store.GetLamp(beatmap.ID), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(store.TryGetRecord(beatmap.ID, out var best), Is.True);
+            Assert.That(best.PlayMode, Is.EqualTo(BmsPlayMode.IIDX));
+            Assert.That(store.TryGetRecordByContentHash("same_chart_content", BmsPlayMode.LR2, out var lr2ByHash), Is.True);
+            Assert.That(lr2ByHash.PlayMode, Is.EqualTo(BmsPlayMode.LR2));
+            Assert.That(store.GetLampByContentHash("same_chart_content", BmsPlayMode.IIDX), Is.EqualTo(BmsClearLamp.Normal));
+            Assert.That(store.GetLampByContentHash("same_chart_content"), Is.EqualTo(BmsClearLamp.Normal));
+        }
+
+        [Test]
+        public void TestLampV2MigrationPreservesRowsAsLr2()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-lamp-v2-migration-{Guid.NewGuid():N}");
+            string dbPath = Path.Combine(tempDir, "lamps.sqlite");
+            Guid beatmapId = Guid.NewGuid();
+
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = @"
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta (key, value) VALUES ('schema_version', '2');
+CREATE TABLE bms_lamp (
+    beatmap_id TEXT PRIMARY KEY,
+    lamp INTEGER NOT NULL,
+    miss INTEGER NOT NULL DEFAULT 0,
+    great INTEGER NOT NULL DEFAULT 0,
+    good INTEGER NOT NULL DEFAULT 0,
+    bad INTEGER NOT NULL DEFAULT 0,
+    pgreat INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    gauge_type INTEGER NOT NULL DEFAULT 2,
+    best_ex_score INTEGER NOT NULL DEFAULT 0,
+    min_bp INTEGER NOT NULL DEFAULT -1,
+    final_gauge REAL NOT NULL DEFAULT 0,
+    content_hash TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO bms_lamp (beatmap_id, lamp, miss, great, good, bad, pgreat, total, updated_at, gauge_type, best_ex_score, min_bp, final_gauge, content_hash)
+VALUES ($id, 7, 1, 20, 3, 1, 80, 104, 1234, 3, 180, 5, 0.75, 'migrated_hash');";
+                    command.Parameters.AddWithValue("$id", beatmapId.ToString("D"));
+                    command.ExecuteNonQuery();
+                }
+
+                using var repository = new BmsLampSqliteRepository(dbPath);
+                BmsLampRecord migrated = repository.LoadAll().Single();
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(migrated.BeatmapId, Is.EqualTo(beatmapId));
+                    Assert.That(migrated.PlayMode, Is.EqualTo(BmsPlayMode.LR2));
+                    Assert.That(migrated.Lamp, Is.EqualTo(BmsClearLamp.ExHard));
+                    Assert.That(migrated.BestExScore, Is.EqualTo(180));
+                    Assert.That(migrated.MinBp, Is.EqualTo(5));
+                    Assert.That(migrated.ContentHash, Is.EqualTo("migrated_hash"));
+                });
+
+                repository.Upsert(migrated with { PlayMode = BmsPlayMode.IIDX, Lamp = BmsClearLamp.Hard });
+                Assert.That(repository.LoadAll().Select(row => row.PlayMode).OrderBy(mode => mode).ToArray(), Is.EqualTo(new[] { BmsPlayMode.LR2, BmsPlayMode.IIDX }.OrderBy(mode => mode).ToArray()));
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        [Test]
+        public void TestLampV1MigrationPreservesRowsAsLr2()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-lamp-v1-migration-{Guid.NewGuid():N}");
+            string dbPath = Path.Combine(tempDir, "lamps.sqlite");
+            Guid beatmapId = Guid.NewGuid();
+
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = @"
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta (key, value) VALUES ('schema_version', '1');
+CREATE TABLE bms_lamp (
+    beatmap_id TEXT PRIMARY KEY,
+    lamp INTEGER NOT NULL,
+    miss INTEGER NOT NULL DEFAULT 0,
+    great INTEGER NOT NULL DEFAULT 0,
+    good INTEGER NOT NULL DEFAULT 0,
+    bad INTEGER NOT NULL DEFAULT 0,
+    pgreat INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO bms_lamp (beatmap_id, lamp, miss, great, good, bad, pgreat, total, updated_at)
+VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
+                    command.Parameters.AddWithValue("$id", beatmapId.ToString("D"));
+                    command.ExecuteNonQuery();
+                }
+
+                using var repository = new BmsLampSqliteRepository(dbPath);
+                BmsLampRecord migrated = repository.LoadAll().Single();
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(migrated.BeatmapId, Is.EqualTo(beatmapId));
+                    Assert.That(migrated.PlayMode, Is.EqualTo(BmsPlayMode.LR2));
+                    Assert.That(migrated.Lamp, Is.EqualTo(BmsClearLamp.Normal));
+                    Assert.That(migrated.GaugeType, Is.EqualTo(BmsGaugeType.Normal));
+                    Assert.That(migrated.BestExScore, Is.EqualTo(160));
+                    Assert.That(migrated.MinBp, Is.EqualTo(-1));
+                });
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+            }
         }
 
         [Test]
@@ -121,6 +326,27 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestReplayLampContextKeepsEmptyPoorOutOfBadCount()
+        {
+            var context = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: BmsGaugeType.Normal,
+                MissCount: 1,
+                GreatCount: 5,
+                GoodCount: 2,
+                BadCount: 3,
+                PerfectGreatCount: 8,
+                TotalNotes: 19,
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: 4);
+
+            Assert.That(context.BadCount, Is.EqualTo(3));
+            Assert.That(context.IsLr2FullCombo, Is.False);
+            Assert.That(context.Bp, Is.EqualTo(8));
+        }
+
+        [Test]
         public void TestResultsCreateStatisticsIncludesLr2Summary()
         {
             BmsPlayOutcomeCache.Clear();
@@ -147,7 +373,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Mode: BmsPlayMode.LR2,
                 GaugeType: BmsGaugeType.Normal,
                 FinalGauge: 0.74,
-                Cleared: false,
+                Lamp: BmsClearLamp.Failed,
                 ExScore: 150,
                 MaxExScore: 200,
                 Bp: 6));
@@ -160,7 +386,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Mode: BmsPlayMode.LR2,
             GaugeType: BmsGaugeType.Normal,
             FinalGauge: finalGauge,
-            Cleared: true,
+            Lamp: BmsClearLamp.Hard,
             ExScore: 100,
             MaxExScore: 200,
             Bp: 3);
@@ -215,13 +441,17 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private sealed class MemoryLampRepository : IBmsLampRepository
         {
-            public readonly Dictionary<Guid, BmsLampRecord> Rows = new Dictionary<Guid, BmsLampRecord>();
+            public readonly Dictionary<(BmsPlayMode Mode, Guid BeatmapId), BmsLampRecord> Rows = new Dictionary<(BmsPlayMode, Guid), BmsLampRecord>();
 
             public IReadOnlyCollection<BmsLampRecord> LoadAll() => Rows.Values.ToList();
 
-            public void Upsert(BmsLampRecord record) => Rows[record.BeatmapId] = record;
+            public void Upsert(BmsLampRecord record) => Rows[(record.PlayMode, record.BeatmapId)] = record;
 
-            public void Delete(Guid beatmapId) => Rows.Remove(beatmapId);
+            public void Delete(Guid beatmapId)
+            {
+                foreach (var key in Rows.Keys.Where(key => key.BeatmapId == beatmapId).ToArray())
+                    Rows.Remove(key);
+            }
 
             public void Dispose()
             {

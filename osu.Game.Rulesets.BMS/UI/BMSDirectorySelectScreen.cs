@@ -349,7 +349,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             if (backbeatFileSelector == null)
             {
-                backbeatFileSelector = host.CreateSystemFileSelector(new[] { ".db" });
+                backbeatFileSelector = host.CreateSystemFileSelector(BmsFileExtensions.BACKBEAT_DATABASE_EXTENSIONS.ToArray());
 
                 if (backbeatFileSelector == null)
                 {

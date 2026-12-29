@@ -29,7 +29,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
             BmsAnalyticsSqliteRepository? analytics = null,
             CancellationToken cancellationToken = default)
         {
-            var lamps = lampRepository.LoadAll().ToDictionary(r => r.BeatmapId, r => r);
+            var lamps = lampRepository.LoadAll()
+                                      .GroupBy(record => record.BeatmapId)
+                                      .ToDictionary(group => group.Key, group => group.OrderByDescending(record => record.Lamp).First());
             int songCount = 0;
 
             lock (writeLock)
@@ -164,7 +166,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 
             var lamps = lampIds.Count == 0
                 ? new Dictionary<Guid, BmsLampRecord>()
-                : lampRepository.LoadAll().Where(record => lampIds.Contains(record.BeatmapId)).ToDictionary(record => record.BeatmapId);
+                : lampRepository.LoadAll()
+                                .Where(record => lampIds.Contains(record.BeatmapId))
+                                .GroupBy(record => record.BeatmapId)
+                                .ToDictionary(group => group.Key, group => group.OrderByDescending(record => record.Lamp).First());
 
             lock (writeLock)
             {

@@ -34,6 +34,14 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override IList<HitSampleInfo> AuxiliarySamples => KeysoundSamples;
 
+        /// <summary>
+        /// LR2 long notes are judged once, on the tail. EZ2AC tick generation would add judgements that the
+        /// BMS hold drawable never applies, so the score processor would never see the play as complete.
+        /// </summary>
+        public override void EnsureEz2AcTicks(CancellationToken cancellationToken = default)
+        {
+        }
+
         protected override void CreateNestedHitObjects(CancellationToken cancellationToken)
         {
             NodeSamples ??= CreateDefaultNodeSamples(this);

@@ -37,6 +37,7 @@ namespace osu.Game.Rulesets.BMS.UI
         private BMSRulesetConfigManager bmsConfig = null!;
         private Bindable<string> libraryPathsBindable = null!;
         private Bindable<string> legacyRootPathBindable = null!;
+        private readonly BindableBool judgementSettingVisible = new BindableBool();
 
         // private OsuTextFlowContainer pathDisplay = null!;
         private SettingsNote cacheStatusNote = null!;
@@ -83,6 +84,7 @@ namespace osu.Game.Rulesets.BMS.UI
             bmsConfig = (BMSRulesetConfigManager)Config;
             libraryPathsBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsLibraryPaths);
             legacyRootPathBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsRootPath);
+            bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode).BindValueChanged(mode => judgementSettingVisible.Value = mode.NewValue != BmsPlayMode.IIDX, true);
 
             bindManiaScrollSettings();
 
@@ -208,17 +210,21 @@ namespace osu.Game.Rulesets.BMS.UI
                     HintText = "Switches BMS judgement and gauge together. LR2 is the default.",
                     Current = bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode),
                 }),
+                new SettingsItemV2(new FormEnumDropdown<BmsJudgementOverride>
+                {
+                    Caption = "BMS Judgement",
+                    HintText =
+                        "Chart rank uses the chart #RANK / #DEFEXRANK. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.",
+                    Current = bmsConfig.GetBindable<BmsJudgementOverride>(BMSRulesetSetting.BmsJudgementOverride),
+                })
+                {
+                    CanBeShown = { BindTarget = judgementSettingVisible },
+                },
                 new SettingsItemV2(new FormEnumDropdown<BmsGaugeSelection>
                 {
                     Caption = "BMS Gauge",
-                    HintText = "Selects the groove gauge (Easy / Normal / Hard / Ex-Hard). Hard and Ex-Hard fail immediately when gauge drops below 2%.",
+                    HintText = "Selects the health gauge independently from chart judgement rank.",
                     Current = bmsConfig.GetBindable<BmsGaugeSelection>(BMSRulesetSetting.BmsGaugeSelection),
-                }),
-                new SettingsItemV2(new FormEnumDropdown<BmsJudgementOverride>
-                {
-                    Caption = BmsStrings.SETTINGS_JUDGEMENT_OVERRIDE,
-                    HintText = BmsStrings.SETTINGS_JUDGEMENT_OVERRIDE_HINT,
-                    Current = bmsConfig.GetBindable<BmsJudgementOverride>(BMSRulesetSetting.BmsJudgementOverride),
                 }),
             };
         }
@@ -591,4 +597,3 @@ namespace osu.Game.Rulesets.BMS.UI
         }
     }
 }
-

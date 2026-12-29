@@ -146,8 +146,13 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
 
             List<ScoreInfo> scores = Task.Run(() => BmsLocalScoreQueries.GetTopLocalScores(realm, pathKey)).GetAwaiter().GetResult();
+            ScoreInfo? bestByContent = Task.Run(() => BmsLocalScoreQueries.GetBestLocalScoreByContentHash(realm, chartHash)).GetAwaiter().GetResult();
+            int countByContent = Task.Run(() => BmsLocalScoreQueries.CountLocalScoresByContentHash(realm, chartHash)).GetAwaiter().GetResult();
 
             Assert.That(scores.Select(score => score.ID), Is.EquivalentTo(new[] { ordinaryScoreId, backbeatScoreId }));
+            Assert.That(bestByContent?.ID, Is.EqualTo(backbeatScoreId));
+            Assert.That(countByContent, Is.EqualTo(2));
+            Assert.That(BmsLocalScoreQueries.GetContentHashForBeatmapId(realm, BackbeatVirtualLibrary.CreateBeatmapId(bundle_a)), Is.EqualTo(chartHash));
         }
 
         [Test]

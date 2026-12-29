@@ -49,6 +49,7 @@ namespace osu.Game.Rulesets.BMS.UI
         private readonly BindableDouble maniaTimePerSpeed = new BindableDouble();
         private readonly Bindable<ManiaScrollingDirection> maniaDirection = new Bindable<ManiaScrollingDirection>();
         private readonly ConditionalWeakTable<DrawableBMSNote, BmsJudgeModeJudgement.BmsRouteState> bmsRouteStates = new ConditionalWeakTable<DrawableBMSNote, BmsJudgeModeJudgement.BmsRouteState>();
+        private readonly HashSet<BMSHitObject> judgedChartNotes = new HashSet<BMSHitObject>();
         private GameplayEnvironment gameplayEnvironment = null!;
 
         [Resolved(canBeNull: true)]
@@ -99,6 +100,15 @@ namespace osu.Game.Rulesets.BMS.UI
 
             mode = BmsPlayMode.LR2;
             return false;
+        }
+
+        internal static BmsPlayMode ResolveStoredMode(ScoreInfo score, BmsPlayMode fallback = BmsPlayMode.LR2)
+        {
+            if (TryReadStoredMode(score.JudgeMode, out BmsPlayMode mode)
+                || TryReadStoredMode(score.HealthMode, out mode))
+                return mode;
+
+            return fallback;
         }
 
         internal bool EmptyPoorEnabled => JudgementRound.EmptyPoorEnabled;
@@ -224,7 +234,6 @@ namespace osu.Game.Rulesets.BMS.UI
             return routePostBadKPoor(laneTargets, inputTime);
         }
 
-
         /// <summary>
         /// Post-BAD empty POOR routing using each note's BMS windows, so the route follows the chart rank and BMS mode
         /// instead of the fixed mania judge-mode table.
@@ -308,8 +317,65 @@ namespace osu.Game.Rulesets.BMS.UI
             return 0;
         }
 
-        internal void ApplyEmptyPoor(double time)
-            => ApplyPoorHitResult(time, 0);
+        internal bool TryApplyEmptyPoor(double time, int column)
+        {
+            if (!EmptyPoorEnabled)
+                return false;
+
+            bool hasEligibleNote = hasNoteInEarlyEmptyPoorWindow(time, column);
+
+            if (!BmsLr2LongNoteRules.CanEmitEmptyPoor(EmptyPoorEnabled, hasEligibleNote))
+                return false;
+
+            ApplyPoorHitResult(time, 0);
+            return true;
+        }
+
+        private bool hasNoteInEarlyEmptyPoorWindow(double inputTime, int column)
+        {
+            foreach (var hitObject in Beatmap.HitObjects.OfType<BMSHitObject>())
+            {
+                if (hitObject.Column != column || hitObject is not (BMSNote or BMSHoldNote))
+                    continue;
+
+                if (isChartNoteJudged(hitObject))
+                    continue;
+
+                var windows = new BmsLr2HitWindows(hitObject.Lr2JudgePercent, longNoteEnd: false);
+                windows.SetJudgeMode(JudgeModeFor(ActiveBmsMode));
+                double offset = inputTime - hitObject.StartTime;
+
+                if (offset > -windows.WindowFor(HitResult.Poor, true) && offset < -windows.WindowFor(HitResult.Meh, true))
+                    return true;
+            }
+
+            return false;
+        }
+
+        internal void MarkChartNoteJudged(BMSHitObject hitObject) => judgedChartNotes.Add(hitObject);
+
+        private bool isChartNoteJudged(BMSHitObject hitObject)
+        {
+            if (judgedChartNotes.Contains(hitObject))
+                return true;
+
+            if (Playfield is not BMSPlayfield playfield || hitObject.Column < 0 || hitObject.Column >= playfield.Columns.Count)
+                return false;
+
+            foreach (DrawableBMSHoldNote hold in playfield.Columns[hitObject.Column].HitObjectContainer.AliveObjects.OfType<DrawableBMSHoldNote>())
+            {
+                if (ReferenceEquals(hold.HitObject, hitObject))
+                    return hold.IsChartNoteJudged;
+            }
+
+            foreach (DrawableBMSNote note in playfield.Columns[hitObject.Column].HitObjectContainer.AliveObjects.OfType<DrawableBMSNote>())
+            {
+                if (ReferenceEquals(note.HitObject, hitObject))
+                    return note.Judged;
+            }
+
+            return false;
+        }
 
         internal void ApplyPoorHitResult(double time, double timeOffset)
         {

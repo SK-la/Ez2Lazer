@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osuTK.Graphics;
+using osu.Game.Rulesets.BMS.Configuration;
 
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 {
@@ -17,6 +18,12 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         public virtual string DisplayName => "LR2";
 
         public virtual BmsClearLamp ResolveLamp(BmsLampContext context)
+            => resolveLamp(context, BmsPlayMode.LR2);
+
+        public virtual BmsClearLamp ResolveLamp(BmsLampContext context, BmsPlayMode playMode)
+            => resolveLamp(context, playMode);
+
+        private static BmsClearLamp resolveLamp(BmsLampContext context, BmsPlayMode playMode)
         {
             if (!context.HasPlayed)
                 return BmsClearLamp.NoPlay;
@@ -24,7 +31,11 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             if (!context.Cleared)
                 return BmsClearLamp.Failed;
 
-            if (context.IsLr2FullCombo)
+            bool fullCombo = playMode == BmsPlayMode.IIDX
+                ? context.Bp == 0 && context.TotalNotes > 0
+                : context.IsLr2FullCombo;
+
+            if (fullCombo)
                 return BmsClearLamp.FullCombo;
 
             return context.Gauge switch
@@ -36,6 +47,9 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 BmsGaugeType.Hard or BmsGaugeType.PHard => BmsClearLamp.Hard,
                 BmsGaugeType.ExHard or BmsGaugeType.PExHard => BmsClearLamp.ExHard,
                 BmsGaugeType.FullCombo => BmsClearLamp.FullCombo,
+                BmsGaugeType.Class => BmsClearLamp.Normal,
+                BmsGaugeType.ExClass => BmsClearLamp.Hard,
+                BmsGaugeType.ExHardClass => BmsClearLamp.ExHard,
                 _ => BmsClearLamp.Normal,
             };
         }

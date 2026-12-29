@@ -136,7 +136,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
         SongSelectModeFilter,
         BmsPlayMode,
         BmsJudgementOverride,
+        /// <summary>Selected LR2 gauge, stored independently from chart judgement rank.</summary>
         BmsGaugeSelection,
     }
 }
-

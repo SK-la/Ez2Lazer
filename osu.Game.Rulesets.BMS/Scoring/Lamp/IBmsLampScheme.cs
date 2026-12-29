@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osuTK.Graphics;
+using osu.Game.Rulesets.BMS.Configuration;
 
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 {
@@ -23,6 +24,11 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         /// Implementations should be deterministic and side-effect free.
         /// </summary>
         BmsClearLamp ResolveLamp(BmsLampContext context);
+
+        /// <summary>
+        /// Resolve the lamp for a specific play mode. Fixed-mode schemes may use the default implementation.
+        /// </summary>
+        BmsClearLamp ResolveLamp(BmsLampContext context, BmsPlayMode playMode) => ResolveLamp(context);
 
         /// <summary>
         /// Resolve the display colour for a lamp tier. Used by song-select panels and

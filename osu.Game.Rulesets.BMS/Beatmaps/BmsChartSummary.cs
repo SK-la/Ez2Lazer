@@ -33,7 +33,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         int KeyCount,
         double Bpm,
         int TotalNotes,
-        int PreviewTime);
+        int PreviewTime,
+        string ContentHash = "");
 
     public sealed record BmsChartSummaryPage(IReadOnlyList<BmsChartSummary> Items, BmsChartPageCursor? NextCursor);
 

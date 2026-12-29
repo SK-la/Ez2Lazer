@@ -5,23 +5,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     public partial class BMSBeatmapDecoder
     {
-        private static int getKeyCount(BmsMode mode) => mode switch
-        {
-            BmsMode.Beat5K => 6,
-            BmsMode.Beat7K => 8,
-            BmsMode.Beat10K => 12,
-            BmsMode.Beat14K => 16,
-            BmsMode.Popn9K => 9,
-            _ => 8,
-        };
+        private static int getKeyCount(BmsMode mode) => mode.GetLaneCount();
 
         private static readonly int[] channel_assign_beat5 = { 0, 1, 2, 3, 4, 5, -1, -1, -1, 6, 7, 8, 9, 10, 11, -1, -1, -1 };
         private static readonly int[] channel_assign_beat7 = { 0, 1, 2, 3, 4, 7, -1, 5, 6, 8, 9, 10, 11, 12, 15, -1, 13, 14 };
         private static readonly int[] channel_assign_popn = { 0, 1, 2, 3, 4, -1, -1, -1, -1, -1, 5, 6, 7, 8, -1, -1, -1, -1 };
 
-        internal static int[] GetChannelAssign(BmsMode mode) => mode == BmsMode.Popn9K
+        internal static int[] GetChannelAssign(BmsMode mode) => mode == BmsMode.PMS
             ? channel_assign_popn
-            : mode is BmsMode.Beat7K or BmsMode.Beat14K
+            : mode is BmsMode.SP or BmsMode.DP
                 ? channel_assign_beat7
                 : channel_assign_beat5;
 
@@ -32,19 +24,19 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         internal static int KeyToColumn(int key, BmsMode mode) => mode switch
         {
             BmsMode.Beat5K => key == 5 ? 0 : key + 1,
-            BmsMode.Beat7K => key == 7 ? 0 : key + 1,
+            BmsMode.SP => key == 7 ? 0 : key + 1,
             BmsMode.Beat10K => key < 6 ? (key == 5 ? 0 : key + 1) : key,
-            BmsMode.Beat14K => key < 8 ? (key == 7 ? 0 : key + 1) : key,
-            BmsMode.Popn9K => key,
+            BmsMode.DP => key < 8 ? (key == 7 ? 0 : key + 1) : key,
+            BmsMode.PMS => key,
             _ => key,
         };
 
         internal static bool IsScratchKey(int key, BmsMode mode) => mode switch
         {
             BmsMode.Beat5K => key == 5,
-            BmsMode.Beat7K => key == 7,
+            BmsMode.SP => key == 7,
             BmsMode.Beat10K => key == 5 || key == 11,
-            BmsMode.Beat14K => key == 7 || key == 15,
+            BmsMode.DP => key == 7 || key == 15,
             _ => false,
         };
 

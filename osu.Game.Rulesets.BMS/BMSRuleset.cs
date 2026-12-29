@@ -19,7 +19,9 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Mods;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.MenuEntry;
 using osu.Game.Rulesets.Configuration;
 using osu.Game.Rulesets.Difficulty;
@@ -42,12 +44,13 @@ using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Select;
+using osu.Game.Screens;
 using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory
     {
         static BMSRuleset()
         {
@@ -56,11 +59,15 @@ namespace osu.Game.Rulesets.BMS
 
         public override string Description => "BMS - Be-Music Source";
 
-        public override string ShortName => "bms";
+        public override string ShortName => SHORT_NAME;
+
+        public const string SHORT_NAME = "bms";
 
         public override string PlayingVerb => "Playing BMS";
 
         public SoloSongSelect CreateSoloSongSelect() => new BmsSoloSongSelect();
+
+        public OsuScreen CreateDedicatedSoloSongSelect() => new BmsDedicatedSongSelect();
 
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         {
@@ -237,14 +244,7 @@ namespace osu.Game.Rulesets.BMS
 
         public override int GetVariantForBeatmap(IBeatmapInfo beatmapInfo, IReadOnlyList<Mod>? mods = null) => (int)getDisplayKeyCount(beatmapInfo, mods);
 
-        public override LocalisableString GetVariantName(int variant) => variant switch
-        {
-            8 => @"SP",
-            9 => @"PMS",
-            10 => @"10K2S",
-            14 => @"DP",
-            _ => $"{variant}K",
-        };
+        public override LocalisableString GetVariantName(int variant) => BmsModeExtensions.FromKeyCount(variant)?.GetDescription() ?? $"{variant}K";
 
         public override IEnumerable<HitResult> GetValidHitResults()
         {
@@ -291,6 +291,13 @@ namespace osu.Game.Rulesets.BMS
             }), true)
         };
 
+        private static int getChartNoteCount(ScoreInfo score, int judgedNoteCount)
+        {
+            int maximumStatisticsCount = BmsLr2ScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
+            int beatmapTotal = score.BeatmapInfo?.TotalObjectCount ?? 0;
+            return Math.Max(judgedNoteCount, Math.Max(maximumStatisticsCount, Math.Max(0, beatmapTotal)));
+        }
+
         private static SimpleStatisticTable createLr2SummaryTable(ScoreInfo score)
         {
             var stats = score.Statistics;
@@ -301,14 +308,13 @@ namespace osu.Game.Rulesets.BMS
             int miss = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Miss);
             int kpoor = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Poor);
             int exScore = BmsLr2ScoreMetrics.ComputeExScore(stats);
-            int totalNotes = BmsLr2ScoreMetrics.ComputeJudgedNotes(stats);
-            int maxEx = totalNotes * 2;
-            double exRate = BmsLr2ScoreMetrics.ComputeExScoreRate(stats);
+            int totalNotes = getChartNoteCount(score, BmsLr2ScoreMetrics.ComputeJudgedNotes(stats));
+            int maxEx = BmsLr2ScoreMetrics.ComputeMaxExScore(totalNotes, stats);
+            double exRate = maxEx > 0 ? (double)exScore / maxEx : 0;
             int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
 
             bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
-            bool cleared = hasOutcome ? outcome.Cleared : score.Passed;
-            string resultText = cleared ? "CLEAR" : "FAILED";
+            string resultText = hasOutcome ? outcome.Lamp.GetDisplayName() : "N/A";
             string gaugeText = hasOutcome
                 ? $"{outcome.Mode} {outcome.GaugeType} ({outcome.FinalGauge * 100.0:0.0}%)"
                 : "N/A";
@@ -354,15 +360,9 @@ namespace osu.Game.Rulesets.BMS
             return adjustedDifficulty;
         }
 
-        /// <summary>
-        /// BMS charts store key count in <see cref="BeatmapDifficulty.CircleSize"/> during indexing.
-        /// Mania conversion heuristics ignore that and collapse to 4–7K for non-mania sources.
-        /// </summary>
-        private const string bms_ruleset_short_name = "bms";
-
         private static float getDisplayKeyCount(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod>? mods = null)
         {
-            if (string.Equals(beatmapInfo.Ruleset.ShortName, bms_ruleset_short_name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(beatmapInfo.Ruleset.ShortName, SHORT_NAME, StringComparison.OrdinalIgnoreCase))
                 return Math.Max(1, (int)Math.Round(beatmapInfo.Difficulty.CircleSize));
 
             return ManiaBeatmapConverter.GetColumnCount(LegacyBeatmapConversionDifficultyInfo.FromBeatmapInfo(beatmapInfo), mods);
@@ -405,8 +405,8 @@ namespace osu.Game.Rulesets.BMS
             var judgementOverride = BmsJudgementOverrideState.Current;
             int judgePercent = bmsMode == BmsPlayMode.IIDX
                 ? chartJudgePercent
-                : BmsJudgementOverrideState.ResolveLr2JudgePercent(chartJudgePercent, bmsMode, judgementOverride);
-            bool fixedOverride = BmsJudgementOverrideState.IsFixedLr2OverrideActive(bmsMode, judgementOverride);
+                : judgementOverride.ResolveJudgePercent(chartJudgePercent);
+            bool fixedOverride = bmsMode != BmsPlayMode.IIDX && judgementOverride != BmsJudgementOverride.ChartRank;
 
             string modeName = bmsMode.GetDescription();
 
@@ -575,4 +575,3 @@ namespace osu.Game.Rulesets.BMS
         public override Stream? GetStream(string storagePath) => source.GetStream(storagePath);
     }
 }
-

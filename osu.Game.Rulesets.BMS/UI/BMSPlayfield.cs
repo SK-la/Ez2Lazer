@@ -35,6 +35,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private readonly int totalColumns;
         private readonly Container<BMSColumn> columns;
+        internal IReadOnlyList<BMSColumn> Columns => columns.Children;
         private readonly BindableDouble dpStageSpacing = new BindableDouble();
 
         /// <summary>

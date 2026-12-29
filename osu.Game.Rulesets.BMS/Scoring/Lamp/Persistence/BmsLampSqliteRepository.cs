@@ -4,6 +4,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using osu.Framework.Logging;
+using osu.Game.Rulesets.BMS.Configuration;
 
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
 {
@@ -12,11 +13,12 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
     /// </summary>
     public sealed class BmsLampSqliteRepository : IBmsLampRepository
     {
-        private const int schema_version = 2;
+        private const int schema_version = 3;
 
         private const string table_lamp = "bms_lamp";
         private const string table_meta = "meta";
 
+        private const string col_play_mode = "play_mode";
         private const string col_beatmap_id = "beatmap_id";
         private const string col_lamp = "lamp";
         private const string col_miss = "miss";
@@ -64,7 +66,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
                 using var connection = openConnection();
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = $@"
-SELECT {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
+SELECT {col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
        {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}
 FROM {table_lamp};";
 
@@ -72,29 +74,33 @@ FROM {table_lamp};";
 
                 while (reader.Read())
                 {
-                    if (!Guid.TryParse(reader.GetString(0), out var id))
+                    if (!Guid.TryParse(reader.GetString(1), out var id))
                         continue;
 
-                    var lamp = (BmsClearLamp)reader.GetInt32(1);
-                    var gauge = Enum.IsDefined(typeof(BmsGaugeType), reader.GetInt32(9))
-                        ? (BmsGaugeType)reader.GetInt32(9)
+                    BmsPlayMode playMode = Enum.IsDefined(typeof(BmsPlayMode), reader.GetInt32(0))
+                        ? (BmsPlayMode)reader.GetInt32(0)
+                        : BmsPlayMode.LR2;
+                    var lamp = (BmsClearLamp)reader.GetInt32(2);
+                    var gauge = Enum.IsDefined(typeof(BmsGaugeType), reader.GetInt32(10))
+                        ? (BmsGaugeType)reader.GetInt32(10)
                         : BmsGaugeType.Normal;
 
                     rows.Add(new BmsLampRecord(
                         BeatmapId: id,
                         Lamp: lamp,
-                        MissCount: reader.GetInt32(2),
-                        GreatCount: reader.GetInt32(3),
-                        GoodCount: reader.GetInt32(4),
-                        BadCount: reader.GetInt32(5),
-                        PerfectGreatCount: reader.GetInt32(6),
-                        TotalNotes: reader.GetInt32(7),
-                        UpdatedAtUnixMs: reader.GetInt64(8),
+                        MissCount: reader.GetInt32(3),
+                        GreatCount: reader.GetInt32(4),
+                        GoodCount: reader.GetInt32(5),
+                        BadCount: reader.GetInt32(6),
+                        PerfectGreatCount: reader.GetInt32(7),
+                        TotalNotes: reader.GetInt32(8),
+                        UpdatedAtUnixMs: reader.GetInt64(9),
                         GaugeType: gauge,
-                        BestExScore: reader.GetInt32(10),
-                        MinBp: reader.GetInt32(11),
-                        FinalGauge: reader.GetDouble(12),
-                        ContentHash: reader.IsDBNull(13) ? string.Empty : reader.GetString(13)));
+                        BestExScore: reader.GetInt32(11),
+                        MinBp: reader.GetInt32(12),
+                        FinalGauge: reader.GetDouble(13),
+                        ContentHash: reader.IsDBNull(14) ? string.Empty : reader.GetString(14),
+                        PlayMode: playMode));
                 }
             }
             catch (Exception ex)
@@ -118,14 +124,14 @@ FROM {table_lamp};";
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = $@"
 INSERT INTO {table_lamp} (
-    {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
+    {col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
     {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}
 )
 VALUES (
-    $id, $lamp, $miss, $great, $good, $bad, $pgreat, $total, $updated_at,
+    $play_mode, $id, $lamp, $miss, $great, $good, $bad, $pgreat, $total, $updated_at,
     $gauge_type, $best_ex_score, $min_bp, $final_gauge, $content_hash
 )
-ON CONFLICT({col_beatmap_id}) DO UPDATE SET
+ON CONFLICT({col_play_mode}, {col_beatmap_id}) DO UPDATE SET
     {col_lamp}          = MAX({table_lamp}.{col_lamp}, excluded.{col_lamp}),
     {col_miss}          = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_miss} ELSE {table_lamp}.{col_miss} END,
     {col_great}         = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_great} ELSE {table_lamp}.{col_great} END,
@@ -140,6 +146,7 @@ ON CONFLICT({col_beatmap_id}) DO UPDATE SET
     {col_final_gauge}   = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_final_gauge} ELSE {table_lamp}.{col_final_gauge} END,
     {col_content_hash}  = CASE WHEN excluded.{col_content_hash} != '' THEN excluded.{col_content_hash} ELSE {table_lamp}.{col_content_hash} END;";
 
+                cmd.Parameters.AddWithValue("$play_mode", (int)record.PlayMode);
                 cmd.Parameters.AddWithValue("$id", record.BeatmapId.ToString("D", CultureInfo.InvariantCulture));
                 cmd.Parameters.AddWithValue("$lamp", (int)record.Lamp);
                 cmd.Parameters.AddWithValue("$miss", record.MissCount);
@@ -231,7 +238,8 @@ CREATE TABLE IF NOT EXISTS {table_meta} (
 );
 
 CREATE TABLE IF NOT EXISTS {table_lamp} (
-    {col_beatmap_id}    TEXT PRIMARY KEY,
+    {col_play_mode}     INTEGER NOT NULL DEFAULT {(int)BmsPlayMode.LR2},
+    {col_beatmap_id}    TEXT NOT NULL,
     {col_lamp}          INTEGER NOT NULL,
     {col_miss}          INTEGER NOT NULL DEFAULT 0,
     {col_great}         INTEGER NOT NULL DEFAULT 0,
@@ -244,7 +252,8 @@ CREATE TABLE IF NOT EXISTS {table_lamp} (
     {col_best_ex_score} INTEGER NOT NULL DEFAULT 0,
     {col_min_bp}        INTEGER NOT NULL DEFAULT -1,
     {col_final_gauge}   REAL NOT NULL DEFAULT 0,
-    {col_content_hash}  TEXT NOT NULL DEFAULT ''
+    {col_content_hash}  TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY ({col_play_mode}, {col_beatmap_id})
 );";
                 cmd.ExecuteNonQuery();
             }
@@ -256,6 +265,15 @@ CREATE TABLE IF NOT EXISTS {table_lamp} (
                 migrateV1ToV2(connection);
                 Logger.Log("[BMS] Lamp store schema migrated in-place from v1 to v2.", LoggingTarget.Database, LogLevel.Important);
             }
+
+            if (existingVersion == 0 && !hasColumn(connection, col_play_mode) && !hasColumn(connection, col_gauge_type))
+                migrateV1ToV2(connection);
+
+            if (existingVersion is 1 or 2 || existingVersion == 0 && !hasColumn(connection, col_play_mode))
+            {
+                migrateV2ToV3(connection);
+                Logger.Log("[BMS] Lamp store schema migrated in-place to v3 with separate LR2/IIDX rows.", LoggingTarget.Database, LogLevel.Important);
+            }
             else if (existingVersion != 0 && existingVersion != schema_version)
             {
                 using var drop = connection.CreateCommand();
@@ -263,7 +281,8 @@ CREATE TABLE IF NOT EXISTS {table_lamp} (
 DROP TABLE IF EXISTS {table_lamp};
 
 CREATE TABLE {table_lamp} (
-    {col_beatmap_id}    TEXT PRIMARY KEY,
+    {col_play_mode}     INTEGER NOT NULL DEFAULT {(int)BmsPlayMode.LR2},
+    {col_beatmap_id}    TEXT NOT NULL,
     {col_lamp}          INTEGER NOT NULL,
     {col_miss}          INTEGER NOT NULL DEFAULT 0,
     {col_great}         INTEGER NOT NULL DEFAULT 0,
@@ -276,7 +295,8 @@ CREATE TABLE {table_lamp} (
     {col_best_ex_score} INTEGER NOT NULL DEFAULT 0,
     {col_min_bp}        INTEGER NOT NULL DEFAULT -1,
     {col_final_gauge}   REAL NOT NULL DEFAULT 0,
-    {col_content_hash}  TEXT NOT NULL DEFAULT ''
+    {col_content_hash}  TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY ({col_play_mode}, {col_beatmap_id})
 );";
                 drop.ExecuteNonQuery();
                 Logger.Log($"[BMS] Lamp store schema migrated from v{existingVersion} to v{schema_version} (rebuilt).", LoggingTarget.Database, LogLevel.Important);
@@ -304,6 +324,64 @@ CREATE TABLE {table_lamp} (
             addColumnIfMissing(connection, columns, col_min_bp, "INTEGER NOT NULL DEFAULT -1");
             addColumnIfMissing(connection, columns, col_final_gauge, "REAL NOT NULL DEFAULT 0");
             addColumnIfMissing(connection, columns, col_content_hash, "TEXT NOT NULL DEFAULT ''");
+
+            using var update = connection.CreateCommand();
+            update.CommandText = $"UPDATE {table_lamp} SET {col_best_ex_score} = {col_pgreat} * 2 + {col_great} WHERE {col_best_ex_score} = 0;";
+            update.ExecuteNonQuery();
+        }
+
+        private static void migrateV2ToV3(SqliteConnection connection)
+        {
+            using var transaction = connection.BeginTransaction();
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $@"
+ALTER TABLE {table_lamp} RENAME TO {table_lamp}_v2;
+CREATE TABLE {table_lamp} (
+    {col_play_mode}     INTEGER NOT NULL DEFAULT {(int)BmsPlayMode.LR2},
+    {col_beatmap_id}    TEXT NOT NULL,
+    {col_lamp}          INTEGER NOT NULL,
+    {col_miss}          INTEGER NOT NULL DEFAULT 0,
+    {col_great}         INTEGER NOT NULL DEFAULT 0,
+    {col_good}          INTEGER NOT NULL DEFAULT 0,
+    {col_bad}           INTEGER NOT NULL DEFAULT 0,
+    {col_pgreat}        INTEGER NOT NULL DEFAULT 0,
+    {col_total}         INTEGER NOT NULL DEFAULT 0,
+    {col_updated_at}    INTEGER NOT NULL DEFAULT 0,
+    {col_gauge_type}    INTEGER NOT NULL DEFAULT {(int)BmsGaugeType.Normal},
+    {col_best_ex_score} INTEGER NOT NULL DEFAULT 0,
+    {col_min_bp}        INTEGER NOT NULL DEFAULT -1,
+    {col_final_gauge}   REAL NOT NULL DEFAULT 0,
+    {col_content_hash}  TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY ({col_play_mode}, {col_beatmap_id})
+);
+INSERT INTO {table_lamp} (
+    {col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat},
+    {col_total}, {col_updated_at}, {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}
+)
+SELECT {(int)BmsPlayMode.LR2}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat},
+       {col_total}, {col_updated_at}, {col_gauge_type}, CASE WHEN {col_best_ex_score} > 0 THEN {col_best_ex_score} ELSE {col_pgreat} * 2 + {col_great} END,
+       {col_min_bp}, {col_final_gauge}, {col_content_hash}
+FROM {table_lamp}_v2;
+DROP TABLE {table_lamp}_v2;";
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+
+        private static bool hasColumn(SqliteConnection connection, string columnName)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA table_info({table_lamp});";
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         private static void addColumnIfMissing(SqliteConnection connection, HashSet<string> existing, string colName, string colDef)

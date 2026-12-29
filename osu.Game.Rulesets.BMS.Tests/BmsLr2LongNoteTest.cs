@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps.ControlPoints;
@@ -61,6 +62,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestEmptyPoorEligibilityRequiresAnUnjudgedEarlyWindowNote()
+        {
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(true, true), Is.True);
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(true, false), Is.False);
+            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(false, true), Is.False);
+        }
+
+        [Test]
         public void TestEarlyReleaseSettlesAsBadAndLateHoldPreservesHeadJudgement()
         {
             // Early release well before EndTime -> BAD
@@ -73,6 +82,21 @@ namespace osu.Game.Rulesets.BMS.Tests
             // Holding past EndTime (+500ms) is NOT penalised in LR2 LN
             Assert.That(BmsLr2LongNoteRules.EvaluateRelease(normal_tail_windows, HitResult.Perfect, 500), Is.EqualTo(HitResult.Perfect));
             Assert.That(BmsLr2LongNoteRules.EvaluateRelease(normal_tail_windows, HitResult.Good, 500), Is.EqualTo(HitResult.Good));
+        }
+
+        [Test]
+        public void TestMaxExScoreUsesFullChartCountWhenPlayEndsEarly()
+        {
+            var stats = new Dictionary<HitResult, int>
+            {
+                [HitResult.Perfect] = 10,
+                [HitResult.Great] = 2,
+                [HitResult.Miss] = 3,
+                [HitResult.Poor] = 5,
+            };
+
+            Assert.That(BmsLr2ScoreMetrics.ComputeMaxExScore(100, stats), Is.EqualTo(200));
+            Assert.That(BmsLr2ScoreMetrics.ComputeMaxExScore(0, stats), Is.EqualTo(30), "without full-chart metadata, the judged note count is the safe fallback");
         }
 
         [Test]

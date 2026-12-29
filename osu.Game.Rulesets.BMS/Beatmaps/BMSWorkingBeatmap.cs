@@ -300,11 +300,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
 
             string[] stems = { "stagefile", "stage", "bg", "backbmp", "back" };
-            string[] extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
 
             foreach (string stem in stems)
             {
-                foreach (string extension in extensions)
+                foreach (string extension in BmsFileExtensions.IMAGE_EXTENSIONS)
                 {
                     string[] files = Directory.GetFiles(folderPath, $"*{stem}*{extension}", SearchOption.TopDirectoryOnly);
 
@@ -520,7 +519,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 string directory = Path.GetDirectoryName(normalisedRelativePath) ?? string.Empty;
                 string baseName = Path.GetFileNameWithoutExtension(normalisedRelativePath);
 
-                foreach (string extension in new[] { ".wav", ".ogg", ".mp3", ".flac" })
+                foreach (string extension in BmsFileExtensions.AUDIO_EXTENSIONS)
                 {
                     string candidate = Path.Combine(folderPath, directory, baseName + extension);
 
@@ -529,7 +528,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 }
             }
 
-            foreach (string extension in new[] { "*.ogg", "*.mp3", "*.wav", "*.flac" })
+            foreach (string extension in BmsFileExtensions.FOLDER_AUDIO_SEARCH_PATTERNS)
             {
                 string? fallback = Directory.GetFiles(folderPath, extension, SearchOption.TopDirectoryOnly)
                                             .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase)
