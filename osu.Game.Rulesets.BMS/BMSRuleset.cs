@@ -291,6 +291,13 @@ namespace osu.Game.Rulesets.BMS
             }), true)
         };
 
+        private static int getChartNoteCount(ScoreInfo score, int judgedNoteCount)
+        {
+            int maximumStatisticsCount = BmsLr2ScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
+            int beatmapTotal = score.BeatmapInfo?.TotalObjectCount ?? 0;
+            return Math.Max(judgedNoteCount, Math.Max(maximumStatisticsCount, Math.Max(0, beatmapTotal)));
+        }
+
         private static SimpleStatisticTable createLr2SummaryTable(ScoreInfo score)
         {
             var stats = score.Statistics;
@@ -301,9 +308,9 @@ namespace osu.Game.Rulesets.BMS
             int miss = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Miss);
             int kpoor = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Poor);
             int exScore = BmsLr2ScoreMetrics.ComputeExScore(stats);
-            int totalNotes = BmsLr2ScoreMetrics.ComputeJudgedNotes(stats);
-            int maxEx = totalNotes * 2;
-            double exRate = BmsLr2ScoreMetrics.ComputeExScoreRate(stats);
+            int totalNotes = getChartNoteCount(score, BmsLr2ScoreMetrics.ComputeJudgedNotes(stats));
+            int maxEx = BmsLr2ScoreMetrics.ComputeMaxExScore(totalNotes, stats);
+            double exRate = maxEx > 0 ? (double)exScore / maxEx : 0;
             int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
 
             bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
