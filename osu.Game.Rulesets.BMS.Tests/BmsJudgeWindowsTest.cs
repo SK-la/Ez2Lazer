@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.EzMania.ReplayJudge;
@@ -108,7 +109,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(windows.JudgeRelease(thresholds[7]), Is.EqualTo(BmsJudge.Perfect));
             Assert.That(windows.JudgeRelease(Math.BitIncrement(thresholds[7])), Is.EqualTo(BmsJudge.Bad));
             Assert.That(windows.JudgeRelease(thresholds[8]), Is.EqualTo(BmsJudge.Bad));
-            Assert.That(windows.JudgeRelease(Math.BitIncrement(thresholds[8])), Is.EqualTo(BmsJudge.KPoor));
+            Assert.That(windows.JudgeRelease(Math.BitIncrement(thresholds[8])), Is.EqualTo(BmsJudge.None));
         }
 
         [Test]
@@ -136,6 +137,29 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(windows.JudgePress(-1000.0 / 60), Is.EqualTo(BmsJudge.Great));
             Assert.That(windows.JudgePress(1000.0 / 60), Is.EqualTo(BmsJudge.Perfect));
             Assert.That(windows.JudgePress(250.001), Is.EqualTo(BmsJudge.None));
+        }
+
+        [Test]
+        public void TestIidxReleaseUsesTheSameMillisecondSearchBounds()
+        {
+            var windows = BmsJudgeWindows.ForIidx();
+
+            Assert.That(windows.JudgeRelease(-350.000), Is.EqualTo(BmsJudge.None));
+            Assert.That(windows.JudgeRelease(283.584), Is.EqualTo(BmsJudge.None));
+            Assert.That(windows.JudgeRelease(-349.999), Is.Not.EqualTo(BmsJudge.None));
+            Assert.That(windows.JudgeRelease(250.000), Is.Not.EqualTo(BmsJudge.None));
+        }
+
+        [Test]
+        public void TestBmsWindowsUseEarlySideForLegacySingleArgumentPoorWindow()
+        {
+            var windows = new BmsLr2HitWindows(75, longNoteEnd: false);
+            windows.SetJudgeMode(EzEnumJudgeMode.LR2_HD);
+
+            Assert.That(windows.WindowFor(HitResult.Poor), Is.EqualTo(1000.000));
+            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(1000.000));
+            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(0.000));
+            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(18.000));
         }
 
         [TestCase(IidxInputType.Key, 2, 7, 15)]
@@ -211,6 +235,56 @@ namespace osu.Game.Rulesets.BMS.Tests
             windows.SetBmsWindows(null);
 
             Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(existing));
+        }
+
+        [Test]
+        public void TestNonMatchingJudgeModeDoesNotConsumeExplicitBmsWindows()
+        {
+            var windows = new ManiaHitWindows(EzEnumJudgeMode.Lazer);
+            windows.SetDifficulty(5);
+            double existing = windows.WindowFor(HitResult.Perfect);
+            windows.SetBmsWindows(BmsJudgeWindows.ForLr2Rank(2));
+
+            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(existing));
+            Assert.That(windows.ResultFor(existing + 0.1), Is.Not.EqualTo(HitResult.None));
+        }
+
+        [Test]
+        public void TestConfiguredPressKeepsKpoorDedupeAndRouteState()
+        {
+            var windows = new ManiaHitWindows(EzEnumJudgeMode.LR2_HD);
+            windows.SetBmsWindows(BmsJudgeWindows.ForLr2Rank(2));
+            var state = new BmsJudgeModeJudgement.BmsRouteState { CanRouteToKPoor = true };
+
+            var action = BmsJudgeModeJudgement.Instance.EvaluatePressAction(
+                windows,
+                0,
+                state,
+                poorEnabled: true,
+                checkCanRouteOnPress: true);
+
+            Assert.That(action.Handled, Is.True);
+            Assert.That(action.DispatchExtra, Is.True);
+            Assert.That(action.Judge, Is.EqualTo(BmsJudge.KPoor));
+            Assert.That(state.CanRouteToKPoor, Is.True);
+        }
+
+        [Test]
+        public void TestConfiguredTailCannotRecoverBrokenHold()
+        {
+            var windows = new ManiaHitWindows(EzEnumJudgeMode.LR2_HD);
+            windows.SetBmsWindows(BmsJudgeWindows.ForLr2Rank(2));
+
+            var judge = BmsJudgeModeJudgement.Instance.EvaluateTailJudge(new HoldTailEvaluationContext
+            {
+                HitWindows = windows,
+                TimeOffsetForJudgement = 0,
+                HeadHit = true,
+                WasHoldingBeforeRelease = true,
+                HoldBroken = true,
+            });
+
+            Assert.That(judge, Is.EqualTo(BmsJudge.Poor));
         }
 
         [Test]

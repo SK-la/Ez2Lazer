@@ -482,7 +482,9 @@ namespace osu.Game.Rulesets.Mania.Scoring
         public virtual HitResult ResultFor(double timeOffset, bool? useHelper = null)
         {
             ensureWindows();
-            bool shouldUseHelper = useHelper ?? (ActiveJudgeMode != EzEnumJudgeMode.Lazer || bmsWindows.HasValue);
+            // A supplied BMS profile is only active for the JM it targets. Other JM presets
+            // must continue through the normal Mania implementation unchanged.
+            bool shouldUseHelper = useHelper ?? (ActiveJudgeMode != EzEnumJudgeMode.Lazer || TryGetBmsWindows(out _));
             return shouldUseHelper ? helper.ResultFor(timeOffset) : base.ResultFor(timeOffset);
         }
 
