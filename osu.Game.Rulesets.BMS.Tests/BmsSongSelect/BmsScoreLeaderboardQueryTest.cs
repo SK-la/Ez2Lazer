@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.UI;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -108,6 +110,26 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(rows[0].Score, Is.EqualTo(300));
                 Assert.That(rows[1].Mods, Is.EqualTo("SV2"));
                 Assert.That(rows[0].Passed, Is.True);
+            });
+        }
+
+        [Test]
+        public void TestRowsUseTheModeStoredOnEachScore()
+        {
+            var lr2 = score(300, 0.9);
+            lr2.JudgeMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.LR2);
+            lr2.HealthMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.IIDX);
+
+            var iidx = score(200, 0.8);
+            iidx.JudgeMode = 0;
+            iidx.HealthMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.IIDX);
+
+            var rows = BmsScoreLeaderboardQuery.BuildRows(new[] { lr2, iidx });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rows[0].Mode, Is.EqualTo(BmsPlayMode.LR2));
+                Assert.That(rows[1].Mode, Is.EqualTo(BmsPlayMode.IIDX));
             });
         }
     }

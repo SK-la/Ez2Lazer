@@ -19,8 +19,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>
     /// #417 step 1: the compact bottom-left "SCORE DATA" song-select HUD component.
     /// Replicates the reference panel structure: slim teal SCORE DATA header with icons on the right,
-    /// two-line data band with icon + MISS COUNT and SCORE on the upper line and their values plus
-    /// "{rate} PLAYS {count}" (with no RATE label) on the lower line, and the bottom F..AAA grade scale
+    /// compact data band with MISS COUNT, SCORE, BP, MINBP, and "{rate} PLAYS {count}" (with no RATE label),
+    /// and the bottom F..AAA grade scale
     /// (from <see cref="BmsScoreRankExtensions.SCALE"/>, proportional 2:1:1:1:1:1:1:1 to BMS 1/9 thresholds)
     /// with metallic endcaps and a marker above the current grade. DJ LEVEL belongs to <see cref="BmsGradeLampPanel"/>.
     /// </summary>
@@ -54,6 +54,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly OsuSpriteText scoreValue;
         private readonly OsuSpriteText maxScoreValue;
         private readonly OsuSpriteText missValue;
+        private readonly OsuSpriteText bpValue;
+        private readonly OsuSpriteText minBpValue;
         private readonly OsuSpriteText rateValue;
         private readonly OsuSpriteText playsValue;
         private readonly Box[] scaleBackgrounds = new Box[BmsScoreRankExtensions.SCALE.Length];
@@ -241,38 +243,70 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                 new[]
                                                 {
                                                     Empty(),
-                                                    missValue = new OsuSpriteText
+                                                    new FillFlowContainer
                                                     {
                                                         Anchor = Anchor.CentreLeft,
                                                         Origin = Anchor.CentreLeft,
-                                                        Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
-                                                        Colour = value_colour,
-                                                        Text = "-",
+                                                        AutoSizeAxes = Axes.Both,
+                                                        Direction = FillDirection.Vertical,
+                                                        Children = new Drawable[]
+                                                        {
+                                                            missValue = new OsuSpriteText
+                                                            {
+                                                                Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
+                                                                Colour = value_colour,
+                                                                Text = "-",
+                                                            },
+                                                            bpValue = new OsuSpriteText
+                                                            {
+                                                                Font = OsuFont.GetFont(size: 9, weight: FontWeight.Bold),
+                                                                Colour = muted_colour,
+                                                                Text = "BP -",
+                                                            },
+                                                        },
                                                     },
                                                     new FillFlowContainer
                                                     {
                                                         Anchor = Anchor.Centre,
                                                         Origin = Anchor.Centre,
                                                         AutoSizeAxes = Axes.Both,
-                                                        Direction = FillDirection.Horizontal,
-                                                        Spacing = new Vector2(5, 0),
+                                                        Direction = FillDirection.Vertical,
                                                         Children = new Drawable[]
                                                         {
-                                                            scoreValue = new OsuSpriteText
+                                                            new FillFlowContainer
                                                             {
-                                                                Anchor = Anchor.BottomLeft,
-                                                                Origin = Anchor.BottomLeft,
-                                                                Font = OsuFont.GetFont(size: 22, weight: FontWeight.Bold),
-                                                                Colour = score_colour,
-                                                                Text = "----",
+                                                                Anchor = Anchor.Centre,
+                                                                Origin = Anchor.Centre,
+                                                                AutoSizeAxes = Axes.Both,
+                                                                Direction = FillDirection.Horizontal,
+                                                                Spacing = new Vector2(5, 0),
+                                                                Children = new Drawable[]
+                                                                {
+                                                                    scoreValue = new OsuSpriteText
+                                                                    {
+                                                                        Anchor = Anchor.BottomLeft,
+                                                                        Origin = Anchor.BottomLeft,
+                                                                        Font = OsuFont.GetFont(size: 22, weight: FontWeight.Bold),
+                                                                        Colour = score_colour,
+                                                                        Text = "----",
+                                                                    },
+                                                                    maxScoreValue = new OsuSpriteText
+                                                                    {
+                                                                        Anchor = Anchor.BottomLeft,
+                                                                        Origin = Anchor.BottomLeft,
+                                                                        Margin = new MarginPadding { Bottom = 3 },
+                                                                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                                                                        Colour = muted_colour,
+                                                                    },
+                                                                },
                                                             },
-                                                            maxScoreValue = new OsuSpriteText
+                                                            minBpValue = new OsuSpriteText
                                                             {
-                                                                Anchor = Anchor.BottomLeft,
-                                                                Origin = Anchor.BottomLeft,
-                                                                Margin = new MarginPadding { Bottom = 3 },
-                                                                Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                                                                Anchor = Anchor.Centre,
+                                                                Origin = Anchor.Centre,
+                                                                Font = OsuFont.GetFont(size: 9, weight: FontWeight.Bold),
                                                                 Colour = muted_colour,
+                                                                Text = "MINBP -",
                                                             },
                                                         },
                                                     },
@@ -431,8 +465,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             scoreValue.Text = summary.ExScore.HasValue ? summary.ExScore.Value.ToString(CultureInfo.InvariantCulture) : "----";
-            maxScoreValue.Text = summary.MaxExScore is > 0 ? $"/ {summary.MaxExScore.Value.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+            maxScoreValue.Text = summary.MaxExScore is > 0
+                ? $"/ {summary.MaxExScore.Value.ToString(CultureInfo.InvariantCulture)} {summary.ScoreMode?.ToString() ?? string.Empty}"
+                : summary.ScoreMode?.ToString() ?? string.Empty;
             missValue.Text = summary.MissCount.HasValue ? summary.MissCount.Value.ToString(CultureInfo.InvariantCulture) : "-";
+            bpValue.Text = $"BP {summary.Bp?.ToString(CultureInfo.InvariantCulture) ?? "-"}";
+            minBpValue.Text = $"MINBP {summary.MinBp?.ToString(CultureInfo.InvariantCulture) ?? "-"}";
             rateValue.Text = summary.ExRate.HasValue ? $"{summary.ExRate.Value * 100:0.00}%" : "--.--%";
             playsValue.Text = summary.PlayCount.HasValue ? summary.PlayCount.Value.ToString(CultureInfo.InvariantCulture) : "0";
 
@@ -444,6 +482,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             scoreValue.Text = "----";
             maxScoreValue.Text = string.Empty;
             missValue.Text = "-";
+            bpValue.Text = "BP -";
+            minBpValue.Text = "MINBP -";
             rateValue.Text = "--.--%";
             playsValue.Text = "0";
             updateScale(null);

@@ -4,6 +4,7 @@
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -20,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <param name="Player">Player name, or empty when unknown.</param>
     /// <param name="Mods">Mod acronyms of the play.</param>
     /// <param name="Score">Total score (EX SCORE for BMS).</param>
-    internal readonly record struct BmsScoreLeaderboardRow(int Rank, string Grade, bool Passed, string Player, string Mods, long Score);
+    internal readonly record struct BmsScoreLeaderboardRow(int Rank, BmsPlayMode Mode, string Grade, bool Passed, string Player, string Mods, long Score);
 
     /// <summary>
     /// #417 step 3: score lookups and row building for the dedicated song select leaderboard.
@@ -114,6 +115,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 rows.Add(new BmsScoreLeaderboardRow(
                     Rank: i + 1,
+                    Mode: PlayModeOf(score),
                     Grade: GradeOf(score),
                     Passed: score.Passed,
                     Player: score.User.Username,
@@ -123,6 +125,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             return rows;
         }
+
+        public static BmsPlayMode PlayModeOf(ScoreInfo score)
+            => DrawableBMSRuleset.ResolveStoredMode(score);
 
         /// <summary>
         /// BMS DJ LEVEL of a score. Uses the EX SCORE rate from the judgement counts, as the SCORE DATA panel does,

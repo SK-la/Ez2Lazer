@@ -51,6 +51,25 @@ namespace osu.Game.Rulesets.BMS
                                    .ToList());
         }
 
+        public static int CountLocalScoresByContentHash(RealmAccess? realm, string contentHash)
+        {
+            if (realm == null || string.IsNullOrEmpty(contentHash))
+                return 0;
+
+            return realm.Run(r => r.All<ScoreInfo>()
+                                   .Where(s => s.BeatmapHash == contentHash)
+                                   .ToArray()
+                                   .Count(s => s.Ruleset.ShortName == bms_ruleset_short_name && !s.DeletePending));
+        }
+
+        public static string? GetContentHashForBeatmapId(RealmAccess? realm, Guid beatmapId)
+        {
+            if (realm == null || beatmapId == Guid.Empty)
+                return null;
+
+            return realm.Run(r => r.Find<BeatmapInfo>(beatmapId)?.Hash);
+        }
+
         public static ScoreInfo? GetBestLocalScore(RealmAccess realm, string beatmapPathKey)
         {
             if (string.IsNullOrEmpty(beatmapPathKey))
@@ -223,4 +242,3 @@ namespace osu.Game.Rulesets.BMS
         private static readonly Color4 no_play = new Color4(0.25f, 0.25f, 0.25f, 1f);
     }
 }
-

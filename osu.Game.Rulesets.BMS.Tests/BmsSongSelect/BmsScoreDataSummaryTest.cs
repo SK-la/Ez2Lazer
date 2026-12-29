@@ -3,9 +3,11 @@
 
 using System.Collections.Generic;
 using NUnit.Framework;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
+using osu.Game.Rulesets.BMS.UI;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -40,8 +42,11 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                     [HitResult.Miss] = 20,
                 },
             };
+            score.JudgeMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.IIDX);
 
-            var summary = BmsScoreDataSummary.FromLocalData(score, 3, null, 500);
+            var lamp = new BmsLampRecord(System.Guid.NewGuid(), BmsClearLamp.Normal, MissCount: 20, GreatCount: 150, GoodCount: 30, BadCount: 0, PerfectGreatCount: 300,
+                TotalNotes: 500, UpdatedAtUnixMs: 0, MinBp: 8, PlayMode: BmsPlayMode.IIDX);
+            var summary = BmsScoreDataSummary.FromLocalData(score, 3, lamp, 500);
 
             Assert.Multiple(() =>
             {
@@ -51,6 +56,9 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(summary.ExRate, Is.EqualTo(0.75).Within(1e-9));
                 Assert.That(summary.DjLevel, Is.EqualTo(BmsScoreRank.A));
                 Assert.That(summary.MissCount, Is.EqualTo(20));
+                Assert.That(summary.Bp, Is.EqualTo(20));
+                Assert.That(summary.MinBp, Is.EqualTo(8));
+                Assert.That(summary.ScoreMode, Is.EqualTo(BmsPlayMode.IIDX));
                 Assert.That(summary.PlayCount, Is.EqualTo(3));
             });
         }
@@ -74,7 +82,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         [Test]
         public void TestLampRecordUsedOnlyWhenNoSavedScoreAndPlayCountOmitted()
         {
-            var lamp = new BmsLampRecord(System.Guid.NewGuid(), BmsClearLamp.Normal, MissCount: 5, GreatCount: 100, GoodCount: 0, BadCount: 0, PerfectGreatCount: 395, TotalNotes: 500, UpdatedAtUnixMs: 0);
+            var lamp = new BmsLampRecord(System.Guid.NewGuid(), BmsClearLamp.Normal, MissCount: 5, GreatCount: 100, GoodCount: 0, BadCount: 0, PerfectGreatCount: 395,
+                TotalNotes: 500, UpdatedAtUnixMs: 0, MinBp: 6, PlayMode: BmsPlayMode.IIDX);
 
             var summary = BmsScoreDataSummary.FromLocalData(null, 0, lamp, 0);
 
@@ -85,6 +94,9 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(summary.MaxExScore, Is.EqualTo(1000));
                 Assert.That(summary.DjLevel, Is.EqualTo(BmsScoreRank.AAA));
                 Assert.That(summary.MissCount, Is.EqualTo(5));
+                Assert.That(summary.Bp, Is.Null);
+                Assert.That(summary.MinBp, Is.EqualTo(6));
+                Assert.That(summary.ScoreMode, Is.EqualTo(BmsPlayMode.IIDX));
                 Assert.That(summary.PlayCount, Is.Null);
             });
         }

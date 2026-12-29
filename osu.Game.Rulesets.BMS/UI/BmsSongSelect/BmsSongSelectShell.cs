@@ -19,6 +19,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
@@ -527,32 +528,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            ScoreInfo? bestScore;
-            int playCount;
-
             try
             {
-                if (song.BackbeatBundleId != null)
-                {
-                    bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
-                    playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
-                }
-                else
-                {
-                    bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
-                    playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
-                }
+                string? contentHash = getContentHash(song);
+                ScoreInfo? bestScore = getBestLocalScore(song, contentHash);
+                int playCount = getPlayCount(song, contentHash);
+                BmsLampRecord? lampRecord = getLampRecordForSummary(song, contentHash, bestScore);
+                ScoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
             }
             catch (Exception ex)
             {
-                bestScore = null;
-                playCount = 0;
                 Logger.Error(ex, "[BMS] score data lookup failed");
+                ScoreDataPanel.SetSummary(BmsScoreDataSummary.NoRecord);
             }
-
-            BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
-
-            ScoreDataPanel.SetSummary(BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes));
         }
 
         /// <summary>
@@ -571,31 +559,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            ScoreInfo? bestScore;
-            int playCount;
+            BmsScoreDataSummary scoreSummary;
 
             try
             {
-                if (song.BackbeatBundleId != null)
-                {
-                    bestScore = BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId);
-                    playCount = BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId);
-                }
-                else
-                {
-                    bestScore = BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
-                    playCount = BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
-                }
+                string? contentHash = getContentHash(song);
+                ScoreInfo? bestScore = getBestLocalScore(song, contentHash);
+                int playCount = getPlayCount(song, contentHash);
+                BmsLampRecord? lampRecord = getLampRecordForSummary(song, contentHash, bestScore);
+                scoreSummary = BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes);
             }
             catch (Exception ex)
             {
-                bestScore = null;
-                playCount = 0;
                 Logger.Error(ex, "[BMS] grade lamp lookup failed");
+                scoreSummary = BmsScoreDataSummary.NoRecord;
             }
-
-            BmsLampRecord? lampRecord = context.LampStore.TryGetRecord(song.BeatmapId, out var record) ? record : null;
-            var scoreSummary = BmsScoreDataSummary.FromLocalData(bestScore, playCount, lampRecord, song.Summary.TotalNotes);
 
             var difficulties = navigator.DifficultyBars;
             int selectedIndex = difficulties.ToList().FindIndex(d => d.BeatmapId == song.BeatmapId);
@@ -606,7 +584,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 foreach (int index in BmsGradeLampSummary.PickOtherDifficultyIndices(difficulties.Count, selectedIndex))
                 {
                     BmsSongBar other = difficulties[index];
-                    slots.Add(new BmsGradeLampSlot(other.Summary.PlayLevel, context.LampStore.GetLamp(other.BeatmapId), readDifficultyName(other.Summary.ChartPath), other.BeatmapId));
+                    slots.Add(new BmsGradeLampSlot(
+                        other.Summary.PlayLevel,
+                        getLamp(other, other.Summary.ContentHash, BmsPlayMode.LR2),
+                        getLamp(other, other.Summary.ContentHash, BmsPlayMode.IIDX),
+                        readDifficultyName(other.Summary.ChartPath),
+                        other.BeatmapId));
                 }
             }
 
@@ -614,8 +597,70 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 HasChart: true,
                 SongsCount: songsCount,
                 Grade: scoreSummary.DjLevel,
-                Lamp: context.LampStore.GetLamp(song.BeatmapId),
+                Lr2Lamp: getLamp(song, song.Summary.ContentHash, BmsPlayMode.LR2),
+                IidxLamp: getLamp(song, song.Summary.ContentHash, BmsPlayMode.IIDX),
                 OtherDifficulties: slots));
+        }
+
+        private string? getContentHash(BmsSongBar song)
+            => !string.IsNullOrWhiteSpace(song.Summary.ContentHash)
+                ? song.Summary.ContentHash
+                : BmsLocalScoreQueries.GetContentHashForBeatmapId(context.Realm, song.BeatmapId);
+
+        private ScoreInfo? getBestLocalScore(BmsSongBar song, string? contentHash)
+        {
+            if (!string.IsNullOrWhiteSpace(contentHash))
+            {
+                ScoreInfo? bestByHash = BmsLocalScoreQueries.GetBestLocalScoreByContentHash(context.Realm, contentHash);
+                if (bestByHash != null)
+                    return bestByHash;
+            }
+
+            return song.BackbeatBundleId != null
+                ? BmsLocalScoreQueries.GetBestLocalScoreForBeatmapId(context.Realm, song.BeatmapId)
+                : BmsLocalScoreQueries.GetBestLocalScore(context.Realm, song.PathKey);
+        }
+
+        private int getPlayCount(BmsSongBar song, string? contentHash)
+        {
+            if (!string.IsNullOrWhiteSpace(contentHash))
+            {
+                int countByHash = BmsLocalScoreQueries.CountLocalScoresByContentHash(context.Realm, contentHash);
+                if (countByHash > 0)
+                    return countByHash;
+            }
+
+            return song.BackbeatBundleId != null
+                ? BmsLocalScoreQueries.CountLocalScoresForBeatmapId(context.Realm, song.BeatmapId)
+                : BmsLocalScoreQueries.CountLocalScores(context.Realm, song.PathKey);
+        }
+
+        private BmsLampRecord? getLampRecord(BmsSongBar song, string? contentHash, BmsPlayMode mode)
+        {
+            if (!string.IsNullOrWhiteSpace(contentHash) && context.LampStore.TryGetRecordByContentHash(contentHash, mode, out BmsLampRecord byHash))
+                return byHash;
+
+            return context.LampStore.TryGetRecord(song.BeatmapId, mode, out BmsLampRecord byId) ? byId : null;
+        }
+
+        private BmsLampRecord? getLampRecordForSummary(BmsSongBar song, string? contentHash, ScoreInfo? bestScore)
+        {
+            if (bestScore != null)
+                return getLampRecord(song, contentHash, BmsScoreLeaderboardQuery.PlayModeOf(bestScore));
+
+            BmsLampRecord? lr2 = getLampRecord(song, contentHash, BmsPlayMode.LR2);
+            BmsLampRecord? iidx = getLampRecord(song, contentHash, BmsPlayMode.IIDX);
+            return lr2 == null ? iidx : iidx == null || lr2.Value.Lamp >= iidx.Value.Lamp ? lr2 : iidx;
+        }
+
+        private BmsClearLamp getLamp(BmsSongBar song, string? contentHash, BmsPlayMode mode)
+            => getLampRecord(song, contentHash, mode)?.Lamp ?? BmsClearLamp.NoPlay;
+
+        private BmsClearLamp getLamp(BmsSongBar song, string? contentHash)
+        {
+            BmsClearLamp lr2 = getLamp(song, contentHash, BmsPlayMode.LR2);
+            BmsClearLamp iidx = getLamp(song, contentHash, BmsPlayMode.IIDX);
+            return (int)lr2 >= (int)iidx ? lr2 : iidx;
         }
 
         private readonly Dictionary<string, string?> difficultyNameCache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -763,7 +808,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 level = song.Summary.PlayLevel > 0 ? song.Summary.PlayLevel.ToString() : string.Empty;
                 artist = song.Summary.Artist;
                 title = string.IsNullOrWhiteSpace(song.Summary.Title) ? song.Summary.FileName : song.Summary.Title;
-                lampState = context.LampStore.GetLamp(song.BeatmapId);
+                lampState = getLamp(song, song.Summary.ContentHash);
                 lamp = lampGlyph(lampState);
                 lampColour = BmsLampPalette.GetDefaultColour(lampState);
             }
@@ -814,12 +859,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             int numericLevel = 0;
             string? chartPath = null;
             string? folderPath = null;
+            string? lr2LampScoreText = null;
+            string? iidxLampScoreText = null;
 
             if (bar is BmsSongBar song)
             {
                 chartPath = song.Summary.ChartPath;
                 folderPath = song.Summary.FolderPath;
                 numericLevel = song.Summary.PlayLevel;
+                BmsLampRecord? lr2Lamp = getLampRecord(song, song.Summary.ContentHash, BmsPlayMode.LR2);
+                BmsLampRecord? iidxLamp = getLampRecord(song, song.Summary.ContentHash, BmsPlayMode.IIDX);
+                lr2LampScoreText = formatLampScore(BmsPlayMode.LR2, lr2Lamp);
+                iidxLampScoreText = formatLampScore(BmsPlayMode.IIDX, iidxLamp);
             }
             else if (bar is BmsSongPackBar pack)
             {
@@ -851,7 +902,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ? new Colour4(0.22f, 0.28f, 0.30f, 0.90f)
                 : BmsLampPalette.GetDefaultColour(lampState);
 
-            return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate)
+            return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate, lr2LampScoreText,
+                iidxLampScoreText)
             {
                 Height = song_list_bar_height,
             };
@@ -866,6 +918,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             <= 11 => new Colour4(0.98f, 0.44f, 0.32f, 1f),
             _ => new Colour4(0.92f, 0.42f, 0.98f, 1f),
         };
+
+        private static string formatLampScore(BmsPlayMode mode, BmsLampRecord? record)
+        {
+            BmsClearLamp lamp = record?.Lamp ?? BmsClearLamp.NoPlay;
+            string ex = record is { BestExScore: > 0 } stored ? $" EX {stored.BestExScore}" : string.Empty;
+            return $"{mode} {BmsGradeLampSummary.GetLampDisplayName(lamp)}{ex}";
+        }
 
         private static string lampGlyph(BmsClearLamp clearLamp) => clearLamp switch
         {
@@ -1447,6 +1506,3 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
-
-
-

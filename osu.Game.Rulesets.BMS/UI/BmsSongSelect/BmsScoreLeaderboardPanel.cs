@@ -254,7 +254,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 string clear = row.Passed ? "CLEAR" : "FAILED";
                 string player = string.IsNullOrEmpty(row.Player) ? "—" : row.Player;
-                string middle = string.IsNullOrEmpty(row.Mods) ? $"{row.Grade}  {clear}   {player}" : $"{row.Grade}  {clear}   {player}  [{row.Mods}]";
+                string middle = string.IsNullOrEmpty(row.Mods) ? $"{row.Mode}  {row.Grade}  {clear}   {player}" : $"{row.Mode}  {row.Grade}  {clear}   {player}  [{row.Mods}]";
 
                 InternalChildren = new Drawable[]
                 {

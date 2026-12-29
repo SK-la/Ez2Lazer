@@ -11,9 +11,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// with the best lamp the local lamp store holds for it.
     /// </summary>
     /// <param name="PlayLevel">Play level of that difficulty, used as the plate label when #DIFFICULTY is absent.</param>
-    /// <param name="Lamp">Best stored lamp of that difficulty, <see cref="BmsClearLamp.NoPlay"/> when it has no record.</param>
+    /// <param name="Lr2Lamp">Best LR2 lamp of that difficulty.</param>
+    /// <param name="IidxLamp">Best IIDX lamp of that difficulty.</param>
     /// <param name="DifficultyName">BEGINNER/NORMAL/HYPER/ANOTHER/LEGGENDARIA from #DIFFICULTY, or null when the chart has no #DIFFICULTY.</param>
-    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lamp, string? DifficultyName = null, Guid BeatmapId = default)
+    internal readonly record struct BmsGradeLampSlot(int PlayLevel, BmsClearLamp Lr2Lamp, BmsClearLamp IidxLamp, string? DifficultyName = null, Guid BeatmapId = default)
     {
         /// <summary>Plate text under the small trophy: the #DIFFICULTY name when known, otherwise LV plus the play level.</summary>
         public string Label => !string.IsNullOrEmpty(DifficultyName) ? DifficultyName : (PlayLevel > 0 ? $"LV {PlayLevel}" : "LV -");
@@ -25,19 +26,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <param name="HasChart">Whether a chart is selected.</param>
     /// <param name="SongsCount">Number of song bars in the current list.</param>
     /// <param name="Grade">DJ LEVEL of the selected chart, from the same figures as the SCORE DATA panel; null without a record.</param>
-    /// <param name="Lamp">Best stored clear lamp of the selected chart.</param>
+    /// <param name="Lr2Lamp">Best stored LR2 clear lamp of the selected chart.</param>
+    /// <param name="IidxLamp">Best stored IIDX clear lamp of the selected chart.</param>
     /// <param name="OtherDifficulties">Up to <see cref="MAX_OTHER_DIFFICULTIES"/> other difficulties of the selected song, in list order.</param>
     internal readonly record struct BmsGradeLampSummary(
         bool HasChart,
         int SongsCount,
         BmsScoreRank? Grade,
-        BmsClearLamp Lamp,
+        BmsClearLamp Lr2Lamp,
+        BmsClearLamp IidxLamp,
         IReadOnlyList<BmsGradeLampSlot> OtherDifficulties)
     {
         public const int MAX_OTHER_DIFFICULTIES = 3;
 
         public static BmsGradeLampSummary NoChart(int songsCount)
-            => new BmsGradeLampSummary(false, songsCount, null, BmsClearLamp.NoPlay, Array.Empty<BmsGradeLampSlot>());
+            => new BmsGradeLampSummary(false, songsCount, null, BmsClearLamp.NoPlay, BmsClearLamp.NoPlay, Array.Empty<BmsGradeLampSlot>());
 
         /// <summary>
         /// Picks the other difficulties of the selected song for the small lamp slots.

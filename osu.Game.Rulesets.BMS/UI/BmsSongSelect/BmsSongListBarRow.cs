@@ -25,15 +25,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>
     /// #417 step 5: hierarchical song-list row.
     /// Folder bars are purple chamfered headers with a recessed dark right track (no level box).
-    /// Song difficulty rows are indented child bars with four distinct elements:
-    /// (1) leftmost clear-lamp mark strip, (2) framed difficulty-coloured level number badge,
-    /// (3) song title, and (4) right chart background thumbnail (plus selected preview bubble).
+    /// Song difficulty rows are indented child bars with a clear-lamp mark, difficulty level,
+    /// title, best EX score, and chart background thumbnail (plus selected preview bubble).
     /// </summary>
     internal partial class BmsSongListBarRow : CompositeDrawable
     {
         private const float lamp_strip_width = 6;
         private const float level_box_width = 30;
         private const float thumbnail_width = 72;
+        private const float best_score_width = 150;
         private const float chamfer = 12;
         private const float bubble_width = 160;
         private const float bubble_height = 90;
@@ -57,6 +57,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Colour4 titleColour;
         private readonly string? artworkChartPath;
         private readonly string? artworkFolderPath;
+        private readonly string? lr2LampScoreText;
+        private readonly string? iidxLampScoreText;
         private readonly Action onActivate;
         private readonly Action? doubleActivate;
 
@@ -80,7 +82,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             string? artworkChartPath,
             string? artworkFolderPath,
             Action onActivate,
-            Action? doubleActivate)
+            Action? doubleActivate,
+            string? lr2LampScoreText = null,
+            string? iidxLampScoreText = null)
         {
             this.kind = kind;
             this.selected = selected;
@@ -91,6 +95,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             this.titleColour = titleColour;
             this.artworkChartPath = artworkChartPath;
             this.artworkFolderPath = artworkFolderPath;
+            this.lr2LampScoreText = lr2LampScoreText;
+            this.iidxLampScoreText = iidxLampScoreText;
             this.onActivate = onActivate;
             this.doubleActivate = doubleActivate;
 
@@ -229,10 +235,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 X = content_left,
                                 RelativeSizeAxes = Axes.X,
                                 Width = 1,
-                                Padding = new MarginPadding { Right = content_left + thumbnail_width + 10 },
+                                Padding = new MarginPadding { Right = content_left + thumbnail_width + best_score_width + 14 },
                                 Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
                                 Colour = titleColour,
                                 Text = title,
+                            },
+                            new OsuSpriteText
+                            {
+                                Name = "Lr2LampAndScore",
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                X = -(thumbnail_width + 10),
+                                Y = -7,
+                                Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
+                                Colour = new Colour4(0.98f, 0.88f, 0.36f, 1f),
+                                Text = lr2LampScoreText ?? string.Empty,
+                            },
+                            new OsuSpriteText
+                            {
+                                Name = "IidxLampAndScore",
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                X = -(thumbnail_width + 10),
+                                Y = 7,
+                                Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
+                                Colour = new Colour4(0.86f, 0.91f, 1f, 1f),
+                                Text = iidxLampScoreText ?? string.Empty,
                             },
                             // 4. Right chart background thumbnail
                             new Container

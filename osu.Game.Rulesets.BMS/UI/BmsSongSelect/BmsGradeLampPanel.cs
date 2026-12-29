@@ -67,7 +67,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private readonly OsuSpriteText songsCountText;
         private readonly OsuSpriteText gradeText;
-        private readonly OsuSpriteText lampText;
+        private readonly OsuSpriteText lr2LampText;
+        private readonly OsuSpriteText iidxLampText;
         private readonly OsuSpriteText statusText;
         private readonly Container dataGroup;
 
@@ -216,12 +217,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                         Font = OsuFont.GetFont(size: 40, weight: FontWeight.Bold),
                                                         Colour = Colour4.White,
                                                     },
-                                                    lampText = new OsuSpriteText
+                                                    lr2LampText = new OsuSpriteText
                                                     {
                                                         Anchor = Anchor.BottomCentre,
                                                         Origin = Anchor.BottomCentre,
-                                                        Y = -8,
-                                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                                        Y = -26,
+                                                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                                                    },
+                                                    iidxLampText = new OsuSpriteText
+                                                    {
+                                                        Anchor = Anchor.BottomCentre,
+                                                        Origin = Anchor.BottomCentre,
+                                                        Y = -43,
+                                                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                                                     },
                                                 },
                                             },
@@ -335,8 +343,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             gradeText.Text = hasGrade ? summary.Grade!.Value.GetDisplayName() : "-";
             gradeText.Font = OsuFont.GetFont(size: summary.Grade is BmsScoreRank.AA or BmsScoreRank.AAA ? 30 : 40, weight: FontWeight.Bold);
 
-            lampText.Text = BmsGradeLampSummary.GetLampDisplayName(summary.Lamp);
-            lampText.Colour = summary.Lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(summary.Lamp);
+            setLampText(lr2LampText, "LR2", summary.Lr2Lamp);
+            setLampText(iidxLampText, "IIDX", summary.IidxLamp);
 
             IReadOnlyList<BmsGradeLampSlot> others = summary.OtherDifficulties;
 
@@ -353,6 +361,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     slotBeatmapIds[i] = Guid.Empty;
                 }
             }
+        }
+
+        private static void setLampText(OsuSpriteText text, string mode, BmsClearLamp lamp)
+        {
+            text.Text = $"{mode}  {BmsGradeLampSummary.GetLampDisplayName(lamp)}";
+            text.Colour = lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(lamp);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -379,7 +393,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             protected override Container<Drawable> Content => content;
             private readonly OsuSpriteText? labelText;
-            private readonly OsuSpriteText? lampText;
+            private readonly OsuSpriteText? lr2LampText;
+            private readonly OsuSpriteText? iidxLampText;
 
             public TextureBox(float cornerRadius)
             {
@@ -414,12 +429,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                         Colour = Colour4.White,
                     });
-                    children.Add(lampText = new OsuSpriteText
+                    children.Add(lr2LampText = new OsuSpriteText
                     {
                         Anchor = Anchor.BottomCentre,
                         Origin = Anchor.BottomCentre,
-                        Y = -12,
-                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                        Y = -9,
+                        Font = OsuFont.GetFont(size: 8, weight: FontWeight.Bold),
+                    });
+                    children.Add(iidxLampText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        Y = -21,
+                        Font = OsuFont.GetFont(size: 8, weight: FontWeight.Bold),
                     });
                 }
 
@@ -441,10 +463,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 labelText?.Text = slot.Label;
 
-                if (lampText != null)
+                if (lr2LampText != null && iidxLampText != null)
                 {
-                    lampText.Text = BmsGradeLampSummary.GetLampDisplayName(slot.Lamp);
-                    lampText.Colour = slot.Lamp == BmsClearLamp.NoPlay ? muted_colour : BmsLampPalette.GetDefaultColour(slot.Lamp);
+                    setLampText(lr2LampText, "LR2", slot.Lr2Lamp);
+                    setLampText(iidxLampText, "IIDX", slot.IidxLamp);
                 }
             }
 

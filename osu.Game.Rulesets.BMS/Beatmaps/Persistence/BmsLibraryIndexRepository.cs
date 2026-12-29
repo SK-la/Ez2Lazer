@@ -346,12 +346,13 @@ LIMIT $limit OFFSET $offset;";
 WITH filtered AS (
     SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
            title, artist, play_level, key_count, bpm, total_notes, preview_time,
+           content_sha256,
            {sortExpression} AS sort_key
     FROM {table_charts}
     {buildWhereClause(where)}
 )
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, sort_key
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, sort_key, content_sha256
 FROM filtered
 {(after == null ? string.Empty : "WHERE (sort_key > $afterKey COLLATE NOCASE OR (sort_key = $afterKey COLLATE NOCASE AND beatmap_id > $afterId))")}
 ORDER BY sort_key COLLATE NOCASE, beatmap_id
@@ -382,7 +383,7 @@ LIMIT $limit;";
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
 FROM {table_charts}
 WHERE path_key = $pathKey
 LIMIT 1;";
@@ -411,7 +412,7 @@ LIMIT 1;";
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
 FROM {table_charts}
 WHERE content_sha256 = $hash OR content_md5 = $hash
 LIMIT 1;";
@@ -474,7 +475,7 @@ LIMIT 1;";
 
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
 FROM {table_charts}
 {buildWhereClause(where)}
 ORDER BY path_key
@@ -1067,7 +1068,8 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 reader.GetInt32(9),
                 reader.GetDouble(10),
                 reader.GetInt32(11),
-                reader.GetInt32(12));
+                reader.GetInt32(12),
+                reader.IsDBNull(reader.GetOrdinal("content_sha256")) ? string.Empty : reader.GetString(reader.GetOrdinal("content_sha256")));
         }
 
         private static string getSortExpression(BmsChartSort sort)
