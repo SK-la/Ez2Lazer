@@ -43,7 +43,7 @@ namespace osu.Game.Rulesets.BMS.Objects
         /// <summary>The LR2 judge percentage actually used: the chart percentage, or the fixed LR2 override while BMS Mode is LR2.</summary>
         public int EffectiveJudgePercent => usesIidx
             ? JudgePercent
-            : BmsJudgementOverrideState.ResolveLr2JudgePercent(JudgePercent, BmsPlayMode.LR2, BmsJudgementOverrideState.Current);
+            : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
         public BmsLr2JudgeWindows Windows => IsLongNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsLr2JudgeWindows.ForNote(EffectiveJudgePercent);
 
