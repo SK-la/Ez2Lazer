@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS
     /// </summary>
     internal static class BmsLocalScoreQueries
     {
-        private const string bms_ruleset_short_name = "bms";
+        private const string bms_ruleset_short_name = BMSRuleset.SHORT_NAME;
 
         /// <summary>
         /// Looks up the best local BMS score by stable chart content hash (<see cref="BeatmapInfo.Hash"/>),

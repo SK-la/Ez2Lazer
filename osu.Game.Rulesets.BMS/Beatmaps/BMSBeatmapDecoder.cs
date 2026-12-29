@@ -233,7 +233,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             lnType = 1;
             lnMode = 0;
             bpmValues.Clear();
-            currentMode = IsPms ? BmsMode.Popn9K : BmsMode.Beat5K;
+            currentMode = IsPms ? BmsMode.PMS : BmsMode.Beat5K;
             laneCount = 0;
             timelines.Clear();
             lnLists = null;

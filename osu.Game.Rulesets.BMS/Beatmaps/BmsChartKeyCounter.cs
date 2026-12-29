@@ -20,12 +20,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Key count used when the chart bytes could not be scanned at all.</summary>
         public const int FALLBACK_KEY_COUNT = 7;
 
-        private const int beat_5_k_lanes = 6;
-        private const int beat_7_k_lanes = 8;
-        private const int beat_10_k_lanes = 12;
-        private const int beat_14_k_lanes = 16;
-        private const int popn_9_k_lanes = 9;
-
         // Note channel bases as base-36 channel values: "11", "21", "31", "41", "51", "61", "D1", "E1".
         // Each base covers the next 9 channels (1..9 offset), mirroring jbms-parser's NOTE_CHANNELS.
         private static readonly int[] note_channel_bases = { 37, 73, 109, 145, 181, 217, 469, 505 };
@@ -36,7 +30,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static int CountLanes(ReadOnlySpan<byte> chart, string? extension)
         {
             if (string.Equals(extension?.TrimStart('.'), "pms", StringComparison.OrdinalIgnoreCase))
-                return popn_9_k_lanes;
+                return BmsMode.PMS.GetLaneCount();
 
             bool hasPlayerTwo = false;
             bool hasSevenKeyExtension = false;
@@ -53,10 +47,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 position += lineLength + 1;
             }
 
-            if (hasPlayerTwo)
-                return hasSevenKeyExtension ? beat_14_k_lanes : beat_10_k_lanes;
+            BmsMode mode = hasPlayerTwo
+                ? hasSevenKeyExtension ? BmsMode.DP : BmsMode.Beat10K
+                : hasSevenKeyExtension ? BmsMode.SP : BmsMode.Beat5K;
 
-            return hasSevenKeyExtension ? beat_7_k_lanes : beat_5_k_lanes;
+            return mode.GetLaneCount();
         }
 
         private static void scanLine(ReadOnlySpan<byte> line, ref bool hasPlayerTwo, ref bool hasSevenKeyExtension)

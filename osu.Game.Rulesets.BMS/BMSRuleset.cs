@@ -56,7 +56,9 @@ namespace osu.Game.Rulesets.BMS
 
         public override string Description => "BMS - Be-Music Source";
 
-        public override string ShortName => "bms";
+        public override string ShortName => SHORT_NAME;
+
+        public const string SHORT_NAME = "bms";
 
         public override string PlayingVerb => "Playing BMS";
 
@@ -237,14 +239,7 @@ namespace osu.Game.Rulesets.BMS
 
         public override int GetVariantForBeatmap(IBeatmapInfo beatmapInfo, IReadOnlyList<Mod>? mods = null) => (int)getDisplayKeyCount(beatmapInfo, mods);
 
-        public override LocalisableString GetVariantName(int variant) => variant switch
-        {
-            8 => @"SP",
-            9 => @"PMS",
-            10 => @"10K2S",
-            14 => @"DP",
-            _ => $"{variant}K",
-        };
+        public override LocalisableString GetVariantName(int variant) => BmsModeExtensions.FromKeyCount(variant)?.GetDescription() ?? $"{variant}K";
 
         public override IEnumerable<HitResult> GetValidHitResults()
         {
@@ -354,15 +349,9 @@ namespace osu.Game.Rulesets.BMS
             return adjustedDifficulty;
         }
 
-        /// <summary>
-        /// BMS charts store key count in <see cref="BeatmapDifficulty.CircleSize"/> during indexing.
-        /// Mania conversion heuristics ignore that and collapse to 4–7K for non-mania sources.
-        /// </summary>
-        private const string bms_ruleset_short_name = "bms";
-
         private static float getDisplayKeyCount(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod>? mods = null)
         {
-            if (string.Equals(beatmapInfo.Ruleset.ShortName, bms_ruleset_short_name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(beatmapInfo.Ruleset.ShortName, SHORT_NAME, StringComparison.OrdinalIgnoreCase))
                 return Math.Max(1, (int)Math.Round(beatmapInfo.Difficulty.CircleSize));
 
             return ManiaBeatmapConverter.GetColumnCount(LegacyBeatmapConversionDifficultyInfo.FromBeatmapInfo(beatmapInfo), mods);
@@ -575,4 +564,3 @@ namespace osu.Game.Rulesets.BMS
         public override Stream? GetStream(string storagePath) => source.GetStream(storagePath);
     }
 }
-

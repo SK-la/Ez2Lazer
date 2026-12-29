@@ -27,14 +27,14 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         [TestCase(BmsMode.Beat5K, 37, BmsPlayerSide.Player1, 0, 1, 0, false)]
         [TestCase(BmsMode.Beat5K, 42, BmsPlayerSide.Player1, 5, 0, 5, true)]
-        [TestCase(BmsMode.Beat7K, 44, BmsPlayerSide.Player1, 7, 6, 5, false)]
-        [TestCase(BmsMode.Beat7K, 45, BmsPlayerSide.Player1, 8, 7, 6, false)]
+        [TestCase(BmsMode.SP, 44, BmsPlayerSide.Player1, 7, 6, 5, false)]
+        [TestCase(BmsMode.SP, 45, BmsPlayerSide.Player1, 8, 7, 6, false)]
         [TestCase(BmsMode.Beat10K, 73, BmsPlayerSide.Player2, 0, 6, 6, false)]
         [TestCase(BmsMode.Beat10K, 78, BmsPlayerSide.Player2, 5, 11, 11, true)]
-        [TestCase(BmsMode.Beat14K, 80, BmsPlayerSide.Player2, 7, 13, 13, false)]
-        [TestCase(BmsMode.Beat14K, 81, BmsPlayerSide.Player2, 8, 14, 14, false)]
-        [TestCase(BmsMode.Popn9K, 37, BmsPlayerSide.Player1, 0, 0, 0, false)]
-        [TestCase(BmsMode.Popn9K, 74, BmsPlayerSide.Player2, 1, 5, 5, false)]
+        [TestCase(BmsMode.DP, 80, BmsPlayerSide.Player2, 7, 13, 13, false)]
+        [TestCase(BmsMode.DP, 81, BmsPlayerSide.Player2, 8, 14, 14, false)]
+        [TestCase(BmsMode.PMS, 37, BmsPlayerSide.Player1, 0, 0, 0, false)]
+        [TestCase(BmsMode.PMS, 74, BmsPlayerSide.Player2, 1, 5, 5, false)]
         public void TestVisibleChannelClassification(BmsMode mode, int channel, BmsPlayerSide side, int offset, int column, int lane, bool isScratch)
         {
             Assert.That(BMSBeatmapDecoder.TryDescribeChannel(channel, mode, out BMSBeatmapDecoder.BmsChannelInfo info), Is.True);
@@ -47,20 +47,20 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [TestCase(BmsMode.Beat5K, 37, BmsPlayerSide.Player1, 181, BmsChannelKind.LongNote)]
-        [TestCase(BmsMode.Beat7K, 44, BmsPlayerSide.Player1, 188, BmsChannelKind.LongNote)]
+        [TestCase(BmsMode.SP, 44, BmsPlayerSide.Player1, 188, BmsChannelKind.LongNote)]
         [TestCase(BmsMode.Beat10K, 73, BmsPlayerSide.Player2, 217, BmsChannelKind.LongNote)]
-        [TestCase(BmsMode.Beat14K, 81, BmsPlayerSide.Player2, 225, BmsChannelKind.LongNote)]
-        [TestCase(BmsMode.Popn9K, 37, BmsPlayerSide.Player1, 181, BmsChannelKind.LongNote)]
+        [TestCase(BmsMode.DP, 81, BmsPlayerSide.Player2, 225, BmsChannelKind.LongNote)]
+        [TestCase(BmsMode.PMS, 37, BmsPlayerSide.Player1, 181, BmsChannelKind.LongNote)]
         [TestCase(BmsMode.Beat5K, 37, BmsPlayerSide.Player1, 109, BmsChannelKind.InvisibleNote)]
-        [TestCase(BmsMode.Beat7K, 45, BmsPlayerSide.Player1, 117, BmsChannelKind.InvisibleNote)]
+        [TestCase(BmsMode.SP, 45, BmsPlayerSide.Player1, 117, BmsChannelKind.InvisibleNote)]
         [TestCase(BmsMode.Beat10K, 78, BmsPlayerSide.Player2, 150, BmsChannelKind.InvisibleNote)]
-        [TestCase(BmsMode.Beat14K, 80, BmsPlayerSide.Player2, 152, BmsChannelKind.InvisibleNote)]
-        [TestCase(BmsMode.Popn9K, 37, BmsPlayerSide.Player1, 109, BmsChannelKind.InvisibleNote)]
+        [TestCase(BmsMode.DP, 80, BmsPlayerSide.Player2, 152, BmsChannelKind.InvisibleNote)]
+        [TestCase(BmsMode.PMS, 37, BmsPlayerSide.Player1, 109, BmsChannelKind.InvisibleNote)]
         [TestCase(BmsMode.Beat5K, 37, BmsPlayerSide.Player1, 469, BmsChannelKind.Mine)]
-        [TestCase(BmsMode.Beat7K, 45, BmsPlayerSide.Player1, 477, BmsChannelKind.Mine)]
+        [TestCase(BmsMode.SP, 45, BmsPlayerSide.Player1, 477, BmsChannelKind.Mine)]
         [TestCase(BmsMode.Beat10K, 78, BmsPlayerSide.Player2, 510, BmsChannelKind.Mine)]
-        [TestCase(BmsMode.Beat14K, 80, BmsPlayerSide.Player2, 512, BmsChannelKind.Mine)]
-        [TestCase(BmsMode.Popn9K, 37, BmsPlayerSide.Player1, 469, BmsChannelKind.Mine)]
+        [TestCase(BmsMode.DP, 80, BmsPlayerSide.Player2, 512, BmsChannelKind.Mine)]
+        [TestCase(BmsMode.PMS, 37, BmsPlayerSide.Player1, 469, BmsChannelKind.Mine)]
         public void TestAuxiliaryChannelsUseVisibleLaneMap(BmsMode mode, int visibleChannel, BmsPlayerSide expectedPlayerSide, int channel, BmsChannelKind expectedKind)
         {
             Assert.That(BMSBeatmapDecoder.TryDescribeChannel(visibleChannel, mode, out BMSBeatmapDecoder.BmsChannelInfo visibleInfo), Is.True);
@@ -74,10 +74,10 @@ namespace osu.Game.Rulesets.BMS.Tests
         [TestCase(BmsMode.Beat5K, 45)]
         [TestCase(BmsMode.Beat10K, 80)]
         [TestCase(BmsMode.Beat10K, 81)]
-        [TestCase(BmsMode.Popn9K, 42)]
-        [TestCase(BmsMode.Popn9K, 43)]
-        [TestCase(BmsMode.Popn9K, 44)]
-        [TestCase(BmsMode.Popn9K, 45)]
+        [TestCase(BmsMode.PMS, 42)]
+        [TestCase(BmsMode.PMS, 43)]
+        [TestCase(BmsMode.PMS, 44)]
+        [TestCase(BmsMode.PMS, 45)]
         public void TestUnsupportedModeChannelHasNoLane(BmsMode mode, int channel)
         {
             Assert.That(BMSBeatmapDecoder.TryDescribeChannel(channel, mode, out BMSBeatmapDecoder.BmsChannelInfo info), Is.True);
