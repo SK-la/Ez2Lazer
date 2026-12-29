@@ -25,8 +25,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.BmsRootPath, string.Empty);
             SetDefault(BMSRulesetSetting.BmsLibraryPaths, "[]");
             SetDefault(BMSRulesetSetting.ScrollSpeed, 25.0, 1.0, 40.0, 1.0);
-            SetDefault(BMSRulesetSetting.AutoPreloadKeysounds, true);
-            SetDefault(BMSRulesetSetting.KeysoundVolume, 1.0, 0.0, 1.0, 0.01);
+            SetDefault(BMSRulesetSetting.AutoPreloadKeySounds, true);
+            SetDefault(BMSRulesetSetting.KeySoundVolume, 1.0, 0.0, 1.0, 0.01);
             SetDefault(BMSRulesetSetting.DpStageSpacing, 0.0, 0.0, 200.0, 1.0);
             SetDefault(BMSRulesetSetting.GameplayRoute, BMSGameplayRoute.ManiaCompatibility);
             SetDefault(BMSRulesetSetting.BackbeatLibraryEnabled, false);
@@ -127,8 +127,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
         BmsRootPath,
         BmsLibraryPaths,
         ScrollSpeed,
-        AutoPreloadKeysounds,
-        KeysoundVolume,
+        AutoPreloadKeySounds,
+        KeySoundVolume,
         DpStageSpacing,
         GameplayRoute,
         BackbeatLibraryEnabled,

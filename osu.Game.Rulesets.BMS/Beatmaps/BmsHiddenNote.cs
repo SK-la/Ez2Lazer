@@ -23,7 +23,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Resolved gameplay column.</summary>
         public int Column { get; }
 
-        /// <summary>Resolved keysound filename, or <c>null</c> when the WAV id is undefined.</summary>
+        /// <summary>Resolved keySound filename, or <c>null</c> when the WAV id is undefined.</summary>
         public string? Filename { get; }
 
         /// <summary>Whether the hidden note lies on a scratch lane.</summary>

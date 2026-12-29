@@ -42,6 +42,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         internal bool HoldBroken => false;
 
+        internal bool IsChartNoteJudged => HeadWasHit || tail?.Judged == true || AllJudged;
+
         public DrawableBMSHoldNote()
             : this(null!)
         {
@@ -188,7 +190,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                 if (Time.Current > tail.HitObject.StartTime && !tail.HitObject.HitWindows.CanBeHit(Time.Current - tail.HitObject.StartTime))
                     return false;
 
-                if (Head.HitObject.HitWindows is BmsLr2HitWindows headWindows)
+                if (Head.HitObject.HitWindows is BmsHitWindows headWindows)
                 {
                     double headOffset = Time.Current - Head.HitObject.StartTime;
                     var outcome = BmsLr2LongNoteRules.EvaluateHeadPress(headWindows, headOffset);

@@ -46,13 +46,14 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(beatmap.Rank, Is.EqualTo(rawRank), "raw #RANK must be kept, including values outside 0..4");
             Assert.That(beatmap.Lr2JudgePercent, Is.EqualTo(expectedPercent));
 
-            var windows = BmsLr2JudgeWindows.ForNote(beatmap.Lr2JudgePercent);
-            Assert.That(windows.Perfect, Is.EqualTo(pg).Within(0.0005));
-            Assert.That(windows.Great, Is.EqualTo(gr).Within(0.0005));
-            Assert.That(windows.Good, Is.EqualTo(gd).Within(0.0005));
-            Assert.That(windows.Bad, Is.EqualTo(200.0));
-            Assert.That(windows.PoorLate, Is.EqualTo(200.0));
-            Assert.That(windows.EmptyPoorEarly, Is.EqualTo(1000.0));
+            var windows = new BmsHitWindows(beatmap.Lr2JudgePercent, longNoteEnd: false).Windows;
+            assertSymmetric(windows.Perfect, pg);
+            assertSymmetric(windows.Great, gr);
+            assertSymmetric(windows.Good, gd);
+            assertSymmetric(windows.Bad, 200);
+            assertSymmetric(windows.Miss, 200);
+            Assert.That(windows.EmptyPoor.Early, Is.EqualTo(1000.0));
+            Assert.That(windows.EmptyPoor.Late, Is.Zero);
         }
 
         [TestCase(-1)]
@@ -68,8 +69,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(beatmap.Lr2JudgePercent, Is.EqualTo(BmsJudgeRankProfile.Lr2Compatible.NormalPercent));
             Assert.That(beatmap.Lr2JudgePercent, Is.EqualTo(normal.Lr2JudgePercent));
 
-            var windows = BmsLr2JudgeWindows.ForNote(beatmap.Lr2JudgePercent);
-            var normalWindows = BmsLr2JudgeWindows.ForNote(normal.Lr2JudgePercent);
+            var windows = new BmsHitWindows(beatmap.Lr2JudgePercent, longNoteEnd: false).Windows;
+            var normalWindows = new BmsHitWindows(normal.Lr2JudgePercent, longNoteEnd: false).Windows;
             Assert.That(windows.Perfect, Is.EqualTo(normalWindows.Perfect));
             Assert.That(windows.Great, Is.EqualTo(normalWindows.Great));
             Assert.That(windows.Good, Is.EqualTo(normalWindows.Good));
@@ -85,11 +86,11 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(rank4.Lr2JudgePercent, Is.EqualTo(75));
             Assert.That(rank4.Lr2JudgePercent, Is.LessThan(easy.Lr2JudgePercent));
 
-            var w4 = BmsLr2JudgeWindows.ForNote(rank4.Lr2JudgePercent);
-            var we = BmsLr2JudgeWindows.ForNote(easy.Lr2JudgePercent);
-            Assert.That(w4.Perfect, Is.LessThan(we.Perfect));
-            Assert.That(w4.Great, Is.LessThan(we.Great));
-            Assert.That(w4.Good, Is.LessThan(we.Good));
+            var w4 = new BmsHitWindows(rank4.Lr2JudgePercent, longNoteEnd: false).Windows;
+            var we = new BmsHitWindows(easy.Lr2JudgePercent, longNoteEnd: false).Windows;
+            Assert.That(w4.Perfect.Early, Is.LessThan(we.Perfect.Early));
+            Assert.That(w4.Great.Early, Is.LessThan(we.Great.Early));
+            Assert.That(w4.Good.Early, Is.LessThan(we.Good.Early));
             Assert.That(rank4.Difficulty.OverallDifficulty, Is.EqualTo(7f), "RANK 4 must not map to the Very Easy OD");
         }
 
@@ -122,11 +123,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         public void TestDefExRankWindowsAboveEasyScaleLinearly()
         {
             var beatmap = decode("#DEFEXRANK 400");
-            var windows = BmsLr2JudgeWindows.ForNote(beatmap.Lr2JudgePercent);
+            var windows = new BmsHitWindows(beatmap.Lr2JudgePercent, longNoteEnd: false).Windows;
 
-            Assert.That(windows.Perfect, Is.EqualTo(63.0).Within(0.0005));
-            Assert.That(windows.Great, Is.EqualTo(180.0).Within(0.0005));
-            Assert.That(windows.Good, Is.EqualTo(200.0).Within(0.0005), "GOOD is clamped to the fixed BAD window");
+            assertSymmetric(windows.Perfect, 63);
+            assertSymmetric(windows.Great, 180);
+            assertSymmetric(windows.Good, 200, "GOOD is clamped to the fixed BAD window");
         }
 
         [Test]
@@ -168,14 +169,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestLongNoteEndWindowsFollowGoodCurve()
         {
-            var normal = BmsLr2JudgeWindows.ForLongNoteEnd(75);
-            Assert.That(normal.Perfect, Is.EqualTo(100.0).Within(0.0005));
-            Assert.That(normal.Great, Is.EqualTo(100.0).Within(0.0005));
-            Assert.That(normal.Good, Is.EqualTo(100.0).Within(0.0005));
-            Assert.That(normal.Bad, Is.EqualTo(200.0));
+            var normal = new BmsHitWindows(75, longNoteEnd: true).Windows;
+            assertSymmetric(normal.Perfect, 100);
+            assertSymmetric(normal.Great, 100);
+            assertSymmetric(normal.Good, 100);
+            assertSymmetric(normal.Bad, 200);
 
-            var easy = BmsLr2JudgeWindows.ForLongNoteEnd(100);
-            Assert.That(easy.Perfect, Is.EqualTo(120.0).Within(0.0005));
+            var easy = new BmsHitWindows(100, longNoteEnd: true).Windows;
+            assertSymmetric(easy.Perfect, 120);
         }
 
         [Test]
@@ -197,7 +198,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
 
             var judged = objects.SelectMany(o => new[] { o }.Concat(o.NestedHitObjects.OfType<BMSHitObject>()))
-                                .Where(o => o.HitWindows is BmsLr2HitWindows)
+                                .Where(o => o.HitWindows is BmsHitWindows)
                                 .ToList();
 
             Assert.That(judged.OfType<BMSHoldNoteTail>().Count(), Is.EqualTo(1));
@@ -205,7 +206,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             foreach (var hitObject in judged)
             {
-                var windows = (BmsLr2HitWindows)hitObject.HitWindows;
+                var windows = (BmsHitWindows)hitObject.HitWindows;
                 Assert.That(windows.JudgePercent, Is.EqualTo(25));
 
                 if (hitObject is BMSHoldNoteTail)
@@ -239,7 +240,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestIidxModeUsesExistingIidxWindowsAndIgnoresRank()
         {
-            var windows = new BmsLr2HitWindows(25, longNoteEnd: false);
+            var windows = new BmsHitWindows(25, longNoteEnd: false);
             windows.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
 
             Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(16.67).Within(0.001));
@@ -249,9 +250,15 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(500).Within(0.001));
             Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(150).Within(0.001));
 
-            var normal = new BmsLr2HitWindows(75, longNoteEnd: false);
+            var normal = new BmsHitWindows(75, longNoteEnd: false);
             normal.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
             Assert.That(normal.WindowFor(HitResult.Perfect), Is.EqualTo(windows.WindowFor(HitResult.Perfect)).Within(0.001));
+        }
+
+        private static void assertSymmetric(BmsJudgeWindow window, double expected, string? message = null)
+        {
+            Assert.That(window.Early, Is.EqualTo(expected).Within(0.0005), message);
+            Assert.That(window.Late, Is.EqualTo(expected).Within(0.0005), message);
         }
 
         [TestCase(-1, 75, 18.0)]
@@ -275,16 +282,16 @@ namespace osu.Game.Rulesets.BMS.Tests
             foreach (var note in notes)
             {
                 Assert.That(note.Lr2JudgePercent, Is.EqualTo(expectedPercent));
-                Assert.That(note.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
+                Assert.That(note.HitWindows, Is.InstanceOf<BmsHitWindows>());
                 Assert.That(note.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(expectedPerfectMs).Within(0.01));
             }
 
             foreach (var hold in holds)
             {
                 Assert.That(hold.Lr2JudgePercent, Is.EqualTo(expectedPercent));
-                Assert.That(hold.Head.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
-                Assert.That(hold.Tail.HitWindows, Is.InstanceOf<BmsLr2HitWindows>());
-                Assert.That(((BmsLr2HitWindows)hold.Tail.HitWindows).IsLongNoteEnd, Is.True);
+                Assert.That(hold.Head.HitWindows, Is.InstanceOf<BmsHitWindows>());
+                Assert.That(hold.Tail.HitWindows, Is.InstanceOf<BmsHitWindows>());
+                Assert.That(((BmsHitWindows)hold.Tail.HitWindows).IsLongNoteEnd, Is.True);
                 Assert.That(hold.Head.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(expectedPerfectMs).Within(0.01));
                 Assert.That(hold.Tail.MaximumJudgementOffset, Is.EqualTo(200.0).Within(0.01));
             }

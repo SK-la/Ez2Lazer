@@ -177,7 +177,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBeatmap.PreviewFile = previewFile;
                 sourceBeatmap.MinBpm = bpmValues.Count > 0 ? bpmValues.Min() : initialBPM;
                 sourceBeatmap.MaxBpm = bpmValues.Count > 0 ? bpmValues.Max() : initialBPM;
-                sourceBeatmap.KeysoundFiles.AddRange(wavList);
+                sourceBeatmap.KeySoundFiles.AddRange(wavList);
                 sourceBeatmap.HasStopSequence = stopEvents.Count > 0;
                 sourceBeatmap.HasScrollChanges = chartHasScrollDirective || scrollEvents.Count > 0;
             }

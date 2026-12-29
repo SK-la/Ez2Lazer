@@ -595,7 +595,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             bool hadSnapshot = indexRepository.TryGetChartSnapshot(filePath, out BmsLibraryIndexRepository.ChartFileSnapshot snapshot);
 
             // A snapshot recorded by older parsing logic is stale even when the file itself is untouched: metadata
-            // already written for it (titles, artists, keysound filenames) has to be rewritten, and re-parsing is
+            // already written for it (titles, artists, keySound filenames) has to be rewritten, and re-parsing is
             // the only way to correct it.
             if (hadSnapshot
                 && snapshot.FileSize == fileSize
@@ -788,7 +788,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             cache.LongNoteCount = decodedChart.HitObjects.OfType<BMSHoldNote>().Count();
             cache.EndTimeObjectCount = cache.LongNoteCount;
             cache.LnType = decodedChart.LnType;
-            cache.KeysoundFiles = decodedChart.KeysoundFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            cache.KeySoundFiles = decodedChart.KeySoundFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             cache.PreviewFile = sanitiseAudioReference(decodedChart.PreviewFile, cache.FolderPath);
             cache.AudioFile = sanitiseAudioReference(decodedChart.BeatmapInfo.Metadata.AudioFile, cache.FolderPath);
             cache.PreviewTime = decodedChart.BeatmapInfo.Metadata.PreviewTime;

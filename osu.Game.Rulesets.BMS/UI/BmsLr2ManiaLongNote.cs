@@ -133,7 +133,7 @@ namespace osu.Game.Rulesets.BMS.UI
             if (nearest is not BmsLr2DrawableManiaHoldNote hold)
                 return null;
 
-            if (hold.Head.HitObject.HitWindows is not BmsLr2HitWindows windows)
+            if (hold.Head.HitObject.HitWindows is not BmsHitWindows windows)
                 return hold;
 
             double offset = now - hold.Head.HitObject.StartTime;
@@ -197,7 +197,7 @@ namespace osu.Game.Rulesets.BMS.UI
             if (HeadWasHit || Tail.AllJudged)
                 return false;
 
-            if (Head.HitObject.HitWindows is not BmsLr2HitWindows headWindows)
+            if (Head.HitObject.HitWindows is not BmsHitWindows headWindows)
                 return false;
 
             double headOffset = currentTime - Head.HitObject.StartTime;
@@ -265,7 +265,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private void settle(double releaseTimeOffset)
         {
-            if (Tail.HitObject.HitWindows is not BmsLr2HitWindows tailWindows)
+            if (Tail.HitObject.HitWindows is not BmsHitWindows tailWindows)
                 return;
 
             applyTail(BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset));

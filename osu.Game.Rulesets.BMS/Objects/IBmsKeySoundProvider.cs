@@ -6,10 +6,10 @@ using osu.Game.Audio;
 namespace osu.Game.Rulesets.BMS.Objects
 {
     /// <summary>
-    /// Provides keysound samples for BMS objects.
+    /// Provides keySound samples for BMS objects.
     /// </summary>
-    public interface IBmsKeysoundProvider
+    public interface IBmsKeySoundProvider
     {
-        IReadOnlyList<HitSampleInfo> KeysoundSamples { get; }
+        IReadOnlyList<HitSampleInfo> KeySoundSamples { get; }
     }
 }

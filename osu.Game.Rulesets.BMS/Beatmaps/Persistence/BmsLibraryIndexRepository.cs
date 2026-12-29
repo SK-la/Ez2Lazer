@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
 
         /// <summary>
         /// Identifies the chart parsing/metadata extraction logic. Bump it whenever a change alters what a scan
-        /// writes (decoding, title/artist extraction, keysound filenames...): charts recorded by an older version
+        /// writes (decoding, title/artist extraction, keySound filenames...): charts recorded by an older version
         /// are re-parsed on the next scan instead of being skipped as "unchanged", which is the only way already
         /// imported metadata can be corrected.
         /// </summary>
@@ -835,7 +835,7 @@ INSERT INTO {table_charts} (
     bpm, min_bpm, max_bpm, duration, total_gauge,
     preview_time, audio_file, preview_file,
     has_scratch, has_ln, has_stop, has_scroll, has_bga,
-    keysound_files_json
+    keySound_files_json
 ) VALUES (
     $chartPath, $folder, $fileName, $size, $modified,
     $beatmapId, $setId, $pathKey, $contentMd5, $contentSha256, $seenGeneration, 0, 0, $parseVersion,
@@ -844,7 +844,7 @@ INSERT INTO {table_charts} (
     $bpm, $minBpm, $maxBpm, $duration, $totalGauge,
     $previewTime, $audio, $preview,
     $scratch, $ln, $stop, $scroll, $bga,
-    $keysounds
+    $keySounds
 )
 ON CONFLICT(chart_path) DO UPDATE SET
     folder_path = excluded.folder_path,
@@ -882,7 +882,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
     has_stop = excluded.has_stop,
     has_scroll = excluded.has_scroll,
     has_bga = excluded.has_bga,
-    keysound_files_json = excluded.keysound_files_json;";
+    keySound_files_json = excluded.keySound_files_json;";
 
                 string chartPath = chart.FullPath;
                 cmd.Parameters.AddWithValue("$chartPath", chartPath);
@@ -921,7 +921,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$stop", chart.HasStopSequence ? 1 : 0);
                 cmd.Parameters.AddWithValue("$scroll", chart.HasScrollChanges ? 1 : 0);
                 cmd.Parameters.AddWithValue("$bga", chart.HasBgaLayer ? 1 : 0);
-                cmd.Parameters.AddWithValue("$keysounds", JsonSerializer.Serialize(chart.KeysoundFiles));
+                cmd.Parameters.AddWithValue("$keySounds", JsonSerializer.Serialize(chart.KeySoundFiles));
                 cmd.ExecuteNonQuery();
 
                 enqueueSyncChange(connection, transaction, beatmapId, BmsChartIdentity.CreateSetId(chart.FolderPath), chartPath, SyncChangeKind.Upsert);
@@ -1160,7 +1160,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 HasStopSequence = reader.GetInt32(reader.GetOrdinal("has_stop")) != 0,
                 HasScrollChanges = reader.GetInt32(reader.GetOrdinal("has_scroll")) != 0,
                 HasBgaLayer = reader.GetInt32(reader.GetOrdinal("has_bga")) != 0,
-                KeysoundFiles = JsonSerializer.Deserialize<List<string>>(reader.GetString(reader.GetOrdinal("keysound_files_json"))) ?? new List<string>(),
+                KeySoundFiles = JsonSerializer.Deserialize<List<string>>(reader.GetString(reader.GetOrdinal("keySound_files_json"))) ?? new List<string>(),
                 Md5Hash = reader.GetString(reader.GetOrdinal("path_key")),
                 ContentMd5 = tryGetOptionalString(reader, "content_md5"),
                 ContentSha256 = tryGetOptionalString(reader, "content_sha256"),
@@ -1330,7 +1330,7 @@ CREATE TABLE IF NOT EXISTS {table_charts} (
     has_stop INTEGER NOT NULL,
     has_scroll INTEGER NOT NULL,
     has_bga INTEGER NOT NULL,
-    keysound_files_json TEXT NOT NULL
+    keySound_files_json TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS {table_sync_changes} (
@@ -1782,7 +1782,7 @@ INSERT INTO {table_charts} (
     bpm, min_bpm, max_bpm, duration, total_gauge,
     preview_time, audio_file, preview_file,
     has_scratch, has_ln, has_stop, has_scroll, has_bga,
-    keysound_files_json
+    keySound_files_json
 ) VALUES (
     $chartPath, $folder, $fileName, $size, $modified,
     $beatmapId, $setId, $pathKey, $contentMd5, $contentSha256, $generation, 0, 0, $parseVersion,
@@ -1791,7 +1791,7 @@ INSERT INTO {table_charts} (
     $bpm, $minBpm, $maxBpm, $duration, $totalGauge,
     $previewTime, $audio, $preview,
     $scratch, $ln, $stop, $scroll, $bga,
-    $keysounds
+    $keySounds
 )
 ON CONFLICT(chart_path) DO UPDATE SET
     folder_path = excluded.folder_path,
@@ -1829,14 +1829,14 @@ ON CONFLICT(chart_path) DO UPDATE SET
     has_stop = excluded.has_stop,
     has_scroll = excluded.has_scroll,
     has_bga = excluded.has_bga,
-    keysound_files_json = excluded.keysound_files_json;",
+    keySound_files_json = excluded.keySound_files_json;",
                     "$chartPath", "$folder", "$fileName", "$size", "$modified",
                     "$beatmapId", "$setId", "$pathKey", "$contentMd5", "$contentSha256", "$generation", "$parseVersion",
                     "$title", "$subTitle", "$artist", "$subArtist", "$genre",
                     "$playLevel", "$rank", "$lnType", "$keyCount", "$totalNotes", "$endTimeObjectCount",
                     "$bpm", "$minBpm", "$maxBpm", "$duration", "$totalGauge",
                     "$previewTime", "$audio", "$preview",
-                    "$scratch", "$ln", "$stop", "$scroll", "$bga", "$keysounds");
+                    "$scratch", "$ln", "$stop", "$scroll", "$bga", "$keySounds");
 
                 insertChange = createCommand($@"
 INSERT INTO {table_sync_changes} (beatmap_id, set_id, chart_path, change_kind)
@@ -1981,7 +1981,7 @@ WHERE beatmap_id = $beatmapId;", "$revision", "$syncState", "$beatmapId");
                 set(upsertChart, "$stop", chart.HasStopSequence ? 1 : 0);
                 set(upsertChart, "$scroll", chart.HasScrollChanges ? 1 : 0);
                 set(upsertChart, "$bga", chart.HasBgaLayer ? 1 : 0);
-                set(upsertChart, "$keysounds", JsonSerializer.Serialize(chart.KeysoundFiles));
+                set(upsertChart, "$keySounds", JsonSerializer.Serialize(chart.KeySoundFiles));
             }
 
             private static BMSSongCache createSong(BMSChartCache chart)

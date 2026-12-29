@@ -16,11 +16,11 @@ using osu.Game.Screens.Play;
 namespace osu.Game.Rulesets.BMS.UI
 {
     /// <summary>
-    /// Drives <see cref="BmsKeysoundManager"/> background sound events from the gameplay clock.
+    /// Drives <see cref="BmsKeySoundManager"/> background sound events from the gameplay clock.
     ///
     /// Used by the standard osu! play path (SongSelect → Player), which does not construct
     /// <see cref="BmsPlayer"/> and therefore would otherwise dispatch no BMS BGM at all. Hit object
-    /// keysounds remain handled by the regular skin/sample pipeline (through
+    /// keySounds remain handled by the regular skin/sample pipeline (through
     /// <see cref="BMSExternalSampleSkin"/>); this driver only covers the non-note BGM stream.
     /// It stands down on the BMS song-select route, where <see cref="BmsPlayer"/> already drives BGM.
     /// </summary>
@@ -28,9 +28,9 @@ namespace osu.Game.Rulesets.BMS.UI
     {
         private const string bms_log_prefix = "[BMS]";
 
-        private BmsKeysoundManager? keysoundManager;
+        private BmsKeySoundManager? keySoundManager;
         private IGameplayClock? gameplayClock;
-        private Bindable<double>? keysoundVolume;
+        private Bindable<double>? keySoundVolume;
         private bool isDisposed;
 
         public BmsBackgroundSoundDriver()
@@ -62,38 +62,38 @@ namespace osu.Game.Rulesets.BMS.UI
                     || !BmsBeatmapAudioResolver.TryResolveContentSource(info, out string folder, out IBmsChartResourceProvider? provider))
                     return;
 
-                keysoundManager = new BmsKeysoundManager(audioManager, folder, provider);
+                keySoundManager = new BmsKeySoundManager(audioManager, folder, provider);
 
                 // Decode the BGM samples off-thread up front; Update() must not perform the first
                 // (potentially expensive) decode on the gameplay thread.
-                keysoundManager.Prepare(Array.Empty<HitObject>(), bmsBeatmap.BackgroundSoundEvents);
+                keySoundManager.Prepare(Array.Empty<HitObject>(), bmsBeatmap.BackgroundSoundEvents);
             }
             catch (Exception ex)
             {
                 Logger.Log($"{bms_log_prefix} BGM driver failed to initialise: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
-                keysoundManager = null;
+                keySoundManager = null;
             }
 
-            if (keysoundManager != null && rulesetConfigCache?.GetConfigFor(new BMSRuleset()) is BMSRulesetConfigManager config)
+            if (keySoundManager != null && rulesetConfigCache?.GetConfigFor(new BMSRuleset()) is BMSRulesetConfigManager config)
             {
-                keysoundVolume = config.GetBindable<double>(BMSRulesetSetting.KeysoundVolume);
-                keysoundVolume.BindValueChanged(onKeysoundVolumeChanged, true);
+                keySoundVolume = config.GetBindable<double>(BMSRulesetSetting.KeySoundVolume);
+                keySoundVolume.BindValueChanged(onKeySoundVolumeChanged, true);
             }
         }
 
-        private void onKeysoundVolumeChanged(ValueChangedEvent<double> volume)
+        private void onKeySoundVolumeChanged(ValueChangedEvent<double> volume)
         {
             if (isDisposed)
                 return;
 
-            keysoundManager?.SetVolume(volume.NewValue);
+            keySoundManager?.SetVolume(volume.NewValue);
         }
 
         protected override void Update()
         {
             base.Update();
 
-            var manager = keysoundManager;
+            var manager = keySoundManager;
 
             if (isDisposed || manager == null || manager.IsDisposed || gameplayClock == null)
                 return;
@@ -110,11 +110,11 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             isDisposed = true;
 
-            if (keysoundVolume != null)
-                keysoundVolume.ValueChanged -= onKeysoundVolumeChanged;
+            if (keySoundVolume != null)
+                keySoundVolume.ValueChanged -= onKeySoundVolumeChanged;
 
-            keysoundManager?.Dispose();
-            keysoundManager = null;
+            keySoundManager?.Dispose();
+            keySoundManager = null;
 
             base.Dispose(isDisposing);
         }

@@ -14,15 +14,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     /// <summary>
     /// External BMS folder sample skin. Only resolves <see cref="ConvertHitObjectParser.FileHitSampleInfo"/>
-    /// from a prepared <see cref="BmsKeysoundManager"/> cache — no internal/user skin fallback.
+    /// from a prepared <see cref="BmsKeySoundManager"/> cache — no internal/user skin fallback.
     /// </summary>
     public class BMSSkin : ISkin
     {
-        private readonly BmsKeysoundManager keysoundManager;
+        private readonly BmsKeySoundManager keySoundManager;
 
-        public BMSSkin(BmsKeysoundManager keysoundManager)
+        public BMSSkin(BmsKeySoundManager keySoundManager)
         {
-            this.keysoundManager = keysoundManager ?? throw new ArgumentNullException(nameof(keysoundManager));
+            this.keySoundManager = keySoundManager ?? throw new ArgumentNullException(nameof(keySoundManager));
         }
 
         public Drawable? GetDrawableComponent(ISkinComponentLookup lookup) => null;
@@ -34,7 +34,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (sampleInfo is not ConvertHitObjectParser.FileHitSampleInfo fileSample)
                 return null;
 
-            return keysoundManager.GetPreparedSample(fileSample.Filename);
+            return keySoundManager.GetPreparedSample(fileSample.Filename);
         }
 
         public IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)

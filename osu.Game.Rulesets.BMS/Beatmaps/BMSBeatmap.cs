@@ -89,7 +89,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public double MaxBpm { get; set; }
 
         /// <summary>All WAV files declared by the chart.</summary>
-        public List<string> KeysoundFiles { get; } = new List<string>();
+        public List<string> KeySoundFiles { get; } = new List<string>();
 
         /// <summary>
         /// Background sound events (non-note audio).

@@ -56,11 +56,11 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var inner = new TrackingSkin();
             var skin = new BMSExternalSampleSkin(inner);
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["kick.wav"] = new SampleVirtual();
 
-            BmsRuntimeAudioContext.RegisterKeysoundManager(manager);
+            BmsRuntimeAudioContext.RegisterKeySoundManager(manager);
 
             var sample = skin.GetSample(new ConvertHitObjectParser.FileHitSampleInfo("kick.wav", 100));
 

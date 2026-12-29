@@ -181,12 +181,12 @@ namespace osu.Game.Rulesets.BMS.UI
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = BmsStrings.SETTINGS_AUTO_PRELOAD_KEYSOUNDS,
-                    Current = bmsConfig.GetBindable<bool>(BMSRulesetSetting.AutoPreloadKeysounds),
+                    Current = bmsConfig.GetBindable<bool>(BMSRulesetSetting.AutoPreloadKeySounds),
                 }),
                 new SettingsItemV2(new FormSliderBar<double>
                 {
                     Caption = BmsStrings.SETTINGS_KEY_SOUND_VOLUME,
-                    Current = bmsConfig.GetBindable<double>(BMSRulesetSetting.KeysoundVolume),
+                    Current = bmsConfig.GetBindable<double>(BMSRulesetSetting.KeySoundVolume),
                     KeyboardStep = 0.01f,
                     LabelFormat = v => $"{v:P0}",
                 }),

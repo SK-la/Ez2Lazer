@@ -29,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Whether the mine lies on a scratch lane.</summary>
         public bool IsScratch { get; }
 
-        /// <summary>Keysound played when the mine is hit. lr2oraja uses WAV id 00.</summary>
+        /// <summary>KeySound played when the mine is hit. lr2oraja uses WAV id 00.</summary>
         public string? Filename { get; }
     }
 }

@@ -95,22 +95,22 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestKeysoundListIsDetachedOnClone()
+        public void TestKeySoundListIsDetachedOnClone()
         {
             var note = new BmsManiaNote
             {
                 StartTime = 1000,
                 Column = 0,
-                KeysoundSamples = { new HitSampleInfo("hitnormal") },
+                KeySoundSamples = { new HitSampleInfo("hitnormal") },
             };
 
             BmsManiaNote clone = note.Clone();
 
-            Assert.That(clone.KeysoundSamples, Is.Not.SameAs(note.KeysoundSamples), "克隆体与源共享 keysound 列表");
+            Assert.That(clone.KeySoundSamples, Is.Not.SameAs(note.KeySoundSamples), "克隆体与源共享 keysound 列表");
 
-            clone.KeysoundSamples.Clear();
+            clone.KeySoundSamples.Clear();
 
-            Assert.That(note.KeysoundSamples, Is.Not.Empty, "清空克隆体的 keysound 列表穿透到了源");
+            Assert.That(note.KeySoundSamples, Is.Not.Empty, "清空克隆体的 keysound 列表穿透到了源");
         }
 
         private static int[] columnsOf(IBeatmap beatmap) => beatmap.HitObjects.Cast<IHasColumn>().Select(h => h.Column).ToArray();

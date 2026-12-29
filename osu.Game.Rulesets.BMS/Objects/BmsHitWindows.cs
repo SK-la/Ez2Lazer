@@ -19,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Objects
     /// Poor = empty POOR (KPOOR). Results outside BAD return <see cref="HitResult.None"/> so the BMS judgement
     /// routing decides late POOR and early empty POOR, matching the BMS judge modes.
     /// </remarks>
-    public class BmsLr2HitWindows : ManiaHitWindows
+    public class BmsHitWindows : ManiaHitWindows
     {
         // LR2 windows are resolved on each query so a changed judgement override applies without rebuilding objects.
 
@@ -29,7 +29,7 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
-        public BmsLr2HitWindows(int judgePercent, bool longNoteEnd)
+        public BmsHitWindows(int judgePercent, bool longNoteEnd)
             : base(EzEnumJudgeMode.LR2_HD)
         {
             JudgePercent = judgePercent;
@@ -41,7 +41,11 @@ namespace osu.Game.Rulesets.BMS.Objects
             ? JudgePercent
             : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
-        public BmsLr2JudgeWindows Windows => IsLongNoteEnd ? BmsLr2JudgeWindows.ForLongNoteEnd(EffectiveJudgePercent) : BmsLr2JudgeWindows.ForNote(EffectiveJudgePercent);
+        public BmsJudgeWindows Windows => usesIidx
+            ? iidx_windows
+            : IsLongNoteEnd
+                ? BmsLr2JudgeWindowProvider.ForLongNoteEnd(EffectiveJudgePercent)
+                : BmsLr2JudgeWindowProvider.ForNote(EffectiveJudgePercent);
 
         /// <summary>
         /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through
@@ -52,61 +56,38 @@ namespace osu.Game.Rulesets.BMS.Objects
         private bool usesIidx => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
 
         // Existing mania IIDX table (JudgeModeHelper hit_range_bms row 0). Not scaled by #RANK.
-        private const double iidx_perfect = 16.67;
-        private const double iidx_great = 33.33;
-        private const double iidx_good = 116.67;
-        private const double iidx_bad = 250;
-        private const double iidx_empty_poor_early = 500;
-        private const double iidx_empty_poor_late = 150;
+        private static readonly BmsJudgeWindows iidx_windows = new BmsJudgeWindows(
+            BmsJudgeWindow.Symmetric(16.67),
+            BmsJudgeWindow.Symmetric(33.33),
+            BmsJudgeWindow.Symmetric(116.67),
+            BmsJudgeWindow.Symmetric(250),
+            BmsJudgeWindow.Symmetric(250),
+            new BmsJudgeWindow(500, 150));
 
         public override double WindowFor(HitResult result) => WindowForDirection(result, true);
 
         protected override double WindowForDirection(HitResult result, bool isEarly)
         {
-            if (usesIidx)
-            {
-                switch (result)
-                {
-                    case HitResult.Perfect:
-                        return iidx_perfect * rateCompensation;
-
-                    case HitResult.Great:
-                        return iidx_great * rateCompensation;
-
-                    case HitResult.Good:
-                    case HitResult.Ok:
-                        return iidx_good * rateCompensation;
-
-                    case HitResult.Meh:
-                    case HitResult.Miss:
-                        return iidx_bad * rateCompensation;
-
-                    case HitResult.Poor:
-                        return (isEarly ? iidx_empty_poor_early : iidx_empty_poor_late) * rateCompensation;
-
-                    default:
-                        return 0;
-                }
-            }
-
             switch (result)
             {
                 case HitResult.Perfect:
-                    return Windows.Perfect * rateCompensation;
+                    return Windows.Perfect.ForDirection(isEarly) * rateCompensation;
 
                 case HitResult.Great:
-                    return Windows.Great * rateCompensation;
+                    return Windows.Great.ForDirection(isEarly) * rateCompensation;
 
                 case HitResult.Good:
                 case HitResult.Ok:
-                    return Windows.Good * rateCompensation;
+                    return Windows.Good.ForDirection(isEarly) * rateCompensation;
 
                 case HitResult.Meh:
+                    return Windows.Bad.ForDirection(isEarly) * rateCompensation;
+
                 case HitResult.Miss:
-                    return Windows.Bad * rateCompensation;
+                    return Windows.Miss.ForDirection(isEarly) * rateCompensation;
 
                 case HitResult.Poor:
-                    return (isEarly ? Windows.EmptyPoorEarly : Windows.EmptyPoorLate) * rateCompensation;
+                    return Windows.EmptyPoor.ForDirection(isEarly) * rateCompensation;
 
                 default:
                     return 0;
@@ -122,18 +103,19 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override HitResult ResultFor(double timeOffset)
         {
+            bool isEarly = timeOffset < 0;
             double offset = Math.Abs(timeOffset);
 
-            if (offset <= WindowFor(HitResult.Perfect))
+            if (offset <= WindowForDirection(HitResult.Perfect, isEarly))
                 return HitResult.Perfect;
 
-            if (offset <= WindowFor(HitResult.Great))
+            if (offset <= WindowForDirection(HitResult.Great, isEarly))
                 return HitResult.Great;
 
-            if (offset <= WindowFor(HitResult.Good))
+            if (offset <= WindowForDirection(HitResult.Good, isEarly))
                 return HitResult.Good;
 
-            if (offset <= WindowFor(HitResult.Meh))
+            if (offset <= WindowForDirection(HitResult.Meh, isEarly))
                 return HitResult.Meh;
 
             return HitResult.None;

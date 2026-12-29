@@ -152,8 +152,8 @@ namespace osu.Game.Rulesets.BMS.Tests
                 beatmapInfoOverride: null,
                 resourceProvider: source,
                 chartDescription: "Backbeat test");
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
-            TestReflectionHelpers.SetField(working, "<KeysoundManager>k__BackingField", manager);
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
+            TestReflectionHelpers.SetField(working, "<KeySoundManager>k__BackingField", manager);
             var inner = new TrackingSkin();
             var skin = new BMSExternalSampleSkin(inner, manager);
 
@@ -193,6 +193,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             public Drawable? GetDrawableComponent(ISkinComponentLookup lookup) => null;
             public Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT) => null;
             public IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup) where TLookup : notnull where TValue : notnull => null;
+
             public ISample? GetSample(ISampleInfo sampleInfo)
             {
                 SampleLookups.Add(sampleInfo);

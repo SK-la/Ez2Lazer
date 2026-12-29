@@ -19,15 +19,15 @@ using osu.Game.Screens.Play;
 namespace osu.Game.Rulesets.BMS.UI
 {
     /// <summary>
-    /// BMS gameplay with replay-driven input (Autoplay / Cinema). Keeps BMS keysound BGM updates from <see cref="BmsPlayer"/>.
+    /// BMS gameplay with replay-driven input (Autoplay / Cinema). Keeps BMS keySound BGM updates from <see cref="BmsPlayer"/>.
     /// </summary>
     public partial class BmsReplayPlayer : ReplayPlayer
     {
         private const string bms_log_prefix = "[BMS]";
 
-        private BmsKeysoundManager? keysoundManager;
-        private bool disposeKeysoundManagerOnExit;
-        private Bindable<double>? bmsKeysoundVolume;
+        private BmsKeySoundManager? keySoundManager;
+        private bool disposeKeySoundManagerOnExit;
+        private Bindable<double>? bmsKeySoundVolume;
         private bool isDisposed;
 
         [Resolved]
@@ -83,7 +83,8 @@ namespace osu.Game.Rulesets.BMS.UI
             int perfect = get(HitResult.Perfect);
             int great = get(HitResult.Great);
             int good = get(HitResult.Good) + get(HitResult.Ok);
-            int bad = get(HitResult.Meh) + get(HitResult.Poor);
+            int bad = get(HitResult.Meh);
+            int emptyPoor = get(HitResult.Poor);
             int miss = get(HitResult.Miss);
             int total = perfect + great + good + bad + miss;
 
@@ -101,7 +102,8 @@ namespace osu.Game.Rulesets.BMS.UI
                 BadCount: bad,
                 PerfectGreatCount: perfect,
                 TotalNotes: total,
-                UsedHighestJudgementWindow: false);
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: emptyPoor);
 
             lampStore.ReportPlay(beatmapInfo, context, playMode);
         }
@@ -112,48 +114,48 @@ namespace osu.Game.Rulesets.BMS.UI
             switch (Beatmap.Value)
             {
                 case ManiaConvertedWorkingBeatmap maniaConverted:
-                    keysoundManager = maniaConverted.KeysoundManager;
+                    keySoundManager = maniaConverted.KeySoundManager;
                     break;
 
                 case BMSWorkingBeatmap bmsWorkingBeatmap:
-                    keysoundManager = bmsWorkingBeatmap.KeysoundManager;
+                    keySoundManager = bmsWorkingBeatmap.KeySoundManager;
                     break;
 
                 default:
-                    keysoundManager = BmsBeatmapAudioResolver.TryPrepare(Beatmap.Value, audioManager, resolveAutoPreloadKeysounds());
-                    disposeKeysoundManagerOnExit = keysoundManager != null;
+                    keySoundManager = BmsBeatmapAudioResolver.TryPrepare(Beatmap.Value, audioManager, resolveAutoPreloadKeySounds());
+                    disposeKeySoundManagerOnExit = keySoundManager != null;
                     break;
             }
 
-            if (keysoundManager != null)
-                BmsRuntimeAudioContext.RegisterKeysoundManager(keysoundManager);
+            if (keySoundManager != null)
+                BmsRuntimeAudioContext.RegisterKeySoundManager(keySoundManager);
 
             if (rulesetConfigCache.GetConfigFor(new BMSRuleset()) is BMSRulesetConfigManager bmsConfig)
             {
-                bmsKeysoundVolume = bmsConfig.GetBindable<double>(BMSRulesetSetting.KeysoundVolume);
-                bmsKeysoundVolume.BindValueChanged(onKeysoundVolumeChanged, true);
+                bmsKeySoundVolume = bmsConfig.GetBindable<double>(BMSRulesetSetting.KeySoundVolume);
+                bmsKeySoundVolume.BindValueChanged(onKeySoundVolumeChanged, true);
             }
         }
 
-        private void onKeysoundVolumeChanged(ValueChangedEvent<double> volume)
+        private void onKeySoundVolumeChanged(ValueChangedEvent<double> volume)
         {
-            var manager = keysoundManager;
+            var manager = keySoundManager;
             if (isDisposed || manager == null || manager.IsDisposed)
                 return;
 
             manager.SetVolume(volume.NewValue);
         }
 
-        private bool resolveAutoPreloadKeysounds()
+        private bool resolveAutoPreloadKeySounds()
         {
             try
             {
                 if (rulesetConfigCache.GetConfigFor(new BMSRuleset()) is BMSRulesetConfigManager bmsConfig)
-                    return bmsConfig.Get<bool>(BMSRulesetSetting.AutoPreloadKeysounds);
+                    return bmsConfig.Get<bool>(BMSRulesetSetting.AutoPreloadKeySounds);
             }
             catch (Exception ex)
             {
-                Logger.Log($"{bms_log_prefix} Failed to read AutoPreloadKeysounds: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                Logger.Log($"{bms_log_prefix} Failed to read AutoPreloadKeySounds: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
             }
 
             return true;
@@ -163,7 +165,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             base.Update();
 
-            var manager = keysoundManager;
+            var manager = keySoundManager;
 
             if (isDisposed || manager == null || manager.IsDisposed || !IsLoaded || GameplayClockContainer == null)
                 return;
@@ -180,15 +182,15 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             isDisposed = true;
 
-            if (bmsKeysoundVolume != null)
-                bmsKeysoundVolume.ValueChanged -= onKeysoundVolumeChanged;
+            if (bmsKeySoundVolume != null)
+                bmsKeySoundVolume.ValueChanged -= onKeySoundVolumeChanged;
 
             BmsRuntimeAudioContext.Clear();
 
-            if (disposeKeysoundManagerOnExit)
-                keysoundManager?.Dispose();
+            if (disposeKeySoundManagerOnExit)
+                keySoundManager?.Dispose();
 
-            keysoundManager = null;
+            keySoundManager = null;
             base.Dispose(isDisposing);
         }
     }

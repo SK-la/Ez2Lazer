@@ -26,7 +26,7 @@ namespace osu.Game.Rulesets.BMS.Tests
     public class BmsChartPreviewPlayerTimelineTest
     {
         [Test]
-        public void TestDecodedChartExposesBothBackgroundAndKeysoundSamples()
+        public void TestDecodedChartExposesBothBackgroundAndKeySoundSamples()
         {
             // Channel 11 is "player A, lane 1" (visible note); channel 01 is "BGM" (background).
             const string bms = """

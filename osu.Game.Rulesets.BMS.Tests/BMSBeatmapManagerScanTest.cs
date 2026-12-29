@@ -45,7 +45,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(indexedFirst.EndTimeObjectCount, Is.EqualTo(0), "ordinary notes do not count as end-time objects");
                 Assert.That(indexedFirst.HasScratch, Is.False, "a fixed 5K lane layout does not mean the chart has a scratch object");
                 Assert.That(indexedFirst.AudioFile, Is.EqualTo("kick.wav"));
-                Assert.That(indexedFirst.KeysoundFiles, Is.EqualTo(new[] { "kick.wav" }));
+                Assert.That(indexedFirst.KeySoundFiles, Is.EqualTo(new[] { "kick.wav" }));
 
                 BmsRealmSyncChange firstChange = manager.GetPendingRealmSyncChanges(10).Single(change => change.ChartPath == firstChart);
                 Assert.That(manager.TryGetRealmSyncSet(firstChange.SetId, out BmsRealmSyncSet syncSet), Is.True);

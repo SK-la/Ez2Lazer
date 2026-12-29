@@ -26,42 +26,42 @@ namespace osu.Game.Rulesets.BMS.Localization
                 }
             }
         }
+    }
 
-        public class BmsLocalisableString : ILocalisableStringData
+    public class BmsLocalisableString : ILocalisableStringData
+    {
+        public string Chinese { get; }
+
+        public string? English { get; set; }
+
+        public BmsLocalisableString(string chinese, string? english = null)
         {
-            public string Chinese { get; }
+            Chinese = chinese;
+            English = english;
+        }
 
-            public string? English { get; set; }
+        public static implicit operator string(BmsLocalisableString s) => s.getString();
 
-            public BmsLocalisableString(string chinese, string? english = null)
-            {
-                Chinese = chinese;
-                English = english;
-            }
+        public static implicit operator LocalisableString(BmsLocalisableString s) => new LocalisableString((ILocalisableStringData)s);
 
-            public static implicit operator string(BmsLocalisableString s) => s.getString();
+        public string Format(params object[] args) => string.Format(getString(), args);
 
-            public static implicit operator LocalisableString(BmsLocalisableString s) => new LocalisableString((ILocalisableStringData)s);
+        public override string ToString() => getString();
 
-            public string Format(params object[] args) => string.Format(getString(), args);
+        private string getString()
+        {
+            string lang = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.Ordinal) ? "zh" : "en";
+            return lang == "zh" ? Chinese : English ?? Chinese;
+        }
 
-            public override string ToString() => getString();
+        public string GetLocalised(LocalisationParameters parameters) => getString();
 
-            private string getString()
-            {
-                string lang = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.Ordinal) ? "zh" : "en";
-                return lang == "zh" ? Chinese : English ?? Chinese;
-            }
+        public bool Equals(ILocalisableStringData? other)
+        {
+            if (other is not BmsLocalisableString bmsOther)
+                return false;
 
-            public string GetLocalised(LocalisationParameters parameters) => getString();
-
-            public bool Equals(ILocalisableStringData? other)
-            {
-                if (other is not BmsLocalisableString bmsOther)
-                    return false;
-
-                return Chinese == bmsOther.Chinese && English == bmsOther.English;
-            }
+            return Chinese == bmsOther.Chinese && English == bmsOther.English;
         }
     }
 }

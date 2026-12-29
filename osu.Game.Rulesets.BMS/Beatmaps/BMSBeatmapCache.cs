@@ -206,9 +206,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public double Duration { get; set; }
 
         /// <summary>
-        /// List of keysound file paths used in this chart (relative to folder).
+        /// List of keySound file paths used in this chart (relative to folder).
         /// </summary>
-        public List<string> KeysoundFiles { get; set; } = new List<string>();
+        public List<string> KeySoundFiles { get; set; } = new List<string>();
 
         /// <summary>
         /// Path-derived chart key (legacy field name retained for compatibility).

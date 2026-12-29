@@ -11,12 +11,12 @@ using osu.Game.Rulesets.Objects;
 namespace osu.Game.Rulesets.BMS.Tests
 {
     [TestFixture]
-    public class BmsKeysoundManagerUpdatePolicyTest
+    public class BmsKeySoundManagerUpdatePolicyTest
     {
         [Test]
         public void TestUpdateCapsTriggeredEventsPerFrame()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var events = new List<BmsBackgroundSoundEvent>();
 
             for (int i = 0; i < 100; i++)
@@ -32,7 +32,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestUpdateDropsStaleEvents()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
             {
@@ -50,7 +50,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestUpdateRewindResetsIndexFromCurrentTime()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
             {
@@ -69,7 +69,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestPrepareRegistersBackgroundTimeline()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
             var events = new List<BmsBackgroundSoundEvent>
             {
@@ -90,9 +90,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestEnsureBackgroundSoundEventsInstallsTimelineWhenPreloadingWasSkipped()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
 
-            // Mirrors PrepareAudio(preloadKeysounds: false): no Prepare, only the timeline gets installed.
+            // Mirrors PrepareAudio(preloadKeySounds: false): no Prepare, only the timeline gets installed.
             manager.EnsureBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
             {
                 new BmsBackgroundSoundEvent(100, string.Empty),
@@ -110,7 +110,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestEnsureBackgroundSoundEventsNeverRewindsAnInstalledTimeline()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var events = new List<BmsBackgroundSoundEvent>
             {
                 new BmsBackgroundSoundEvent(100, string.Empty),
@@ -132,9 +132,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestLatePrimaryBgmEventIsNotDroppedAsStale()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["long-floor.ogg"] = sample;
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
@@ -152,9 +152,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestLateNonPrimaryBackgroundEventIsStillDropped()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["late.wav"] = sample;
 
             manager.SetBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>
@@ -170,9 +170,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestUpdatePlaysInstalledBackgroundSamples()
         {
-            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeysoundManager();
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
             var sample = new TrackingSample();
-            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keysoundCache");
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
             cache["intro.wav"] = sample;
 
             manager.EnsureBackgroundSoundEvents(new List<BmsBackgroundSoundEvent>

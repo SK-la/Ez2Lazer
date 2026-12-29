@@ -27,7 +27,10 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </remarks>
     public static class BmsLr2LongNoteRules
     {
-        public static BmsLr2LongNoteHeadOutcome EvaluateHeadPress(BmsLr2HitWindows headWindows, double headTimeOffset)
+        public static bool CanEmitEmptyPoor(bool emptyPoorEnabled, bool hasUnjudgedNoteInEarlyWindow)
+            => emptyPoorEnabled && hasUnjudgedNoteInEarlyWindow;
+
+        public static BmsLr2LongNoteHeadOutcome EvaluateHeadPress(BmsHitWindows headWindows, double headTimeOffset)
         {
             HitResult result = headWindows.ResultFor(headTimeOffset);
 
@@ -56,7 +59,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// <param name="tailWindows">LR2 long-note-end hit windows.</param>
         /// <param name="headResult">Judgement captured when the head was pressed.</param>
         /// <param name="releaseTimeOffset"><c>currentTime - EndTime</c> (negative = early release, non-negative = held to/past end).</param>
-        public static HitResult EvaluateRelease(BmsLr2HitWindows tailWindows, HitResult headResult, double releaseTimeOffset)
+        public static HitResult EvaluateRelease(BmsHitWindows tailWindows, HitResult headResult, double releaseTimeOffset)
         {
             // Holding to or past EndTime is never penalised in LR2 LNTYPE_LONGNOTE.
             if (releaseTimeOffset >= 0)
@@ -123,9 +126,12 @@ namespace osu.Game.Rulesets.BMS.Scoring
                + GetCount(stats, HitResult.Meh)
                + GetCount(stats, HitResult.Miss);
 
+        public static int ComputeMaxExScore(int chartNoteCount, IReadOnlyDictionary<HitResult, int> stats)
+            => Math.Max(Math.Max(0, chartNoteCount), ComputeJudgedNotes(stats)) * 2;
+
         public static double ComputeExScoreRate(IReadOnlyDictionary<HitResult, int> stats)
         {
-            int maxEx = ComputeJudgedNotes(stats) * 2;
+            int maxEx = ComputeMaxExScore(0, stats);
             return maxEx > 0 ? (double)ComputeExScore(stats) / maxEx : 0;
         }
     }

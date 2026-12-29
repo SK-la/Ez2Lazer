@@ -14,13 +14,13 @@ namespace osu.Game.Rulesets.BMS.Tests
 {
     internal static class TestReflectionHelpers
     {
-        public static BmsKeysoundManager CreateUninitialisedBmsKeysoundManager()
+        public static BmsKeySoundManager CreateUninitialisedBmsKeySoundManager()
         {
 #pragma warning disable SYSLIB0050
-            var manager = (BmsKeysoundManager)FormatterServices.GetUninitializedObject(typeof(BmsKeysoundManager));
+            var manager = (BmsKeySoundManager)FormatterServices.GetUninitializedObject(typeof(BmsKeySoundManager));
 #pragma warning restore SYSLIB0050
 
-            SetField(manager, "keysoundCache", new Dictionary<string, ISample>());
+            SetField(manager, "keySoundCache", new Dictionary<string, ISample>());
             SetField(manager, "syncRoot", new Lock());
             SetField(manager, "backgroundEvents", new List<BmsBackgroundSoundEvent>());
             SetField(manager, "sampleVolume", 1d);

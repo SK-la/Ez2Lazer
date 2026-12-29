@@ -13,7 +13,7 @@ using osu.Game.Storyboards;
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
 {
     /// <summary>
-    /// Minimal <see cref="WorkingBeatmap"/> for offline analytics: pre-built mania beatmap, no keysounds, no background IO.
+    /// Minimal <see cref="WorkingBeatmap"/> for offline analytics: pre-built mania beatmap, no keySounds, no background IO.
     /// </summary>
     internal sealed class BmsAnalyticsManiaWorkingBeatmap : WorkingBeatmap
     {

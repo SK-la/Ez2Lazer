@@ -53,7 +53,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private LargeTextureStore? textureStore;
         private BMSWorkingBeatmap? sourceBeatmap;
-        private BmsKeysoundManager? keysounds;
+        private BmsKeySoundManager? keySounds;
         private Playfield? subscribedPlayfield;
 
         private double poorStart = double.NaN;
@@ -113,12 +113,12 @@ namespace osu.Game.Rulesets.BMS.UI
             {
                 case ManiaConvertedWorkingBeatmap converted:
                     sourceBeatmap = converted.SourceBeatmap;
-                    keysounds = converted.KeysoundManager;
+                    keySounds = converted.KeySoundManager;
                     break;
 
                 case BMSWorkingBeatmap bms:
                     sourceBeatmap = bms;
-                    keysounds = bms.KeysoundManager;
+                    keySounds = bms.KeySoundManager;
                     break;
             }
 
@@ -432,9 +432,9 @@ namespace osu.Game.Rulesets.BMS.UI
 
                 applyMineDamage(mines[i].Damage);
 
-                string? mineKeysound = mines[i].Filename;
-                if (!string.IsNullOrEmpty(mineKeysound))
-                    keysounds?.TriggerKeysound(mineKeysound);
+                string? mineKeySound = mines[i].Filename;
+                if (!string.IsNullOrEmpty(mineKeySound))
+                    keySounds?.TriggerKeySound(mineKeySound);
             }
         }
 
@@ -464,7 +464,7 @@ namespace osu.Game.Rulesets.BMS.UI
             int column = e.Action - ManiaAction.Key1;
             if (column >= 0)
                 pressedColumns.Add(column);
-            playHiddenKeysound(column);
+            playHiddenKeySound(column);
             return false;
         }
 
@@ -478,7 +478,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             int column = columnFor(e.Action);
             pressedColumns.Add(column);
-            playHiddenKeysound(column);
+            playHiddenKeySound(column);
             return false;
         }
 
@@ -495,9 +495,9 @@ namespace osu.Game.Rulesets.BMS.UI
                 _ => (int)action,
             };
 
-        private void playHiddenKeysound(int column)
+        private void playHiddenKeySound(int column)
         {
-            if (keysounds == null || hiddenNotes.Count == 0)
+            if (keySounds == null || hiddenNotes.Count == 0)
                 return;
 
             double now = Time.Current;
@@ -542,7 +542,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
             // Empty presses play the latest earlier note on the lane, including an invisible note.
             if (latestHiddenTime >= latestNoteTime)
-                keysounds.TriggerKeysound(latestHidden.Filename);
+                keySounds.TriggerKeySound(latestHidden.Filename);
         }
 
         private partial class BmsDrawableVideo : Video

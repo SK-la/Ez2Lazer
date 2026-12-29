@@ -45,7 +45,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             return (BMSBeatmap)decoder.Decode(reader);
         }
 
-        private static BmsLr2HitWindows[] convertedWindows(string headers)
+        private static BmsHitWindows[] convertedWindows(string headers)
         {
             var source = decode(headers);
             var converted = new BMSBeatmapConverter(source, new BMSRuleset()).Convert();
@@ -60,7 +60,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             return objects.SelectMany(o => new[] { o }.Concat(o.NestedHitObjects.OfType<BMSHitObject>()))
                           .Select(o => o.HitWindows)
-                          .OfType<BmsLr2HitWindows>()
+                          .OfType<BmsHitWindows>()
                           .ToArray();
         }
 

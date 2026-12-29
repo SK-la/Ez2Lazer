@@ -3,39 +3,8 @@
 
 namespace osu.Game.Rulesets.BMS.Scoring
 {
-    /// <summary>
-    /// LR2 judgement windows in milliseconds, ported from lr2oraja-endlessdream
-    /// <c>JudgeProperty.LR2</c> and <c>JudgeWindowRule.createLR2</c> / <c>lr2JudgeScaling</c>.
-    /// </summary>
-    /// <remarks>
-    /// Base windows (judge percentage 100 = EASY), microseconds in the reference:
-    /// note PG/GR/GD/BD = 21000/60000/120000/200000, MS = {0, 1000000};
-    /// long note end PG/GR/GD/BD = 120000/120000/120000/200000.
-    /// PG, GR and GD follow the LR2 scaling curve; BD and MS are fixed.
-    /// </remarks>
-    public readonly struct BmsLr2JudgeWindows
+    internal static class BmsLr2JudgeWindowProvider
     {
-        /// <summary>PGREAT window (symmetric).</summary>
-        public double Perfect { get; init; }
-
-        /// <summary>GREAT window (symmetric).</summary>
-        public double Great { get; init; }
-
-        /// <summary>GOOD window (symmetric).</summary>
-        public double Good { get; init; }
-
-        /// <summary>BAD window (symmetric). Fixed at 200 ms in LR2.</summary>
-        public double Bad { get; init; }
-
-        /// <summary>Late POOR (missed note) boundary. In LR2 a note is missed once it passes the late BAD window.</summary>
-        public double PoorLate { get; init; }
-
-        /// <summary>Early empty POOR (KPOOR) recognition window. LR2 MS early side is 1000 ms.</summary>
-        public double EmptyPoorEarly { get; init; }
-
-        /// <summary>Late empty POOR window. LR2 MS late side is 0.</summary>
-        public double EmptyPoorLate { get; init; }
-
         private static readonly long[][] lr2_scaling =
         {
             new long[] { 0, 0, 0, 0, 0 },
@@ -53,31 +22,27 @@ namespace osu.Game.Rulesets.BMS.Scoring
         private const long bad = 200000;
         private const long empty_poor_early = 1000000;
 
-        public static BmsLr2JudgeWindows ForNote(int judgePercent) => create(note_pg, note_gr, note_gd, judgePercent);
+        public static BmsJudgeWindows ForNote(int judgePercent) => create(note_pg, note_gr, note_gd, judgePercent);
 
-        public static BmsLr2JudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
+        public static BmsJudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
 
-        private static BmsLr2JudgeWindows create(long pg, long gr, long gd, int judgePercent)
+        private static BmsJudgeWindows create(long pg, long gr, long gd, int judgePercent)
         {
             long sPg = lr2JudgeScaling(pg, judgePercent);
             long sGr = lr2JudgeScaling(gr, judgePercent);
             long sGd = lr2JudgeScaling(gd, judgePercent);
 
-            // correction if we exceed the bad windows (reference walks back from GOOD)
             if (Math.Abs(sGd) > bad) sGd = bad;
             if (Math.Abs(sGr) > Math.Abs(sGd)) sGr = sGd;
             if (Math.Abs(sPg) > Math.Abs(sGr)) sPg = sGr;
 
-            return new BmsLr2JudgeWindows
-            {
-                Perfect = sPg / 1000.0,
-                Great = sGr / 1000.0,
-                Good = sGd / 1000.0,
-                Bad = bad / 1000.0,
-                PoorLate = bad / 1000.0,
-                EmptyPoorEarly = empty_poor_early / 1000.0,
-                EmptyPoorLate = 0,
-            };
+            return new BmsJudgeWindows(
+                BmsJudgeWindow.Symmetric(sPg / 1000.0),
+                BmsJudgeWindow.Symmetric(sGr / 1000.0),
+                BmsJudgeWindow.Symmetric(sGd / 1000.0),
+                BmsJudgeWindow.Symmetric(bad / 1000.0),
+                BmsJudgeWindow.Symmetric(bad / 1000.0),
+                new BmsJudgeWindow(empty_poor_early / 1000.0, 0));
         }
 
         private static long lr2JudgeScaling(long baseValue, int judgerank)

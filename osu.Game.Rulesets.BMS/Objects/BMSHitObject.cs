@@ -40,6 +40,6 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         /// <inheritdoc />
         /// <remarks>Borrows osu mania Ez hit-mode / window tables (<see cref="ManiaHitWindows"/>) via <c>ManiaWindowBaker</c> at binding time; no bespoke BMS skin timing. 转换期不读全局 JudgeMode（会被烘焙覆盖）。</remarks>
-        protected override HitWindows CreateHitWindows() => new BmsLr2HitWindows(Lr2JudgePercent, longNoteEnd: this is BMSHoldNoteTail);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: this is BMSHoldNoteTail);
     }
 }
