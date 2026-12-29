@@ -19,21 +19,33 @@ using osu.Game.EzOsuGame.Layout;
 namespace osu.Game.EzOsuGame.Input
 {
     /// <summary>
-    /// 订阅 <see cref="JoystickHandler.DeviceAxisChanged"/>，维护多设备轴值表，供转盘绑定与 Mania/Catch 游玩读取。
+    /// 订阅 <see cref="JoystickHandler.DeviceAxisChanged"/> 与 <see cref="JoystickHandler.DeviceButtonChanged"/>，
+    /// 按稳定设备键（<see cref="JoystickDeviceAxis.DeviceKey"/>）隔离同型号多台手台的轴值表与按键 FIFO 事件流，
+    /// 供转盘/手台绑定与 Mania/Catch/选曲游玩读取。
     /// </summary>
     [Cached]
     public partial class ScratchAxisDeviceTracker : Component
     {
-        private readonly ConcurrentDictionary<(string guid, int axis), float> valuesByGuid =
-            new ConcurrentDictionary<(string, int), float>();
+        private readonly ConcurrentDictionary<(string deviceKey, int axis), float> valuesByDevice =
+            new ConcurrentDictionary<(string, int), float>(DeviceAxisKeyComparer.Instance);
 
-        private readonly ConcurrentDictionary<string, string> namesByGuid =
+        private readonly ConcurrentDictionary<string, string> namesByDevice =
             new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> devicesByBaseGuid =
+            new ConcurrentDictionary<string, ConcurrentDictionary<string, byte>>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly ConcurrentQueue<JoystickDeviceButton> pendingButtonEvents = new ConcurrentQueue<JoystickDeviceButton>();
 
         /// <summary>
         /// 任意设备轴发生变化时（已调度到更新线程）。
         /// </summary>
         public event Action<JoystickDeviceAxis>? AxisMoved;
+
+        /// <summary>
+        /// 任意设备手柄按键发生变化时（在更新线程按 FIFO 顺序派发，不丢失同帧边沿）。
+        /// </summary>
+        public event Action<JoystickDeviceButton>? ButtonChanged;
 
         private JoystickHandler? joystickHandler;
         private Scheduler? scheduler;
@@ -42,6 +54,16 @@ namespace osu.Game.EzOsuGame.Input
         private Bindable<string> scratchAxisR = null!;
         private ManiaTurntableBindingStore turntableBindings = null!;
 
+        public static string ResolveDeviceKey(JoystickDeviceAxis axis) =>
+            !string.IsNullOrEmpty(axis.DeviceKey) ? axis.DeviceKey
+            : !string.IsNullOrEmpty(axis.Guid) ? axis.Guid
+            : $"id:{axis.InstanceId}";
+
+        public static string ResolveDeviceKey(JoystickDeviceButton button) =>
+            !string.IsNullOrEmpty(button.DeviceKey) ? button.DeviceKey
+            : !string.IsNullOrEmpty(button.Guid) ? button.Guid
+            : $"id:{button.InstanceId}";
+
         [BackgroundDependencyLoader]
         private void load(GameHost host, Ez2ConfigManager config, EzConfigStore ezConfigStore)
         {
@@ -49,7 +71,10 @@ namespace osu.Game.EzOsuGame.Input
             joystickHandler = host.AvailableInputHandlers.OfType<JoystickHandler>().FirstOrDefault();
 
             if (joystickHandler != null)
+            {
                 joystickHandler.DeviceAxisChanged += onDeviceAxisChanged;
+                joystickHandler.DeviceButtonChanged += onDeviceButtonChanged;
+            }
 
             turntableBindings = ezConfigStore.ManiaTurntableBindings;
             turntableBindings.BindingsChanged += updateContinuousAxes;
@@ -59,6 +84,14 @@ namespace osu.Game.EzOsuGame.Input
 
             scratchAxisL.BindValueChanged(_ => updateContinuousAxes());
             scratchAxisR.BindValueChanged(_ => updateContinuousAxes(), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            while (pendingButtonEvents.TryDequeue(out var buttonEvent))
+                ButtonChanged?.Invoke(buttonEvent);
         }
 
         /// <summary>
@@ -80,7 +113,10 @@ namespace osu.Game.EzOsuGame.Input
         protected override void Dispose(bool isDisposing)
         {
             if (joystickHandler != null)
+            {
                 joystickHandler.DeviceAxisChanged -= onDeviceAxisChanged;
+                joystickHandler.DeviceButtonChanged -= onDeviceButtonChanged;
+            }
 
             if (isDisposing && turntableBindings != null)
                 turntableBindings.BindingsChanged -= updateContinuousAxes;
@@ -90,6 +126,8 @@ namespace osu.Game.EzOsuGame.Input
 
         /// <summary>
         /// 读取绑定对应的当前轴值。尚无该设备轴采样时返回 false（不要用 0 冒充）。
+        /// 兼容旧版仅存模型 GUID（不含 <c>#</c> 后缀）的配置：仅在当前只接入 1 台该型号设备时回退匹配，
+        /// 双台同型号绝不串台。
         /// </summary>
         public bool TryGetValue(ScratchAxisBinding binding, out float value)
         {
@@ -98,7 +136,13 @@ namespace osu.Game.EzOsuGame.Input
             if (binding.IsEmpty || string.IsNullOrEmpty(binding.DeviceGuid))
                 return false;
 
-            return valuesByGuid.TryGetValue((binding.DeviceGuid, binding.AxisIndex), out value);
+            if (valuesByDevice.TryGetValue((binding.DeviceGuid, binding.AxisIndex), out value))
+                return true;
+
+            if (tryResolveSoleLegacyDeviceKey(binding.DeviceGuid, out string resolvedKey))
+                return valuesByDevice.TryGetValue((resolvedKey, binding.AxisIndex), out value);
+
+            return false;
         }
 
         /// <summary>
@@ -107,23 +151,119 @@ namespace osu.Game.EzOsuGame.Input
         public float GetValue(ScratchAxisBinding binding) =>
             TryGetValue(binding, out float value) ? value : 0;
 
-        public string? GetDeviceName(string guid) =>
-            namesByGuid.GetValueOrDefault(guid);
-
-        private void onDeviceAxisChanged(JoystickDeviceAxis axis)
+        /// <summary>
+        /// 判断事件来源设备是否匹配已绑定的设备键（精确匹配优先；旧版纯 GUID 仅单台接入时兼容匹配）。
+        /// </summary>
+        public bool MatchesDevice(string boundDeviceKey, string incomingDeviceKey, string incomingBaseGuid)
         {
-            string deviceKey = !string.IsNullOrEmpty(axis.Guid)
-                ? axis.Guid
-                : $"id:{axis.InstanceId}";
+            if (string.IsNullOrEmpty(boundDeviceKey) || string.IsNullOrEmpty(incomingDeviceKey))
+                return false;
 
-            valuesByGuid[(deviceKey, axis.AxisIndex)] = axis.Value;
-            namesByGuid[deviceKey] = string.IsNullOrEmpty(axis.Name) ? deviceKey : axis.Name;
+            if (string.Equals(boundDeviceKey, incomingDeviceKey, StringComparison.OrdinalIgnoreCase))
+                return true;
 
-            var captured = axis;
-            scheduler?.Add(() => AxisMoved?.Invoke(captured), false);
+            if (!boundDeviceKey.Contains('#')
+                && string.Equals(boundDeviceKey, incomingBaseGuid, StringComparison.OrdinalIgnoreCase)
+                && tryResolveSoleLegacyDeviceKey(boundDeviceKey, out string soleKey))
+            {
+                return string.Equals(soleKey, incomingDeviceKey, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
+        }
+
+        public string? GetDeviceName(string deviceKey)
+        {
+            if (string.IsNullOrEmpty(deviceKey))
+                return null;
+
+            if (namesByDevice.TryGetValue(deviceKey, out string? name))
+                return name;
+
+            if (tryResolveSoleLegacyDeviceKey(deviceKey, out string soleKey)
+                && namesByDevice.TryGetValue(soleKey, out name))
+            {
+                return name;
+            }
+
+            return null;
+        }
+
+        internal void RegisterSampleForTesting(JoystickDeviceAxis axis) => recordAxis(axis, dispatchToScheduler: false);
+
+        internal void EnqueueButtonForTesting(JoystickDeviceButton button) => onDeviceButtonChanged(button);
+
+        private void onDeviceAxisChanged(JoystickDeviceAxis axis) => recordAxis(axis, dispatchToScheduler: true);
+
+        private void recordAxis(JoystickDeviceAxis axis, bool dispatchToScheduler)
+        {
+            string deviceKey = ResolveDeviceKey(axis);
+            if (!namesByDevice.ContainsKey(deviceKey))
+                registerDeviceIdentity(deviceKey, axis.Guid, axis.Name);
+
+            valuesByDevice[(deviceKey, axis.AxisIndex)] = axis.Value;
+
+            if (dispatchToScheduler && AxisMoved != null)
+            {
+                var captured = axis;
+                scheduler?.Add(() => AxisMoved?.Invoke(captured), false);
+            }
+        }
+
+        private void onDeviceButtonChanged(JoystickDeviceButton button)
+        {
+            string deviceKey = ResolveDeviceKey(button);
+            if (!namesByDevice.ContainsKey(deviceKey))
+                registerDeviceIdentity(deviceKey, button.Guid, button.Name);
+            pendingButtonEvents.Enqueue(button);
+        }
+
+        private void registerDeviceIdentity(string deviceKey, string rawGuid, string name)
+        {
+            namesByDevice[deviceKey] = string.IsNullOrEmpty(name) ? deviceKey : name;
+
+            string baseGuid = !string.IsNullOrEmpty(rawGuid)
+                ? JoystickDeviceIdentity.ExtractBaseGuid(rawGuid)
+                : JoystickDeviceIdentity.ExtractBaseGuid(deviceKey);
+
+            if (!string.IsNullOrEmpty(baseGuid))
+            {
+                var set = devicesByBaseGuid.GetOrAdd(baseGuid, _ => new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase));
+                set[deviceKey] = 0;
+            }
+        }
+
+        private bool tryResolveSoleLegacyDeviceKey(string boundKey, out string resolvedKey)
+        {
+            resolvedKey = string.Empty;
+
+            if (boundKey.Contains('#'))
+                return false;
+
+            if (!devicesByBaseGuid.TryGetValue(boundKey, out var set) || set.Count != 1)
+                return false;
+
+            foreach (string candidate in set.Keys)
+            {
+                resolvedKey = candidate;
+                return true;
+            }
+
+            return false;
         }
 
         private static bool isValidAxis(ScratchAxisBinding binding) =>
             !binding.IsEmpty && binding.AxisIndex >= 0 && binding.AxisIndex < JoystickState.MAX_AXES;
+
+        private sealed class DeviceAxisKeyComparer : IEqualityComparer<(string deviceKey, int axis)>
+        {
+            public static readonly DeviceAxisKeyComparer Instance = new DeviceAxisKeyComparer();
+
+            public bool Equals((string deviceKey, int axis) x, (string deviceKey, int axis) y) =>
+                x.axis == y.axis && string.Equals(x.deviceKey, y.deviceKey, StringComparison.OrdinalIgnoreCase);
+
+            public int GetHashCode((string deviceKey, int axis) obj) =>
+                HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.deviceKey), obj.axis);
+        }
     }
 }

@@ -38,7 +38,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         private bool listening;
         private Action? bindingCompleted;
 
-        public IEnumerable<LocalisableString> FilterTerms => new LocalisableString[] { "analog", "axis", "controller", "模拟输入", "转盘" };
+        public IEnumerable<LocalisableString> FilterTerms => new LocalisableString[] { "analog", "axis", "controller", "gamepad", "joystick", "模拟输入", "转盘", "手台" };
 
         public bool MatchingFilter { get; set; }
 
@@ -79,6 +79,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             scratchAxisEnabled = config.GetBindable<bool>(Ez2Setting.ScratchAxisEnabled);
 
             tracker.AxisMoved += onAxisMoved;
+            tracker.ButtonChanged += onButtonChanged;
             bindings.BindingsChanged += refresh;
             scratchAxisEnabled.ValueChanged += onScratchAxisEnabledChanged;
             refresh();
@@ -89,6 +90,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             if (IsLoaded)
             {
                 tracker.AxisMoved -= onAxisMoved;
+                tracker.ButtonChanged -= onButtonChanged;
                 bindings.BindingsChanged -= refresh;
                 scratchAxisEnabled.ValueChanged -= onScratchAxisEnabledChanged;
             }
@@ -124,10 +126,32 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, "Failed to save Mania turntable binding");
+                Logger.Error(ex, "Failed to clear Mania controller binding");
             }
 
             refresh();
+        }
+
+        private void onButtonChanged(JoystickDeviceButton button)
+        {
+            if (!listening || !button.IsPressed || !ControllerButtonBinding.IsSupportedButton(button.Button))
+                return;
+
+            string deviceKey = ScratchAxisDeviceTracker.ResolveDeviceKey(button);
+            var binding = new ControllerButtonBinding(deviceKey, button.Button, button.Name);
+            stopListening();
+
+            try
+            {
+                bindings.SetButtonBinding(variant, keyNumber, binding);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to save Mania controller button binding");
+            }
+
+            refresh();
+            completeBinding();
         }
 
         private void onAxisMoved(JoystickDeviceAxis axis)
@@ -135,7 +159,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             if (!listening)
                 return;
 
-            string device = !string.IsNullOrEmpty(axis.Guid) ? axis.Guid : $"id:{axis.InstanceId}";
+            string device = ScratchAxisDeviceTracker.ResolveDeviceKey(axis);
             var key = (device, axis.AxisIndex);
 
             if (!lastValues.TryGetValue(key, out float last))
@@ -174,6 +198,11 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             }
 
             refresh();
+            completeBinding();
+        }
+
+        private void completeBinding()
+        {
             var completed = bindingCompleted;
             bindingCompleted = null;
             completed?.Invoke();
@@ -188,20 +217,41 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 return;
             }
 
-            var binding = decorate(bindings.GetBinding(variant, keyNumber));
-            isDefault.Value = binding.IsEmpty;
-            SetDisplayText(binding.IsEmpty
-                    ? InputSettingsStrings.ActionHasNoKeyBinding.ToUpper()
-                    : LocalisableString.Format(EzSettingsStrings.MANIA_ANALOG_KEYCAP_AXIS.ToString(), binding.AxisIndex + 1),
-                binding.IsEmpty ? 0.4f : 1);
+            var axisBinding = decorate(bindings.GetBinding(variant, keyNumber));
 
-            string description = binding.IsEmpty
-                ? EzSettingsStrings.MANIA_ANALOG_BINDING_NONE.ToString()
-                : binding.ToDisplayString();
+            if (!axisBinding.IsEmpty)
+            {
+                isDefault.Value = false;
+                string axisCap = LocalisableString.Format(EzSettingsStrings.MANIA_ANALOG_KEYCAP_AXIS.ToString(), axisBinding.AxisIndex + 1).ToString();
+                string? shortTag = JoystickDeviceIdentity.ExtractShortTag(axisBinding.DeviceGuid);
+                SetDisplayText(string.IsNullOrEmpty(shortTag) ? axisCap : $"[{shortTag}] {axisCap}", 1);
 
+                string description = axisBinding.ToDisplayString();
+                TooltipText = scratchAxisEnabled.Value
+                    ? EzSettingsStrings.MANIA_ANALOG_BINDING_LABEL.Format(description)
+                    : EzSettingsStrings.MANIA_ANALOG_BINDING_DISABLED.Format(description);
+                return;
+            }
+
+            var buttonBinding = decorateButton(bindings.GetButtonBinding(variant, keyNumber));
+
+            if (!buttonBinding.IsEmpty)
+            {
+                isDefault.Value = false;
+                string btnCap = buttonBinding.ToShortButtonLabel();
+                string? shortTag = JoystickDeviceIdentity.ExtractShortTag(buttonBinding.DeviceKey);
+                SetDisplayText(string.IsNullOrEmpty(shortTag) ? btnCap : $"[{shortTag}] {btnCap}", 1);
+                TooltipText = EzSettingsStrings.MANIA_CONTROLLER_BUTTON_BINDING_LABEL.Format(buttonBinding.ToDisplayString());
+                return;
+            }
+
+            isDefault.Value = true;
+            SetDisplayText(InputSettingsStrings.ActionHasNoKeyBinding.ToUpper(), 0.4f);
+
+            string emptyDescription = EzSettingsStrings.MANIA_ANALOG_BINDING_NONE.ToString();
             TooltipText = scratchAxisEnabled.Value
-                ? EzSettingsStrings.MANIA_ANALOG_BINDING_LABEL.Format(description)
-                : EzSettingsStrings.MANIA_ANALOG_BINDING_DISABLED.Format(description);
+                ? EzSettingsStrings.MANIA_ANALOG_BINDING_LABEL.Format(emptyDescription)
+                : EzSettingsStrings.MANIA_ANALOG_BINDING_DISABLED.Format(emptyDescription);
         }
 
         private void onScratchAxisEnabledChanged(ValueChangedEvent<bool> _) => refresh();
@@ -219,6 +269,21 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             return string.IsNullOrEmpty(name)
                 ? binding
                 : new ScratchAxisBinding(binding.DeviceGuid, binding.AxisIndex, name);
+        }
+
+        private ControllerButtonBinding decorateButton(ControllerButtonBinding binding)
+        {
+            if (binding.IsEmpty || !string.IsNullOrEmpty(binding.DeviceName))
+                return binding;
+
+            string? name = tracker.GetDeviceName(binding.DeviceKey);
+
+            if (!string.IsNullOrEmpty(name) && name.Length > 24)
+                name = name[..8] + "…" + name[^4..];
+
+            return string.IsNullOrEmpty(name)
+                ? binding
+                : new ControllerButtonBinding(binding.DeviceKey, binding.Button, name);
         }
     }
 }

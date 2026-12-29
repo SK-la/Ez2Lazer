@@ -3,6 +3,7 @@
 
 using System.IO;
 using NUnit.Framework;
+using osu.Framework.Input;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.Input;
@@ -82,6 +83,61 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(loaded.GetBindingsForVariant(12), Is.Empty);
             Assert.That(loaded.GetBinding(16, 1), Is.EqualTo(new ScratchAxisBinding("device-guid", 2)));
+        }
+
+        [Test]
+        public void TestDualIdenticalControllersButtonAndAxisRoundTrip()
+        {
+            using var storage = new TemporaryNativeStorage("mania-controller-dual-device-round-trip");
+            var store = new EzConfigStore(storage).ManiaTurntableBindings;
+
+            const string sharedGuid = "0300ac32735f00001100000000000000";
+            string leftDevice = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&2FE9A13&0&0000", 1);
+            string rightDevice = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&24D1800F&0&0000", 2);
+
+            Assert.That(leftDevice, Is.Not.EqualTo(rightDevice));
+
+            var leftScratch = new ScratchAxisBinding(leftDevice, 0);
+            var rightScratch = new ScratchAxisBinding(rightDevice, 0);
+            var leftBtn1 = new ControllerButtonBinding(leftDevice, JoystickButton.Button1);
+            var rightBtn1 = new ControllerButtonBinding(rightDevice, JoystickButton.Button1);
+
+            Assert.That(store.SetBinding(16, 1, leftScratch), Is.True);
+            Assert.That(store.SetButtonBinding(16, 2, leftBtn1), Is.True);
+            Assert.That(store.SetButtonBinding(16, 9, rightBtn1), Is.True);
+            Assert.That(store.SetBinding(16, 16, rightScratch), Is.True);
+
+            var loaded = new EzConfigStore(storage).ManiaTurntableBindings;
+
+            Assert.That(loaded.GetBinding(16, 1), Is.EqualTo(leftScratch));
+            Assert.That(loaded.GetBinding(16, 16), Is.EqualTo(rightScratch));
+            Assert.That(loaded.GetButtonBinding(16, 2), Is.EqualTo(leftBtn1));
+            Assert.That(loaded.GetButtonBinding(16, 9), Is.EqualTo(rightBtn1));
+            Assert.That(loaded.GetAllAxisBindings(), Has.Count.EqualTo(2));
+            Assert.That(loaded.GetButtonBindingsForVariant(16), Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public void TestSettingButtonReplacesAxisOnSameColumnAndViceVersa()
+        {
+            using var storage = new TemporaryNativeStorage("mania-controller-slot-replace");
+            var store = new EzConfigStore(storage).ManiaTurntableBindings;
+
+            var axis = new ScratchAxisBinding("guid#p:AAAA1111", 0);
+            var button = new ControllerButtonBinding("guid#p:AAAA1111", JoystickButton.Button3);
+
+            Assert.That(store.SetBinding(14, 1, axis), Is.True);
+            Assert.That(store.SetButtonBinding(14, 1, button), Is.True);
+
+            var loadedAfterButton = new EzConfigStore(storage).ManiaTurntableBindings;
+            Assert.That(loadedAfterButton.GetBinding(14, 1), Is.EqualTo(ScratchAxisBinding.Empty));
+            Assert.That(loadedAfterButton.GetButtonBinding(14, 1), Is.EqualTo(button));
+
+            Assert.That(store.SetBinding(14, 1, axis), Is.True);
+
+            var loadedAfterAxis = new EzConfigStore(storage).ManiaTurntableBindings;
+            Assert.That(loadedAfterAxis.GetButtonBinding(14, 1), Is.EqualTo(ControllerButtonBinding.Empty));
+            Assert.That(loadedAfterAxis.GetBinding(14, 1), Is.EqualTo(axis));
         }
     }
 }

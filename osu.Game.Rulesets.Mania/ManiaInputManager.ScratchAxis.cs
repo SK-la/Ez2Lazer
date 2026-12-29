@@ -17,6 +17,7 @@ namespace osu.Game.Rulesets.Mania
     {
         private readonly ScratchAxisPair scratchAxes = new ScratchAxisPair();
         private readonly List<ManiaTurntableActionBinding> turntableActionBindings = new List<ManiaTurntableActionBinding>();
+        private readonly List<ManiaControllerButtonActionBinding> controllerButtonBindings = new List<ManiaControllerButtonActionBinding>();
 
         private ScratchAxisDeviceTracker scratchTracker = null!;
         private ManiaTurntableBindingStore turntableBindings = null!;
@@ -53,9 +54,10 @@ namespace osu.Game.Rulesets.Mania
             scratchAxes.RightBinding.BindTo(rightBinding);
             scratchAxes.BindTuning(deadzone, stopThreshold);
 
-            scratchEnabled.BindValueChanged(_ => releaseInjected(), true);
-            skipEmptyEdge.BindValueChanged(_ => releaseInjected());
+            scratchEnabled.BindValueChanged(_ => releaseInjectedAxes(), true);
+            skipEmptyEdge.BindValueChanged(_ => releaseInjectedAxes());
 
+            scratchTracker.ButtonChanged += onDeviceButtonChanged;
             turntableBindings.BindingsChanged += onTurntableBindingsChanged;
             rebuildTurntableActionBindings();
         }
@@ -63,27 +65,86 @@ namespace osu.Game.Rulesets.Mania
         protected override void Update()
         {
             base.Update();
+
+            if (ReplayInputHandler != null)
+                releaseInjectedButtons();
+
             pollScratchAxes();
         }
 
         /// <summary>
-        /// beatoraja：模拟皿开启时 AXIS± 由算法驱动，不再用轴绝对值正负当键。
-        /// 开启转盘后屏蔽所有 Joystick 轴方向键（正/负），避免轴号映射不一致时漏屏蔽导致皿列常亮。
+        /// 屏蔽会产生串台或误触发的旧版无设备号 <see cref="JoystickButton"/>：
+        /// <list type="bullet">
+        /// <item>模拟皿开启时，屏蔽所有轴方向虚拟键（对齐 beatoraja）；</item>
+        /// <item>当前键型配置了设备级手台按键绑定时，屏蔽所有无设备号手柄按键，避免双台同型号串台或双打。</item>
+        /// </list>
         /// </summary>
-        internal bool ShouldSuppressJoystickAxisButton(JoystickButton button)
+        internal bool ShouldSuppressJoystickButton(JoystickButton button)
         {
-            if (!scratchEnabled.Value)
-                return false;
+            bool isAxisButton = button >= JoystickButton.FirstAxisNegative && button < JoystickButton.FirstHatUp;
 
-            return button >= JoystickButton.FirstAxisNegative;
+            if (isAxisButton)
+                return scratchEnabled.Value;
+
+            return controllerButtonBindings.Count > 0;
+        }
+
+        internal bool ShouldSuppressJoystickAxisButton(JoystickButton button) =>
+            ShouldSuppressJoystickButton(button);
+
+        private void onDeviceButtonChanged(JoystickDeviceButton evt)
+        {
+            if (ReplayInputHandler != null || controllerButtonBindings.Count == 0)
+                return;
+
+            string incomingKey = ScratchAxisDeviceTracker.ResolveDeviceKey(evt);
+
+            foreach (var binding in controllerButtonBindings)
+            {
+                if (binding.Button.Button != evt.Button)
+                    continue;
+
+                if (!scratchTracker.MatchesDevice(binding.Button.DeviceKey, incomingKey, evt.Guid))
+                    continue;
+
+                if (evt.IsPressed)
+                {
+                    if (!binding.IsInjected)
+                    {
+                        bool alreadyPressed = isActionPressedByControllerButton(binding.Action);
+                        binding.IsInjected = true;
+
+                        if (!alreadyPressed)
+                            KeyBindingContainer.TriggerPressed(binding.Action);
+                    }
+                }
+                else if (binding.IsInjected)
+                {
+                    binding.IsInjected = false;
+
+                    if (!isActionPressedByControllerButton(binding.Action))
+                        KeyBindingContainer.TriggerReleased(binding.Action);
+                }
+            }
+        }
+
+        private bool isActionPressedByControllerButton(ManiaAction action)
+        {
+            foreach (var binding in controllerButtonBindings)
+            {
+                if (binding.IsInjected && binding.Action == action)
+                    return true;
+            }
+
+            return false;
         }
 
         private void pollScratchAxes()
         {
             if (ReplayInputHandler != null || !scratchEnabled.Value)
             {
-                if (scratchPolling || hasInjectedActions())
-                    releaseInjected();
+                if (scratchPolling || hasInjectedAxes())
+                    releaseInjectedAxes();
 
                 scratchPolling = false;
                 return;
@@ -146,7 +207,7 @@ namespace osu.Game.Rulesets.Mania
             }
         }
 
-        private void releaseInjected()
+        private void releaseInjectedAxes()
         {
             if (leftInjected)
             {
@@ -174,11 +235,29 @@ namespace osu.Game.Rulesets.Mania
             scratchAxes.Reset();
         }
 
+        private void releaseInjectedButtons()
+        {
+            foreach (var binding in controllerButtonBindings)
+            {
+                if (!binding.IsInjected)
+                    continue;
+
+                binding.IsInjected = false;
+
+                if (!isActionPressedByControllerButton(binding.Action))
+                    KeyBindingContainer.TriggerReleased(binding.Action);
+            }
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             if (!IsLoaded)
                 return;
 
+            releaseInjectedAxes();
+            releaseInjectedButtons();
+
+            scratchTracker.ButtonChanged -= onDeviceButtonChanged;
             turntableBindings.BindingsChanged -= onTurntableBindingsChanged;
 
             base.Dispose(isDisposing);
@@ -188,8 +267,10 @@ namespace osu.Game.Rulesets.Mania
 
         private void rebuildTurntableActionBindings()
         {
-            releaseInjected();
+            releaseInjectedAxes();
+            releaseInjectedButtons();
             turntableActionBindings.Clear();
+            controllerButtonBindings.Clear();
 
             foreach (var binding in turntableBindings.GetBindingsForVariant(variant))
             {
@@ -202,6 +283,15 @@ namespace osu.Game.Rulesets.Mania
 
                 var action = ManiaAction.Key1 + (binding.KeyNumber - 1);
                 turntableActionBindings.Add(new ManiaTurntableActionBinding(binding.Axis, action, processor));
+            }
+
+            foreach (var binding in turntableBindings.GetButtonBindingsForVariant(variant))
+            {
+                if (binding.KeyNumber < 1 || binding.KeyNumber > variant)
+                    continue;
+
+                var action = ManiaAction.Key1 + (binding.KeyNumber - 1);
+                controllerButtonBindings.Add(new ManiaControllerButtonActionBinding(binding.Button, action));
             }
         }
 
@@ -219,7 +309,7 @@ namespace osu.Game.Rulesets.Mania
             return false;
         }
 
-        private bool hasInjectedActions()
+        private bool hasInjectedAxes()
         {
             if (leftInjected || rightInjected)
                 return true;
@@ -247,6 +337,19 @@ namespace osu.Game.Rulesets.Mania
                 Action = action;
                 Processor = processor;
                 InjectedAction = action;
+            }
+        }
+
+        private sealed class ManiaControllerButtonActionBinding
+        {
+            public ControllerButtonBinding Button { get; }
+            public ManiaAction Action { get; }
+            public bool IsInjected { get; set; }
+
+            public ManiaControllerButtonActionBinding(ControllerButtonBinding button, ManiaAction action)
+            {
+                Button = button;
+                Action = action;
             }
         }
     }
