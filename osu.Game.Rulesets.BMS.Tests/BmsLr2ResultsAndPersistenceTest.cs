@@ -56,6 +56,29 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(scheme.ResolveLamp(BmsLampContext.NoPlay()), Is.EqualTo(BmsClearLamp.NoPlay));
         }
 
+        [TestCase(BmsGaugeType.LightAssistEasy, BmsClearLamp.LightAssistEasy)]
+        [TestCase(BmsGaugeType.FullCombo, BmsClearLamp.FullCombo)]
+        [TestCase(BmsGaugeType.Class, BmsClearLamp.Normal)]
+        [TestCase(BmsGaugeType.ExClass, BmsClearLamp.Hard)]
+        [TestCase(BmsGaugeType.ExHardClass, BmsClearLamp.ExHard)]
+        public void TestExtendedLr2GaugesMapToTheirClearLamps(BmsGaugeType gauge, BmsClearLamp expected)
+        {
+            var context = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: gauge,
+                MissCount: 1,
+                GreatCount: 20,
+                GoodCount: 2,
+                BadCount: 1,
+                PerfectGreatCount: 100,
+                TotalNotes: 124,
+                UsedHighestJudgementWindow: false);
+
+            Assert.That(new Lr2LampScheme().ResolveLamp(context), Is.EqualTo(expected));
+            Assert.That(new BeatorajaLampScheme().ResolveLamp(context), Is.EqualTo(expected));
+        }
+
         [Test]
         public void TestLampStorePersistsGaugeExScoreMinBpAndContentHashAcrossRestart()
         {

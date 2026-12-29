@@ -36,6 +36,9 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 BmsGaugeType.Hard or BmsGaugeType.PHard => BmsClearLamp.Hard,
                 BmsGaugeType.ExHard or BmsGaugeType.PExHard => BmsClearLamp.ExHard,
                 BmsGaugeType.FullCombo => BmsClearLamp.FullCombo,
+                BmsGaugeType.Class => BmsClearLamp.Normal,
+                BmsGaugeType.ExClass => BmsClearLamp.Hard,
+                BmsGaugeType.ExHardClass => BmsClearLamp.ExHard,
                 _ => BmsClearLamp.Normal,
             };
         }
