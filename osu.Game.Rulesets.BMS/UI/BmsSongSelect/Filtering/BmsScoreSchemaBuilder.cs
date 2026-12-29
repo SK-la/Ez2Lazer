@@ -7,6 +7,7 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 {
@@ -45,6 +46,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 
     internal static class BmsScoreSchemaBuilder
     {
+        internal static int ComputeMinBp(IReadOnlyDictionary<HitResult, int> statistics)
+            => statistics.GetValueOrDefault(HitResult.Meh)
+               + statistics.GetValueOrDefault(HitResult.Miss)
+               + statistics.GetValueOrDefault(HitResult.Poor);
+
+        internal static int GetCombo(ScoreInfo? score)
+            => score?.MaxCombo ?? 0;
+
         public static (
             IReadOnlyList<BmsSongRow> songs,
             IReadOnlyList<BmsScoreRow> scores,
@@ -144,8 +153,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
                 egr = best.Statistics.GetValueOrDefault(HitResult.Great);
                 lgr = best.Statistics.GetValueOrDefault(HitResult.Good);
                 lpg = epg;
-                minbp = best.Statistics.GetValueOrDefault(HitResult.Miss);
-                combo = notes - minbp;
+                minbp = ComputeMinBp(best.Statistics);
+                combo = GetCombo(best);
                 clear = best.Accuracy >= 0.95 ? (int)BmsClearLamp.Normal : (int)BmsClearLamp.Failed;
                 if (clear >= (int)BmsClearLamp.Normal)
                     clearcount = 1;
@@ -161,8 +170,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
                 epg = lamp.PerfectGreatCount;
                 egr = lamp.GreatCount;
                 lgr = lamp.GoodCount;
-                minbp = lamp.MissCount;
-                combo = Math.Max(0, lamp.TotalNotes - lamp.MissCount);
+                if (lamp.MinBp >= 0)
+                    minbp = lamp.MinBp;
+                else if (best == null)
+                    minbp = lamp.MissCount + lamp.BadCount;
                 if (clear >= (int)BmsClearLamp.Normal)
                     clearcount = 1;
             }
