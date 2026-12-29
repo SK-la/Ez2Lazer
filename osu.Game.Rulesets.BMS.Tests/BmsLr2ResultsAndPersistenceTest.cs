@@ -326,6 +326,27 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
         }
 
         [Test]
+        public void TestReplayLampContextKeepsEmptyPoorOutOfBadCount()
+        {
+            var context = new BmsLampContext(
+                HasPlayed: true,
+                Cleared: true,
+                Gauge: BmsGaugeType.Normal,
+                MissCount: 1,
+                GreatCount: 5,
+                GoodCount: 2,
+                BadCount: 3,
+                PerfectGreatCount: 8,
+                TotalNotes: 19,
+                UsedHighestJudgementWindow: false,
+                EmptyPoorCount: 4);
+
+            Assert.That(context.BadCount, Is.EqualTo(3));
+            Assert.That(context.IsLr2FullCombo, Is.False);
+            Assert.That(context.Bp, Is.EqualTo(8));
+        }
+
+        [Test]
         public void TestResultsCreateStatisticsIncludesLr2Summary()
         {
             BmsPlayOutcomeCache.Clear();
