@@ -34,12 +34,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private readonly double beatmapLength;
 
         /// <param name="source">Parsed BMS working beatmap.</param>
-        /// <param name="audioManager">Used only for a virtual timeline track (no sample IO when <paramref name="preloadKeySounds"/> is false).</param>
-        /// <param name="preloadKeySounds">
-        /// When <see langword="false"/>, skips keySound sample IO (for offline analytics scans).
+        /// <param name="audioManager">Used only for a virtual timeline track (no sample IO when <paramref name="preloadKeysounds"/> is false).</param>
+        /// <param name="preloadKeysounds">
+        /// When <see langword="false"/>, skips keysound sample IO (for offline analytics scans).
         /// Gameplay and previews should keep the default <see langword="true"/>.
         /// </param>
-        public ManiaConvertedWorkingBeatmap(BMSWorkingBeatmap source, AudioManager audioManager, bool preloadKeySounds = true)
+        public ManiaConvertedWorkingBeatmap(BMSWorkingBeatmap source, AudioManager audioManager, bool preloadKeysounds = true)
             : base(source.BeatmapInfo, audioManager)
         {
             SourceBeatmap = source;
@@ -47,25 +47,25 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             maniaBeatmap = ConvertToManiaBeatmap(source.Beatmap);
 
-            // The manager is needed even when preloading is disabled: note keySounds resolve lazily
+            // The manager is needed even when preloading is disabled: note keysounds resolve lazily
             // through BMSSkin / BMSExternalSampleSkin, and BmsPlayer drives the BGM timeline from it.
-            KeySoundManager = source.KeySoundManager ?? new BmsKeySoundManager(audioManager, SourceBeatmap.FolderPath, SourceBeatmap.ResourceProvider);
+            KeysoundManager = source.KeysoundManager ?? new BmsKeysoundManager(audioManager, SourceBeatmap.FolderPath, SourceBeatmap.ResourceProvider);
 
-            if (preloadKeySounds)
+            if (preloadKeysounds)
             {
-                if (!KeySoundManager.IsPrepared)
+                if (!KeysoundManager.IsPrepared)
                 {
                     if (source.Beatmap is BMSBeatmap bmsBeatmap)
-                        KeySoundManager.Prepare(maniaBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
+                        KeysoundManager.Prepare(maniaBeatmap.HitObjects, bmsBeatmap.BackgroundSoundEvents);
                     else
-                        KeySoundManager.Prepare(maniaBeatmap.HitObjects);
+                        KeysoundManager.Prepare(maniaBeatmap.HitObjects);
                 }
 
-                BmsRuntimeAudioContext.RegisterKeySoundManager(KeySoundManager);
+                BmsRuntimeAudioContext.RegisterKeysoundManager(KeysoundManager);
             }
             else if (source.Beatmap is BMSBeatmap bmsBeatmap)
             {
-                KeySoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
+                KeysoundManager.EnsureBackgroundSoundEvents(bmsBeatmap.BackgroundSoundEvents);
             }
 
             if (maniaBeatmap.HitObjects.Count > 0)
@@ -105,8 +105,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBmsBeatmap?.Total ?? 100,
                 bmsHitObjects.Count,
                 sourceBmsBeatmap?.HasExplicitTotal == true,
-                sourceBmsBeatmap?.Mode ?? BmsMode.SP,
-                sourceBmsBeatmap?.Rank ?? 2)
+                sourceBmsBeatmap?.Rank ?? 2,
+                sourceBmsBeatmap?.Mode ?? BmsMode.SP)
             {
                 BeatmapInfo = bmsBeatmap.BeatmapInfo,
                 Difficulty = new BeatmapDifficulty(bmsBeatmap.Difficulty)
@@ -134,7 +134,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 var samples = hitObject.Samples.ToList();
 
-                int judgePercent = sourceBmsBeatmap?.Lr2JudgePercent ?? hitObject.Lr2JudgePercent;
+                int judgePercent = sourceBmsBeatmap != null
+                    ? sourceBmsBeatmap.Lr2JudgePercent
+                    : hitObject.Lr2JudgePercent;
 
                 ManiaHitObject maniaHitObject = hitObject switch
                 {
@@ -144,7 +146,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         StartTime = holdNote.StartTime,
                         Duration = holdNote.Duration,
                         Samples = samples,
-                        KeySoundSamples = samples,
+                        KeysoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
                         Lr2JudgePercent = judgePercent,
                     },
@@ -153,7 +155,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Column = column,
                         StartTime = hitObject.StartTime,
                         Samples = samples,
-                        KeySoundSamples = samples,
+                        KeysoundSamples = samples,
                         IsScratch = hitObject.IsScratch,
                         Lr2JudgePercent = judgePercent,
                     }
@@ -250,15 +252,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         protected override ISkin GetSkin()
         {
-            if (KeySoundManager == null)
+            if (KeysoundManager == null)
                 return null!;
 
-            return new BMSExternalSampleSkin(new BMSSkin(KeySoundManager), KeySoundManager);
+            return new BMSExternalSampleSkin(new BMSSkin(KeysoundManager), KeysoundManager);
         }
 
         public override Stream? GetStream(string storagePath) => SourceBeatmap.GetStream(storagePath);
 
-        public BmsKeySoundManager? KeySoundManager { get; }
+        public BmsKeysoundManager? KeysoundManager { get; }
 
         public BMSWorkingBeatmap SourceBeatmap { get; }
     }
