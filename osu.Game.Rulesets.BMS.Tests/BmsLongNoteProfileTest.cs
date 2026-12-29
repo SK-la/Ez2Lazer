@@ -13,7 +13,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [Test]
         public void TestMissingLnModeDefaultsToClassicLongNote()
         {
-            var beatmap = new BmsManiaBeatmap(new osu.Game.Rulesets.Mania.Beatmaps.StageDefinition(8), 100, 0, false, 2);
+            var beatmap = new BmsManiaBeatmap(new osu.Game.Rulesets.Mania.Beatmaps.StageDefinition(8), 100, 0, false, 2, BmsMode.SP);
 
             Assert.That(beatmap.DefaultLongNoteMode, Is.EqualTo((int)BmsLongNoteProfile.LongNote));
         }
@@ -23,7 +23,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         [TestCase(3, BmsLongNoteProfile.HellChargeNote)]
         public void TestLnModePreservesFutureProfileSelection(int lnMode, BmsLongNoteProfile expected)
         {
-            var beatmap = new BmsManiaBeatmap(new osu.Game.Rulesets.Mania.Beatmaps.StageDefinition(8), 100, 0, false, 2, lnMode);
+            var beatmap = new BmsManiaBeatmap(new osu.Game.Rulesets.Mania.Beatmaps.StageDefinition(8), 100, 0, false, 2, BmsMode.SP, lnMode);
 
             Assert.That(beatmap.DefaultLongNoteMode, Is.EqualTo((int)expected));
         }
