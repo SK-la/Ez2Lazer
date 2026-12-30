@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -42,6 +43,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// (song list, filter bar, bottom bar, search box, title strip). The region itself is built and driven
     /// by the screen; the component hosts it so the skin editor can move and resize it like any HUD component.
     /// </summary>
+    [EzHudComponentFamily(EzHudComponentFamily.Ez)]
     public abstract partial class BmsDedicatedHudRegionComponent : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
         public bool UsesFixedAnchor { get; set; }

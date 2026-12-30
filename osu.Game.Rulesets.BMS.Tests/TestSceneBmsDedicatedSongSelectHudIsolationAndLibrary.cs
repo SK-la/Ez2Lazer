@@ -282,6 +282,144 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
         }
 
+        [Test]
+        public void TestRealUiDeleteAndReAddInBothEditorsAfterSoloSwitch()
+        {
+            AddUntilStep("wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu { IsLoaded: true });
+            AddStep("select BMS ruleset and push BmsSoloSongSelect first", () =>
+            {
+                Game.Ruleset.Value = new BMSRuleset().RulesetInfo;
+                Game.ScreenStack.Push(soloScreen = new BmsSoloSongSelect());
+            });
+            AddUntilStep("BmsSoloSongSelect loaded", () => soloScreen.IsLoaded && soloScreen.IsCurrentScreen());
+
+            AddStep("open and close official SkinEditorOverlay on BmsSoloSongSelect", () =>
+                Game.Dependencies.Get<SkinEditorOverlay>().ToggleVisibility());
+            AddUntilStep("official SkinEditor loaded on solo song select", () =>
+                Game.ChildrenOfType<SkinEditor>().FirstOrDefault()?.IsLoaded == true);
+            AddStep("close official SkinEditorOverlay on solo song select", () =>
+                Game.Dependencies.Get<SkinEditorOverlay>().Hide());
+
+            AddStep("exit BmsSoloSongSelect and push BmsDedicatedSongSelect", () => soloScreen.Exit());
+            AddUntilStep("returned to main menu", () => Game.ScreenStack.CurrentScreen is MainMenu { IsLoaded: true });
+            AddStep("push BmsDedicatedSongSelect", () =>
+                Game.ScreenStack.Push(dedicatedScreen = new BmsDedicatedSongSelect()));
+            AddUntilStep("dedicated song select loaded with 9 BMS HUD components", () =>
+                dedicatedScreen.IsLoaded
+                && dedicatedScreen.IsCurrentScreen()
+                && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
+                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 9);
+            AddWaitStep("wait for HUD regions", 3);
+
+            // Official SkinEditorOverlay after same-lookup solo -> dedicated switch
+            AddStep("open official SkinEditorOverlay on BmsDedicatedSongSelect", () =>
+                Game.Dependencies.Get<SkinEditorOverlay>().ToggleVisibility());
+            AddUntilStep("official SkinEditor rebound to dedicated song select", () =>
+            {
+                var editor = Game.ChildrenOfType<SkinEditor>().FirstOrDefault();
+                return editor?.IsLoaded == true
+                       && editor.ChildrenOfType<SkinBlueprint>().Any(bp => bp.Item is BmsScoreLeaderboardHudComponent);
+            });
+
+            AddStep("delete BmsScoreLeaderboardHudComponent via official SkinEditor.DeleteItems", () =>
+            {
+                var editor = Game.ChildrenOfType<SkinEditor>().Single();
+                var comp = dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().Single();
+                editor.DeleteItems(new ISerialisableDrawable[] { comp });
+            });
+
+            AddUntilStep("BmsScoreLeaderboardHudComponent visibly appears in official SkinComponentToolbox", () =>
+            {
+                var editor = Game.ChildrenOfType<SkinEditor>().Single();
+                var button = editor.ChildrenOfType<SkinComponentToolbox.ToolboxComponentButton>()
+                                   .FirstOrDefault(b => b.ChildrenOfType<BmsScoreLeaderboardHudComponent>().Any());
+                return button != null
+                       && button.IsPresent
+                       && button.Alpha > 0
+                       && button.DrawWidth > 0
+                       && button.DrawHeight > 0;
+            });
+
+            AddStep("re-add BmsScoreLeaderboardHudComponent via official toolbox button", () =>
+            {
+                var editor = Game.ChildrenOfType<SkinEditor>().Single();
+                var button = editor.ChildrenOfType<SkinComponentToolbox.ToolboxComponentButton>()
+                                   .First(b => b.ChildrenOfType<BmsScoreLeaderboardHudComponent>().Any());
+                button.RequestPlacement?.Invoke(typeof(BmsScoreLeaderboardHudComponent));
+            });
+
+            AddUntilStep("BmsScoreLeaderboardHudComponent restored via official SkinEditor", () =>
+                dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().Count() == 1);
+
+            AddStep("close official SkinEditorOverlay", () =>
+                Game.Dependencies.Get<SkinEditorOverlay>().Hide());
+
+            // EzSkinEditorOverlay real delete handler + Ez library section visibility + button click re-add
+            AddStep("open EzSkinEditorOverlay on BmsDedicatedSongSelect", () =>
+                Game.Dependencies.Get<EzSkinEditorOverlay>().Show());
+            AddUntilStep("EzSkinEditorScreen ready and bound to dedicated song select", () =>
+            {
+                var editor = Game.ChildrenOfType<EzSkinEditorScreen>().FirstOrDefault();
+                var hudLayer = editor?.ChildrenOfType<EzSkinEditorHudLayer>().FirstOrDefault();
+                return editor?.IsLoaded == true
+                       && hudLayer != null
+                       && ReferenceEquals(hudLayer.ActiveTarget, dedicatedScreen.SongSelectHudContainer)
+                       && editor.ChildrenOfType<EzSkinEditorHudSelectionHandler>().Any();
+            });
+
+            AddStep("delete BmsScoreLeaderboardHudComponent via EzSkinEditorHudSelectionHandler.DeleteTarget", () =>
+            {
+                var editor = Game.ChildrenOfType<EzSkinEditorScreen>().Single();
+                var handler = editor.ChildrenOfType<EzSkinEditorHudSelectionHandler>().Single();
+                var comp = dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().Single();
+                handler.DeleteTarget!.Invoke(comp);
+            });
+
+            AddUntilStep("deleted BMS component appears visibly in Ez library section with non-zero button and preview", () =>
+            {
+                var editor = Game.ChildrenOfType<EzSkinEditorScreen>().Single();
+                var ezSection = editor.ChildrenOfType<EzSkinEditorComponentLibrarySection>()
+                                      .FirstOrDefault(s => s.SectionVisible.Value
+                                                           && s.IsPresent
+                                                           && s.Alpha > 0
+                                                           && s.DrawWidth > 0
+                                                           && s.DrawHeight > 0
+                                                           && s.ChildrenOfType<BmsScoreLeaderboardHudComponent>().Any());
+                if (ezSection == null)
+                    return false;
+
+                var button = ezSection.ChildrenOfType<EzButton>()
+                                      .FirstOrDefault(b => b.ChildrenOfType<BmsScoreLeaderboardHudComponent>().Any());
+                var preview = button?.ChildrenOfType<BmsScoreLeaderboardHudComponent>().SingleOrDefault();
+                return button != null
+                       && button.IsPresent
+                       && button.Alpha > 0
+                       && button.DrawWidth > 0
+                       && button.DrawHeight > 0
+                       && preview != null
+                       && preview.DrawWidth > 0
+                       && preview.DrawHeight > 0;
+            });
+
+            AddStep("click library button to re-add BmsScoreLeaderboardHudComponent", () =>
+            {
+                var editor = Game.ChildrenOfType<EzSkinEditorScreen>().Single();
+                var button = editor.ChildrenOfType<EzSkinEditorComponentLibrarySection>()
+                                   .SelectMany(s => s.ChildrenOfType<EzButton>())
+                                   .First(b => b.ChildrenOfType<BmsScoreLeaderboardHudComponent>().Any());
+                button.TriggerClick();
+            });
+
+            AddUntilStep("BmsScoreLeaderboardHudComponent restored and hosts leaderboard panel", () =>
+            {
+                var hud = dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().SingleOrDefault();
+                return hud != null && hud.ChildrenOfType<BmsScoreLeaderboardPanel>().Any();
+            });
+
+            AddStep("close EzSkinEditorOverlay", () =>
+                Game.Dependencies.Get<EzSkinEditorOverlay>().Hide());
+        }
+
         private void openDedicatedSongSelect()
         {
             AddUntilStep("wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu { IsLoaded: true });
