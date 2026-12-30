@@ -2,9 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Scoring;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Tests
@@ -12,13 +15,26 @@ namespace osu.Game.Rulesets.BMS.Tests
     [TestFixture]
     public class BmsEmptyPoorResultTest
     {
-        [TestCase(false, false, false)]
-        [TestCase(true, false, false)]
-        [TestCase(false, true, false)]
-        [TestCase(true, true, true)]
-        public void TestEmptyPoorRequiresEnabledModeAndAnEarlyWindowCandidate(bool enabled, bool hasCandidate, bool expected)
+        [TestCase(EzEnumJudgeMode.LR2_HD, false, false, false)]
+        [TestCase(EzEnumJudgeMode.LR2_HD, true, false, false)]
+        [TestCase(EzEnumJudgeMode.LR2_HD, true, true, true)]
+        [TestCase(EzEnumJudgeMode.IIDX_HD, false, false, false)]
+        [TestCase(EzEnumJudgeMode.IIDX_HD, true, false, true)]
+        [TestCase(EzEnumJudgeMode.IIDX_HD, true, true, true)]
+        [TestCase(EzEnumJudgeMode.Lazer, true, true, false)]
+        public void TestEmptyPoorFallbackFollowsJudgeMode(EzEnumJudgeMode judgeMode, bool enabled, bool hasEarlyCandidate, bool expected)
         {
-            Assert.That(BmsLr2LongNoteRules.CanEmitEmptyPoor(enabled, hasCandidate), Is.EqualTo(expected));
+            Assert.That(BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(judgeMode, enabled, hasEarlyCandidate), Is.EqualTo(expected));
+        }
+
+        [TestCase(-1000, false)]
+        [TestCase(-999.9, true)]
+        [TestCase(-200, false)]
+        [TestCase(-200.1, true)]
+        public void TestLr2EarlyPoorCandidateWindow(double timeOffset, bool expected)
+        {
+            var windows = new BmsHitWindows(100, longNoteEnd: false);
+            Assert.That(BmsJudgeModeJudgement.IsEarlyEmptyPoorCandidate(windows, timeOffset), Is.EqualTo(expected));
         }
 
         [Test]

@@ -336,19 +336,18 @@ namespace osu.Game.Rulesets.BMS.UI
 
         internal bool TryApplyEmptyPoor(double time, int column)
         {
-            if (!EmptyPoorEnabled)
-                return false;
+            bool hasLr2EarlyCandidate = EmptyPoorEnabled
+                                        && ActiveBmsMode == BmsPlayMode.LR2
+                                        && hasUnjudgedNoteInLr2EarlyEmptyPoorWindow(time, column);
 
-            bool hasEligibleNote = hasNoteInEarlyEmptyPoorWindow(time, column);
-
-            if (!BmsLr2LongNoteRules.CanEmitEmptyPoor(EmptyPoorEnabled, hasEligibleNote))
+            if (!BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(JudgeModeFor(ActiveBmsMode), EmptyPoorEnabled, hasLr2EarlyCandidate))
                 return false;
 
             ApplyPoorHitResult(time, 0);
             return true;
         }
 
-        private bool hasNoteInEarlyEmptyPoorWindow(double inputTime, int column)
+        private bool hasUnjudgedNoteInLr2EarlyEmptyPoorWindow(double inputTime, int column)
         {
             foreach (var hitObject in Beatmap.HitObjects.OfType<BMSHitObject>())
             {
@@ -362,7 +361,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 windows.SetJudgeMode(JudgeModeFor(ActiveBmsMode));
                 double offset = inputTime - hitObject.StartTime;
 
-                if (offset > -windows.WindowFor(HitResult.Poor, true) && offset < -windows.WindowFor(HitResult.Meh, true))
+                if (BmsJudgeModeJudgement.IsEarlyEmptyPoorCandidate(windows, offset))
                     return true;
             }
 
