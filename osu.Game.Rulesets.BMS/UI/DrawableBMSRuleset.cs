@@ -141,7 +141,11 @@ namespace osu.Game.Rulesets.BMS.UI
 
             // One BMS mode selects both judgement routing and the gauge. It does not follow mania judge or health mode.
             ActiveBmsMode = ResolveBmsMode(ReplayScore?.ScoreInfo);
-            gameplayEnvironment = gameplayEnvironment with { JudgeMode = JudgeModeFor(ActiveBmsMode) };
+            gameplayEnvironment = gameplayEnvironment with
+            {
+                JudgeMode = JudgeModeFor(ActiveBmsMode),
+                JudgePrecedence = EzEnumJudgePrecedence.Combo,
+            };
             JudgementRound = ManiaJudgementRound.Create(gameplayEnvironment, Beatmap);
             if (healthProcessor is BMSNoFailHealthProcessor bmsHealth)
                 bmsHealth.ApplyBmsMode(ActiveBmsMode);
