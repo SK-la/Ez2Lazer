@@ -4,7 +4,6 @@
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
-using BmsChartMode = osu.Game.Rulesets.BMS.Beatmaps.BmsMode;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -19,16 +18,13 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </summary>
     /// <remarks>
     /// <para>
-    /// LR2 groove gauges use chart-mode-specific tables for initial health, recovery, damage,
-    /// minimum health, clear border, and survival failure. IIDX mode uses its own gauge rules.
+    /// LR2 uses the same gauge table for every chart key mode. IIDX uses its own gauge rules.
     /// </para>
     /// </remarks>
     public partial class BMSNoFailHealthProcessor : HealthProcessor
     {
         private double total = 100;
         private int totalNotes;
-        private int totalColumns = 8;
-        private BmsChartMode chartMode = BmsChartMode.SP;
 
         private readonly bool gaugeTypeExplicitlySelected;
 
@@ -43,9 +39,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
             ? BmsIidxGaugeRules.IsSurvivalGauge(toIidxGauge(GaugeType))
             : BmsGaugeRules.IsSurvivalGauge(GaugeType);
 
+        /// <summary>The normalised health threshold below which the selected survival gauge fails.</summary>
+        public double DeathThreshold => BmsMode == BmsPlayMode.IIDX
+            ? BmsIidxGaugeRules.ToHealth(BmsIidxGaugeRules.GetDeathThresholdUnits(toIidxGauge(GaugeType)))
+            : BmsGaugeRules.GetDeathThreshold(GaugeType);
+
         public bool IsCleared => BmsMode == BmsPlayMode.IIDX
             ? BmsIidxGaugeRules.IsCleared(toIidxGauge(GaugeType), Health.Value, failed: HasGaugeFailed || HasFailed)
-            : BmsGaugeRules.IsCleared(GaugeType, Health.Value, failed: HasGaugeFailed || HasFailed, chartMode, totalColumns);
+            : BmsGaugeRules.IsCleared(GaugeType, Health.Value, failed: HasGaugeFailed || HasFailed);
 
         public BMSNoFailHealthProcessor(double drainStartTime, BmsGaugeType? gaugeType = null)
         {
@@ -94,7 +95,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (BmsMode == BmsPlayMode.IIDX)
                 return BmsIidxGaugeRules.GetInitialHealth(toIidxGauge(GaugeType));
 
-            return BmsGaugeRules.GetInitialHealth(GaugeType, chartMode, totalColumns);
+            return BmsGaugeRules.GetInitialHealth(GaugeType);
         }
 
         public override void ApplyBeatmap(IBeatmap beatmap)
@@ -102,22 +103,16 @@ namespace osu.Game.Rulesets.BMS.Scoring
             switch (beatmap)
             {
                 case BMSBeatmap bmsBeatmap:
-                    chartMode = bmsBeatmap.Mode;
-                    totalColumns = bmsBeatmap.TotalColumns;
                     totalNotes = bmsBeatmap.HitObjects.OfType<BMSHitObject>().Count();
                     total = BmsGaugeRules.ResolveTotal(bmsBeatmap.Total, bmsBeatmap.HasExplicitTotal, totalNotes);
                     break;
 
                 case BmsManiaBeatmap maniaBeatmap:
-                    chartMode = maniaBeatmap.Mode;
-                    totalColumns = maniaBeatmap.TotalColumns;
                     totalNotes = maniaBeatmap.TotalNotes;
                     total = BmsGaugeRules.ResolveTotal(maniaBeatmap.Total, maniaBeatmap.HasExplicitTotal, totalNotes);
                     break;
 
                 default:
-                    chartMode = BmsChartMode.SP;
-                    totalColumns = 8;
                     totalNotes = beatmap.BeatmapInfo.TotalObjectCount > 0 ? beatmap.BeatmapInfo.TotalObjectCount : beatmap.HitObjects.Count;
                     total = BmsGaugeRules.ResolveTotal(100, false, totalNotes);
                     break;
@@ -132,7 +127,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         {
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
                 ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), result.Type, Health.Value, totalNotes)
-                : BmsGaugeRules.ApplyJudgement(GaugeType, result.Type, Health.Value, total, totalNotes, chartMode, totalColumns);
+                : BmsGaugeRules.ApplyJudgement(GaugeType, result.Type, Health.Value, total, totalNotes);
 
             if (update.Failed)
                 HasGaugeFailed = true;

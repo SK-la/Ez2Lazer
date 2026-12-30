@@ -312,7 +312,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
                     if (!perColumnDict.TryGetValue(input.Column, out var laneStates))
                     {
-                        if (input.IsPress && judgementRound.EmptyPoorEnabled)
+                        if (input.IsPress && canEmitEmptyPoorFallback(judgementRound, null, input.Time))
                             applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
 
                         return;
@@ -379,7 +379,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                         // [parity] 松手落在候选窗口外也可能断连（局内断连不受窗口限制）。
                         if (!input.IsPress)
                             tryApplyEarlyHoldBreakBody(releasingHoldHead, input.Time, environment, holdStrategy, holdByHead, releaseColumns, scoreProcessor, gameplayRate, timelineRecorder);
-                        else if (judgementRound.EmptyPoorEnabled && !routedPostBadPoor)
+                        else if (!routedPostBadPoor && canEmitEmptyPoorFallback(judgementRound, laneStates, input.Time))
                             applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
 
                         return;
@@ -398,7 +398,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                         else
                         {
                             tryApplyEz2AcHoldRepress(input.Column, holdByHead, headWasHit, headByTail, releaseColumns, ez2AcHoldStates, environment);
-                            if (judgementRound.EmptyPoorEnabled && !routedPostBadPoor)
+                            if (!routedPostBadPoor && canEmitEmptyPoorFallback(judgementRound, laneStates, input.Time))
                                 applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
                         }
 
@@ -512,7 +512,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
 
                         if (sessionOutcome.Kind == BmsJudgeModeJudgement.SessionPressKind.None)
                         {
-                            if (input.IsPress && judgementRound.EmptyPoorEnabled)
+                            if (input.IsPress && canEmitEmptyPoorFallback(judgementRound, laneStates, input.Time))
                                 applyBmsEmptyPoor(scoreProcessor, input.Time, gameplayRate, timelineRecorder);
 
                             return;
@@ -1352,6 +1352,34 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge
                 default:
                     return false;
             }
+        }
+
+        private static bool canEmitEmptyPoorFallback(ManiaJudgementRound round, IReadOnlyList<LaneTargetState>? laneStates, double inputTime)
+        {
+            if (!round.EmptyPoorEnabled)
+                return false;
+
+            EzEnumJudgeMode judgeMode = round.Environment.JudgeMode;
+            bool hasEarlyCandidate = false;
+
+            if (judgeMode != EzEnumJudgeMode.LR2_HD || laneStates == null)
+                return BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(judgeMode, emptyPoorEnabled: true, hasEarlyCandidate: false);
+
+            for (int i = 0; i < laneStates.Count; i++)
+            {
+                var state = laneStates[i];
+
+                if (state.IsTail || state.Judged || state.Target.HitWindows is not ManiaHitWindows windows)
+                    continue;
+
+                if (!BmsJudgeModeJudgement.IsEarlyEmptyPoorCandidate(windows, inputTime - state.Target.StartTime))
+                    continue;
+
+                hasEarlyCandidate = true;
+                break;
+            }
+
+            return BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(judgeMode, emptyPoorEnabled: true, hasEarlyCandidate: hasEarlyCandidate);
         }
 
         private static bool tryMapTailEvaluation(ManiaJudgementKernel.HoldTailEvaluationResult evaluation, out HitResult result)

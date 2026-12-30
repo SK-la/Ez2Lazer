@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Scoring
@@ -18,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// <remarks>
     /// <list type="bullet">
     /// <item><description>Each LN counts as 1 judged note (not 2).</description></item>
-    /// <item><description>Head press within PGREAT/GREAT/GOOD or early BAD starts the hold without emitting a score judgement yet; late BAD on LN head is not accepted.</description></item>
+    /// <item><description>Head press within PGREAT/GREAT/GOOD/BAD starts the hold without emitting a score judgement yet. Late BAD on LN head is not accepted.</description></item>
     /// <item><description>Early release before the GOOD end window settles as BAD (<see cref="HitResult.Meh"/>), breaking combo and adding 1 to BP.</description></item>
     /// <item><description>Release within the end window settles as the worse of head and release judgements.</description></item>
     /// <item><description>Holding past <c>EndTime</c> is not penalised: it settles with the head judgement.</description></item>
@@ -27,9 +28,6 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </remarks>
     public static class BmsLr2LongNoteRules
     {
-        public static bool CanEmitEmptyPoor(bool emptyPoorEnabled, bool hasUnjudgedNoteInEarlyWindow)
-            => emptyPoorEnabled && hasUnjudgedNoteInEarlyWindow;
-
         public static BmsLr2LongNoteHeadOutcome EvaluateHeadPress(BmsHitWindows headWindows, double headTimeOffset)
         {
             HitResult result = headWindows.ResultFor(headTimeOffset);
@@ -38,15 +36,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 return new BmsLr2LongNoteHeadOutcome(StartsHold: true, HeadResult: result, IsEmptyPoor: false);
 
             // LR2oraja removes late BAD for LN head press (dmtime < mjudge[2][0] -> ignore).
-            // Early BAD (headTimeOffset <= 0) still starts the hold with BAD as headResult.
-            if (result == HitResult.Meh && headTimeOffset <= 0)
+            if (result == HitResult.Meh && headTimeOffset < 0)
                 return new BmsLr2LongNoteHeadOutcome(StartsHold: true, HeadResult: HitResult.Meh, IsEmptyPoor: false);
 
             // Early press outside BAD but inside empty-POOR recognition window emits KPOOR without consuming the LN.
             if (headTimeOffset < 0)
             {
                 double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
-                if (Math.Abs(headTimeOffset) <= emptyPoorEarly)
+                if (Math.Abs(headTimeOffset) < emptyPoorEarly)
                     return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
             }
 
@@ -79,6 +76,17 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static HitResult WorseOf(HitResult a, HitResult b) => severity(a) >= severity(b) ? a : b;
 
         public static bool BreaksCombo(HitResult result) => result is HitResult.Meh or HitResult.Miss;
+
+        /// <summary>
+        /// Applies an LR2 long-note judgement and its combo effect to a scoring result.
+        /// </summary>
+        public static void ApplyJudgementResult(JudgementResult result, HitResult hitResult)
+        {
+            result.Type = hitResult;
+
+            if (BreaksCombo(hitResult))
+                result.IsComboHit = false;
+        }
 
         public static bool CountsAsBp(HitResult result) => result is HitResult.Meh or HitResult.Miss or HitResult.Poor;
 

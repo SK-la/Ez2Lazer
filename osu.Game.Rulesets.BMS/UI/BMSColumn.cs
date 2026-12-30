@@ -43,8 +43,8 @@ namespace osu.Game.Rulesets.BMS.UI
         private readonly DrawablePool<PoolableHitExplosion> hitExplosionPool;
         private readonly BMSOrderedHitPolicy hitPolicy;
         private bool transientPoorHandled;
-        private KeyBindingPressEvent<BMSAction>? postBadRouteEvent;
-        private bool postBadRouteResult;
+        private KeyBindingPressEvent<BMSAction>? repeatedNoteRouteEvent;
+        private bool repeatedNoteRouteResult;
 
         [Resolved]
         private BMSStageLayout stageLayout { get; set; } = null!;
@@ -125,7 +125,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             base.Update();
             transientPoorHandled = false;
-            postBadRouteEvent = null;
+            repeatedNoteRouteEvent = null;
         }
 
         private void onOrderedHitNewResult(DrawableHitObject judgedObject, JudgementResult result)
@@ -153,25 +153,25 @@ namespace osu.Game.Rulesets.BMS.UI
             return true;
         }
 
-        internal bool TryRoutePostBadKPoor(KeyBindingPressEvent<BMSAction> e)
+        internal bool TryRouteRepeatedNoteKPoor(KeyBindingPressEvent<BMSAction> e)
         {
-            if (ReferenceEquals(e, postBadRouteEvent))
-                return postBadRouteResult;
+            if (ReferenceEquals(e, repeatedNoteRouteEvent))
+                return repeatedNoteRouteResult;
 
-            postBadRouteEvent = e;
+            repeatedNoteRouteEvent = e;
             double inputTime = Time.Current;
             var laneTargets = new List<DrawableBMSNote>();
 
             foreach (var drawable in HitObjectContainer.AliveObjects)
             {
-                if (drawable is DrawableBMSHoldNote hold && hold.Head is { } head)
+                if (drawable is DrawableBMSHoldNote { IsHolding: false, Head: { } head })
                     laneTargets.Add(head);
                 else if (drawable is DrawableBMSNote note && note is not DrawableBMSHoldNoteTail)
                     laneTargets.Add(note);
             }
 
-            postBadRouteResult = drawableRuleset.TryRoutePostBadKPoor(laneTargets, inputTime);
-            return postBadRouteResult;
+            repeatedNoteRouteResult = drawableRuleset.TryRouteRepeatedNoteKPoor(laneTargets, inputTime);
+            return repeatedNoteRouteResult;
         }
 
         protected override void OnNewDrawableHitObject(DrawableHitObject drawableHitObject)

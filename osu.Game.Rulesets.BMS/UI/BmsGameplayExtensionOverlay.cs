@@ -452,7 +452,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
             healthProcessor.Health.Value = Math.Max(0, next);
 
-            if (bmsHealth is { IsSurvivalGauge: true } && healthProcessor.Health.Value < BmsGaugeRules.DEATH_THRESHOLD)
+            if (bmsHealth is { IsSurvivalGauge: true } && healthProcessor.Health.Value < bmsHealth.DeathThreshold)
             {
                 healthProcessor.Health.Value = 0;
                 healthProcessor.TriggerFailure();

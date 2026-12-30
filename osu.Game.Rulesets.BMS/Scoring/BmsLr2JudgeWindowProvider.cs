@@ -26,6 +26,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         public static BmsJudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
 
+        public static bool IsRepeatedNoteEmptyPoor(double timeOffset, double earlyWindow)
+            => timeOffset <= 0 && timeOffset > -earlyWindow;
+
         private static BmsJudgeWindows create(long pg, long gr, long gd, int judgePercent)
         {
             long sPg = lr2JudgeScaling(pg, judgePercent);
