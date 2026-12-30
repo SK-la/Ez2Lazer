@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Input;
 
 namespace osu.Game.EzOsuGame.Input
 {
@@ -62,6 +63,7 @@ namespace osu.Game.EzOsuGame.Input
             if (IsEmpty)
                 return "(none)";
 
+            string? shortTag = JoystickDeviceIdentity.ExtractShortTag(DeviceGuid);
             string name = string.IsNullOrEmpty(DeviceName) ? DeviceGuid : DeviceName;
             if (string.IsNullOrEmpty(name))
                 return $"Axis {AxisIndex}";
@@ -69,6 +71,9 @@ namespace osu.Game.EzOsuGame.Input
             // GUID 过长时截断显示
             if (name.Length > 24 && string.IsNullOrEmpty(DeviceName))
                 name = name[..8] + "…" + name[^4..];
+
+            if (!string.IsNullOrEmpty(shortTag) && !name.Contains($"[{shortTag}]", StringComparison.OrdinalIgnoreCase))
+                name = $"{name} [{shortTag}]";
 
             return $"{name} / Axis {AxisIndex}";
         }
@@ -79,6 +84,7 @@ namespace osu.Game.EzOsuGame.Input
 
         public override bool Equals(object? obj) => obj is ScratchAxisBinding other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(DeviceGuid.ToLowerInvariant(), AxisIndex);
+        public override int GetHashCode() =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(DeviceGuid ?? string.Empty), AxisIndex);
     }
 }

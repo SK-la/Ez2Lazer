@@ -308,7 +308,7 @@ namespace osu.Game.EzOsuGame.Overlays
 
         private void onAxisMoved(JoystickDeviceAxis axis)
         {
-            string deviceKey = !string.IsNullOrEmpty(axis.Guid) ? axis.Guid : $"id:{axis.InstanceId}";
+            string deviceKey = ScratchAxisDeviceTracker.ResolveDeviceKey(axis);
             var key = (deviceKey, axis.AxisIndex);
 
             if (bindTarget == null)
@@ -400,6 +400,8 @@ namespace osu.Game.EzOsuGame.Overlays
                 leftBinding.Value = binding.ToString();
             else
                 rightBinding.Value = binding.ToString();
+
+            endBind();
         }
 
         private void endBind()

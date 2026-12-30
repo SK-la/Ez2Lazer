@@ -906,8 +906,8 @@ namespace osu.Game.EzOsuGame.Localization
             "Exit Dash when smoothed angular velocity falls below this value. Slider shows actual threshold ×1000.");
 
         public static readonly LocalisableString MANIA_ANALOG_BINDING_LISTENING = new EzLocalizationManager.EzLocalisableString(
-            "移动模拟输入以绑定",
-            "Move an analog input to bind");
+            "按下手台按键或转动转盘以绑定",
+            "Press a controller button or spin a turntable to bind");
 
         public static readonly LocalisableString MANIA_ANALOG_BINDING_NONE = new EzLocalizationManager.EzLocalisableString(
             "未绑定",
@@ -921,8 +921,12 @@ namespace osu.Game.EzOsuGame.Localization
             "模拟输入（已关闭）：{0}",
             "Analog input (disabled): {0}");
 
+        public static readonly EzLocalizationManager.EzLocalisableString MANIA_CONTROLLER_BUTTON_BINDING_LABEL = new EzLocalizationManager.EzLocalisableString(
+            "手台按键：{0}",
+            "Controller button: {0}");
+
         public static readonly LocalisableString MANIA_ANALOG_KEYCAP_LISTENING = new EzLocalizationManager.EzLocalisableString(
-            "监听模拟输入…",
+            "监听手台输入…",
             "Listening…");
 
         public static readonly EzLocalizationManager.EzLocalisableString MANIA_ANALOG_KEYCAP_AXIS = new EzLocalizationManager.EzLocalisableString(
