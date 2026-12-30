@@ -79,6 +79,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private readonly Stack<int> crandom = new Stack<int>();
         private readonly Stack<bool> skip = new Stack<bool>();
         private int randomOccurrence;
+        private readonly List<int> resolvedRandoms = new List<int>();
 
         private BmsObjectRadix objectRadix = BmsObjectRadix.Base36;
         private double initialBPM = 130;
@@ -127,6 +128,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// When <c>null</c>, a random value in [1, n] is chosen like lr2oraja.
         /// </summary>
         public IReadOnlyList<int>? SelectedRandoms { get; set; }
+
+        /// <summary>The 1-based #RANDOM choices actually selected during the last decode.</summary>
+        public IReadOnlyList<int> ResolvedRandoms => resolvedRandoms;
 
         public BMSBeatmapDecoder()
         {
@@ -210,6 +214,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             crandom.Clear();
             skip.Clear();
             randomOccurrence = 0;
+            resolvedRandoms.Clear();
             objectRadix = BmsObjectRadix.Base36;
             initialBPM = 130;
             lnObj = -1;

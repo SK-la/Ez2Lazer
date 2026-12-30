@@ -20,14 +20,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Re-decode a BMS chart file from disk and augment <paramref name="storyboard"/> with its BGM events.
         /// Useful for callers that hold a chart path but no parsed <see cref="BMSBeatmap"/> instance.
         /// </summary>
-        public static void Augment(Storyboard storyboard, string chartFilePath)
+        public static void Augment(Storyboard storyboard, string chartFilePath, IReadOnlyList<int>? selectedRandoms = null)
         {
             if (!File.Exists(chartFilePath))
                 return;
 
             using var stream = File.OpenRead(chartFilePath);
             using var reader = new LineBufferedReader(stream);
-            var decoder = new BMSBeatmapDecoder().ConfigureForPath(chartFilePath);
+            var decoder = new BMSBeatmapDecoder(isPms: false, selectedRandoms: selectedRandoms).ConfigureForPath(chartFilePath);
 
             if (decoder.Decode(reader) is not BMSBeatmap bms || bms.BackgroundSoundEvents.Count == 0)
                 return;
