@@ -918,7 +918,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 : BmsLampPalette.GetDefaultColour(lampState);
 
             return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate, lr2LampScoreText,
-                iidxLampScoreText)
+                iidxLampScoreText, lampState)
             {
                 Height = song_list_bar_height,
             };
