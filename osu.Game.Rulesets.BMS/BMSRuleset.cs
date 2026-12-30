@@ -11,6 +11,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.Graphics;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Settings;
@@ -50,7 +51,7 @@ using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory, IRulesetScriptedSongSelectHostFactory
     {
         static BMSRuleset()
         {
@@ -68,6 +69,8 @@ namespace osu.Game.Rulesets.BMS
         public SoloSongSelect CreateSoloSongSelect() => new BmsSoloSongSelect();
 
         public OsuScreen CreateDedicatedSoloSongSelect() => new BmsDedicatedSongSelect();
+
+        public ScriptedSongSelectScreen CreateScriptedSoloSongSelect(bool dlbgClosedByCaller = false) => new BmsScriptedHierarchySongSelect(dlbgClosedByCaller);
 
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         {

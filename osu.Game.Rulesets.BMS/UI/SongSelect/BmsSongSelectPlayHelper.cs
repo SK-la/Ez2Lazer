@@ -7,6 +7,7 @@ using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
@@ -41,7 +42,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             IRenderer renderer,
             MusicController? musicController,
             INotificationOverlay? notifications,
-            IBmsChartResourceProvider? resourceProvider)
+            IBmsChartResourceProvider? resourceProvider,
+            ISongSelectPlayerLoaderTransition? transition = null)
         {
             if (string.IsNullOrEmpty(chartPath))
             {
@@ -63,7 +65,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
                 screen.Beatmap.Value = workingBeatmap;
                 musicController?.Stop();
-                screen.Push(new BMSPlayerLoader(workingBeatmap));
+                screen.Push(new BMSPlayerLoader(workingBeatmap, transition: transition));
                 return true;
             }
             catch (Exception ex)

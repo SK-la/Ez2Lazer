@@ -234,6 +234,8 @@ namespace osu.Game
         /// </summary>
         protected EzPlaybackController EzPlayback { get; private set; }
 
+        protected EzSkinBgmController EzSkinBgm { get; private set; }
+
         /// <summary>
         /// The screen the playback transport should follow for a gameplay target, or <c>null</c> when the host has
         /// no screen stack (e.g. the test browser). Overridden by <see cref="OsuGame"/>.
@@ -616,6 +618,9 @@ namespace osu.Game
             // alongside MusicController so every host — the game and test runners alike — can resolve it.
             base.Content.Add(EzPlayback = new EzPlaybackController(() => CurrentScreen));
             dependencies.CacheAs(EzPlayback);
+
+            base.Content.Add(EzSkinBgm = new EzSkinBgmController());
+            dependencies.CacheAs(EzSkinBgm);
 
             MusicController.TrackChanged += onTrackChanged;
             base.Content.Add(beatmapClock);

@@ -25,6 +25,7 @@ using osu.Game.Audio.Effects;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input;
@@ -58,7 +59,7 @@ namespace osu.Game.Screens.Play
 
         protected const double CONTENT_OUT_DURATION = 300;
 
-        protected virtual double PlayerPushDelay => 1800 + disclaimers.Count * 500;
+        protected virtual double PlayerPushDelay => customTransition != null ? 0 : 1800 + disclaimers.Count * 500;
 
         public override bool HideOverlaysOnEnter => hideOverlays;
 
@@ -69,7 +70,7 @@ namespace osu.Game.Screens.Play
         // this makes the game stay in portrait mode when restarting gameplay rather than switching back to landscape.
         public override bool RequiresPortraitOrientation => CurrentPlayer?.RequiresPortraitOrientation == true;
 
-        public override float BackgroundParallaxAmount => QuickRestart ? 0 : 1;
+        public override float BackgroundParallaxAmount => QuickRestart || customTransition != null ? 0 : 1;
 
         // Here because IsHovered will not update unless we do so.
         public override bool HandlePositionalInput => true;
@@ -138,19 +139,32 @@ namespace osu.Game.Screens.Play
         }
 
         protected virtual bool ReadyForGameplay =>
-            (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) &&
-            // not ready if the user is hovering one of the panes (logo is excluded), unless they are idle.
-            (IsHovered || osuLogo?.IsHovered == true || idleTracker.IsIdle.Value)
-            // not ready if the user is dragging a slider or otherwise.
-            && (inputManager.DraggedDrawable == null || inputManager.DraggedDrawable is OsuLogo)
-            // not ready if a focused overlay is visible, like settings.
-            && inputManager.FocusedDrawable is not OsuFocusedOverlayContainer
-            // or if a child of a focused overlay is focused, like settings' search textbox.
-            && inputManager.FocusedDrawable?.FindClosestParent<OsuFocusedOverlayContainer>() == null;
+            customTransition != null
+                ? (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) && customTransition.IsReadyToEnterGameplay
+                : (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) &&
+                  // not ready if the user is hovering one of the panes (logo is excluded), unless they are idle.
+                  (IsHovered || osuLogo?.IsHovered == true || idleTracker.IsIdle.Value)
+                  // not ready if the user is dragging a slider or otherwise.
+                  && (inputManager.DraggedDrawable == null || inputManager.DraggedDrawable is OsuLogo)
+                  // not ready if a focused overlay is visible, like settings.
+                  && inputManager.FocusedDrawable is not OsuFocusedOverlayContainer
+                  // or if a child of a focused overlay is focused, like settings' search textbox.
+                  && inputManager.FocusedDrawable?.FindClosestParent<OsuFocusedOverlayContainer>() == null;
 
         private bool holdForMenuExitButton => !AllowUserExit;
 
         private readonly Func<Player> createPlayer;
+
+        private ISongSelectPlayerLoaderTransition? customTransition;
+        private bool hasNotifiedTransitionPlayerReady;
+        private bool customTransitionLoadStarted;
+        private BackgroundScreen? customTransitionSuppressedBackground;
+        private float savedCustomTransitionBackgroundAlpha = 1f;
+
+        /// <summary>
+        /// 自定义全屏决定演出前段暂缓触发后台重度加载，待演出允许启动加载（<see cref="ISongSelectPlayerLoaderTransition.IsReadyToStartLoading"/> 或跳过）后再并发预加载与皮肤预热。
+        /// </summary>
+        internal bool IsDeferringCustomTransitionLoad => customTransition != null && !QuickRestart && !customTransitionLoadStarted;
 
         /// <summary>
         /// The <see cref="Player"/> instance being loaded by this screen.
@@ -203,11 +217,14 @@ namespace osu.Game.Screens.Play
         [Resolved(canBeNull: true)]
         private IEzScoreRacePlayerStartGate? scoreRacePlayerStartGate { get; set; }
 
-        public PlayerLoader(Func<Player> createPlayer)
+        public PlayerLoader(Func<Player> createPlayer, ISongSelectPlayerLoaderTransition? customTransition = null)
         {
             this.createPlayer = createPlayer;
+            this.customTransition = customTransition;
 
-            FooterContent.Value = ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
+            FooterContent.Value = customTransition != null
+                ? ScreenFooterContent.None
+                : ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
         }
 
         [BackgroundDependencyLoader]
@@ -315,6 +332,15 @@ namespace osu.Game.Screens.Play
                 sampleRestart = new SkinnableSound(new SampleInfo(@"Gameplay/restart", @"pause-retry-click"))
             };
 
+            if (customTransition != null)
+            {
+                content.Alpha = 0;
+                sideContent.Alpha = 0;
+                disclaimers.Alpha = 0;
+                customTransition.Overlay.Depth = -1000;
+                AddInternal(customTransition.Overlay);
+            }
+
             if (Beatmap.Value.Beatmap.EpilepsyWarning)
             {
                 disclaimers.Add(epilepsyWarning = new PlayerLoaderDisclaimer(PlayerLoaderStrings.EpilepsyWarningTitle, PlayerLoaderStrings.EpilepsyWarningContent));
@@ -379,6 +405,9 @@ namespace osu.Game.Screens.Play
         {
             base.OnEntering(e);
 
+            if (customTransition != null && !QuickRestart)
+                suppressBackgroundForCustomTransition();
+
             Beatmap.Value.Track.AddAdjustment(AdjustableProperty.Volume, volumeAdjustment);
 
             // Start side content off-screen.
@@ -389,7 +418,9 @@ namespace osu.Game.Screens.Play
 
             const double metadata_delay = 500;
 
-            MetadataInfo.Delay(metadata_delay).FadeIn(500, Easing.OutQuint);
+            if (customTransition == null)
+                MetadataInfo.Delay(metadata_delay).FadeIn(500, Easing.OutQuint);
+
             contentIn(metadata_delay + 250);
 
             // after an initial delay, start the debounced load check.
@@ -465,6 +496,16 @@ namespace osu.Game.Screens.Play
 
             endHighPerformance();
 
+            if (customTransition != null)
+            {
+                restoreBackgroundAfterCustomTransition();
+                customTransition.Overlay.Expire();
+                customTransition = null;
+                hasNotifiedTransitionPlayerReady = false;
+                customTransitionLoadStarted = false;
+                FooterContent.Value = ScreenFooterContent.Argon(allowBackButton: AllowUserExit);
+            }
+
             // prepare for a retry.
             CurrentPlayer = null;
             playerConsumed = false;
@@ -477,6 +518,7 @@ namespace osu.Game.Screens.Play
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
+            restoreBackgroundAfterCustomTransition();
             base.OnSuspending(e);
 
             quickRestartBlackLayer?.FadeOut(500, Easing.OutQuint).Expire();
@@ -495,6 +537,11 @@ namespace osu.Game.Screens.Play
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            restoreBackgroundAfterCustomTransition();
+
+            if (customTransition != null && !playerConsumed)
+                customTransition.OnCancelled();
+
             cancelLoad();
             ContentOut();
 
@@ -521,6 +568,12 @@ namespace osu.Game.Screens.Play
             base.LogoArriving(logo, resuming);
 
             osuLogo = logo;
+
+            if (customTransition != null)
+            {
+                logo.FadeOut(100, Easing.OutQuint);
+                return;
+            }
 
             const double duration = 300;
 
@@ -579,6 +632,20 @@ namespace osu.Game.Screens.Play
             MetadataInfo.UserBlocked = !ReadyForGameplay && CurrentPlayer?.LoadState == LoadState.Ready;
             updateLoaderLoadingState();
 
+            // 全屏不透明决定过渡期间：
+            // 1) 跳过底层 Beatmap 背景每帧高斯模糊；
+            // 2) 允许演出中后段并发预加载，落黑或跳过后由 ReadyForGameplay（严格校验 IsReadyToEnterGameplay）放行切入游玩。
+            if (customTransition != null && !QuickRestart)
+            {
+                if (!customTransitionLoadStarted && (customTransition.IsReadyToStartLoading || customTransition.IsReadyToEnterGameplay))
+                {
+                    customTransitionLoadStarted = true;
+                    prepareNewPlayer();
+                }
+
+                return;
+            }
+
             // We need to perform this check here rather than in OnHover as any number of children of VisualSettings
             // may also be handling the hover events.
             if (inputManager.HoveredDrawables.Contains(VisualSettings) || QuickRestart)
@@ -633,6 +700,11 @@ namespace osu.Game.Screens.Play
 
         protected virtual void OnPlayerLoaded()
         {
+            if (customTransition != null && !hasNotifiedTransitionPlayerReady)
+            {
+                hasNotifiedTransitionPlayerReady = true;
+                customTransition.OnPlayerReady();
+            }
         }
 
         private void prepareForRestart(bool quickRestartRequested)
@@ -650,6 +722,18 @@ namespace osu.Game.Screens.Play
         private void contentIn(double delayBeforeSideDisplays = 0)
         {
             MetadataInfo.Loading = true;
+
+            if (customTransition != null && !QuickRestart)
+            {
+                content.Alpha = 0;
+                sideContent.Alpha = 0;
+                disclaimers.Alpha = 0;
+                customTransitionLoadStarted = false;
+
+                // 先平滑淡出选歌试听音轨；Player 后台加载推迟到决定演出允许中后段并发预加载（或落黑/跳过）时再启动，保证演出前段音画零争抢。
+                this.TransformBindableTo(volumeAdjustment, 0, 250, Easing.OutCubic);
+                return;
+            }
 
             if (QuickRestart)
             {
@@ -715,6 +799,10 @@ namespace osu.Game.Screens.Play
             // Ensure the logo is no longer tracking before we scale the content
             logoTracking?.Dispose();
             logoTracking = null;
+
+            // 正常进入游玩时决定过渡已停在全黑尾帧，绝不淡出以免露底闪亮；仅在取消退回选歌时淡出。
+            if (!playerConsumed)
+                customTransition?.Overlay.FadeOut(CONTENT_OUT_DURATION, Easing.OutQuint);
 
             content.ScaleTo(0.7f, CONTENT_OUT_DURATION * 2, Easing.OutQuint);
             content.FadeOut(CONTENT_OUT_DURATION, Easing.OutQuint)
@@ -807,9 +895,8 @@ namespace osu.Game.Screens.Play
                             this.Exit();
                     });
                 },
-                // When a quick restart is activated, the metadata content will display some time later if it's taking too long.
-                // To avoid it appearing too briefly, if it begins to fade in let's induce a standard delay.
-                QuickRestart && content.Alpha == 0 ? 0 : 500);
+                // When a quick restart or custom song-select decide transition is active, push immediately once ready.
+                customTransition != null || (QuickRestart && content.Alpha == 0) ? 0 : 500);
         }
 
         private void cancelLoad()
@@ -828,8 +915,29 @@ namespace osu.Game.Screens.Play
 
         #region Disposal
 
+        private void suppressBackgroundForCustomTransition()
+        {
+            if (CurrentBackgroundScreen == null || ReferenceEquals(customTransitionSuppressedBackground, CurrentBackgroundScreen))
+                return;
+
+            restoreBackgroundAfterCustomTransition();
+            customTransitionSuppressedBackground = CurrentBackgroundScreen;
+            savedCustomTransitionBackgroundAlpha = CurrentBackgroundScreen.Alpha;
+            CurrentBackgroundScreen.Alpha = 0f;
+        }
+
+        private void restoreBackgroundAfterCustomTransition()
+        {
+            if (customTransitionSuppressedBackground == null)
+                return;
+
+            customTransitionSuppressedBackground.Alpha = savedCustomTransitionBackgroundAlpha;
+            customTransitionSuppressedBackground = null;
+        }
+
         protected override void Dispose(bool isDisposing)
         {
+            restoreBackgroundAfterCustomTransition();
             base.Dispose(isDisposing);
 
             if (isDisposing)

@@ -20,6 +20,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
@@ -46,6 +47,7 @@ using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Pets;
 using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.EzOsuGame.Screens.Ranking;
+using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -67,15 +69,19 @@ using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
+using osu.Game.Screens.Select.Filter;
 using osu.Game.Skinning;
 using osu.Game.Storyboards;
 using osu.Game.Utils;
+using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 
 namespace osu.Game.Screens.Select
 {
-    public abstract partial class SongSelect : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>, ISongSelect, IHandlePresentBeatmap, IProvideCursor
+    public abstract partial class SongSelect : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>, ISongSelect, ISongSelectThemeHost, IHandlePresentBeatmap, IProvideCursor
     {
         /// <summary>
         /// A debounce that governs how long after a panel is selected before the rest of song select (and the game at large)
@@ -122,6 +128,8 @@ namespace osu.Game.Screens.Select
         /// </summary>
         public float TopPadding { get; init; }
 
+        public override float BackgroundParallaxAmount => IsThemeTakeoverActive ? 0f : base.BackgroundParallaxAmount;
+
         private ModSelectOverlay modSelectOverlay = null!;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
         private readonly EzModSelectionRestoreController modRestoreController = new EzModSelectionRestoreController();
@@ -144,8 +152,14 @@ namespace osu.Game.Screens.Select
         private BeatmapDetailsArea detailsArea = null!;
         private FillFlowContainer wedgesContainer = null!;
         private Box rightGradientBackground = null!;
-        private Container mainContent = null!;
+        private ThemeTakeoverAwareContainer mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
+
+        private readonly EzSongSelectLocalScoreCache localScoreCache = new EzSongSelectLocalScoreCache();
+        private int themeTakeoverCount;
+        private bool hasSavedFooterContent;
+        private ScreenFooterContent savedFooterContent = ScreenFooterContent.None;
+        private Func<BeatmapInfo, ISongSelectPlayerLoaderTransition?>? playerLoaderTransitionProvider;
 
         private GridContainer mainGridContainer = null!;
         private float lastLeftColumnMaxSize = float.NaN;
@@ -208,6 +222,11 @@ namespace osu.Game.Screens.Select
         private Bindable<bool> configUseResultsV2 = null!;
         private Bindable<bool> showConvertedBeatmaps = null!;
         private Bindable<KeySoundPreviewMode> keySoundPreview = null!;
+        private ScreenStack? arrivalScreenStack;
+        private bool pendingResultsArrival;
+        private bool nextArrivalDlbgClosedByCaller;
+        private bool suspendingWithThemeTakeover;
+        internal bool ExitedWithDlbgCurtain { get; private set; }
         private EzPreviewTrackManager ezPreviewManager = null!;
 
         private EzBeatmapPreviewOverlay ezBeatmapPreviewOverlay = null!;
@@ -239,7 +258,7 @@ namespace osu.Game.Screens.Select
                 ezDanBackgroundOverlay = new EzDanBackgroundOverlay { Depth = 1, },
                 new ScrollAdjustsVolume(),
                 onlineLookupSource,
-                mainContent = new Container
+                mainContent = new ThemeTakeoverAwareContainer
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -370,11 +389,11 @@ namespace osu.Game.Screens.Select
                                         },
                                     }
                                 },
-                                ezPreviewManager = new EzPreviewTrackManager()
                             }
                         },
                     }
                 },
+                ezPreviewManager = new EzPreviewTrackManager(),
                 skinnableContent = new EzHudSkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.SongSelect))
                 {
                     Anchor = Anchor.Centre,
@@ -509,7 +528,7 @@ namespace osu.Game.Screens.Select
             // 全屏预览会铺满屏幕，隐藏游戏级 Ez 布局层的选歌 HUD 与桌宠（含 Live2D），避免被其遮挡。
             ezBeatmapPreviewOverlay.FullMapFocusState.BindValueChanged(e =>
             {
-                ezLayoutLayer?.SongSelectLayoutSuppressed = e.NewValue;
+                updateEzLayoutSuppressed();
                 ezDesktopPetLayer?.TemporaryHidden = e.NewValue;
             });
 
@@ -519,7 +538,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 if (ShowOsuLogo)
-                    logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
+                    logo?.FadeTo(v.NewValue == Visibility.Visible || IsThemeTakeoverActive ? 0f : 1f, 200, Easing.OutQuint);
             });
 
             keySoundPreview.BindValueChanged(e =>
@@ -542,7 +561,8 @@ namespace osu.Game.Screens.Select
         {
             base.Update();
 
-            detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
+            if (!IsThemeTakeoverActive)
+                detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
 
             // constant adjustment here is manually fine tuned based on requirements.
             float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2.14f);
@@ -631,6 +651,14 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private MusicController music { get; set; } = null!;
 
+        [Resolved(CanBeNull = true)]
+        private EzSkinBgmController? skinBgm { get; set; }
+
+        protected bool IsPreviewAudioEffectivelySuppressed => isPreviewAudioEffectivelySuppressed;
+
+        private bool isPreviewAudioEffectivelySuppressed =>
+            previewAudioSuppressed || (skinBgm?.ShouldSuppressHostBeatmapPreview ?? false);
+
         private readonly WeakReference<ITrack?> lastTrack = new WeakReference<ITrack?>(null);
 
         /// <summary>
@@ -639,7 +667,7 @@ namespace osu.Game.Screens.Select
         /// </summary>
         private void ensurePlayingSelected()
         {
-            if (!ControlGlobalMusic)
+            if (!ControlGlobalMusic || isPreviewAudioEffectivelySuppressed)
                 return;
 
             ITrack track = music.CurrentTrack;
@@ -693,6 +721,9 @@ namespace osu.Game.Screens.Select
 
         private void ensureTrackLooping(IWorkingBeatmap beatmap, TrackChangeDirection changeDirection, bool preserveCurrentTrackPosition)
         {
+            if (isPreviewAudioEffectivelySuppressed)
+                return;
+
             // 主 BGM 在 storyboard 里的谱面，预览开关关了也得让 storyboard 把音乐播出来。
             // BMS 用自己的 BmsChartPreviewPlayer（ControlGlobalMusic=false），那条路本来就无条件播，不走这里。
             bool storyboardCarriesMusic = ControlGlobalMusic && StoryboardSampleInfoExtensions.CarriesBackgroundMusicIn(beatmap);
@@ -882,16 +913,21 @@ namespace osu.Game.Screens.Select
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
+            suspendingWithThemeTakeover = false;
+            ExitedWithDlbgCurtain = false;
+            listenForResultsScreenExits();
             onEzSongSelectEntering(e);
             base.OnEntering(e);
             setBackgroundAtmosphereContext(isMainMenu: false);
 
             this.FadeIn();
-            onArrivingAtScreen();
+            onArrivingAtScreen(e.Last);
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            suspendingWithThemeTakeover = false;
+            ExitedWithDlbgCurtain = false;
             base.OnResuming(e);
             setBackgroundAtmosphereContext(isMainMenu: false);
             reloadBackgroundFromSettings();
@@ -899,14 +935,17 @@ namespace osu.Game.Screens.Select
             this.FadeIn(fade_duration, Easing.OutQuint);
             bool skipRedirect = skipRulesetScreenRedirectOnResume;
             skipRulesetScreenRedirectOnResume = false;
-            onArrivingAtScreen(preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying, skipRulesetScreenRedirect: skipRedirect);
+            onArrivingAtScreen(e.Last, preserveCurrentTrackPosition: ControlGlobalMusic && music.IsPlaying, skipRulesetScreenRedirect: skipRedirect);
 
             // 保持原样
             ensureGlobalBeatmapValid(refetch: true);
 
+            localScoreCache.Invalidate();
+            LocalScoresInvalidated?.Invoke();
+
             detailsArea.Refresh();
 
-            if (ControlGlobalMusic)
+            if (ControlGlobalMusic && !isPreviewAudioEffectivelySuppressed)
             {
                 // restart playback on returning to song select, regardless.
                 // not sure this should be a permanent thing (we may want to leave a user pause paused even on returning)
@@ -924,7 +963,8 @@ namespace osu.Game.Screens.Select
         {
             carousel.VisuallyFocusSelected = true;
 
-            this.FadeOut(fade_duration, Easing.OutQuint);
+            suspendingWithThemeTakeover = IsThemeTakeoverActive;
+            this.FadeOut(suspendingWithThemeTakeover ? 0 : fade_duration, Easing.OutQuint);
             onLeavingScreen();
 
             base.OnSuspending(e);
@@ -932,7 +972,8 @@ namespace osu.Game.Screens.Select
 
         public override bool OnExiting(ScreenExitEvent e)
         {
-            this.FadeOut(fade_duration, Easing.OutQuint);
+            suspendingWithThemeTakeover = false;
+            this.FadeOut(ExitedWithDlbgCurtain ? 0 : fade_duration, Easing.OutQuint);
             onLeavingScreen();
 
             return base.OnExiting(e);
@@ -947,8 +988,17 @@ namespace osu.Game.Screens.Select
             return carousel.GetFilteredBeatmaps();
         }
 
-        private void onArrivingAtScreen(bool preserveCurrentTrackPosition = false, bool skipRulesetScreenRedirect = false)
+        private void onArrivingAtScreen(IScreen? previousScreen, bool preserveCurrentTrackPosition = false, bool skipRulesetScreenRedirect = false)
         {
+            isScreenActive = true;
+            syncThemeBackgroundSuppression();
+            skinBgm?.AttachSongSelect(
+                this,
+                startHostBeatmapPreviewForSkinBgm,
+                stopHostBeatmapPreviewForSkinBgm,
+                restoreDefaultAudioFromSkinBgm,
+                ezBeatmapPreviewOverlay.ExpandedState);
+
             manageCollectionsDialog?.FilteredBeatmapsProvider = getFilteredBeatmaps;
 
             mods.BindTo(Mods);
@@ -967,7 +1017,7 @@ namespace osu.Game.Screens.Select
             {
                 // Avoid abruptly starting playback at preview point.
                 // Importantly, this should be done before looping is setup to ensure we get the correct imminent `IsPlaying` state.
-                if (!music.IsPlaying)
+                if (!music.IsPlaying && skinBgm?.IsActive != true)
                 {
                     music.DuckMomentarily(0, new DuckParameters
                     {
@@ -985,8 +1035,11 @@ namespace osu.Game.Screens.Select
             Ruleset.BindValueChanged(updateBeatmapPreviewSelection);
             Mods.BindValueChanged(updatePreviewSelectionFromModsChange, true);
 
-            if (!skipRulesetScreenRedirect)
-                tryPushRulesetSoloSongSelect(Ruleset.Value);
+            if (!skipRulesetScreenRedirect && tryPushRulesetSoloSongSelect(Ruleset.Value))
+                return;
+
+            recordThemeArrival(previousScreen);
+            ScreenActiveChanged?.Invoke(true);
         }
 
         private void updateVariousState(ValueChangedEvent<WorkingBeatmap> e)
@@ -1031,8 +1084,20 @@ namespace osu.Game.Screens.Select
 
                     if (scriptedScreen != null)
                     {
+                        nextArrivalDlbgClosedByCaller = false;
                         skipRulesetScreenRedirectOnResume = true;
                         this.Push(scriptedScreen);
+                        return true;
+                    }
+
+                    if (IScriptedSongSelectSkin.FromSkin(skinManager.CurrentSkin.Value) != null
+                        && rulesetInstance is IRulesetScriptedSongSelectHostFactory scriptedHostFactory)
+                    {
+                        bool dlbgClosed = nextArrivalDlbgClosedByCaller;
+                        nextArrivalDlbgClosedByCaller = false;
+                        var hostScreen = scriptedHostFactory.CreateScriptedSoloSongSelect(dlbgClosed);
+                        skipRulesetScreenRedirectOnResume = true;
+                        this.Push(hostScreen);
                         return true;
                     }
                 }
@@ -1143,6 +1208,19 @@ namespace osu.Game.Screens.Select
 
         private void onLeavingScreen()
         {
+            nextArrivalDlbgClosedByCaller = false;
+            previewAudioSuppressed = false;
+            skinBgm?.DetachSongSelect(this);
+
+            if (isScreenActive)
+            {
+                isScreenActive = false;
+                ScreenActiveChanged?.Invoke(false);
+            }
+
+            if (!ExitedWithDlbgCurtain && !suspendingWithThemeTakeover)
+                syncThemeBackgroundSuppression();
+
             EzDisplayTagAltHighlight.Reset();
             modRestoreController.Reset();
 
@@ -1172,7 +1250,8 @@ namespace osu.Game.Screens.Select
 
             mods.UnbindBindings();
 
-            updateWedgeVisibility();
+            if (!ExitedWithDlbgCurtain && !suspendingWithThemeTakeover)
+                updateWedgeVisibility();
 
             endLooping();
         }
@@ -1193,7 +1272,10 @@ namespace osu.Game.Screens.Select
                 Footer?.StartTrackingLogo(logo);
             }
 
-            logo.FadeIn(240, Easing.OutQuint);
+            bool suppressLogoForTheme = IsThemeTakeoverActive
+                                        || nextArrivalDlbgClosedByCaller
+                                        || (LastArrival.Reason == EzSongSelectArrivalReason.MainMenu && LastArrival.DlbgClosedByCaller);
+            logo.FadeTo(suppressLogoForTheme ? 0f : 1f, suppressLogoForTheme ? 0 : 240, Easing.OutQuint);
             logo.ScaleTo(logo_scale, 240, Easing.OutQuint);
 
             logo.Action = () =>
@@ -1304,7 +1386,7 @@ namespace osu.Game.Screens.Select
         {
             // Reapplying dim here would push blur back onto a beatmap background the editor just dropped,
             // and ApplyToBackground throws once that background is gone.
-            if (useEzBackground.Value || EzSkinEditorActiveState.Active || CurrentBackgroundScreen == null)
+            if (IsThemeTakeoverActive || useEzBackground.Value || EzSkinEditorActiveState.Active || CurrentBackgroundScreen == null)
                 return;
 
             ApplyToBackground(backgroundModeBeatmap =>
@@ -1433,6 +1515,7 @@ namespace osu.Game.Screens.Select
                 ensureGlobalBeatmapValid();
 
             updateWedgeVisibility();
+            ItemsChanged?.Invoke();
         }
 
         private void updateNoResultsPlaceholder()
@@ -1482,6 +1565,9 @@ namespace osu.Game.Screens.Select
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
+            if (IsThemeTakeoverActive)
+                return base.OnMouseDown(e);
+
             var containingInputManager = GetContainingInputManager();
 
             // I don't know why this works, but it does.
@@ -1577,6 +1663,9 @@ namespace osu.Game.Screens.Select
             switch (e.Action)
             {
                 case GlobalAction.Select:
+                    if (IsThemeTakeoverActive)
+                        return false;
+
                     // in most circumstances this is handled already by the carousel itself, but there are cases where it will not be.
                     // one of which is filtering out all visible beatmaps and attempting to start gameplay.
                     // in that case, users still expect a `Select` press to advance to gameplay anyway, using the ambient selected beatmap if there is one,
@@ -1861,8 +1950,556 @@ namespace osu.Game.Screens.Select
 
         #endregion
 
+        public bool IsThemeTakeoverActive => themeTakeoverCount > 0;
+
+        private bool isScreenActive;
+        private bool previewAudioSuppressed;
+        private BackgroundScreen? themeSuppressedBackground;
+        private float savedThemeBackgroundAlpha = 1f;
+
+        public bool IsScreenActive => isScreenActive;
+
+        public EzSongSelectArrival LastArrival { get; private set; }
+
+        public event Action<EzSongSelectArrival>? Arrived;
+
+        public event Action<bool>? ScreenActiveChanged;
+
+        public event Action? ItemsChanged;
+
+        public event Action? LocalScoresInvalidated;
+
+        /// <summary>
+        /// 标记下一次进入选歌前台时，调用方已完成前半段关闭遮幕演出。
+        /// </summary>
+        internal void MarkNextArrivalDlbgClosedByCaller() => nextArrivalDlbgClosedByCaller = true;
+
+        private void recordThemeArrival(IScreen? previousScreen)
+        {
+            var reason = pendingResultsArrival
+                ? EzSongSelectArrivalReason.Results
+                : previousScreen switch
+                {
+                    MainMenu => EzSongSelectArrivalReason.MainMenu,
+                    SoloResultsScreenV2 => EzSongSelectArrivalReason.Results,
+                    ResultsScreen => EzSongSelectArrivalReason.Results,
+                    _ => EzSongSelectArrivalReason.Other,
+                };
+
+            pendingResultsArrival = false;
+            bool dlbgClosed = nextArrivalDlbgClosedByCaller;
+            nextArrivalDlbgClosedByCaller = false;
+            LastArrival = new EzSongSelectArrival(LastArrival.Sequence + 1, reason, dlbgClosed);
+            Arrived?.Invoke(LastArrival);
+        }
+
+        private void listenForResultsScreenExits()
+        {
+            if (arrivalScreenStack != null || game is not OsuGame osuGame)
+                return;
+
+            arrivalScreenStack = osuGame.ScreenStack;
+            arrivalScreenStack.ScreenExited += onScreenExited;
+        }
+
+        private void onScreenExited(IScreen previousScreen, IScreen? nextScreen)
+        {
+            if (previousScreen is SoloResultsScreenV2 or ResultsScreen
+                && nextScreen != null
+                && isScreenInSongSelectBranch(nextScreen))
+            {
+                pendingResultsArrival = true;
+                return;
+            }
+
+            if (pendingResultsArrival && !isScreenInSongSelectBranch(nextScreen))
+                pendingResultsArrival = false;
+        }
+
+        private bool isScreenInSongSelectBranch(IScreen? screen)
+        {
+            for (IScreen? current = screen; current != null; current = current.GetParentScreen())
+            {
+                if (ReferenceEquals(current, this))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public bool HasSkinSelectBgm => skinBgm?.HasSkinSelectBgm ?? false;
+
+        public void RequestThemeSongPreview(string songKey, string? externalPreviewPath = null, double fallbackDurationSec = 10.0)
+        {
+            if (skinBgm != null && skinBgm.IsActive)
+            {
+                skinBgm.RequestSongPreview(songKey, externalPreviewPath, fallbackDurationSec);
+                return;
+            }
+
+            SetPreviewAudioSuppressed(false);
+        }
+
+        public void CancelThemeSongPreview(bool clearCompletedState = false)
+        {
+            skinBgm?.CancelSongPreview(clearCompletedState);
+        }
+
+        public void SuppressThemeSongPreviewForMissingTrack(string songKey)
+        {
+            skinBgm?.SuppressSongPreviewForMissingTrack(songKey);
+        }
+
+        private void startHostBeatmapPreviewForSkinBgm()
+        {
+            if (!isScreenActive)
+                return;
+
+            performDebounceSelection();
+            StartHostBeatmapPreviewForSkinBgm();
+        }
+
+        protected virtual void StartHostBeatmapPreviewForSkinBgm()
+        {
+            if (!ControlGlobalMusic)
+                return;
+
+            ensureTrackLooping(Beatmap.Value, TrackChangeDirection.None, preserveCurrentTrackPosition: false);
+            ensurePlayingSelected();
+        }
+
+        private void stopHostBeatmapPreviewForSkinBgm()
+        {
+            StopHostBeatmapPreviewForSkinBgm();
+        }
+
+        protected virtual void StopHostBeatmapPreviewForSkinBgm()
+        {
+            ezPreviewManager.StopPreview();
+            if (music.CurrentTrack.IsRunning)
+                music.CurrentTrack.Stop();
+        }
+
+        private void restoreDefaultAudioFromSkinBgm()
+        {
+            if (!isScreenActive || previewAudioSuppressed)
+                return;
+
+            RestoreDefaultAudioFromSkinBgm();
+        }
+
+        protected virtual void RestoreDefaultAudioFromSkinBgm()
+        {
+            if (!ControlGlobalMusic)
+                return;
+
+            ensureTrackLooping(Beatmap.Value, TrackChangeDirection.None, preserveCurrentTrackPosition: false);
+            ensurePlayingSelected();
+        }
+
+        public void SetPreviewAudioSuppressed(bool suppressed)
+        {
+            if (previewAudioSuppressed == suppressed)
+                return;
+
+            previewAudioSuppressed = suppressed;
+
+            if (suppressed)
+            {
+                ezPreviewManager.StopPreview();
+                if (music.CurrentTrack.IsRunning)
+                    music.CurrentTrack.Stop();
+            }
+            else if (isScreenActive && ControlGlobalMusic && !isPreviewAudioEffectivelySuppressed)
+            {
+                ensureTrackLooping(Beatmap.Value, TrackChangeDirection.None, preserveCurrentTrackPosition: false);
+                ensurePlayingSelected();
+            }
+        }
+
+        public IDisposable BeginThemeTakeover()
+        {
+            themeTakeoverCount++;
+            applyThemeTakeoverState();
+            return new ThemeTakeoverLease(this);
+        }
+
+        private void releaseThemeTakeover()
+        {
+            if (themeTakeoverCount <= 0)
+                return;
+
+            themeTakeoverCount--;
+            applyThemeTakeoverState();
+        }
+
+        private void applyThemeTakeoverState()
+        {
+            bool active = IsThemeTakeoverActive;
+
+            if (mainContent != null)
+            {
+                mainContent.ThemeTakeoverActive = active;
+                mainContent.AlwaysPresent = active;
+                mainContent.Alpha = active ? 0f : 1f;
+            }
+
+            if (wedgesContainer != null)
+                wedgesContainer.Alpha = active ? 0f : 1f;
+
+            if (ezDanBackgroundOverlay != null)
+                ezDanBackgroundOverlay.Alpha = active ? 0f : 1f;
+
+            FilterControl?.SetThemeTakeoverVisualHidden(active);
+
+            if (carousel != null)
+                carousel.SuppressPanelMaterialisation = active;
+
+            syncThemeBackgroundSuppression();
+
+            if (active)
+            {
+                if (!hasSavedFooterContent)
+                {
+                    savedFooterContent = FooterContent.Value;
+                    hasSavedFooterContent = true;
+                }
+
+                // 绝不调用 FooterContent.BeginLease(true)：OsuScreen.FooterContent 与 ScreenStackFooter 双向绑定，
+                // 置 Disabled=true 会污染 ScreenStackFooter 并在推入 PlayerLoader 或退回主菜单时抛出 InvalidOperationException。
+                if (!FooterContent.Disabled)
+                    FooterContent.Value = ScreenFooterContent.None;
+
+                if (ShowOsuLogo)
+                    logo?.FadeTo(0f, 120, Easing.OutQuint);
+            }
+            else
+            {
+                restoreFooterContentIfSaved();
+
+                if (previewAudioSuppressed)
+                    SetPreviewAudioSuppressed(false);
+
+                if (ShowOsuLogo && this.IsCurrentScreen() && modSelectOverlay?.State.Value != Visibility.Visible)
+                    logo?.FadeIn(200, Easing.OutQuint);
+
+                if (isScreenActive && this.IsCurrentScreen())
+                    updateBackgroundDim();
+            }
+
+            updateEzLayoutSuppressed();
+        }
+
+        private void syncThemeBackgroundSuppression()
+        {
+            bool shouldSuppress = IsThemeTakeoverActive
+                                  && isScreenActive
+                                  && !EzSkinEditorActiveState.Active
+                                  && CurrentBackgroundScreen != null;
+
+            if (shouldSuppress)
+            {
+                var bg = CurrentBackgroundScreen!;
+                if (!ReferenceEquals(themeSuppressedBackground, bg))
+                {
+                    restoreThemeSuppressedBackground();
+                    themeSuppressedBackground = bg;
+                    savedThemeBackgroundAlpha = bg.Alpha;
+                    bg.Alpha = 0f;
+                }
+            }
+            else
+            {
+                restoreThemeSuppressedBackground();
+            }
+        }
+
+        private void restoreThemeSuppressedBackground()
+        {
+            if (themeSuppressedBackground == null)
+                return;
+
+            if (!EzSkinEditorActiveState.Active)
+                themeSuppressedBackground.Alpha = savedThemeBackgroundAlpha;
+
+            themeSuppressedBackground = null;
+        }
+
+        private void restoreFooterContentIfSaved()
+        {
+            if (!hasSavedFooterContent)
+                return;
+
+            hasSavedFooterContent = false;
+
+            if (!FooterContent.Disabled)
+                FooterContent.Value = savedFooterContent;
+        }
+
+        private void updateEzLayoutSuppressed()
+        {
+            if (ezLayoutLayer != null)
+                ezLayoutLayer.SongSelectLayoutSuppressed = (ezBeatmapPreviewOverlay?.FullMapFocusState.Value ?? false) || IsThemeTakeoverActive;
+        }
+
+        public IReadOnlyList<CarouselItem> GetCarouselItems() =>
+            carousel?.GetCarouselItems() as IReadOnlyList<CarouselItem>
+            ?? carousel?.GetCarouselItems()?.ToArray()
+            ?? Array.Empty<CarouselItem>();
+
+        public int MatchedBeatmapsCount => carousel?.MatchedBeatmapsCount ?? 0;
+
+        public GroupedBeatmap? CurrentGroupedBeatmap => carousel?.CurrentGroupedBeatmap;
+
+        public FilterCriteria? CurrentCriteria => carousel?.Criteria;
+
+        public void SelectBeatmap(GroupedBeatmap groupedBeatmap) => queueBeatmapSelection(groupedBeatmap);
+
+        public void SelectBeatmapInfo(BeatmapInfo beatmap, GroupDefinition? group = null) =>
+            queueBeatmapSelection(new GroupedBeatmap(group ?? carousel?.CurrentGroupedBeatmap?.Group, beatmap));
+
+        public void ActivateItem(CarouselItem item)
+        {
+            if (carousel == null)
+                return;
+
+            carousel.Activate(item);
+            ItemsChanged?.Invoke();
+        }
+
+        public void StartBeatmap(BeatmapInfo beatmap) => SelectAndRun(beatmap, OnStart);
+
+        public bool NextRandom()
+        {
+            bool ok = carousel?.NextRandom() ?? false;
+            if (ok)
+                ItemsChanged?.Invoke();
+            else
+                errorSample?.Play();
+            return ok;
+        }
+
+        public bool PreviousRandom()
+        {
+            bool ok = carousel?.PreviousRandom() ?? false;
+            if (ok)
+                ItemsChanged?.Invoke();
+            else
+                errorSample?.Play();
+            return ok;
+        }
+
+        public string SearchText
+        {
+            get => FilterControl?.CurrentSearchText ?? string.Empty;
+            set => FilterControl?.Search(value ?? string.Empty);
+        }
+
+        public SortMode SortMode
+        {
+            get => FilterControl?.CurrentSortMode ?? SortMode.Title;
+            set
+            {
+                if (FilterControl != null)
+                    FilterControl.CurrentSortMode = value;
+            }
+        }
+
+        public SortDirection SortDirection
+        {
+            get => FilterControl?.CurrentSortDirection ?? SortDirection.Ascending;
+            set
+            {
+                if (FilterControl != null)
+                    FilterControl.CurrentSortDirection = value;
+            }
+        }
+
+        public GroupMode GroupMode
+        {
+            get => FilterControl?.CurrentGroupMode ?? GroupMode.None;
+            set
+            {
+                if (FilterControl != null)
+                    FilterControl.CurrentGroupMode = value;
+            }
+        }
+
+        public string CollectionFilter
+        {
+            get => FilterControl?.CurrentCollectionFilter ?? string.Empty;
+            set
+            {
+                if (FilterControl != null)
+                    FilterControl.CurrentCollectionFilter = value ?? string.Empty;
+            }
+        }
+
+        public IReadOnlyList<int> KeyModeFilter
+        {
+            get => FilterControl?.CurrentKeyModeFilter ?? Array.Empty<int>();
+            set
+            {
+                if (FilterControl != null)
+                    FilterControl.CurrentKeyModeFilter = value ?? Array.Empty<int>();
+            }
+        }
+
+        public IReadOnlyList<string> GetCollectionNames() =>
+            FilterControl?.GetCollectionNames() ?? Array.Empty<string>();
+
+        public void OpenModSelect() => modSelectOverlay?.Show();
+
+        public void OpenManageCollections() => ManageCollections();
+
+        public void ToggleBeatmapPreview()
+        {
+            ezBeatmapPreviewOverlay?.Toggle();
+            updateBeatmapPreviewSelection();
+        }
+
+        public void EditBeatmap(BeatmapInfo beatmap)
+        {
+            if (this is SoloSongSelect solo)
+                solo.Edit(beatmap);
+        }
+
+        public void DeleteBeatmapSet(BeatmapSetInfo beatmapSet) => Delete(beatmapSet);
+
+        public void PresentScore(ScoreInfo score, ScorePresentType presentType = ScorePresentType.Results) =>
+            ((ISongSelect)this).PresentScore(score, presentType);
+
+        public void ExitScreen() => ExitScreen(false);
+
+        public void ExitScreen(bool dlbgClosedByCaller)
+        {
+            if (!this.IsCurrentScreen())
+                return;
+
+            ExitedWithDlbgCurtain = dlbgClosedByCaller;
+            this.Exit();
+        }
+
+        public EzSongSelectLocalScoreSummary? GetLocalBestScore(Guid beatmapId) =>
+            localScoreCache.GetBestScore(realm, Ruleset.Value.ShortName, api.LocalUser.Value.Id, beatmapId);
+
+        public EzSongSelectPlayerSummary GetPlayerSummary() =>
+            localScoreCache.GetPlayerSummary(realm, Ruleset.Value.ShortName, api.LocalUser.Value.Id);
+
+        public void InvalidateLocalScoreCache()
+        {
+            localScoreCache.Invalidate();
+            LocalScoresInvalidated?.Invoke();
+        }
+
+        public void SetPlayerLoaderTransitionProvider(Func<BeatmapInfo, ISongSelectPlayerLoaderTransition?>? provider)
+        {
+            playerLoaderTransitionProvider = provider;
+        }
+
+        protected ISongSelectPlayerLoaderTransition? CreatePlayerLoaderTransition(BeatmapInfo beatmap)
+        {
+            if (!IsThemeTakeoverActive || playerLoaderTransitionProvider == null)
+                return null;
+
+            try
+            {
+                return playerLoaderTransitionProvider(beatmap);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[SongSelect] Failed to create player loader transition overlay: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                return null;
+            }
+        }
+
+        private sealed class ThemeTakeoverLease : IDisposable
+        {
+            private SongSelect? host;
+
+            public ThemeTakeoverLease(SongSelect host)
+            {
+                this.host = host;
+            }
+
+            public void Dispose()
+            {
+                var target = Interlocked.Exchange(ref host, null);
+                target?.releaseThemeTakeover();
+            }
+        }
+
+        private sealed partial class ThemeTakeoverAwareContainer : Container
+        {
+            private bool themeTakeoverActive;
+
+            public bool ThemeTakeoverActive
+            {
+                get => themeTakeoverActive;
+                set
+                {
+                    if (themeTakeoverActive == value)
+                        return;
+
+                    themeTakeoverActive = value;
+                    Invalidate(Invalidation.DrawNode);
+                }
+            }
+
+            public override bool PropagatePositionalInputSubTree => !themeTakeoverActive && base.PropagatePositionalInputSubTree;
+
+            public override bool PropagateNonPositionalInputSubTree => !themeTakeoverActive && base.PropagateNonPositionalInputSubTree;
+
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) =>
+                !themeTakeoverActive && base.ReceivePositionalInputAt(screenSpacePos);
+
+            protected override DrawNode CreateDrawNode() => new ThemeTakeoverAwareDrawNode(this);
+
+            private sealed class ThemeTakeoverAwareDrawNode : CompositeDrawableDrawNode
+            {
+                private new ThemeTakeoverAwareContainer Source => (ThemeTakeoverAwareContainer)base.Source;
+                private bool themeTakeoverActive;
+
+                public ThemeTakeoverAwareDrawNode(ThemeTakeoverAwareContainer source)
+                    : base(source)
+                {
+                }
+
+                public override bool AddChildDrawNodes => !themeTakeoverActive;
+
+                public override void ApplyState()
+                {
+                    base.ApplyState();
+                    themeTakeoverActive = Source.themeTakeoverActive;
+
+                    if (themeTakeoverActive)
+                        Children?.Clear();
+                }
+
+                protected override void Draw(IRenderer renderer)
+                {
+                    if (themeTakeoverActive)
+                        return;
+
+                    base.Draw(renderer);
+                }
+            }
+        }
+
         protected override void Dispose(bool isDisposing)
         {
+            if (arrivalScreenStack != null)
+            {
+                arrivalScreenStack.ScreenExited -= onScreenExited;
+                arrivalScreenStack = null;
+            }
+
+            skinBgm?.DetachSongSelect(this);
+            restoreThemeSuppressedBackground();
+            restoreFooterContentIfSaved();
+            playerLoaderTransitionProvider = null;
+            themeTakeoverCount = 0;
+
             if (IsLoaded)
                 ezAnalysisCache.SetSkillTagRadarMode(null);
 

@@ -51,6 +51,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
 
         private Task? warmUpCompletionTask;
         private double warmUpStartTime;
+        private bool deferredWarmUpPending;
         private CancellationTokenSource? warmUpCts;
         private EzGameplayWarmUpHost? warmUpHost;
 
@@ -167,6 +168,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
 
             warmUpFinished = false;
             warmUpStartTime = Time.Current;
+            deferredWarmUpPending = false;
             warmUpCompletionTask = null;
         }
 
@@ -181,6 +183,13 @@ namespace osu.Game.EzOsuGame.Screens.Play
 
             if (session.IsActive)
                 session.StartPoolBuild(beatmaps);
+
+            // 若 PlayerLoader 正处于全屏决定过渡演出前段，推迟皮肤/视频离屏预热至过渡允许启动加载 Player 时再并发启动，避免与演出前段争抢音频与 GPU。
+            if (loader?.IsDeferringCustomTransitionLoad == true)
+            {
+                deferredWarmUpPending = true;
+                return;
+            }
 
             try
             {
@@ -271,6 +280,29 @@ namespace osu.Game.EzOsuGame.Screens.Play
             if (warmUpFinished)
                 return;
 
+            if (deferredWarmUpPending)
+            {
+                warmUpStartTime = Time.Current;
+
+                if (activeLoader?.IsDeferringCustomTransitionLoad == true)
+                    return;
+
+                deferredWarmUpPending = false;
+
+                try
+                {
+                    if (warmUpCts != null)
+                        startRulesetWarmUp(warmUpCts.Token);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"[EzPlayerLoaderStartGate] Failed to start deferred ruleset warm-up: {ex.Message}", Ez2ConfigManager.LOGGER_NAME, LogLevel.Error);
+                    completeWarmUp("deferred ruleset warm-up could not start");
+                }
+
+                return;
+            }
+
             if (Time.Current - warmUpStartTime > warm_up_timeout_ms)
             {
                 completeWarmUp("timed out");
@@ -316,6 +348,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
         private void cancelWarmUp()
         {
             warmUpFinished = true;
+            deferredWarmUpPending = false;
             warmUpCompletionTask = null;
 
             warmUpCts?.Cancel();

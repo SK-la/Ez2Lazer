@@ -16,8 +16,8 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Layout;
-using osu.Game.Skinning;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
@@ -34,6 +34,8 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
+using osu.Game.Screens.Select;
+using osu.Game.Skinning;
 using osuTK.Input;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -115,6 +117,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         [Resolved(canBeNull: true)]
         private MusicController? musicController { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private EzSkinBgmController? skinBgm { get; set; }
 
         [Resolved]
         private IRulesetConfigCache rulesetConfigCache { get; set; } = null!;
@@ -199,6 +204,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
 
             createHudContainer();
+
+            // 独立 BMS 选曲界面：转盘转动 → 逐格选曲（等价 ↑/↓）
+            AddInternal(new EzSongSelectScratchAxisHandler(this.IsCurrentScreen));
 
             shell.RequestPlay += tryStartSelectedChart;
             shell.RequestOpenDownload += openSelectedChartDownload;
@@ -352,6 +360,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
+            skinBgm?.AttachSongSelect(this, startBmsPreviewForSkinBgm, stopBmsPreviewForSkinBgm, restoreDefaultBmsAudioFromSkinBgm, null);
             stopGlobalMusic();
         }
 
@@ -359,6 +368,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.OnResuming(e);
             clearPreviewPlaybackSource();
+            skinBgm?.AttachSongSelect(this, startBmsPreviewForSkinBgm, stopBmsPreviewForSkinBgm, restoreDefaultBmsAudioFromSkinBgm, null);
             stopGlobalMusic();
             onSelectionChanged();
         }
@@ -367,6 +377,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
+            skinBgm?.DetachSongSelect(this);
             cancelBackgroundWork();
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
@@ -375,6 +386,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            skinBgm?.DetachSongSelect(this);
             cancelBackgroundWork();
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
@@ -479,6 +491,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
 
+            if (skinBgm?.ShouldSuppressHostBeatmapPreview == true)
+                return;
+
             if (navigator.GetSelectedSong() is not BmsSongBar song)
             {
                 chartBackground.ClearChart();
@@ -505,6 +520,44 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 chartBackground.ClearChart();
                 Logger.Error(ex, "[BMS] preview failed");
             }
+        }
+
+        private void startBmsPreviewForSkinBgm()
+        {
+            previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
+
+            if (navigator.GetSelectedSong() is not BmsSongBar song)
+                return;
+
+            try
+            {
+                BMSWorkingBeatmap? working = createWorkingBeatmap(song, out int previewTime);
+                if (working == null)
+                    return;
+
+                previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
+                if (previewPlayer.StartPreview(working))
+                    musicController?.SetPreviewPlaybackSource(previewPlayer);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] skin bgm preview failed");
+            }
+        }
+
+        private void stopBmsPreviewForSkinBgm()
+        {
+            previewPlayer.StopPreview();
+            clearPreviewPlaybackSource();
+        }
+
+        private void restoreDefaultBmsAudioFromSkinBgm()
+        {
+            if (!this.IsCurrentScreen())
+                return;
+
+            onSelectionChanged();
         }
 
         private void clearPreviewPlaybackSource()

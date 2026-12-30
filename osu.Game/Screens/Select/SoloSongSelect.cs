@@ -127,9 +127,12 @@ namespace osu.Game.Screens.Select
                 Mods.Value = mods;
             }
 
-            sampleConfirmSelection?.Play();
+            var customTransition = CreatePlayerLoaderTransition(Beatmap.Value.BeatmapInfo);
 
-            this.Push(playerLoader = new PlayerLoader(createPlayer));
+            if (customTransition == null)
+                sampleConfirmSelection?.Play();
+
+            this.Push(playerLoader = new PlayerLoader(createPlayer, customTransition));
 
             Player createPlayer()
             {

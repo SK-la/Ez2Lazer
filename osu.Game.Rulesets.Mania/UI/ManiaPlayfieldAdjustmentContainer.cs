@@ -10,6 +10,7 @@ using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Rulesets.Mania.EzMania;
 using osu.Game.Rulesets.UI;
+using osu.Game.Skinning;
 using osuTK;
 
 namespace osu.Game.Rulesets.Mania.UI
@@ -31,10 +32,14 @@ namespace osu.Game.Rulesets.Mania.UI
         [Resolved]
         private EzConfigLayoutStore layoutStore { get; set; } = null!;
 
+        [Resolved(canBeNull: true)]
+        private ISkinSource? skin { get; set; }
+
         private ManiaPlayfieldLayoutConfig playfieldLayout => layoutStore.PlayfieldLayout;
 
         private Anchor appliedAnchor;
         private Vector2 appliedPosition;
+        private float? skinStageOffsetX;
 
         public ManiaPlayfieldAdjustmentContainer(DrawableManiaRuleset drawableManiaRuleset)
         {
@@ -86,6 +91,27 @@ namespace osu.Game.Rulesets.Mania.UI
         {
             maniaPseudo3DRotation = ezSkinConfig.GetBindable<double>(Ez2Setting.ManiaPseudo3DRotation);
             maniaPseudo3DRotation.BindValueChanged(_ => updatePerspective(), true);
+
+            if (skin != null)
+                skin.SourceChanged += refreshSkinStageOffsetX;
+
+            refreshSkinStageOffsetX();
+        }
+
+        private void refreshSkinStageOffsetX()
+        {
+            int totalColumns = drawableManiaRuleset.Beatmap.TotalColumns;
+            var overrideValue = skin?.GetConfig<string, float>($"ez/gameplay/stage_offset_x_px/{totalColumns}")
+                                ?? skin?.GetConfig<string, float>("ez/gameplay/stage_offset_x_px");
+            skinStageOffsetX = overrideValue?.Value;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (skin != null)
+                skin.SourceChanged -= refreshSkinStageOffsetX;
         }
 
         private void updatePerspective()
@@ -133,10 +159,10 @@ namespace osu.Game.Rulesets.Mania.UI
                 scalingContainer.TargetDrawSize = OsuGame.DEFAULT_TARGET_DRAW_SIZE;
             }
 
-            updateStagePosition();
+            updateStagePosition(isPortrait);
         }
 
-        private void updateStagePosition()
+        private void updateStagePosition(bool isPortrait)
         {
             float containerWidth = positionContainer.DrawWidth;
             float containerHeight = positionContainer.DrawHeight;
@@ -162,6 +188,12 @@ namespace osu.Game.Rulesets.Mania.UI
                 containerWidth,
                 containerHeight,
                 stageWidth);
+
+            if (skinStageOffsetX.HasValue && !isPortrait)
+            {
+                anchor = Anchor.Centre;
+                position = new Vector2(skinStageOffsetX.Value, position.Y);
+            }
 
             if (appliedAnchor == anchor && appliedPosition == position)
                 return;

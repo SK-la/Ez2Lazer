@@ -7,6 +7,19 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
+    public sealed record BmsBarStackEntry(Type BarType, string Title);
+
+    public sealed class BmsBarLocation
+    {
+        public IReadOnlyList<BmsBarStackEntry> Stack { get; init; } = Array.Empty<BmsBarStackEntry>();
+        public string ActiveRootTabKey { get; init; } = string.Empty;
+        public Type? SelectedBarType { get; init; }
+        public string SelectedTitle { get; init; } = string.Empty;
+        public Guid? SelectedBeatmapId { get; init; }
+        public string? SelectedFolderPath { get; init; }
+        public int SelectedIndex { get; init; }
+    }
+
     public sealed class BmsBarManager
     {
         public const int WINDOW_SIZE = 150;
@@ -25,6 +38,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public IReadOnlyList<BmsBar> CurrentBars { get; private set; } = Array.Empty<BmsBar>();
         public int SelectedIndex { get; private set; }
         public string Breadcrumb { get; private set; } = string.Empty;
+        public IReadOnlyList<string> BreadcrumbSegments { get; private set; } = Array.Empty<string>();
+        public bool IsAtRoot => directoryStack.Count == 0;
+        public int PageIndex { get; private set; }
+        public bool HasNextPage => pagedSource != null && nextPageCursor != null;
+        public bool HasPreviousPage => pagedSource != null && previousPageCursors.Count > 0;
+        public string ActiveRootTabKey { get; private set; } = string.Empty;
 
         public event Action? Changed;
 
@@ -35,7 +54,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             randomDefinitions = BmsFolderConfigLoader.LoadRandomDefinitions();
         }
 
-        public void ResetToRoot() => UpdateBar(null);
+        public IReadOnlyList<BmsTableBar> GetTables() => tableProvider.GetTables();
+
+        public int SearchHistoryCount => searchHistory.Count;
+
+        public void ResetToRoot()
+        {
+            ActiveRootTabKey = string.Empty;
+            UpdateBar(null);
+        }
 
         public void UpdateBar(BmsDirectoryBar? bar)
         {
@@ -43,6 +70,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 directoryStack.Clear();
                 sourceBars.Clear();
+                ActiveRootTabKey = string.Empty;
                 clearPaging();
                 CurrentBars = buildRootBars();
             }
@@ -70,6 +98,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     currentPageCursor = null;
                     nextPageCursor = page.NextCursor;
                     previousPageCursors.Clear();
+                    PageIndex = 0;
                     CurrentBars = prependRandomBars(page.Bars.ToList());
                 }
                 else
@@ -121,12 +150,63 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            directoryStack.Pop();
+            TryGoBack();
+        }
+
+        public bool TryGoBack()
+        {
+            if (directoryStack.Count == 0)
+                return false;
+
+            BmsDirectoryBar prevBar = directoryStack.Pop();
             if (sourceBars.Count > 0)
                 sourceBars.Pop();
 
-            var parent = directoryStack.Count > 0 ? directoryStack.Peek() : null;
-            UpdateBar(parent);
+            if (directoryStack.Count == 0)
+                ActiveRootTabKey = string.Empty;
+
+            BmsDirectoryBar? parent = directoryStack.Count > 0 ? directoryStack.Peek() : null;
+            updateBarSilent(parent);
+
+            int restoredIndex = findBarIndexByTypeAndTitle(prevBar.GetType(), prevBar.Title);
+            SelectedIndex = restoredIndex >= 0
+                ? findNearestSelectableIndex(restoredIndex)
+                : findNearestSelectableIndex(0);
+
+            updateBreadcrumb();
+            Changed?.Invoke();
+            return true;
+        }
+
+        public void JumpToRootTab(string tabKey)
+        {
+            string normalized = (tabKey ?? string.Empty).Trim().ToLowerInvariant();
+            if (normalized == "backbeat" && context.BackbeatContentSource == null)
+                normalized = "tables";
+
+            directoryStack.Clear();
+            sourceBars.Clear();
+            clearPaging();
+            SelectedIndex = 0;
+
+            BmsDirectoryBar? target = normalized switch
+            {
+                "tables" => new BmsRootSectionBar("TABLES", _ => tableProvider.GetTables().Cast<BmsBar>().ToList()),
+                "commands" => new BmsRootSectionBar("FILTER", BmsFolderConfigLoader.BuildRootCommandBars),
+                "folders" => new BmsRootSectionBar("FOLDER", ctx => ctx.FolderTree.GetRootBars()),
+                "backbeat" => new BmsBackbeatLibraryBar(),
+                "search" => new BmsRootSectionBar("SEARCH", _ => searchHistory.Take(20).Select(s => (BmsBar)new BmsSearchBar(s.Query)).ToList()),
+                _ => null,
+            };
+
+            if (target == null)
+            {
+                ResetToRoot();
+                return;
+            }
+
+            ActiveRootTabKey = normalized;
+            UpdateBar(target);
         }
 
         public void MoveSelection(int delta)
@@ -147,12 +227,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Changed?.Invoke();
         }
 
+        public void SelectIndex(int index)
+        {
+            if (CurrentBars.Count == 0)
+                return;
+
+            SelectedIndex = findNearestSelectableIndex(index);
+            Changed?.Invoke();
+        }
+
         public bool MoveToNextPage()
         {
             if (pagedSource == null || nextPageCursor == null)
                 return false;
 
             previousPageCursors.Push(currentPageCursor);
+            PageIndex++;
             loadPage(nextPageCursor);
             return true;
         }
@@ -162,11 +252,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (pagedSource == null || previousPageCursors.Count == 0)
                 return false;
 
+            PageIndex = Math.Max(0, PageIndex - 1);
             loadPage(previousPageCursors.Pop());
             return true;
         }
 
-        public BmsBar? GetSelectedBar() => CurrentBars.Count == 0 ? null : CurrentBars[SelectedIndex];
+        public BmsBar? GetSelectedBar() => CurrentBars.Count == 0 ? null : CurrentBars[Math.Clamp(SelectedIndex, 0, CurrentBars.Count - 1)];
 
         public void OpenSelected()
         {
@@ -177,6 +268,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (bar is BmsDirectoryBar dir)
             {
                 sourceBars.Push(bar);
+                SelectedIndex = 0;
                 UpdateBar(dir);
                 return;
             }
@@ -204,11 +296,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void ShowSameFolder()
         {
-            if (GetSelectedBar() is not BmsSongBar song)
+            BmsSongBar? song = GetSelectedBar() as BmsSongBar;
+            string? folderPath = song?.Summary.FolderPath;
+
+            if (string.IsNullOrEmpty(folderPath) && GetSelectedBar() is BmsSongPackBar pack)
+                folderPath = pack.FolderPath;
+
+            if (string.IsNullOrEmpty(folderPath))
                 return;
 
-            var sameFolder = new BmsSameFolderBar(song.Summary.FolderPath);
+            var sameFolder = new BmsSameFolderBar(folderPath);
             sourceBars.Push(sameFolder);
+            SelectedIndex = 0;
             UpdateBar(sameFolder);
         }
 
@@ -222,6 +321,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             var searchBar = new BmsSearchBar(query.Trim());
             sourceBars.Push(searchBar);
+            SelectedIndex = 0;
             UpdateBar(searchBar);
         }
 
@@ -237,6 +337,215 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             return null;
+        }
+
+        public IReadOnlyList<BmsSongBar> GetSiblingDifficulties(BmsSongBar song)
+        {
+            if (song.BackbeatBundleId != null || string.IsNullOrEmpty(song.Summary.FolderPath))
+                return new[] { song };
+
+            BmsChartSummaryPage page = context.BeatmapManager.GetChartSummaryPage(
+                new BmsChartQuery(
+                    FolderPath: song.Summary.FolderPath,
+                    KeyCounts: context.KeyModeFilter.ToKeyCounts(),
+                    Sort: BmsChartSort.Level,
+                    FolderRecursive: true),
+                null,
+                200);
+
+            if (page.Items.Count == 0)
+                return new[] { song };
+
+            var bars = page.Items
+                           .OrderBy(s => s.PlayLevel)
+                           .ThenBy(s => s.FileName, StringComparer.OrdinalIgnoreCase)
+                           .Select(summary => new BmsSongBar(summary))
+                           .ToList();
+
+            if (bars.All(bar => bar.BeatmapId != song.BeatmapId))
+                bars.Insert(0, song);
+
+            return bars;
+        }
+
+        public BmsBarLocation CaptureLocation()
+        {
+            BmsBar? selected = GetSelectedBar();
+            var stackEntries = directoryStack.Reverse()
+                                             .Select(d => new BmsBarStackEntry(d.GetType(), d.Title))
+                                             .ToList();
+
+            return new BmsBarLocation
+            {
+                Stack = stackEntries,
+                ActiveRootTabKey = ActiveRootTabKey,
+                SelectedBarType = selected?.GetType(),
+                SelectedTitle = selected?.Title ?? string.Empty,
+                SelectedBeatmapId = (selected as BmsSongBar)?.BeatmapId,
+                SelectedFolderPath = (selected as BmsSongPackBar)?.FolderPath,
+                SelectedIndex = SelectedIndex,
+            };
+        }
+
+        public void RestoreLocation(BmsBarLocation location)
+        {
+            directoryStack.Clear();
+            sourceBars.Clear();
+            clearPaging();
+            ActiveRootTabKey = string.Empty;
+            SelectedIndex = 0;
+
+            int startDepth = 0;
+            if (!string.IsNullOrEmpty(location.ActiveRootTabKey))
+            {
+                jumpToRootTabSilent(location.ActiveRootTabKey);
+                startDepth = 1;
+            }
+            else
+            {
+                updateBarSilent(null);
+            }
+
+            for (int i = startDepth; i < location.Stack.Count; i++)
+            {
+                BmsBarStackEntry entry = location.Stack[i];
+                BmsDirectoryBar? match = CurrentBars
+                                         .OfType<BmsDirectoryBar>()
+                                         .FirstOrDefault(d => d.GetType() == entry.BarType && string.Equals(d.Title, entry.Title, StringComparison.Ordinal));
+
+                if (match == null)
+                    break;
+
+                sourceBars.Push(match);
+                updateBarSilent(match);
+            }
+
+            int restored = findRestoredIndex(location);
+            SelectedIndex = restored >= 0
+                ? findNearestSelectableIndex(restored)
+                : findNearestSelectableIndex(location.SelectedIndex);
+
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
+        public void ReloadPreservingLocation()
+        {
+            BmsBarLocation location = CaptureLocation();
+            RestoreLocation(location);
+        }
+
+        private void jumpToRootTabSilent(string tabKey)
+        {
+            string normalized = (tabKey ?? string.Empty).Trim().ToLowerInvariant();
+            if (normalized == "backbeat" && context.BackbeatContentSource == null)
+                normalized = "tables";
+
+            BmsDirectoryBar? target = normalized switch
+            {
+                "tables" => new BmsRootSectionBar("TABLES", _ => tableProvider.GetTables().Cast<BmsBar>().ToList()),
+                "commands" => new BmsRootSectionBar("FILTER", BmsFolderConfigLoader.BuildRootCommandBars),
+                "folders" => new BmsRootSectionBar("FOLDER", ctx => ctx.FolderTree.GetRootBars()),
+                "backbeat" => new BmsBackbeatLibraryBar(),
+                "search" => new BmsRootSectionBar("SEARCH", _ => searchHistory.Take(20).Select(s => (BmsBar)new BmsSearchBar(s.Query)).ToList()),
+                _ => null,
+            };
+
+            if (target == null)
+            {
+                ActiveRootTabKey = string.Empty;
+                updateBarSilent(null);
+                return;
+            }
+
+            ActiveRootTabKey = normalized;
+            updateBarSilent(target);
+        }
+
+        private void updateBarSilent(BmsDirectoryBar? bar)
+        {
+            if (bar == null)
+            {
+                directoryStack.Clear();
+                sourceBars.Clear();
+                ActiveRootTabKey = string.Empty;
+                clearPaging();
+                CurrentBars = buildRootBars();
+            }
+            else
+            {
+                if (directoryStack.Contains(bar))
+                {
+                    while (directoryStack.Count > 0 && directoryStack.Peek() != bar)
+                    {
+                        directoryStack.Pop();
+                        if (sourceBars.Count > 0)
+                            sourceBars.Pop();
+                    }
+                }
+                else
+                {
+                    directoryStack.Push(bar);
+                }
+
+                BmsBarPage? page = bar.GetPage(context, null, WINDOW_SIZE);
+
+                if (page != null)
+                {
+                    pagedSource = bar;
+                    currentPageCursor = null;
+                    nextPageCursor = page.NextCursor;
+                    previousPageCursors.Clear();
+                    PageIndex = 0;
+                    CurrentBars = prependRandomBars(page.Bars.ToList());
+                }
+                else
+                {
+                    clearPaging();
+                    CurrentBars = applyPipeline(bar.GetChildren(context));
+                }
+            }
+
+            if (pagedSource == null)
+                CurrentBars = applyPipeline(CurrentBars);
+        }
+
+        private int findRestoredIndex(BmsBarLocation location)
+        {
+            if (location.SelectedBeatmapId is Guid beatmapId && beatmapId != Guid.Empty)
+            {
+                for (int i = 0; i < CurrentBars.Count; i++)
+                {
+                    if (CurrentBars[i] is BmsSongBar song && song.BeatmapId == beatmapId)
+                        return i;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(location.SelectedFolderPath))
+            {
+                for (int i = 0; i < CurrentBars.Count; i++)
+                {
+                    if (CurrentBars[i] is BmsSongPackBar pack && string.Equals(pack.FolderPath, location.SelectedFolderPath, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+            }
+
+            if (location.SelectedBarType != null)
+                return findBarIndexByTypeAndTitle(location.SelectedBarType, location.SelectedTitle);
+
+            return -1;
+        }
+
+        private int findBarIndexByTypeAndTitle(Type type, string title)
+        {
+            for (int i = 0; i < CurrentBars.Count; i++)
+            {
+                BmsBar bar = CurrentBars[i];
+                if (bar.GetType() == type && string.Equals(bar.Title, title, StringComparison.Ordinal))
+                    return i;
+            }
+
+            return -1;
         }
 
         private IReadOnlyList<BmsBar> buildRootBars()
@@ -267,6 +576,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 bars.AddRange(tables);
             }
 
+            if (context.BackbeatContentSource != null)
+            {
+                bars.Add(new BmsSectionLabelBar("── Backbeat ──"));
+                bars.Add(new BmsBackbeatLibraryBar());
+            }
+
             if (searchHistory.Count > 0)
             {
                 bars.Add(new BmsSectionLabelBar("── 搜索历史 ──"));
@@ -279,15 +594,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private IReadOnlyList<BmsBar> applyPipeline(IReadOnlyList<BmsBar> input)
         {
+            bool hadSongs = input.Any(b => b is BmsSongBar);
             var bars = input.ToList();
 
-            for (int attempt = 0; attempt < 6; attempt++)
+            if (hadSongs)
             {
-                bars = bars.Where(shouldShow).ToList();
-                if (bars.Any(b => b is BmsSongBar))
-                    break;
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    bars = input.Where(shouldShow).ToList();
+                    if (bars.Any(b => b is BmsSongBar))
+                        break;
 
-                context.KeyModeFilter.CycleNext();
+                    context.KeyModeFilter.CycleNext();
+                }
             }
 
             if (directoryStack.Count == 0 || directoryStack.Peek().IsSortable)
@@ -340,6 +659,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             pagedSource = null;
             currentPageCursor = null;
             nextPageCursor = null;
+            PageIndex = 0;
             previousPageCursors.Clear();
         }
 
@@ -357,10 +677,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (directoryStack.Count == 0)
             {
                 Breadcrumb = "ROOT";
+                BreadcrumbSegments = Array.Empty<string>();
                 return;
             }
 
-            Breadcrumb = string.Join(" > ", directoryStack.Select(d => d.Title));
+            var segments = directoryStack.Reverse().Select(d => d.Title).ToArray();
+            BreadcrumbSegments = segments;
+            Breadcrumb = string.Join(" > ", segments);
+        }
+
+        private sealed class BmsRootSectionBar : BmsDirectoryBar
+        {
+            private readonly Func<BmsBarContext, IReadOnlyList<BmsBar>> loader;
+
+            public BmsRootSectionBar(string title, Func<BmsBarContext, IReadOnlyList<BmsBar>> loader)
+            {
+                Title = title;
+                this.loader = loader;
+            }
+
+            public override string Title { get; }
+
+            public override bool IsSortable => false;
+
+            public override IReadOnlyList<BmsBar> GetChildren(BmsBarContext context) => loader(context);
         }
     }
 }

@@ -99,6 +99,10 @@ namespace osu.Game.Tests.Skins
 
             Assert.That(dropdown.Current.Value, Is.EqualTo("CustomStage"));
             Assert.That(dropdown.Items, Contains.Item("CustomStage"));
+
+            var header = control.Children.OfType<Container>().First();
+            var label = header.Children.OfType<SpriteTextWithTooltip>().Single();
+            Assert.That(label.TooltipText.ToString(), Is.EqualTo("Switch stage theme"));
         }
 
         [Test]

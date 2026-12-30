@@ -26,5 +26,8 @@ namespace osu.Game.Skinning
 
         [Description("Music player")]
         MusicPlayer,
+
+        [Description("Main menu")]
+        MainMenu,
     }
 }

@@ -35,6 +35,7 @@ using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Scoring.Bonus;
 using osu.Game.EzOsuGame.Screens.Play;
 using osu.Game.EzOsuGame.Screens.Rotation;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.EzOsuGame.Startup;
 using osu.Game.Graphics.Containers;
 using osu.Game.IO.Archives;
@@ -49,6 +50,8 @@ using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Scoring;
 using osu.Game.Screens.Backgrounds;
+using osu.Game.Screens.Edit.GameplayTest;
+using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Skinning;
 using osu.Game.Users;
 using osu.Game.Utils;
@@ -243,6 +246,14 @@ namespace osu.Game.Screens.Play
 
         protected SkipOverlay SkipIntroOverlay { get; private set; }
         private SkipOverlay skipOutroOverlay;
+        private EzScriptedOutroSkipHandler scriptedOutroSkipHandler;
+        private EzScriptedSkinGameplayPolicy scriptedSkinGameplayPolicy = EzScriptedSkinGameplayPolicy.Default;
+        private ScriptedSkinWrapper scriptedSkinWrapper;
+        private MasterGameplayClockContainer scriptedIntroHoldClock;
+        private IBindable<bool> scriptedIntroAdjustActive;
+        private IBindable<int> scriptedIntroAdjustPulse;
+        private IBindable<double> scriptedIntroScrollTimeRange;
+        private double skipIntroOverlayStartTime;
 
         protected ScoreProcessor ScoreProcessor { get; private set; }
 
@@ -297,9 +308,14 @@ namespace osu.Game.Screens.Play
                 return;
 
             PrepareReplay();
+            setupScriptedIntroHold();
 
             ScoreProcessor.NewJudgement += _ => ScoreProcessor.PopulateScore(Score.ScoreInfo);
-            ScoreProcessor.OnResetFromReplayFrame += () => ScoreProcessor.PopulateScore(Score.ScoreInfo);
+            ScoreProcessor.OnResetFromReplayFrame += () =>
+            {
+                ScoreProcessor.PopulateScore(Score.ScoreInfo);
+                scriptedOutroComboBreaks = EzScriptedSkinGameplayPolicy.CountComboBreaksFromStatistics(ScoreProcessor.Statistics);
+            };
 
             HealthProcessor.NewJudgement += _ => HealthProcessor.PopulateScore(Score.ScoreInfo);
 
@@ -315,7 +331,7 @@ namespace osu.Game.Screens.Play
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(OsuConfigManager config, OsuGameBase game, CancellationToken cancellationToken, Ez2ConfigManager ez2Config, EzConfigStore configStore)
+        private void load(OsuConfigManager config, OsuGameBase game, CancellationToken cancellationToken, Ez2ConfigManager ez2Config, EzConfigStore configStore, SkinManager skinManager)
         {
             var gameplayMods = Mods.Value.Select(m => m.DeepClone()).ToArray();
 
@@ -346,6 +362,10 @@ namespace osu.Game.Screens.Play
             // 之后局内任何代码只读冻结值、不再读配置。放在这里而不是启动时，是为了让设置改完下一局即生效。
             EzOsuGame.Diagnostics.EzDiagnosticSwitches.Enabled = ez2Config.Get<bool>(Ez2Setting.EzJudgmentDiagEnabled);
             EzOsuGame.Diagnostics.EzTimingTrace.Enabled = ez2Config.Get<bool>(Ez2Setting.EzTimingTraceEnabled);
+
+            // [Ez] 进局一次性冻结脚本皮肤游玩时序与失败演出策略；非脚本皮肤零开销回落默认值。
+            scriptedSkinWrapper = skinManager?.CurrentSkin.Value as ScriptedSkinWrapper;
+            scriptedSkinGameplayPolicy = EzScriptedSkinGameplayPolicy.Read(scriptedSkinWrapper);
 
             DrawableRuleset = ruleset.CreateDrawableRulesetWith(playableBeatmap, gameplayMods);
             dependencies.CacheAs(DrawableRuleset);
@@ -390,6 +410,27 @@ namespace osu.Game.Screens.Play
                 GameplayClockContainer = CreateGameplayClockContainer(Beatmap.Value, DrawableRuleset.GameplayStartTime),
             };
 
+            skipIntroOverlayStartTime = DrawableRuleset.GameplayStartTime;
+
+            if (GameplayClockContainer is MasterGameplayClockContainer masterClock
+                && scriptedSkinGameplayPolicy.IntroLeadInMs > 0
+                && allowScriptedIntroLeadIn())
+            {
+                double modRate = ModUtils.CalculateRateWithMods(gameplayMods);
+
+                if (!double.IsFinite(modRate) || modRate <= 0)
+                    modRate = 1;
+
+                double leadInBeatmapMs = scriptedSkinGameplayPolicy.IntroLeadInMs * modRate;
+                double firstObjectTime = playableBeatmap.HitObjects[0].StartTime;
+
+                if (masterClock.ApplyMinimumIntroLeadIn(
+                        leadInBeatmapMs,
+                        firstObjectTime,
+                        anchorBeforeTrackStart: scriptedSkinGameplayPolicy.IntroHoldOnAdjust) is double skipDestination)
+                    skipIntroOverlayStartTime = skipDestination + MasterGameplayClockContainer.MINIMUM_SKIP_TIME;
+            }
+
             AddInternal(screenSuspension = new ScreenSuspensionHandler(GameplayClockContainer));
 
             Score = CreateScore(playableBeatmap);
@@ -426,6 +467,9 @@ namespace osu.Game.Screens.Play
             {
                 failAnimationContainer = new FailAnimationContainer(DrawableRuleset)
                 {
+                    DisableVisualAnimation = scriptedSkinGameplayPolicy.DisableFailAnimation,
+                    FailDuration = scriptedSkinGameplayPolicy.FailDurationMs,
+                    FailAudioMode = scriptedSkinGameplayPolicy.FailAudioMode,
                     OnComplete = onFailComplete,
                     Children = new[]
                     {
@@ -512,7 +556,16 @@ namespace osu.Game.Screens.Play
 
             DrawableRuleset.FrameStableClock.IsCatchingUp.BindValueChanged(_ => updateSampleDisabledState());
 
-            DrawableRuleset.HasReplayLoaded.BindValueChanged(_ => updateGameplayState());
+            DrawableRuleset.HasReplayLoaded.BindValueChanged(hasReplay =>
+            {
+                if (hasReplay.NewValue)
+                {
+                    scriptedIntroHoldClock?.ReleaseIntroAdjustmentHold();
+                    unbindScriptedIntroHold();
+                }
+
+                updateGameplayState();
+            });
 
             // bind clock into components that require it
             ((IBindable<bool>)DrawableRuleset.IsPaused).BindTo(GameplayClockContainer.IsPaused);
@@ -522,12 +575,18 @@ namespace osu.Game.Screens.Play
                 HealthProcessor.ApplyResult(r);
                 ScoreProcessor.ApplyResult(r);
                 GameplayState.ApplyResult(r);
+
+                if (EzScriptedSkinGameplayPolicy.IsComboBreakingResult(r) && (!r.FailedAtJudgement || ScoreProcessor.ApplyNewJudgementsWhenFailed))
+                    scriptedOutroComboBreaks++;
             };
 
             DrawableRuleset.RevertResult += r =>
             {
                 HealthProcessor.RevertResult(r);
                 ScoreProcessor.RevertResult(r);
+
+                if (EzScriptedSkinGameplayPolicy.IsComboBreakingResult(r) && (!r.FailedAtJudgement || ScoreProcessor.ApplyNewJudgementsWhenFailed))
+                    scriptedOutroComboBreaks = Math.Max(0, scriptedOutroComboBreaks - 1);
             };
 
             DimmableStoryboard.HasStoryboardEnded.ValueChanged += _ => checkScoreCompleted();
@@ -648,7 +707,7 @@ namespace osu.Game.Screens.Play
                     },
                     // display the cursor above some HUD elements.
                     DrawableRuleset.Cursor?.CreateProxy() ?? new Container(),
-                    SkipIntroOverlay = CreateSkipOverlay(DrawableRuleset.GameplayStartTime).With(o =>
+                    SkipIntroOverlay = CreateSkipOverlay(skipIntroOverlayStartTime).With(o =>
                     {
                         o.RequestSkip = RequestIntroSkip;
                         o.AllowGameplayKeySkip = allowGameplayKeySkip;
@@ -656,10 +715,14 @@ namespace osu.Game.Screens.Play
                     }),
                     skipOutroOverlay = new SkipOverlay(GameplayState.Storyboard.LatestEventTime ?? 0)
                     {
-                        RequestSkip = () => progressToResults(false),
-                        AllowGameplayKeySkip = allowGameplayKeySkip,
-                        AdditionalSkipKeys = gameplaySkipKeys,
+                        RequestSkip = requestOutroSkip,
+                        AllowGameplayKeySkip = !scriptedSkinGameplayPolicy.HasCustomOutroDelay && allowGameplayKeySkip,
+                        AdditionalSkipKeys = scriptedSkinGameplayPolicy.HasCustomOutroDelay ? null : gameplaySkipKeys,
                         Alpha = 0
+                    },
+                    scriptedOutroSkipHandler = new EzScriptedOutroSkipHandler
+                    {
+                        RequestSkip = skipScriptedOutro,
                     },
                     DrawableRuleset.ResumeOverlay?.CreateProxy() ?? new Container(),
                     PauseOverlay = new PauseOverlay
@@ -909,6 +972,9 @@ namespace osu.Game.Screens.Play
         {
             if (isDisposing)
             {
+                unbindScriptedIntroHold();
+                scriptedSkinWrapper = null;
+
                 playfieldAtmosphereSettings?.Dispose();
 
                 LatencyTracker?.Dispose();
@@ -991,15 +1057,148 @@ namespace osu.Game.Screens.Play
         private bool ezForceResultsImport;
 
         /// <summary>
-        /// The Time.Current value when the results were queued. Used for fallback timeout checks.
+        /// The Time.Current value when the results were queued. Used for pause force-results availability checks.
         /// </summary>
         private double resultsDisplayQueuedTime;
+
+        /// <summary>
+        /// The Time.Current value when score preparation wait actually began. Used for fallback timeout checks so
+        /// scripted outro delays longer than 5 seconds do not falsely trigger forced imports.
+        /// </summary>
+        private double? resultsImportWaitStartTime;
+
+        private double? scriptedOutroStartTime;
+        private double? scriptedOutroTargetEndTime;
+        private bool scriptedOutroSkipped;
+        private int scriptedOutroComboBreaks;
 
         /// <summary>
         /// A task which asynchronously prepares a completed score for display at results.
         /// This may include performing net requests or importing the score into the database, generally to ensure things are in a sane state for the play session.
         /// </summary>
         private Task<ScoreInfo> prepareScoreForDisplayTask;
+
+        private bool allowScriptedIntroLeadIn() =>
+            !(this is MultiplayerPlayer || this is SpectatorPlayer || this is EditorPlayer);
+
+        private bool allowScriptedIntroHold() =>
+            allowScriptedIntroLeadIn()
+            && !(this is ReplayPlayer)
+            && !DrawableRuleset.HasReplayLoaded.Value
+            && !GameplayState.Mods.Any(m => m is ModAutoplay)
+            && !Configuration.AutomaticallySkipIntro;
+
+        private void setupScriptedIntroHold()
+        {
+            if (!scriptedSkinGameplayPolicy.IntroHoldOnAdjust || !allowScriptedIntroHold())
+                return;
+
+            if (!(GameplayClockContainer is MasterGameplayClockContainer masterClock) || masterClock.StartTime >= -10)
+                return;
+
+            double modRate = ModUtils.CalculateRateWithMods(GameplayState.Mods);
+
+            if (!double.IsFinite(modRate) || modRate <= 0)
+                modRate = 1;
+
+            double readyBufferBeatmapMs = scriptedSkinGameplayPolicy.IntroHoldReadyMs * modRate;
+            double holdGateTime = Math.Min(-10.0, -readyBufferBeatmapMs);
+
+            masterClock.ConfigureIntroAdjustmentHold(
+                holdGateTime,
+                scriptedSkinGameplayPolicy.IntroHoldReleaseGraceMs,
+                scriptedSkinGameplayPolicy.IntroHoldMaxMs);
+
+            if (!masterClock.IsIntroHoldArmed)
+                return;
+
+            scriptedIntroHoldClock = masterClock;
+            masterClock.IntroHoldGatePassed += unbindScriptedIntroHold;
+
+            if (DrawableRuleset is IDrawableScrollingRuleset scrollingRuleset)
+            {
+                scriptedIntroScrollTimeRange = scrollingRuleset.ScrollingInfo.TimeRange.GetBoundCopy();
+                scriptedIntroScrollTimeRange.BindValueChanged(e =>
+                {
+                    if (!masterClock.IsPaused.Value && Math.Abs(e.NewValue - e.OldValue) > 0.01)
+                        masterClock.PulseIntroAdjustment();
+                });
+            }
+
+            if (scriptedSkinWrapper != null)
+            {
+                if (scriptedSkinWrapper.GetConfig<string, bool>(EzScriptedSkinGameplayPolicy.KEY_INTRO_ADJUST_ACTIVE) is IBindable<bool> activeSource)
+                {
+                    scriptedIntroAdjustActive = activeSource.GetBoundCopy();
+                    scriptedIntroAdjustActive.BindValueChanged(e => masterClock.SetIntroAdjustmentActive(e.NewValue), true);
+                }
+
+                if (scriptedSkinWrapper.GetConfig<string, int>(EzScriptedSkinGameplayPolicy.KEY_INTRO_ADJUST_PULSE) is IBindable<int> pulseSource)
+                {
+                    scriptedIntroAdjustPulse = pulseSource.GetBoundCopy();
+                    scriptedIntroAdjustPulse.BindValueChanged(_ =>
+                    {
+                        if (!masterClock.IsPaused.Value)
+                            masterClock.PulseIntroAdjustment();
+                    });
+                }
+            }
+        }
+
+        private void unbindScriptedIntroHold()
+        {
+            if (scriptedIntroHoldClock != null)
+            {
+                scriptedIntroHoldClock.IntroHoldGatePassed -= unbindScriptedIntroHold;
+                scriptedIntroHoldClock = null;
+            }
+
+            scriptedIntroScrollTimeRange?.UnbindAll();
+            scriptedIntroScrollTimeRange = null;
+
+            scriptedIntroAdjustActive?.UnbindAll();
+            scriptedIntroAdjustActive = null;
+
+            scriptedIntroAdjustPulse?.UnbindAll();
+            scriptedIntroAdjustPulse = null;
+        }
+
+        private bool shouldApplyScriptedOutroDelay(out double delayMs)
+        {
+            delayMs = RESULTS_DISPLAY_DELAY;
+
+            if (!Configuration.ShowResults
+                || this is MultiplayerPlayer
+                || this is EditorPlayer
+                || EzQuickRotationCoordinator.Session.IsActive
+                || EzFlowMode.ShouldSkipResults(this))
+            {
+                return false;
+            }
+
+            bool isFullCombo = EzScriptedSkinGameplayPolicy.IsFullCombo(ScoreProcessor, scriptedOutroComboBreaks);
+            delayMs = scriptedSkinGameplayPolicy.GetOutroDelayMs(isFullCombo);
+            return delayMs > RESULTS_DISPLAY_DELAY;
+        }
+
+        private void requestOutroSkip()
+        {
+            if (scriptedOutroSkipHandler?.IsActive == true)
+            {
+                scriptedOutroSkipHandler.TryTriggerSkip();
+                return;
+            }
+
+            progressToResults(false);
+        }
+
+        private void skipScriptedOutro()
+        {
+            scriptedOutroSkipped = true;
+            scriptedOutroSkipHandler?.Deactivate();
+            skipOutroOverlay?.Hide();
+            progressToResults(false);
+        }
 
         /// <summary>
         /// Handles changes in player state which may progress the completion of gameplay / this screen's lifetime.
@@ -1027,6 +1226,11 @@ namespace osu.Game.Screens.Play
                 EzOsuGame.Diagnostics.EzTimingTrace.Record("CheckScoreCompleted.Revert", "HasCompleted=false – cancelling delegate, resetting HasPassed");
                 resultsDisplayDelegate?.Cancel();
                 resultsDisplayDelegate = null;
+                resultsImportWaitStartTime = null;
+                scriptedOutroStartTime = null;
+                scriptedOutroTargetEndTime = null;
+                scriptedOutroSkipped = false;
+                scriptedOutroSkipHandler?.Deactivate();
 
                 GameplayState.HasPassed = false;
                 ValidForResume = true;
@@ -1047,6 +1251,33 @@ namespace osu.Game.Screens.Play
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
             ValidForResume = false;
 
+            bool useScriptedOutro = shouldApplyScriptedOutroDelay(out double scriptedOutroDelayMs);
+
+            if (useScriptedOutro)
+            {
+                if (scriptedOutroStartTime == null)
+                {
+                    scriptedOutroStartTime = Time.Current;
+                    scriptedOutroTargetEndTime = Time.Current + scriptedOutroDelayMs;
+                    scriptedOutroSkipped = false;
+                    scriptedOutroSkipHandler?.Activate(Time.Current);
+                }
+
+                // Kick off score preparation/import immediately in parallel with the scripted outro pause.
+                if (prepareScoreForDisplayTask == null)
+                {
+                    resultsImportWaitStartTime ??= Time.Current;
+                    prepareAndImportScoreAsync();
+                }
+
+                if (scriptedOutroSkipped)
+                {
+                    if (resultsDisplayDelegate == null)
+                        progressToResults(false);
+                    return;
+                }
+            }
+
             bool storyboardStillRunning = DimmableStoryboard.ContentDisplayed && !DimmableStoryboard.HasStoryboardEnded.Value;
 
             // If the current beatmap has a storyboard, this method will be called again on storyboard completion.
@@ -1055,6 +1286,14 @@ namespace osu.Game.Screens.Play
             {
                 EzOsuGame.Diagnostics.EzTimingTrace.Record("CheckScoreCompleted.Storyboard", "Storyboard still running – waiting for outro");
                 skipOutroOverlay.Show();
+                return;
+            }
+
+            if (useScriptedOutro && scriptedOutroTargetEndTime.HasValue)
+            {
+                double remainingDelay = Math.Max(0, scriptedOutroTargetEndTime.Value - Time.Current);
+                EzOsuGame.Diagnostics.EzTimingTrace.Record("CheckScoreCompleted.Passed", $"Queuing scripted outro delay ({remainingDelay:F0}ms remaining)");
+                progressToResults(true, remainingDelay);
                 return;
             }
 
@@ -1137,7 +1376,8 @@ namespace osu.Game.Screens.Play
         /// A final display will only occur once all work is completed in <see cref="PrepareScoreForResultsAsync"/>. This means that even after calling this method, the results screen will never be shown until <see cref="JudgementProcessor.HasCompleted">ScoreProcessor.HasCompleted</see> becomes <see langword="true"/>.
         /// </remarks>
         /// <param name="withDelay">Whether a minimum delay (<see cref="RESULTS_DISPLAY_DELAY"/>) should be added before the screen is displayed.</param>
-        private void progressToResults(bool withDelay)
+        /// <param name="customDelayMs">Optional custom delay override (ms) when <paramref name="withDelay"/> is <see langword="true"/>.</param>
+        private void progressToResults(bool withDelay, double? customDelayMs = null)
         {
             if (!Configuration.ShowResults)
                 return;
@@ -1146,10 +1386,17 @@ namespace osu.Game.Screens.Play
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
             ValidForResume = false;
 
-            double delay = withDelay ? RESULTS_DISPLAY_DELAY : 0;
+            if (!withDelay)
+            {
+                scriptedOutroSkipHandler?.Deactivate();
+                skipOutroOverlay?.Hide();
+            }
+
+            double delay = withDelay ? (customDelayMs ?? RESULTS_DISPLAY_DELAY) : 0;
 
             resultsDisplayDelegate?.Cancel();
             resultsDisplayQueuedTime = Time.Current;
+            resultsImportWaitStartTime = null;
 
             resultsDisplayDelegate = new ScheduledDelegate(() =>
             {
@@ -1164,8 +1411,10 @@ namespace osu.Game.Screens.Play
                 // after a timeout to avoid indefinite stalls.
                 if (prepareScoreForDisplayTask == null)
                 {
-                    // Force prepare if we've been waiting too long.
-                    if (Time.Current - resultsDisplayQueuedTime > fallback_timeout_ms)
+                    resultsImportWaitStartTime ??= Time.Current;
+
+                    // Force prepare if we've been waiting too long since import wait began.
+                    if (Time.Current - resultsImportWaitStartTime.Value > fallback_timeout_ms)
                     {
                         Logger.Log("[Player] results preparation delayed; forcing prepareAndImportScoreAsync(forceImport:true)", level: LogLevel.Important);
                         EzOsuGame.Diagnostics.EzTimingTrace.Record("ResultsDelegate.ForcedImport", $"Fallback triggered after {fallback_timeout_ms}ms");
@@ -1183,6 +1432,7 @@ namespace osu.Game.Screens.Play
                     return;
 
                 resultsDisplayDelegate?.Cancel();
+                scriptedOutroSkipHandler?.Deactivate();
 
                 if (prepareScoreForDisplayTask.GetResultSafely() == null)
                 {
@@ -1526,6 +1776,7 @@ namespace osu.Game.Screens.Play
         {
             Debug.Assert(!ValidForResume);
 
+            scriptedOutroSkipHandler?.Deactivate();
             screenSuspension?.RemoveAndDisposeImmediately();
 
             // If these are not disposed, audio volume dimming can get stuck.
@@ -1538,6 +1789,7 @@ namespace osu.Game.Screens.Play
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            scriptedOutroSkipHandler?.Deactivate();
             screenSuspension?.RemoveAndDisposeImmediately();
 
             // Eagerly clean these up as disposal of child components is asynchronous and may leave sounds playing beyond user expectations.
