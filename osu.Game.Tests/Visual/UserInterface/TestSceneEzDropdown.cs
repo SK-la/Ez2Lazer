@@ -5,8 +5,10 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
@@ -25,7 +27,10 @@ namespace osu.Game.Tests.Visual.UserInterface
         [Resolved]
         private Ez2ConfigManager ezConfig { get; set; } = null!;
 
+        private static readonly string[] material_items = { "HUD 图层", "界面图层" };
+
         private EzMaterialUiMode? restoreMaterialMode;
+        private EzDropdown<string> dropdown = null!;
 
         [TearDown]
         public void TearDown() => Schedule(() =>
@@ -117,9 +122,29 @@ namespace osu.Game.Tests.Visual.UserInterface
         [TestCase(EzMaterialUiMode.Acrylic)]
         public void TestPopoverUsesMaterialWhenEnabled(EzMaterialUiMode mode)
         {
-            EzDropdown<string> dropdown = null!;
+            openMaterialDropdown(mode);
 
-            AddStep($"enable {mode}", () =>
+            AddUntilStep("material capture enabled", materialCaptureEnabled);
+            AddAssert("material mode stays selected", () => materialCaptureEnabled()
+                                                            && ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode) == mode);
+        }
+
+        [Test]
+        public void TestPopoverUsesSolidFallbackInClassicMode()
+        {
+            openMaterialDropdown(EzMaterialUiMode.Default);
+
+            AddUntilStep("classic fallback visible", classicFallbackVisible);
+            AddAssert("classic mode uses solid background", () =>
+            {
+                var classic = classicFallback(this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault());
+                return classicFallbackVisible() && classic != null && classic.Colour.Equals((ColourInfo)colourProvider.Background6);
+            });
+        }
+
+        private void openMaterialDropdown(EzMaterialUiMode mode)
+        {
+            AddStep($"set material {mode}", () =>
             {
                 restoreMaterialMode ??= ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
                 ezConfig.SetValue(Ez2Setting.MaterialUiMode, mode);
@@ -134,8 +159,8 @@ namespace osu.Game.Tests.Visual.UserInterface
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Width = 160,
-                        Items = new[] { "HUD 图层", "界面图层" },
-                        Current = { Value = "HUD 图层" },
+                        Items = material_items,
+                        Current = { Value = material_items[0] },
                     },
                 };
             });
@@ -146,59 +171,24 @@ namespace osu.Game.Tests.Visual.UserInterface
                 InputManager.MoveMouseTo(dropdown);
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("material capture enabled", () =>
-            {
-                var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
-                var classic = classicFallback(glass);
-                return glass != null && glass.MaterialCaptureVisible && glass.Alpha > 0
-                       && classic != null && classic.Alpha == 0
-                       && ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode) == mode;
-            });
         }
 
-        [Test]
-        public void TestPopoverUsesSolidFallbackInClassicMode()
+        private bool materialCaptureEnabled()
         {
-            EzDropdown<string> dropdown = null!;
-
-            AddStep("disable material", () =>
-            {
-                restoreMaterialMode ??= ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
-                ezConfig.SetValue(Ez2Setting.MaterialUiMode, EzMaterialUiMode.Default);
-            });
-            AddStep("create dropdown", () =>
-            {
-                Child = new PopoverContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = dropdown = new EzDropdown<string>
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Width = 160,
-                        Items = new[] { "HUD 图层", "界面图层" },
-                        Current = { Value = "HUD 图层" },
-                    },
-                };
-            });
-
-            AddUntilStep("dropdown loaded", () => dropdown.IsLoaded);
-            AddStep("open dropdown", () =>
-            {
-                InputManager.MoveMouseTo(dropdown);
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("classic fallback visible", () =>
-            {
-                var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
-                var classic = classicFallback(glass);
-                return glass != null && glass.Alpha == 0 && classic != null && classic.Alpha > 0
-                       && classic.Colour == colourProvider.Background6;
-            });
+            var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
+            var classic = classicFallback(glass);
+            return glass != null && glass.MaterialCaptureVisible && glass.Alpha > 0
+                   && classic != null && classic.Alpha == 0;
         }
 
-        private Drawable? classicFallback(EzMaterialPanelBackground? glass) =>
-            this.ChildrenOfType<osu.Framework.Graphics.Shapes.Box>()
-                .FirstOrDefault(b => b.Parent == glass?.Parent && b != glass?.TintBox);
+        private bool classicFallbackVisible()
+        {
+            var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
+            var classic = classicFallback(glass);
+            return glass != null && glass.Alpha == 0 && classic != null && classic.Alpha > 0;
+        }
+
+        private Box? classicFallback(EzMaterialPanelBackground? glass) =>
+            this.ChildrenOfType<Box>().FirstOrDefault(b => b.Parent == glass?.Parent && b != glass?.TintBox);
     }
 }

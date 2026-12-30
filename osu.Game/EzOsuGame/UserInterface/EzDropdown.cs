@@ -634,19 +634,17 @@ namespace osu.Game.EzOsuGame.UserInterface
                 Content.AutoSizeAxes = Axes.None;
                 Content.RelativeSizeAxes = Axes.Both;
 
-                // MaterialVisible defaults off. Without capture the glass never draws, and the 24% veil alone
-                // reads as a missing panel over the editor scene.
+                // Capture stays off until the popover is shown; the material container defaults to hidden.
                 Body.Add(materialBackground = new EzMaterialPanelBackground(EzUIStyleV1.FooterVeil)
                 {
                     Depth = 2,
                     MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER,
-                    MaterialCaptureVisible = false,
                 });
                 Body.Add(classicBackground = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
                     Depth = 3,
-                    Colour = colourProvider?.Background6 ?? Color4Extensions.FromHex("171A1C"),
+                    Colour = colourProvider?.Background6 ?? new Color4(23, 26, 28, 255),
                 });
 
                 AllowableAnchors = dropdown.AlignMenuRight
