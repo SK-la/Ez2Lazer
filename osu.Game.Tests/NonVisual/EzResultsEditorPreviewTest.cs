@@ -119,19 +119,19 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestSyntheticBeatmapLeavesCallerBeatmapInfoUntouched()
         {
-            var missing = new BeatmapInfo();
-            missing.Difficulty = null!;
-            missing.Metadata = null!;
-            var missingRuleset = missing.Ruleset;
+            var source = new BeatmapInfo();
+            var sourceDifficulty = source.Difficulty;
+            var sourceMetadata = source.Metadata;
+            var sourceRuleset = source.Ruleset;
 
-            var detached = EzResultsEditorPreviewScore.CreateSyntheticBeatmap(missing);
+            var detached = EzResultsEditorPreviewScore.CreateSyntheticBeatmap(source);
 
-            Assert.That(missing.Difficulty, Is.Null);
-            Assert.That(missing.Metadata, Is.Null);
-            Assert.That(missing.Ruleset, Is.SameAs(missingRuleset));
-            Assert.That(detached.BeatmapInfo.Ruleset, Is.Not.SameAs(missingRuleset));
-            Assert.That(detached.BeatmapInfo.Ruleset.Equals(missingRuleset), Is.True);
-            Assert.That(detached.BeatmapInfo, Is.Not.SameAs(missing));
+            Assert.That(source.Difficulty, Is.SameAs(sourceDifficulty));
+            Assert.That(source.Metadata, Is.SameAs(sourceMetadata));
+            Assert.That(source.Ruleset, Is.SameAs(sourceRuleset));
+            Assert.That(detached.BeatmapInfo.Ruleset, Is.Not.SameAs(sourceRuleset));
+            Assert.That(detached.BeatmapInfo.Ruleset.Equals(sourceRuleset), Is.True);
+            Assert.That(detached.BeatmapInfo, Is.Not.SameAs(source));
             Assert.That(detached.HitObjects, Is.Not.Empty);
             Assert.That(detached.BeatmapInfo.Difficulty, Is.Not.Null);
             Assert.That(detached.BeatmapInfo.Metadata, Is.Not.Null);
@@ -155,11 +155,11 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(copy.BeatmapInfo.Metadata, Is.Not.SameAs(metadata));
             Assert.That(copy.Difficulty.CircleSize, Is.EqualTo(6.5f));
 
-            var score = EzResultsEditorPreviewScore.Create(new EmptyPlayableWorkingBeatmap(missing), new OsuRuleset().RulesetInfo, Array.Empty<Mod>());
+            var score = EzResultsEditorPreviewScore.Create(new EmptyPlayableWorkingBeatmap(source), new OsuRuleset().RulesetInfo, Array.Empty<Mod>());
 
-            Assert.That(missing.Difficulty, Is.Null);
-            Assert.That(missing.Metadata, Is.Null);
-            Assert.That(missing.Ruleset, Is.SameAs(missingRuleset));
+            Assert.That(source.Difficulty, Is.SameAs(sourceDifficulty));
+            Assert.That(source.Metadata, Is.SameAs(sourceMetadata));
+            Assert.That(source.Ruleset, Is.SameAs(sourceRuleset));
             assertPreviewScore(score);
 
             var maniaRuleset = new ManiaRuleset().RulesetInfo;

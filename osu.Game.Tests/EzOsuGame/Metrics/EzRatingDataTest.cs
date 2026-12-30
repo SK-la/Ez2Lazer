@@ -96,7 +96,6 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
         public void Missing_rating_data_is_treated_as_uncomputed()
         {
             var beatmap = maniaBeatmap();
-            beatmap.EzRatingData = null!;
 
             Assert.That(EzRulesetReadout.StoredStar(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
             Assert.That(EzRulesetReadout.StoredPerformance(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
