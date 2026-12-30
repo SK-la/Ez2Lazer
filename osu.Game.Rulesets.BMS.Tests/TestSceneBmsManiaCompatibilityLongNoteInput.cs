@@ -41,6 +41,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         private const double time_after_tail = 5250;
 
         private readonly List<JudgementResult> judgementResults = new List<JudgementResult>();
+        private readonly List<(JudgementResult Result, double Time)> timedJudgements = new List<(JudgementResult, double)>();
         private ScoreAccessibleReplayPlayer currentPlayer = null!;
 
         [Test]
@@ -118,6 +119,11 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             assertTail(HitResult.Miss);
             assertJudgedNotes(HitResult.Miss);
+            AddAssert("missed hold settles after head BAD window and before tail", () =>
+            {
+                var tailMiss = timedJudgements.Single(j => j.Result.HitObject is TailNote);
+                return tailMiss.Time >= time_head + 200 && tailMiss.Time < time_tail;
+            });
         }
 
         /// <summary>
@@ -158,6 +164,40 @@ namespace osu.Game.Rulesets.BMS.Tests
             AddStep("restore mania judge mode", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.ManiaJudgeMode, previous));
         }
 
+        /// <summary>
+        /// IX-06 / LR2 CN: Head GOOD + valid tail release produces two independent judgements (GOOD + Perfect).
+        /// </summary>
+        [Test]
+        public void TestChargeNoteScoresHeadAndTailIndependently()
+        {
+            performTest(new List<ReplayFrame>
+            {
+                new ManiaReplayFrame(time_head + 80, ManiaAction.Key1),
+                new ManiaReplayFrame(time_tail),
+            }, explicitLnMode: 2);
+
+            assertHead(HitResult.Good);
+            assertTail(HitResult.Perfect);
+            assertJudgedNotes(HitResult.Good, HitResult.Perfect);
+        }
+
+        /// <summary>
+        /// LR-10: Missing a CN head in LR2 emits head Miss and tail Miss once without duplicating at tail.
+        /// </summary>
+        [Test]
+        public void TestChargeNoteMissedHeadEmitsHeadAndTailMissOnce()
+        {
+            performTest(new List<ReplayFrame>
+            {
+                new ManiaReplayFrame(0),
+                new ManiaReplayFrame(time_after_tail),
+            }, explicitLnMode: 2);
+
+            assertHead(HitResult.Miss);
+            assertTail(HitResult.Miss);
+            assertJudgedNotes(HitResult.Miss, HitResult.Miss);
+        }
+
         private void assertHead(HitResult result)
             => AddAssert($"head judged as {result}", () => judgementResults.Where(j => j.HitObject is HeadNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { result }));
 
@@ -173,7 +213,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 () => judgementResults.Select(j => j.Type).Where(t => t is not (HitResult.IgnoreHit or HitResult.IgnoreMiss or HitResult.ComboBreak)).ToArray(),
                 () => Is.EqualTo(expected));
 
-        private void performTest(List<ReplayFrame> frames)
+        private void performTest(List<ReplayFrame> frames, int explicitLnMode = 0)
         {
             AddStep("load replay player", () =>
             {
@@ -187,6 +227,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                             StartTime = time_head,
                             Duration = time_tail - time_head,
                             Column = 0,
+                            ExplicitLnMode = explicitLnMode,
                         },
                     },
                     BeatmapInfo =
@@ -205,11 +246,15 @@ namespace osu.Game.Rulesets.BMS.Tests
                     player.ScoreProcessor.NewJudgement += result =>
                     {
                         if (currentPlayer == player)
+                        {
                             judgementResults.Add(result);
+                            timedJudgements.Add((result, player.DrawableRuleset.Playfield.Time.Current));
+                        }
                     };
                 };
 
                 judgementResults.Clear();
+                timedJudgements.Clear();
                 LoadScreen(currentPlayer = player);
             });
 

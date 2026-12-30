@@ -4,6 +4,9 @@
 using osu.Framework.Graphics;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania;
@@ -21,13 +24,37 @@ namespace osu.Game.Rulesets.BMS.UI
     /// </summary>
     internal partial class BmsLr2ManiaPlayfield : ManiaPlayfield
     {
-        public BmsLr2ManiaPlayfield(List<StageDefinition> stages)
+        private readonly IReadOnlyList<BmsMineNote>? mineNotes;
+
+        public BmsLr2ManiaPlayfield(List<StageDefinition> stages, IReadOnlyList<BmsMineNote>? mineNotes = null)
             : base(stages)
         {
+            this.mineNotes = mineNotes;
         }
 
         protected override Stage CreateStage(int firstColumnIndex, StageDefinition stageDefinition, ref ManiaAction columnAction)
             => new BmsLr2ManiaStage(firstColumnIndex, stageDefinition, ref columnAction);
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (mineNotes is not { Count: > 0 })
+                return;
+
+            foreach (var stage in Stages)
+            {
+                foreach (var column in stage.Columns)
+                {
+                    if (column is BmsLr2ManiaColumn bmsColumn)
+                    {
+                        var columnMines = mineNotes.Where(m => m.Column == column.Index).ToArray();
+                        if (columnMines.Length > 0)
+                            bmsColumn.AttachMineOverlay(columnMines);
+                    }
+                }
+            }
+        }
     }
 
     internal partial class BmsLr2ManiaStage : Stage
@@ -53,12 +80,19 @@ namespace osu.Game.Rulesets.BMS.UI
         {
         }
 
+        public void AttachMineOverlay(IReadOnlyList<BmsMineNote> columnMines)
+        {
+            if (columnMines.Count > 0)
+                HitObjectArea.Add(new BmsMineLaneOverlay(columnMines));
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
             // Column dependency loading replaces InternalChildren, which drops pools registered in the constructor.
             // Register afterwards so BMS long notes get the LR2 drawables instead of a disposed pool.
+            RegisterPool<BmsManiaNote, BmsLr2DrawableManiaNote>(10, 50);
             RegisterPool<BmsManiaHoldNote, BmsLr2DrawableManiaHoldNote>(10, 50);
             RegisterPool<BmsManiaHeadNote, BmsLr2DrawableManiaHoldHead>(10, 50);
             RegisterPool<BmsManiaTailNote, BmsLr2DrawableManiaHoldTail>(10, 50);
@@ -72,12 +106,19 @@ namespace osu.Game.Rulesets.BMS.UI
             if (activeHold != null && activeHold.Lr2Holding)
                 return true;
 
-            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate();
+            double now = Time.Current;
+            LaneCandidateSnapshot snapshot = collectLaneCandidates(now);
+            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate(snapshot, now);
+
+            bool handled;
 
             if (hold == null)
-                return base.OnPressed(e);
+                handled = base.OnPressed(e);
+            else
+                handled = hold.TryBeginLr2Hold(now);
 
-            return hold.TryBeginLr2Hold(Time.Current);
+            applyIncidentalMultiBads(snapshot, now);
+            return handled;
         }
 
         void IKeyBindingHandler<ManiaAction>.OnReleased(KeyBindingReleaseEvent<ManiaAction> e)
@@ -107,11 +148,9 @@ namespace osu.Game.Rulesets.BMS.UI
                 activeHold = null;
         }
 
-        private BmsLr2DrawableManiaHoldNote? findLongNoteCandidate()
+        private LaneCandidateSnapshot collectLaneCandidates(double now)
         {
-            DrawableHitObject? nearest = null;
-            double nearestDistance = double.MaxValue;
-            double now = Time.Current;
+            var snapshot = new LaneCandidateSnapshot();
 
             foreach (DrawableHitObject drawable in HitObjectContainer.Objects)
             {
@@ -121,29 +160,116 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (drawable.HitObject is not Note && drawable.HitObject is not HoldNote)
                     continue;
 
-                double distance = Math.Abs(now - drawable.HitObject.StartTime);
+                // A charge note whose head was already consumed (for example by a head BAD) is no longer a press target.
+                if (drawable is BmsLr2DrawableManiaHoldNote { HeadWasHit: true })
+                    continue;
 
-                if (distance < nearestDistance)
+                HitWindows? hw = drawable is BmsLr2DrawableManiaHoldNote holdDrawable
+                    ? holdDrawable.Head.HitObject.HitWindows
+                    : drawable.HitObject.HitWindows;
+
+                double goodEarly = hw?.WindowFor(HitResult.Good) ?? 100;
+                double goodLate = goodEarly;
+                double badEarly = hw?.WindowFor(HitResult.Meh) ?? 200;
+                double badLate = hw?.WindowFor(HitResult.Miss) ?? 200;
+                double searchEarly = hw is BmsHitWindows bmsHw ? bmsHw.WindowFor(HitResult.Poor, isEarly: true) : (hw?.WindowFor(HitResult.Poor) ?? 1000);
+
+                double offset = now - drawable.HitObject.StartTime;
+                if (offset < -searchEarly || offset > badLate)
+                    continue;
+
+                int id = snapshot.Candidates.Count;
+                snapshot.ById[id] = drawable;
+                snapshot.Candidates.Add(new BmsLaneCandidate(
+                    id,
+                    drawable.HitObject.StartTime,
+                    drawable is BmsLr2DrawableManiaHoldNote,
+                    goodEarly,
+                    goodLate,
+                    badEarly,
+                    badLate));
+            }
+
+            return snapshot;
+        }
+
+        private static BmsLr2DrawableManiaHoldNote? findLongNoteCandidate(LaneCandidateSnapshot snapshot, double now)
+        {
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+
+            if (selected == null || !snapshot.ById.TryGetValue(selected.Value.Id, out DrawableHitObject? target))
+                return null;
+
+            return target as BmsLr2DrawableManiaHoldNote;
+        }
+
+        private static BmsLaneCandidate? selectPrimary(LaneCandidateSnapshot snapshot, double now)
+        {
+            EzEnumJudgePrecedence precedence = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+            return BmsLaneCandidateSelector.SelectPrimary(snapshot.Candidates, now, precedence);
+        }
+
+        /// <summary>
+        /// Applies lr2oraja <c>JudgeManager.MultiBadCollector</c>: when a press judged a primary note, other same-lane
+        /// notes that sit in the BAD zone are judged BAD on the same press.
+        /// </summary>
+        private void applyIncidentalMultiBads(LaneCandidateSnapshot snapshot, double now)
+        {
+            if (snapshot.Candidates.Count < 2)
+                return;
+
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+
+            // The note route may pick a different primary than the selector, so when the selected candidate was not
+            // judged by this press, the primary is the candidate the press actually judged.
+            if (selected == null || !snapshot.ById.TryGetValue(selected.Value.Id, out DrawableHitObject? primary) || !wasJudgedByPress(primary))
+            {
+                selected = null;
+
+                foreach (BmsLaneCandidate candidate in snapshot.Candidates.OrderBy(c => c.NoteTime))
                 {
-                    nearest = drawable;
-                    nearestDistance = distance;
+                    if (snapshot.ById.TryGetValue(candidate.Id, out DrawableHitObject? drawable) && wasJudgedByPress(drawable))
+                    {
+                        selected = candidate;
+                        break;
+                    }
                 }
             }
 
-            if (nearest is not BmsLr2DrawableManiaHoldNote hold)
-                return null;
+            if (selected == null)
+                return;
 
-            if (hold.Head.HitObject.HitWindows is not BmsHitWindows windows)
-                return hold;
+            foreach (BmsLaneCandidate bad in BmsLaneCandidateSelector.CollectMultiBads(snapshot.Candidates, selected.Value, now))
+            {
+                if (!snapshot.ById.TryGetValue(bad.Id, out DrawableHitObject? drawable))
+                    continue;
 
-            double offset = now - hold.Head.HitObject.StartTime;
-            double early = windows.WindowFor(HitResult.Poor, isEarly: true);
-            double late = windows.WindowFor(HitResult.Miss);
+                switch (drawable)
+                {
+                    case BmsLr2DrawableManiaNote note:
+                        note.ApplyIncidentalBad();
+                        break;
 
-            if (offset < -early || offset > late)
-                return null;
+                    case BmsLr2DrawableManiaHoldNote hold:
+                        hold.ApplyIncidentalBad();
+                        break;
+                }
+            }
+        }
 
-            return hold;
+        private static bool wasJudgedByPress(DrawableHitObject primary)
+        {
+            if (primary is BmsLr2DrawableManiaHoldNote hold)
+                return hold.HeadWasHit || hold.Head.Judged || hold.Tail.Judged;
+
+            return primary.Judged;
+        }
+
+        private sealed class LaneCandidateSnapshot
+        {
+            public List<BmsLaneCandidate> Candidates { get; } = new List<BmsLaneCandidate>();
+
+            public Dictionary<int, DrawableHitObject> ById { get; } = new Dictionary<int, DrawableHitObject>();
         }
     }
 
@@ -154,6 +280,16 @@ namespace osu.Game.Rulesets.BMS.UI
         public HitResult HeadJudgeResult { get; private set; } = HitResult.None;
 
         public bool HeadWasHit { get; private set; }
+
+        /// <summary>
+        /// Set when lr2oraja multi-BAD handling judged this CN / HCN head as an incidental BAD. The head is consumed,
+        /// but the key is not holding this note, so its tail still settles as a missed end.
+        /// </summary>
+        private bool incidentalChargeHeadBad;
+
+        public BmsLongNoteMode LongNoteMode => (HitObject as BmsManiaHoldNote)?.LongNoteMode ?? BmsLongNoteMode.LongNote;
+
+        private bool isChargeNote => LongNoteMode is BmsLongNoteMode.ChargeNote or BmsLongNoteMode.HellChargeNote;
 
         /// <summary>
         /// Column that recorded this drawable as its active hold. Kept so the column can be cleared when the drawable
@@ -190,6 +326,39 @@ namespace osu.Game.Rulesets.BMS.UI
             Lr2Holding = false;
             HeadWasHit = false;
             HeadJudgeResult = HitResult.None;
+            incidentalChargeHeadBad = false;
+        }
+
+        /// <summary>
+        /// Judges this long note as an incidental BAD collected by lr2oraja multi-BAD handling on another note's press.
+        /// Classic LN scores once, so the BAD lands on the tail. CN / HCN judge the head BAD and consume it without
+        /// starting a hold; the tail is left to its own missed-end settlement.
+        /// </summary>
+        internal void ApplyIncidentalBad()
+        {
+            if (HeadWasHit || Tail.AllJudged)
+                return;
+
+            if (isChargeNote)
+            {
+                // The head is consumed by the incidental BAD, so the note is neither re-selected by a later press
+                // nor treated as a missed head (which would judge the head POOR) once its window closes.
+                HeadWasHit = true;
+                HeadJudgeResult = HitResult.Meh;
+                incidentalChargeHeadBad = true;
+
+                if (Head is BmsLr2DrawableManiaHoldHead chargeHead)
+                    chargeHead.ApplyLr2Result(HitResult.Meh);
+
+                return;
+            }
+
+            HeadWasHit = true;
+
+            if (Head is BmsLr2DrawableManiaHoldHead head)
+                head.MarkHeadConsumed();
+
+            applyTail(HitResult.Meh);
         }
 
         public bool TryBeginLr2Hold(double currentTime)
@@ -201,6 +370,44 @@ namespace osu.Game.Rulesets.BMS.UI
                 return false;
 
             double headOffset = currentTime - Head.HitObject.StartTime;
+
+            if (isChargeNote)
+            {
+                var playMode = BmsPlayModeState.Current;
+                BmsChargeHeadOutcome chargeOutcome = BmsLr2LongNoteRules.EvaluateChargeHeadPress(headWindows, headOffset, playMode);
+
+                if (chargeOutcome.ConsumesHead)
+                {
+                    HeadJudgeResult = chargeOutcome.HeadResult;
+                    HeadWasHit = true;
+
+                    if (Head is BmsLr2DrawableManiaHoldHead chargeHead)
+                        chargeHead.ApplyLr2Result(chargeOutcome.HeadResult);
+
+                    if (chargeOutcome.StartsHold)
+                    {
+                        Lr2Holding = true;
+                        Result.ReportHoldState(currentTime, true);
+                        this.FindClosestParent<BmsLr2ManiaColumn>()?.SetActiveHold(this);
+                    }
+                    else if (LongNoteMode == BmsLongNoteMode.ChargeNote)
+                    {
+                        // IIDX CN head BAD consumes head and disables normal tail judgement without a second timeout POOR.
+                        applyTail(HitResult.IgnoreHit);
+                    }
+
+                    return true;
+                }
+
+                if (chargeOutcome.IsEmptyPoor && Head is BmsLr2DrawableManiaHoldHead chargePoorHead)
+                {
+                    chargePoorHead.EmitEmptyPoor();
+                    return true;
+                }
+
+                return true;
+            }
+
             BmsLr2LongNoteHeadOutcome outcome = BmsLr2LongNoteRules.EvaluateHeadPress(headWindows, headOffset);
 
             if (outcome.StartsHold)
@@ -246,20 +453,64 @@ namespace osu.Game.Rulesets.BMS.UI
 
             double tailOffset = Time.Current - Tail.HitObject.StartTime;
 
-            if (!HeadWasHit)
+            if (!HeadWasHit || incidentalChargeHeadBad)
             {
-                if (Tail.HitObject.HitWindows != null && (!Tail.HitObject.HitWindows.CanBeHit(tailOffset) || tailOffset >= 0))
-                    applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                double headOffset = Time.Current - Head.HitObject.StartTime;
+                HitWindows? headWindows = Head.HitObject.HitWindows;
+
+                bool headMissed = headWindows != null
+                    ? headOffset > 0 && !headWindows.CanBeHit(headOffset)
+                    : headOffset > 0;
+
+                if (headMissed || tailOffset >= 0)
+                {
+                    if (isChargeNote)
+                    {
+                        // An incidental BAD already judged the head, so only the tail is left to settle.
+                        if (!incidentalChargeHeadBad && Head is BmsLr2DrawableManiaHoldHead missedChargeHead)
+                            missedChargeHead.ApplyLr2Result(HitResult.Miss);
+
+                        if (BmsPlayModeState.Current == BmsPlayMode.IIDX && LongNoteMode == BmsLongNoteMode.ChargeNote)
+                            applyTail(HitResult.IgnoreHit);
+                        else
+                            applyTail(HitResult.Miss);
+                    }
+                    else
+                    {
+                        if (Head is BmsLr2DrawableManiaHoldHead missedHead)
+                            missedHead.MarkHeadConsumed();
+
+                        applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                    }
+                }
 
                 return;
             }
 
-            if (Lr2Holding && tailOffset >= 0)
+            if (Lr2Holding)
             {
-                Lr2Holding = false;
-                Result.ReportHoldState(Time.Current, false);
-                settle(tailOffset);
-                this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                if (isChargeNote)
+                {
+                    HitWindows? tailWindows = Tail.HitObject.HitWindows;
+                    bool tailTimedOut = tailWindows != null
+                        ? tailOffset > 0 && !tailWindows.CanBeHit(tailOffset)
+                        : tailOffset > 0;
+
+                    if (tailTimedOut)
+                    {
+                        Lr2Holding = false;
+                        Result.ReportHoldState(Time.Current, false);
+                        applyTail(HitResult.Miss);
+                        this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                    }
+                }
+                else if (tailOffset >= 0)
+                {
+                    Lr2Holding = false;
+                    Result.ReportHoldState(Time.Current, false);
+                    settle(tailOffset);
+                    this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                }
             }
         }
 
@@ -268,7 +519,11 @@ namespace osu.Game.Rulesets.BMS.UI
             if (Tail.HitObject.HitWindows is not BmsHitWindows tailWindows)
                 return;
 
-            applyTail(BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset));
+            HitResult tailResult = isChargeNote
+                ? BmsLr2LongNoteRules.EvaluateChargeTailRelease(tailWindows, releaseTimeOffset)
+                : BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset);
+
+            applyTail(tailResult);
         }
 
         private void applyTail(HitResult result)
@@ -295,6 +550,12 @@ namespace osu.Game.Rulesets.BMS.UI
                 ApplyResult(HitResult.IgnoreHit);
         }
 
+        public void ApplyLr2Result(HitResult result)
+        {
+            if (!Judged)
+                ApplyResult(BmsLr2LongNoteRules.ApplyJudgementResult, result);
+        }
+
         public void EmitEmptyPoor() => DispatchNewResult(HitResult.Poor);
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)
@@ -303,7 +564,12 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             if (!userTriggered && HitObject.HitWindows != null && !HitObject.HitWindows.CanBeHit(timeOffset) && timeOffset > 0)
-                ApplyResult(HitResult.IgnoreHit);
+            {
+                if (HitObject is BmsManiaHeadNote { LongNoteMode: not BmsLongNoteMode.LongNote })
+                    ApplyLr2Result(HitResult.Miss);
+                else
+                    ApplyResult(HitResult.IgnoreHit);
+            }
         }
     }
 

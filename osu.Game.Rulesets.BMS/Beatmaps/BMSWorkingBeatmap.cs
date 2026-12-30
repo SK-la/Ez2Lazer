@@ -54,6 +54,22 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public BmsKeySoundManager? KeySoundManager { get; private set; }
 
         /// <summary>
+        /// Fixed 1-based #RANDOM branch choices for this working beatmap instance.
+        /// Captured on first decode when not supplied upfront so preview and gameplay stay consistent.
+        /// </summary>
+        public IReadOnlyList<int>? SelectedRandoms { get; private set; }
+
+        /// <summary>
+        /// Fixes the #RANDOM branch selection used when decoding this working beatmap.
+        /// Must be called before <see cref="GetBeatmap"/> caches a decoded chart, or resets the cached beatmap when changed.
+        /// </summary>
+        public void SetSelectedRandoms(IReadOnlyList<int>? selectedRandoms)
+        {
+            SelectedRandoms = selectedRandoms?.ToArray();
+            cachedBeatmap = null;
+        }
+
+        /// <summary>
         /// Prepares external folder samples before preview or gameplay (no IO after this).
         /// </summary>
         /// <remarks>
@@ -389,12 +405,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 using Stream stream = ResourceProvider?.OpenChartStream() ?? File.OpenRead(bmsFilePath);
                 using var reader = new LineBufferedReader(stream);
-                var decoder = new BMSBeatmapDecoder().ConfigureForPath(bmsFilePath);
+                var decoder = new BMSBeatmapDecoder(isPms: false, selectedRandoms: SelectedRandoms).ConfigureForPath(bmsFilePath);
                 var result = decoder.Decode(reader);
 
                 if (result is BMSBeatmap bmsBeatmap)
                 {
                     cachedBeatmap = bmsBeatmap;
+
+                    if (SelectedRandoms == null && bmsBeatmap.ResolvedRandoms.Count > 0)
+                        SelectedRandoms = bmsBeatmap.ResolvedRandoms.ToArray();
                     // Update BeatmapInfo with parsed metadata
                     BeatmapInfo.Ruleset = cachedBeatmap.BeatmapInfo.Ruleset;
                     BeatmapInfo.Metadata.Title = cachedBeatmap.BeatmapInfo.Metadata.Title;

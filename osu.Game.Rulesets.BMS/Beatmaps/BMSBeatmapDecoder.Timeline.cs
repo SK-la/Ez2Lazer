@@ -180,6 +180,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 sourceBeatmap.KeySoundFiles.AddRange(wavList);
                 sourceBeatmap.HasStopSequence = stopEvents.Count > 0;
                 sourceBeatmap.HasScrollChanges = chartHasScrollDirective || scrollEvents.Count > 0;
+                sourceBeatmap.ResolvedRandoms.Clear();
+                sourceBeatmap.ResolvedRandoms.AddRange(resolvedRandoms);
             }
             beatmap.BeatmapInfo.Metadata.Source = "BMS Import";
             beatmap.BeatmapInfo.Ruleset = new BMSRuleset().RulesetInfo;

@@ -133,6 +133,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 chosen = r < 1 ? 1 : Random.Shared.Next(1, r + 1);
             }
 
+            resolvedRandoms.Add(chosen);
             crandom.Push(chosen);
         }
 

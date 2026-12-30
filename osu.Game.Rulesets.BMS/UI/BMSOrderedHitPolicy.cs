@@ -16,8 +16,6 @@ namespace osu.Game.Rulesets.BMS.UI
     /// </summary>
     public class BMSOrderedHitPolicy
     {
-        private const EzEnumJudgePrecedence default_precedence = EzEnumJudgePrecedence.Combo;
-
         private readonly HitObjectContainer hitObjectContainer;
         private readonly OrderedHitPolicyHelper helper;
 
@@ -27,8 +25,10 @@ namespace osu.Game.Rulesets.BMS.UI
             helper = new OrderedHitPolicyHelper(hitObjectContainer);
         }
 
+        public EzEnumJudgePrecedence JudgePrecedence => helper.JudgePrecedence;
+
         public bool IsHittable(DrawableHitObject hitObject, double time)
-            => helper.IsHittableWithPrecedence(hitObject, time, default_precedence);
+            => helper.IsHittableWithPrecedence(hitObject, time);
 
         public void HandleHit(DrawableHitObject hitObject)
         {

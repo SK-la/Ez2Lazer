@@ -555,5 +555,84 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(processor.Health.Value, Is.EqualTo(0.02).Within(1e-10));
             Assert.That(processor.IsCleared, Is.False);
         }
+
+        [TestCase(BmsGaugeType.Hard, 99)]
+        [TestCase(BmsGaugeType.Hard, 100)]
+        [TestCase(BmsGaugeType.Hard, 120)]
+        [TestCase(BmsGaugeType.ExHard, 100)]
+        [TestCase(BmsGaugeType.FullCombo, 100)]
+        public void TestSurvivalGaugeMineDamageFailsWhenReachingDeathThresholdOrZero(BmsGaugeType gauge, double damage)
+        {
+            var beatmap = new BMSBeatmap { Total = 300, HasExplicitTotal = true };
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            var processor = new BMSNoFailHealthProcessor(0, gauge);
+            processor.ApplyBeatmap(beatmap);
+
+            bool failedEventFired = false;
+            processor.Failed += () =>
+            {
+                failedEventFired = true;
+                return true;
+            };
+
+            processor.ApplyMineDamage(damage);
+
+            Assert.That(processor.Health.Value, Is.Zero);
+            Assert.That(processor.HasGaugeFailed, Is.True);
+            Assert.That(processor.HasFailed, Is.True);
+            Assert.That(failedEventFired, Is.True);
+            Assert.That(processor.IsCleared, Is.False);
+        }
+
+        [Test]
+        public void TestSurvivalGaugeMineDamageSurvivesAtExactDeathThreshold()
+        {
+            var beatmap = new BMSBeatmap { Total = 300, HasExplicitTotal = true };
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            var processor = new BMSNoFailHealthProcessor(0, BmsGaugeType.Hard);
+            processor.ApplyBeatmap(beatmap);
+
+            bool failedEventFired = false;
+            processor.Failed += () =>
+            {
+                failedEventFired = true;
+                return true;
+            };
+
+            processor.ApplyMineDamage(98);
+
+            Assert.That(processor.Health.Value, Is.EqualTo(0.02).Within(1e-10));
+            Assert.That(processor.HasGaugeFailed, Is.False);
+            Assert.That(processor.HasFailed, Is.False);
+            Assert.That(failedEventFired, Is.False);
+            Assert.That(processor.IsCleared, Is.True);
+        }
+
+        [TestCase(BmsGaugeType.Easy)]
+        [TestCase(BmsGaugeType.Normal)]
+        public void TestGrooveGaugeMineDamageFloorsAtTwoPercentAndDoesNotFail(BmsGaugeType gauge)
+        {
+            var beatmap = new BMSBeatmap { Total = 300, HasExplicitTotal = true };
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            var processor = new BMSNoFailHealthProcessor(0, gauge);
+            processor.ApplyBeatmap(beatmap);
+
+            bool failedEventFired = false;
+            processor.Failed += () =>
+            {
+                failedEventFired = true;
+                return true;
+            };
+
+            processor.ApplyMineDamage(100);
+
+            Assert.That(processor.Health.Value, Is.EqualTo(0.02).Within(1e-10));
+            Assert.That(processor.HasGaugeFailed, Is.False);
+            Assert.That(processor.HasFailed, Is.False);
+            Assert.That(failedEventFired, Is.False);
+        }
     }
 }

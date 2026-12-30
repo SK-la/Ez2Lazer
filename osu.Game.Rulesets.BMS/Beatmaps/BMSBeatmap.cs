@@ -117,6 +117,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public List<BmsMineNote> MineNotes { get; } = new List<BmsMineNote>();
 
         /// <summary>
+        /// The 1-based #RANDOM branch values chosen when this beatmap was decoded (in directive order).
+        /// Re-passing these values to <see cref="BMSBeatmapDecoder.SelectedRandoms"/> reproduces the exact same branch.
+        /// </summary>
+        public List<int> ResolvedRandoms { get; } = new List<int>();
+
+        /// <summary>
         /// Decoded invisible notes (channels 31-39 / 41-49). Not playable hit objects.
         /// </summary>
         public List<BmsHiddenNote> HiddenNotes { get; } = new List<BmsHiddenNote>();

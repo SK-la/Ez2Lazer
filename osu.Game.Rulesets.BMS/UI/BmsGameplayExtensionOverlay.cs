@@ -16,6 +16,8 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -41,6 +43,9 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private readonly HashSet<int> pressedColumns = new HashSet<int>();
         private readonly bool[] mineConsumed;
+        private readonly List<HcnTracker> hcnTrackers = new List<HcnTracker>();
+        private double lastHcnTime = double.NaN;
+        private long lastIidxFrame = -1;
         private readonly Dictionary<string, Texture?> textures = new Dictionary<string, Texture?>(StringComparer.OrdinalIgnoreCase);
 
         private Container bgaContainer = null!;
@@ -104,6 +109,12 @@ namespace osu.Game.Rulesets.BMS.UI
             }
 
             mineConsumed = new bool[mines.Count];
+
+            foreach (var hitObject in playableBeatmap.HitObjects)
+            {
+                if (hitObject is BmsManiaHoldNote { LongNoteMode: BmsLongNoteMode.HellChargeNote } hcn)
+                    hcnTrackers.Add(new HcnTracker(hcn.Column, hcn.StartTime, hcn.EndTime));
+            }
         }
 
         [BackgroundDependencyLoader]
@@ -190,6 +201,7 @@ namespace osu.Game.Rulesets.BMS.UI
             base.Update();
             updateBga(Time.Current);
             updateMines(Time.Current);
+            updateHcnBodies(Time.Current);
         }
 
         private void updateBga(double time)
@@ -438,25 +450,116 @@ namespace osu.Game.Rulesets.BMS.UI
             }
         }
 
+        private void updateHcnBodies(double time)
+        {
+            if (hcnTrackers.Count == 0 || healthProcessor is not BMSNoFailHealthProcessor bmsHealth)
+                return;
+
+            if (double.IsNaN(lastHcnTime) || time < lastHcnTime)
+            {
+                lastHcnTime = time;
+                lastIidxFrame = (long)Math.Floor(time * 60.0 / 1000.0);
+
+                foreach (var tracker in hcnTrackers)
+                    tracker.Reset();
+
+                return;
+            }
+
+            long deltaMicros = (long)Math.Round((time - lastHcnTime) * 1000.0);
+            lastHcnTime = time;
+
+            if (bmsHealth.BmsMode == BmsPlayMode.IIDX)
+            {
+                long currentFrame = (long)Math.Floor(time * 60.0 / 1000.0);
+
+                for (long frame = lastIidxFrame + 1; frame <= currentFrame; frame++)
+                {
+                    double frameTime = frame * 1000.0 / 60.0;
+
+                    foreach (var tracker in hcnTrackers)
+                    {
+                        bool inBody = frameTime >= tracker.StartTime && frameTime <= tracker.EndTime;
+
+                        if (!inBody)
+                        {
+                            if (tracker.Iidx.State != BmsIidxHcnState.Inactive)
+                                tracker.Iidx.End();
+                            continue;
+                        }
+
+                        bool held = pressedColumns.Contains(tracker.Column);
+
+                        if (tracker.Iidx.State == BmsIidxHcnState.Inactive)
+                            tracker.Iidx.Begin(held);
+
+                        BmsHcnTickKind tick = tracker.Iidx.StepFrame(frame, held);
+                        if (tick != BmsHcnTickKind.None)
+                            bmsHealth.ApplyHcnBodyTick(tick == BmsHcnTickKind.Recovery);
+                    }
+                }
+
+                lastIidxFrame = currentFrame;
+                return;
+            }
+
+            foreach (var tracker in hcnTrackers)
+            {
+                bool inBody = time >= tracker.StartTime && time <= tracker.EndTime;
+
+                if (!inBody)
+                {
+                    if (tracker.Lr2.IsActive)
+                        tracker.Lr2.Deactivate();
+                    continue;
+                }
+
+                if (!tracker.Lr2.IsActive)
+                    tracker.Lr2.Activate();
+
+                bool held = pressedColumns.Contains(tracker.Column);
+                BmsHcnTickKind tick = tracker.Lr2.Update(deltaMicros, held);
+
+                if (tick != BmsHcnTickKind.None)
+                    bmsHealth.ApplyHcnBodyTick(tick == BmsHcnTickKind.Recovery);
+            }
+        }
+
+        private sealed class HcnTracker
+        {
+            public int Column { get; }
+            public double StartTime { get; }
+            public double EndTime { get; }
+            public BmsLr2HcnBodyState Lr2 { get; } = new BmsLr2HcnBodyState();
+            public BmsIidxHcnBodyState Iidx { get; } = new BmsIidxHcnBodyState();
+
+            public HcnTracker(int column, double startTime, double endTime)
+            {
+                Column = column;
+                StartTime = startTime;
+                EndTime = endTime;
+            }
+
+            public void Reset()
+            {
+                Lr2.Deactivate();
+                Iidx.End();
+            }
+        }
+
         private void applyMineDamage(double damage)
         {
             if (healthProcessor == null || damage <= 0)
                 return;
 
-            // lr2oraja subtracts the mine value from the 0-100 gauge.
-            double next = healthProcessor.Health.Value - damage / 100.0;
-            var bmsHealth = healthProcessor as BMSNoFailHealthProcessor;
-
-            if (bmsHealth != null && !bmsHealth.IsSurvivalGauge)
-                next = Math.Max(BmsGaugeRules.MINIMUM_HEALTH, next);
-
-            healthProcessor.Health.Value = Math.Max(0, next);
-
-            if (bmsHealth is { IsSurvivalGauge: true } && healthProcessor.Health.Value < bmsHealth.DeathThreshold)
+            if (healthProcessor is BMSNoFailHealthProcessor bmsHealth)
             {
-                healthProcessor.Health.Value = 0;
-                healthProcessor.TriggerFailure();
+                bmsHealth.ApplyMineDamage(damage);
+                return;
             }
+
+            // lr2oraja subtracts the mine value from the 0-100 gauge.
+            healthProcessor.Health.Value = Math.Max(0, healthProcessor.Health.Value - damage / 100.0);
         }
 
         public bool OnPressed(KeyBindingPressEvent<ManiaAction> e)
@@ -526,11 +629,11 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (hit.GetEndTime() > now && hit.StartTime > now)
                     continue;
 
-                if (hit is Objects.BmsManiaNote maniaNote && maniaNote.Column != column)
+                if (hit is BmsManiaNote maniaNote && maniaNote.Column != column)
                     continue;
-                if (hit is Objects.BmsManiaHoldNote maniaHold && maniaHold.Column != column)
+                if (hit is BmsManiaHoldNote maniaHold && maniaHold.Column != column)
                     continue;
-                if (hit is Objects.BMSHitObject bmsHit && bmsHit.Column != column)
+                if (hit is BMSHitObject bmsHit && bmsHit.Column != column)
                     continue;
 
                 double t = Math.Min(hit.GetEndTime(), now);

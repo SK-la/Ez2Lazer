@@ -3,6 +3,7 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Mania.Judgements;
 using osu.Game.Rulesets.Objects;
@@ -24,7 +25,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private IReadOnlyList<BmsStopEvent>? stopEvents => (Beatmap as BmsManiaBeatmap)?.StopEvents;
 
-        protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages);
+        protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages, (Beatmap as BmsManiaBeatmap)?.MineNotes);
 
         protected override void LoadComplete()
         {
@@ -42,7 +43,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             foreach (var hitObject in hitObjects)
             {
-                if (hitObject is BmsManiaTailNote)
+                if (hitObject is BmsManiaTailNote || hitObject is BmsManiaHeadNote { LongNoteMode: not BmsLongNoteMode.LongNote })
                     hitObject.SetJudgement(new ManiaJudgement());
 
                 restoreLr2TailJudgements(hitObject.NestedHitObjects);

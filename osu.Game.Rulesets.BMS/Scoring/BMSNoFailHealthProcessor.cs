@@ -123,6 +123,57 @@ namespace osu.Game.Rulesets.BMS.Scoring
             HasGaugeFailed = false;
         }
 
+        /// <summary>
+        /// Applies LR2-style mine note damage (0..100 gauge percentage points) to the current gauge.
+        /// </summary>
+        public void ApplyMineDamage(double damage)
+        {
+            if (damage <= 0)
+                return;
+
+            if (IsSurvivalGauge && (HasGaugeFailed || Health.Value <= 0))
+                return;
+
+            double next = Health.Value - damage / 100.0;
+
+            if (!IsSurvivalGauge)
+            {
+                Health.Value = Math.Max(BmsGaugeRules.MINIMUM_HEALTH, next);
+                return;
+            }
+
+            if (next <= 0 || next < DeathThreshold)
+            {
+                Health.Value = 0;
+                HasGaugeFailed = true;
+                TriggerFailure();
+                return;
+            }
+
+            Health.Value = next;
+        }
+
+        /// <summary>
+        /// Applies an HCN body gauge tick without emitting a note judgement or changing combo / EX score.
+        /// LR2 uses 0.5x GREAT (recovery) or 0.5x BAD (damage); IIDX uses PGREAT (recovery) or empty-POOR/BAD (damage).
+        /// </summary>
+        public void ApplyHcnBodyTick(bool isRecovery)
+        {
+            if (IsSurvivalGauge && (HasGaugeFailed || Health.Value <= 0))
+                return;
+
+            BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
+                ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), isRecovery ? HitResult.Perfect : HitResult.Poor, Health.Value, totalNotes)
+                : BmsGaugeRules.ApplyJudgement(GaugeType, isRecovery ? HitResult.Great : HitResult.Meh, Health.Value, total, totalNotes, rate: 0.5);
+
+            Health.Value = update.Health;
+
+            if (update.Failed)
+            {
+                HasGaugeFailed = true;
+                TriggerFailure();
+            }
+        }
         protected override double GetHealthIncreaseFor(JudgementResult result)
         {
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
