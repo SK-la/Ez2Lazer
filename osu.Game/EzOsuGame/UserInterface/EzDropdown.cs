@@ -16,12 +16,14 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -603,6 +605,10 @@ namespace osu.Game.EzOsuGame.UserInterface
             private readonly OsuScrollContainer scroll;
             private readonly Container bodyContent;
 
+            private EzMaterialPanelBackground materialBackground = null!;
+            private Box classicBackground = null!;
+            private Bindable<EzMaterialUiMode> materialUiMode = null!;
+
             public EzDropdownPopover(EzDropdown<T> dropdown)
             {
                 this.dropdown = dropdown;
@@ -614,8 +620,10 @@ namespace osu.Game.EzOsuGame.UserInterface
             public override bool RequestsFocus => false;
 
             [BackgroundDependencyLoader]
-            private void load()
+            private void load(Ez2ConfigManager ezConfig, OverlayColourProvider? colourProvider)
             {
+                materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+
                 Background.Alpha = 0;
                 Body.Masking = true;
                 Body.CornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER;
@@ -626,10 +634,19 @@ namespace osu.Game.EzOsuGame.UserInterface
                 Content.AutoSizeAxes = Axes.None;
                 Content.RelativeSizeAxes = Axes.Both;
 
-                Body.Add(new EzMaterialPanelBackground(EzUIStyleV1.FooterVeil)
+                // MaterialVisible defaults off. Without capture the glass never draws, and the 24% veil alone
+                // reads as a missing panel over the editor scene.
+                Body.Add(materialBackground = new EzMaterialPanelBackground(EzUIStyleV1.FooterVeil)
                 {
                     Depth = 2,
                     MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER,
+                    MaterialCaptureVisible = false,
+                });
+                Body.Add(classicBackground = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Depth = 3,
+                    Colour = colourProvider?.Background6 ?? Color4Extensions.FromHex("171A1C"),
                 });
 
                 AllowableAnchors = dropdown.AlignMenuRight
@@ -643,6 +660,8 @@ namespace osu.Game.EzOsuGame.UserInterface
             protected override void LoadComplete()
             {
                 base.LoadComplete();
+                EzMaterialOverlayAlpha.BindExclusive(classicBackground, materialBackground, materialUiMode);
+                State.BindValueChanged(v => setMaterialCaptureVisible(v.NewValue == Visibility.Visible), true);
                 dropdown.NotifyPopoverState(this, State);
             }
 
@@ -650,12 +669,23 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             protected override void PopIn()
             {
+                setMaterialCaptureVisible(true);
                 this.FadeIn(transition_duration, Easing.OutQuint);
                 bodyContent.MoveToY(PopoverAnchor.HasFlag(Anchor.y0) ? 4 : -4);
                 bodyContent.MoveToY(0, transition_duration, Easing.OutQuint);
             }
 
-            protected override void PopOut() => this.FadeOut(transition_duration, Easing.OutQuint);
+            protected override void PopOut()
+            {
+                setMaterialCaptureVisible(false);
+                this.FadeOut(transition_duration, Easing.OutQuint);
+            }
+
+            private void setMaterialCaptureVisible(bool visible)
+            {
+                materialBackground.MaterialCaptureVisible = visible;
+                materialBackground.SyncMaterialCaptureState();
+            }
 
             protected override bool OnKeyDown(KeyDownEvent e) => dropdown.HandleNavigationKey(e.Key) || base.OnKeyDown(e);
 
