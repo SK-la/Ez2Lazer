@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -166,7 +166,7 @@ namespace osu.Game.Rulesets.Osu.Objects
             clone.indexInCurrentCombo = new HitObjectProperty<int>(IndexInCurrentCombo);
             clone.comboIndex = new HitObjectProperty<int>(ComboIndex);
             clone.comboIndexWithOffsets = new HitObjectProperty<int>(ComboIndexWithOffsets);
-            clone.lastInCombo = new HitObjectProperty<bool>(LastInCombo);
+            clone.lastInCombo = new HitObjectProperty<bool>(lastInCombo.Value);
             clone.StackHeightBindable.BindValueChanged(height =>
             {
                 foreach (var nested in clone.NestedHitObjects)
