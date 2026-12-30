@@ -281,6 +281,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
         public bool HeadWasHit { get; private set; }
 
+        /// <summary>
+        /// Set when lr2oraja multi-BAD handling judged this CN / HCN head as an incidental BAD. The head is consumed,
+        /// but the key is not holding this note, so its tail still settles as a missed end.
+        /// </summary>
+        private bool incidentalChargeHeadBad;
+
         public BmsLongNoteMode LongNoteMode => (HitObject as BmsManiaHoldNote)?.LongNoteMode ?? BmsLongNoteMode.LongNote;
 
         private bool isChargeNote => LongNoteMode is BmsLongNoteMode.ChargeNote or BmsLongNoteMode.HellChargeNote;
@@ -320,12 +326,13 @@ namespace osu.Game.Rulesets.BMS.UI
             Lr2Holding = false;
             HeadWasHit = false;
             HeadJudgeResult = HitResult.None;
+            incidentalChargeHeadBad = false;
         }
 
         /// <summary>
         /// Judges this long note as an incidental BAD collected by lr2oraja multi-BAD handling on another note's press.
-        /// Classic LN scores once, so the BAD lands on the tail. CN / HCN judge the head BAD and leave the tail to its
-        /// own missed-end settlement.
+        /// Classic LN scores once, so the BAD lands on the tail. CN / HCN judge the head BAD and consume it without
+        /// starting a hold; the tail is left to its own missed-end settlement.
         /// </summary>
         internal void ApplyIncidentalBad()
         {
@@ -334,6 +341,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
             if (isChargeNote)
             {
+                // The head is consumed by the incidental BAD, so the note is neither re-selected by a later press
+                // nor treated as a missed head (which would judge the head POOR) once its window closes.
+                HeadWasHit = true;
+                HeadJudgeResult = HitResult.Meh;
+                incidentalChargeHeadBad = true;
+
                 if (Head is BmsLr2DrawableManiaHoldHead chargeHead)
                     chargeHead.ApplyLr2Result(HitResult.Meh);
 
@@ -440,7 +453,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
             double tailOffset = Time.Current - Tail.HitObject.StartTime;
 
-            if (!HeadWasHit)
+            if (!HeadWasHit || incidentalChargeHeadBad)
             {
                 double headOffset = Time.Current - Head.HitObject.StartTime;
                 HitWindows? headWindows = Head.HitObject.HitWindows;
@@ -453,7 +466,8 @@ namespace osu.Game.Rulesets.BMS.UI
                 {
                     if (isChargeNote)
                     {
-                        if (Head is BmsLr2DrawableManiaHoldHead missedChargeHead)
+                        // An incidental BAD already judged the head, so only the tail is left to settle.
+                        if (!incidentalChargeHeadBad && Head is BmsLr2DrawableManiaHoldHead missedChargeHead)
                             missedChargeHead.ApplyLr2Result(HitResult.Miss);
 
                         if (BmsPlayModeState.Current == BmsPlayMode.IIDX && LongNoteMode == BmsLongNoteMode.ChargeNote)

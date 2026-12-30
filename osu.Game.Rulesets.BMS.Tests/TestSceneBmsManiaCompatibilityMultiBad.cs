@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Screens;
+using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Replays;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -35,6 +36,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private readonly List<JudgementResult> judgementResults = new List<JudgementResult>();
         private ScoreAccessibleReplayPlayer currentPlayer = null!;
+        private EzEnumJudgePrecedence? previousPrecedence;
 
         /// <summary>
         /// Note A at 1000, note B at 1150, press at 1150. B is the primary PGREAT; A is 150 ms late, inside the BAD zone,
@@ -101,6 +103,33 @@ namespace osu.Game.Rulesets.BMS.Tests
             AddAssert("later note judged PGREAT", () => judgementResults.Where(j => j.HitObject is BmsManiaNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { HitResult.Perfect }));
         }
 
+        /// <summary>
+        /// Note P at 1200 and a CN at 1250, pressed at 1060. P is 140 ms early (BAD zone) and is the primary; the CN head
+        /// is 190 ms early (BAD zone) and later than P, so it receives an incidental BAD. A second press on the CN head at
+        /// 1250 must not start the CN again: the head stays BAD and the tail settles as a missed end POOR.
+        /// </summary>
+        [Test]
+        public void TestIncidentalBadConsumesChargeNoteHead()
+        {
+            performTest(
+                new List<BMSHitObject>
+                {
+                    new BMSNote { StartTime = 1200, Column = 0 },
+                    new BMSHoldNote { StartTime = 1250, Duration = 1750, Column = 0, ExplicitLnMode = 2 },
+                },
+                new List<ReplayFrame>
+                {
+                    new ManiaReplayFrame(1060, ManiaAction.Key1),
+                    new ManiaReplayFrame(1100),
+                    new ManiaReplayFrame(1250, ManiaAction.Key1),
+                    new ManiaReplayFrame(3000),
+                });
+
+            AddAssert("primary judged BAD", () => judgementResults.Where(j => j.HitObject is BmsManiaNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { HitResult.Meh }));
+            AddAssert("CN head judged BAD once", () => judgementResults.Where(j => j.HitObject is HeadNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { HitResult.Meh }));
+            AddAssert("CN tail settles as missed POOR", () => judgementResults.Where(j => j.HitObject is TailNote).Select(j => j.Type).ToArray(), () => Is.EqualTo(new[] { HitResult.Miss }));
+        }
+
         private (double Time, HitResult Result)[] resultsByTime()
             => judgementResults
                .Where(j => j.Type is not (HitResult.IgnoreHit or HitResult.IgnoreMiss or HitResult.ComboBreak))
@@ -110,9 +139,10 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private void performTest(List<BMSHitObject> hitObjects, List<ReplayFrame> frames, EzEnumJudgePrecedence? precedence = null)
         {
-            EzEnumJudgePrecedence previous = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
             AddStep("load replay player", () =>
             {
+                previousPrecedence ??= GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+
                 if (precedence != null)
                     GlobalConfigStore.EzConfig.SetValue(Ez2Setting.JudgePrecedence, precedence.Value);
                 var beatmap = new BMSBeatmap
@@ -146,7 +176,23 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             AddUntilStep("player loaded", () => currentPlayer.IsCurrentScreen());
             AddUntilStep("play completed", () => currentPlayer.ScoreProcessor.HasCompleted.Value);
-            AddStep("restore precedence", () => GlobalConfigStore.EzConfig.SetValue(Ez2Setting.JudgePrecedence, previous));
+        }
+
+        /// <summary>
+        /// Restores the global <see cref="Ez2Setting.JudgePrecedence"/> even when a step above times out.
+        /// </summary>
+        [TearDownSteps]
+        public override void TearDownSteps()
+        {
+            AddStep("restore precedence", () =>
+            {
+                if (previousPrecedence != null)
+                    GlobalConfigStore.EzConfig.SetValue(Ez2Setting.JudgePrecedence, previousPrecedence.Value);
+
+                previousPrecedence = null;
+            });
+
+            base.TearDownSteps();
         }
 
         private partial class ScoreAccessibleReplayPlayer : ReplayPlayer
