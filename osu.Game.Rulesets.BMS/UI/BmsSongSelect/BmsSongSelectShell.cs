@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
@@ -1021,6 +1022,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                return false;
+
             switch (e.Key)
             {
                 case Key.Up:
@@ -1032,24 +1036,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return true;
 
                 case Key.Left:
-                    switch (navigator.FocusPane)
-                    {
-                        case BmsSongSelectFocusPane.List:
-                            if (navigator.DifficultyBars.Count > 1)
-                                navigator.FocusDifficulty();
-                            else
-                                navigator.GoBack();
-                            break;
-
-                        case BmsSongSelectFocusPane.Difficulty:
-                            navigator.FocusList();
-                            break;
-
-                        default:
-                            navigator.GoBack();
-                            break;
-                    }
-
+                    navigator.TryGoBack();
                     return true;
 
                 case Key.Right:
@@ -1060,6 +1047,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 navigator.ActivateSource();
                             else if (navigator.ListBars.Count > 0)
                                 navigator.FocusList();
+                            break;
+
+                        case BmsSongSelectFocusPane.List:
+                            if (navigator.GetSelectedListBar() is BmsDirectoryBar)
+                                navigator.ActivateList();
                             break;
 
                         case BmsSongSelectFocusPane.Difficulty:
@@ -1490,3 +1482,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+

@@ -39,6 +39,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly IBmsDifficultyTableProvider tableProvider;
         private readonly List<BmsSearchEntry> searchHistory = new List<BmsSearchEntry>();
         private readonly Stack<BmsBarPageCursor?> previousListPages = new Stack<BmsBarPageCursor?>();
+        private readonly Stack<BmsDirectoryBar> directoryHistory = new Stack<BmsDirectoryBar>();
 
         private BmsDirectoryBar? currentDirectory;
         private BmsBarPageCursor? currentListPage;
@@ -86,6 +87,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void Reset()
         {
+            directoryHistory.Clear();
             currentDirectory = null;
             ActiveTable = null;
             ActiveLevel = null;
@@ -480,6 +482,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     break;
 
                 case BmsDirectoryBar dir:
+                    directoryHistory.Clear();
                     openDirectory(dir, inferSourceKind(dir));
                     break;
             }
@@ -494,6 +497,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (bar is BmsDirectoryBar dir)
             {
+                if (currentDirectory != null)
+                    directoryHistory.Push(currentDirectory);
+
                 openDirectory(dir, inferSourceKind(dir));
                 return;
             }
@@ -529,6 +535,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (FocusPane == BmsSongSelectFocusPane.List)
             {
+                if (directoryHistory.Count > 0)
+                {
+                    BmsDirectoryBar? child = currentDirectory;
+                    BmsDirectoryBar parent = directoryHistory.Pop();
+                    openDirectory(parent, inferSourceKind(parent));
+
+                    if (child != null)
+                    {
+                        int childIndex = findListBar(child);
+                        if (childIndex >= 0)
+                            SelectListIndex(childIndex);
+                    }
+
+                    return;
+                }
+
                 FocusSource();
                 return;
             }
@@ -583,6 +605,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void openTable(BmsTableBar table)
         {
+            directoryHistory.Clear();
             ActiveTable = table;
             ActiveLevel = null;
             currentDirectory = table;
@@ -899,3 +922,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override string Title { get; }
     }
 }
+
