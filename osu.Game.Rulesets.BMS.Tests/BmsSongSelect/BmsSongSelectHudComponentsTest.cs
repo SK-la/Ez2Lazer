@@ -24,6 +24,19 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             typeof(BmsNotesRadarPanel),
         };
 
+        private static readonly Type[] dedicated_hud_component_types =
+        {
+            typeof(BmsScoreDataHudComponent),
+            typeof(BmsGradeLampHudComponent),
+            typeof(BmsScoreLeaderboardHudComponent),
+            typeof(BmsNotesRadarHudComponent),
+            typeof(BmsSongListHudComponent),
+            typeof(BmsSongHeaderHudComponent),
+            typeof(BmsBottomControlHudComponent),
+            typeof(BmsSearchHudComponent),
+            typeof(BmsSongSelectTitleHudComponent),
+        };
+
         [Test]
         public void TestHudComponentsDiscoverableBySkinSystem()
         {
@@ -55,6 +68,58 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
                 Assert.That(instance.Width, Is.GreaterThan(0));
                 Assert.That(instance.Height, Is.GreaterThan(0));
+            });
+        }
+
+        [Test]
+        public void TestDedicatedHudComponentsDeclareTightBoundsAndSurviveSerialisation()
+        {
+            foreach (Type type in dedicated_hud_component_types)
+            {
+                var instance = (Drawable)Activator.CreateInstance(type)!;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(instance.Width, Is.GreaterThan(0), $"{type.Name} Width should be positive");
+                    Assert.That(instance.Height, Is.GreaterThan(0), $"{type.Name} Height should be positive");
+                    Assert.That(instance.Margin, Is.EqualTo(new MarginPadding()), $"{type.Name} should use Position rather than Margin");
+
+                    // No dedicated region should wrap the full screen (1.0 x 1.0 relative).
+                    if (instance.RelativeSizeAxes == Axes.Both)
+                    {
+                        Assert.That(instance.Width < 1f || instance.Height < 1f, Is.True,
+                            $"{type.Name} should not span the entire screen");
+                    }
+
+                    // RelativeSizeAxes is not serialised by SerialisedDrawableInfo, so a round-tripped instance
+                    // must preserve its constructor-declared RelativeSizeAxes and tight dimensions.
+                    var serialised = instance.CreateSerialisedInfo();
+                    var restored = serialised.CreateInstance();
+
+                    Assert.That(restored.RelativeSizeAxes, Is.EqualTo(instance.RelativeSizeAxes), $"{type.Name} RelativeSizeAxes");
+                    Assert.That(restored.Size, Is.EqualTo(instance.Size), $"{type.Name} Size");
+                    Assert.That(restored.Anchor, Is.EqualTo(instance.Anchor), $"{type.Name} Anchor");
+                    Assert.That(restored.Origin, Is.EqualTo(instance.Origin), $"{type.Name} Origin");
+                    Assert.That(restored.Position, Is.EqualTo(instance.Position), $"{type.Name} Position");
+                });
+            }
+        }
+
+        [Test]
+        public void TestDedicatedSongListAndTitleRegionsAreTight()
+        {
+            var list = new BmsSongListHudComponent();
+            var title = new BmsSongSelectTitleHudComponent();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(list.RelativeSizeAxes, Is.EqualTo(Axes.Both));
+                Assert.That(list.Width, Is.LessThan(0.5f));
+                Assert.That(list.Height, Is.LessThan(0.9f));
+
+                Assert.That(title.RelativeSizeAxes, Is.EqualTo(Axes.X));
+                Assert.That(title.Width, Is.LessThan(0.6f));
+                Assert.That(title.Height, Is.LessThanOrEqualTo(80f));
             });
         }
 

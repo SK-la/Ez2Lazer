@@ -36,6 +36,7 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -176,15 +177,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                     searchRegion = new Container
                     {
-                        Anchor = Anchor.TopRight,
+                        Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopRight,
                         RelativeSizeAxes = Axes.X,
                         // #417 step 4: sit left of the top-right song header instead of covering it.
-                        RelativePositionAxes = Axes.X,
-                        X = -0.37f,
-                        Width = 0.16f,
-                        Height = 40,
-                        Margin = new MarginPadding { Top = 12 },
+                        Width = BmsSongSelectShell.SEARCH_WIDTH,
+                        Height = BmsSongSelectShell.SEARCH_HEIGHT,
+                        Position = new Vector2(BmsSongSelectShell.SEARCH_CENTRE_OFFSET_X, 12),
                         Masking = true,
                         Child = searchTextBox = new OsuTextBox
                         {
@@ -285,22 +284,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 parent.Remove(region, false);
         }
 
-        private static void copyLayout(Drawable from, Drawable to)
-        {
-            to.Anchor = from.Anchor;
-            to.Origin = from.Origin;
-            to.Position = from.Position;
-            to.RelativeSizeAxes = from.RelativeSizeAxes;
-            to.Size = from.Size;
-            to.Scale = from.Scale;
-            to.Rotation = from.Rotation;
-            to.Margin = from.Margin;
-            to.RelativePositionAxes = from.RelativePositionAxes;
-
-            if (from is ISerialisableDrawable source && to is ISerialisableDrawable target)
-                target.UsesFixedAnchor = source.UsesFixedAnchor;
-        }
-
         private void addDefaultHudComponents()
         {
             if (SongSelectHudContainer == null)
@@ -309,8 +292,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             foreach (var (componentType, region, _) in allRegions())
             {
                 var component = (ISerialisableDrawable)Activator.CreateInstance(componentType)!;
-                copyLayout(region, (Drawable)component);
-
                 detachRegion(region);
                 SongSelectHudContainer.Add(component);
             }

@@ -11,7 +11,6 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
-using osu.Game.EzOsuGame.Layout;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -57,29 +56,50 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         // #417 layout: browsable song/folder list occupies the right third of the screen.
-        private const float list_width = 0.34f;
+        internal const float LIST_WIDTH = 0.34f;
+        internal const float LIST_HEIGHT = 0.78f;
+        internal const float LIST_TOP_Y = 76;
+
+        // Top-left title, breadcrumb and status strip.
+        internal const float TITLE_WIDTH = 0.44f;
+        internal const float TITLE_HEIGHT = 68;
+
+        // Search box sitting left of the top-right song header.
+        internal const float SEARCH_WIDTH = 0.16f;
+        internal const float SEARCH_HEIGHT = 40;
+        internal const float SEARCH_CENTRE_OFFSET_X = 160;
 
         // #417 step 5: dedicated song-list bars.
         private const float song_list_bar_height = 38;
 
         // #417 step 1: bottom-left SCORE DATA panel.
-        private const float score_data_width = 0.28f;
-        private const float score_data_height = 112;
+        internal const float SCORE_DATA_WIDTH = 0.28f;
+        internal const float SCORE_DATA_HEIGHT = 112;
 
         // #417 step 3: score leaderboard beside SCORE DATA, lower than the grade/lamp panel.
-        private const float leaderboard_height = 176;
+        internal const float LEADERBOARD_WIDTH = 0.32f;
+        internal const float LEADERBOARD_HEIGHT = 176;
+        internal const float LEADERBOARD_CENTRE_OFFSET_X = -36;
 
         // #417 step 2: left grade/lamp panel above SCORE DATA and leaderboard.
-        private const float grade_lamp_width = 0.36f;
-        private const float grade_lamp_height = 190;
+        internal const float GRADE_LAMP_WIDTH = 0.36f;
+        internal const float GRADE_LAMP_HEIGHT = 190;
         private const float grade_lamp_gap = 10;
 
+        // #417 step 6: center-upper notes radar.
+        internal const float NOTES_RADAR_WIDTH = 260;
+        internal const float NOTES_RADAR_HEIGHT = 240;
+        internal const float NOTES_RADAR_CENTRE_OFFSET_X = 16;
+        internal const float NOTES_RADAR_TOP_Y = 96;
+
         // #417 step 4: top-right header strip aligned above the right-third song list.
-        private const float song_header_width = list_width;
-        private const float song_header_height = 64;
+        internal const float SONG_HEADER_WIDTH = LIST_WIDTH;
+        internal const float SONG_HEADER_HEIGHT = 64;
 
         // #417 step 7: bottom control bar. The song list and left panels stop above it.
         private const float bottom_bar_reserve = BmsBottomControlBar.BAR_HEIGHT + 8;
+        internal const float BOTTOM_PANEL_OFFSET = 12 + bottom_bar_reserve;
+        internal const float GRADE_LAMP_BOTTOM_OFFSET = BOTTOM_PANEL_OFFSET + LEADERBOARD_HEIGHT + grade_lamp_gap;
 
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
@@ -95,7 +115,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private OsuSpriteText chartCountText = null!;
         private readonly FillFlowContainer listFlow;
         private readonly Container listPanel;
-        private readonly Container listRegion;
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsBottomControlBar bottomControlBar;
@@ -142,9 +161,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                     titleRegion = new Container
                     {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
                         RelativeSizeAxes = Axes.X,
-                        Height = 72,
-                        Padding = new MarginPadding { Horizontal = 22, Vertical = 8 },
+                        Width = TITLE_WIDTH,
+                        Height = TITLE_HEIGHT,
+                        Position = new Vector2(22, 8),
                         Children = new Drawable[]
                         {
                             new Box
@@ -152,7 +174,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Width = 3,
                                 Height = 34,
                                 Colour = accent_colour,
-                                Margin = new MarginPadding { Top = 3 },
+                                Position = new Vector2(0, 3),
                             },
                             new OsuSpriteText
                             {
@@ -165,7 +187,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             {
                                 Position = new Vector2(14, 30),
                                 RelativeSizeAxes = Axes.X,
-                                Width = 0.34f,
+                                Width = 0.92f,
                                 Font = OsuFont.Default.With(size: 12),
                                 Colour = Colour4.White.Opacity(0.76f),
                             },
@@ -186,51 +208,49 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             },
                         },
                     },
-                    listRegion = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 82, Horizontal = 20, Bottom = 12 + bottom_bar_reserve },
-                        Child = listPanel = createSongListPane(out listFlow),
-                    },
+                    listPanel = createSongListPane(out listFlow),
                     ScoreDataPanel = new BmsScoreDataPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                         RelativeSizeAxes = Axes.X,
-                        Width = score_data_width,
-                        Height = score_data_height,
-                        Margin = new MarginPadding { Left = 20, Bottom = 12 + bottom_bar_reserve },
+                        Width = SCORE_DATA_WIDTH,
+                        Height = SCORE_DATA_HEIGHT,
+                        Position = new Vector2(20, -BOTTOM_PANEL_OFFSET),
                     },
                     songHeaderPanel = new BmsSongHeaderPanel
                     {
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
                         RelativeSizeAxes = Axes.X,
-                        Width = song_header_width,
-                        Height = song_header_height,
-                        Margin = new MarginPadding { Top = 4, Right = 20 },
+                        Width = SONG_HEADER_WIDTH,
+                        Height = SONG_HEADER_HEIGHT,
+                        Position = new Vector2(-20, 4),
                     },
                     GradeLampPanel = new BmsGradeLampPanel
                     {
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
                         RelativeSizeAxes = Axes.X,
-                        Width = grade_lamp_width,
-                        Height = grade_lamp_height,
-                        Margin = new MarginPadding { Left = 20, Bottom = 12 + leaderboard_height + grade_lamp_gap + bottom_bar_reserve },
+                        Width = GRADE_LAMP_WIDTH,
+                        Height = GRADE_LAMP_HEIGHT,
+                        Position = new Vector2(20, -GRADE_LAMP_BOTTOM_OFFSET),
                     },
                     LeaderboardPanel = new BmsScoreLeaderboardPanel
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        Height = leaderboard_height,
-                        Margin = new MarginPadding { Bottom = 12 + bottom_bar_reserve },
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        RelativeSizeAxes = Axes.X,
+                        Width = LEADERBOARD_WIDTH,
+                        Height = LEADERBOARD_HEIGHT,
+                        Position = new Vector2(LEADERBOARD_CENTRE_OFFSET_X, -BOTTOM_PANEL_OFFSET),
                     },
                     NotesRadarPanel = new BmsNotesRadarPanel
                     {
-                        Anchor = Anchor.TopLeft,
+                        Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        Y = 96,
+                        Size = new Vector2(NOTES_RADAR_WIDTH, NOTES_RADAR_HEIGHT),
+                        Position = new Vector2(NOTES_RADAR_CENTRE_OFFSET_X, NOTES_RADAR_TOP_Y),
                     },
                     bottomControlBar = new BmsBottomControlBar
                     {
@@ -268,32 +288,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateLeaderboard(force: true);
         }
 
-        protected override void Update()
-        {
-            base.Update();
-
-            // Once the panels are hosted by HUD components, their placement belongs to the layout.
-            if (isHostedByHud(LeaderboardPanel))
-                return;
-
-            // #417 layout: leaderboard sits to the right of SCORE DATA (lower than grade/lamp) and stops before the right song list.
-            float left = DrawWidth * score_data_width + 28;
-            float songListLeft = DrawWidth - 20 - list_width * (DrawWidth - 40);
-            LeaderboardPanel.X = left;
-            LeaderboardPanel.Width = Math.Max(0, songListLeft - 10 - left);
-
-            // #417 step 6: center-upper radar between the left grade area and the right song list.
-            float radarLeft = DrawWidth * grade_lamp_width + 12;
-            NotesRadarPanel.X = (radarLeft + songListLeft) * 0.5f;
-        }
-
         /// <summary>
         /// The screen regions that become HUD components. Each is removed from the shell and hosted by its HUD component.
         /// </summary>
         internal IReadOnlyList<(Type ComponentType, Drawable Region, string Label)> HudRegions => new (Type, Drawable, string)[]
         {
             (typeof(BmsSongSelectTitleHudComponent), titleRegion, "TITLE"),
-            (typeof(BmsSongListHudComponent), listRegion, "SONG LIST"),
+            (typeof(BmsSongListHudComponent), listPanel, "SONG LIST"),
             (typeof(BmsSongHeaderHudComponent), songHeaderPanel, "FILTER"),
             (typeof(BmsGradeLampHudComponent), GradeLampPanel, "GRADE / LAMP"),
             (typeof(BmsScoreDataHudComponent), ScoreDataPanel, "SCORE DATA"),
@@ -309,17 +310,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         internal BmsScoreLeaderboardPanel LeaderboardPanel { get; }
 
         internal BmsNotesRadarPanel NotesRadarPanel { get; }
-
-        private static bool isHostedByHud(Drawable drawable)
-        {
-            for (Drawable? d = drawable.Parent; d != null; d = d.Parent)
-            {
-                if (d is EzLayoutContainer)
-                    return true;
-            }
-
-            return false;
-        }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
         {
@@ -343,9 +333,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Width = list_width,
+                Size = new Vector2(LIST_WIDTH, LIST_HEIGHT),
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
+                Position = new Vector2(-20, LIST_TOP_Y),
                 Masking = true,
                 Children = new Drawable[]
                 {

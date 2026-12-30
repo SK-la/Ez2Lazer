@@ -100,9 +100,12 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(radar, Is.Not.Null);
-                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(scoreData.Margin.Bottom + scoreData.Height));
-                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(leaderboard.Margin.Bottom + leaderboard.Height));
-                Assert.That(leaderboard.Height, Is.LessThan(gradeLamp.Margin.Bottom - leaderboard.Margin.Bottom));
+                Assert.That(-gradeLamp.Y, Is.GreaterThan(-scoreData.Y + scoreData.Height));
+                Assert.That(-gradeLamp.Y, Is.GreaterThan(-leaderboard.Y + leaderboard.Height));
+                Assert.That(leaderboard.Height, Is.LessThan(-gradeLamp.Y - (-leaderboard.Y)));
+                Assert.That(gradeLamp.Margin, Is.EqualTo(new MarginPadding()));
+                Assert.That(scoreData.Margin, Is.EqualTo(new MarginPadding()));
+                Assert.That(leaderboard.Margin, Is.EqualTo(new MarginPadding()));
             });
         }
 

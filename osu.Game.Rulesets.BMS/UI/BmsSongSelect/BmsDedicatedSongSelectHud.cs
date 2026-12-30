@@ -55,11 +55,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private Drawable? hosted;
         private OsuSpriteText? previewLabel;
+        private Box? previewBackground;
 
-        protected BmsDedicatedHudRegionComponent()
-        {
-            Size = new Vector2(300, 120);
-        }
+        protected abstract string DefaultLabel { get; }
 
         protected override void LoadComplete()
         {
@@ -91,9 +89,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void attachIfLive()
         {
-            if (hudRegions == null)
-                return;
-
             if (!isLive())
             {
                 if (previewLabel == null)
@@ -104,9 +99,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Origin = Anchor.Centre,
                         Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                         Colour = Colour4.White,
-                        Text = hudRegions.GetLabel(GetType()),
+                        Text = hudRegions?.GetLabel(GetType()) ?? DefaultLabel,
                     });
-                    AddInternal(new Box
+                    AddInternal(previewBackground = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
                         Colour = Colour4.White.Opacity(0.08f),
@@ -117,15 +112,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            Drawable? region = hudRegions.Get(GetType());
+            Drawable? region = hudRegions?.Get(GetType());
 
             if (region == null || ReferenceEquals(hosted, region))
                 return;
 
+            if (previewLabel != null)
+            {
+                RemoveInternal(previewLabel, true);
+                previewLabel = null;
+            }
+
+            if (previewBackground != null)
+            {
+                RemoveInternal(previewBackground, true);
+                previewBackground = null;
+            }
+
             // The region can only have one parent. A previous host (for example before a layout reload) releases it first.
             if (region.Parent is BmsDedicatedHudRegionComponent previousHost && !ReferenceEquals(previousHost, this))
                 previousHost.detachHosted(region);
-            else if (region.Parent is Container<Drawable> previousContainer && !ReferenceEquals(previousContainer, this))
+            else if (region.Parent is Container<Drawable> previousContainer)
                 previousContainer.Remove(region, false);
 
             hosted = region;
@@ -172,11 +179,31 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>HUD component hosting the SCORE DATA panel of the dedicated BMS song select.</summary>
     public partial class BmsScoreDataHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "SCORE DATA";
+
+        public BmsScoreDataHudComponent()
+        {
+            Anchor = Anchor.BottomLeft;
+            Origin = Anchor.BottomLeft;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.SCORE_DATA_WIDTH, BmsSongSelectShell.SCORE_DATA_HEIGHT);
+            Position = new Vector2(20, -BmsSongSelectShell.BOTTOM_PANEL_OFFSET);
+        }
     }
 
     /// <summary>HUD component hosting the grade and clear lamp panel of the dedicated BMS song select.</summary>
     public partial class BmsGradeLampHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "GRADE / LAMP";
+
+        public BmsGradeLampHudComponent()
+        {
+            Anchor = Anchor.BottomLeft;
+            Origin = Anchor.BottomLeft;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.GRADE_LAMP_WIDTH, BmsSongSelectShell.GRADE_LAMP_HEIGHT);
+            Position = new Vector2(20, -BmsSongSelectShell.GRADE_LAMP_BOTTOM_OFFSET);
+        }
     }
 
     /// <summary>Layout container that detaches BMS-owned regions before asynchronous component disposal.</summary>
@@ -199,35 +226,103 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>HUD component hosting the score leaderboard of the dedicated BMS song select.</summary>
     public partial class BmsScoreLeaderboardHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "LEADERBOARD";
+
+        public BmsScoreLeaderboardHudComponent()
+        {
+            Anchor = Anchor.BottomCentre;
+            Origin = Anchor.BottomCentre;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.LEADERBOARD_WIDTH, BmsSongSelectShell.LEADERBOARD_HEIGHT);
+            Position = new Vector2(BmsSongSelectShell.LEADERBOARD_CENTRE_OFFSET_X, -BmsSongSelectShell.BOTTOM_PANEL_OFFSET);
+        }
     }
 
     /// <summary>HUD component hosting the notes radar of the dedicated BMS song select.</summary>
     public partial class BmsNotesRadarHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "NOTES RADAR";
+
+        public BmsNotesRadarHudComponent()
+        {
+            Anchor = Anchor.TopCentre;
+            Origin = Anchor.TopCentre;
+            Size = new Vector2(BmsSongSelectShell.NOTES_RADAR_WIDTH, BmsSongSelectShell.NOTES_RADAR_HEIGHT);
+            Position = new Vector2(BmsSongSelectShell.NOTES_RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.NOTES_RADAR_TOP_Y);
+        }
     }
 
     /// <summary>HUD component hosting the right-side song/folder list of the dedicated BMS song select.</summary>
     public partial class BmsSongListHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "SONG LIST";
+
+        public BmsSongListHudComponent()
+        {
+            Anchor = Anchor.TopRight;
+            Origin = Anchor.TopRight;
+            RelativeSizeAxes = Axes.Both;
+            Size = new Vector2(BmsSongSelectShell.LIST_WIDTH, BmsSongSelectShell.LIST_HEIGHT);
+            Position = new Vector2(-20, BmsSongSelectShell.LIST_TOP_Y);
+        }
     }
 
     /// <summary>HUD component hosting the top-right song header and filter bar of the dedicated BMS song select.</summary>
     public partial class BmsSongHeaderHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "FILTER";
+
+        public BmsSongHeaderHudComponent()
+        {
+            Anchor = Anchor.TopRight;
+            Origin = Anchor.TopRight;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.SONG_HEADER_WIDTH, BmsSongSelectShell.SONG_HEADER_HEIGHT);
+            Position = new Vector2(-20, 4);
+        }
     }
 
     /// <summary>HUD component hosting the bottom control bar of the dedicated BMS song select.</summary>
     public partial class BmsBottomControlHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "BOTTOM BAR";
+
+        public BmsBottomControlHudComponent()
+        {
+            Anchor = Anchor.BottomLeft;
+            Origin = Anchor.BottomLeft;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(1, BmsBottomControlBar.BAR_HEIGHT);
+        }
     }
 
     /// <summary>HUD component hosting the search box of the dedicated BMS song select.</summary>
     public partial class BmsSearchHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "SEARCH";
+
+        public BmsSearchHudComponent()
+        {
+            Anchor = Anchor.TopCentre;
+            Origin = Anchor.TopRight;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.SEARCH_WIDTH, BmsSongSelectShell.SEARCH_HEIGHT);
+            Position = new Vector2(BmsSongSelectShell.SEARCH_CENTRE_OFFSET_X, 12);
+        }
     }
 
     /// <summary>HUD component hosting the top-left title, breadcrumb and status strip of the dedicated BMS song select.</summary>
     public partial class BmsSongSelectTitleHudComponent : BmsDedicatedHudRegionComponent
     {
+        protected override string DefaultLabel => "TITLE";
+
+        public BmsSongSelectTitleHudComponent()
+        {
+            Anchor = Anchor.TopLeft;
+            Origin = Anchor.TopLeft;
+            RelativeSizeAxes = Axes.X;
+            Size = new Vector2(BmsSongSelectShell.TITLE_WIDTH, BmsSongSelectShell.TITLE_HEIGHT);
+            Position = new Vector2(22, 8);
+        }
     }
 }
