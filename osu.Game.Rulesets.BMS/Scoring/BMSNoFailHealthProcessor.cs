@@ -153,6 +153,27 @@ namespace osu.Game.Rulesets.BMS.Scoring
             Health.Value = next;
         }
 
+        /// <summary>
+        /// Applies an HCN body gauge tick without emitting a note judgement or changing combo / EX score.
+        /// LR2 uses 0.5x GREAT (recovery) or 0.5x BAD (damage); IIDX uses PGREAT (recovery) or empty-POOR/BAD (damage).
+        /// </summary>
+        public void ApplyHcnBodyTick(bool isRecovery)
+        {
+            if (IsSurvivalGauge && (HasGaugeFailed || Health.Value <= 0))
+                return;
+
+            BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
+                ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), isRecovery ? HitResult.Perfect : HitResult.Poor, Health.Value, totalNotes)
+                : BmsGaugeRules.ApplyJudgement(GaugeType, isRecovery ? HitResult.Great : HitResult.Meh, Health.Value, total, totalNotes, rate: 0.5);
+
+            Health.Value = update.Health;
+
+            if (update.Failed)
+            {
+                HasGaugeFailed = true;
+                TriggerFailure();
+            }
+        }
         protected override double GetHealthIncreaseFor(JudgementResult result)
         {
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX

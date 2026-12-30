@@ -190,10 +190,10 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// <remarks>
         /// Groove gauges clamp to their table minimum. Survival gauges follow their table death threshold and a zero gauge cannot recover.
         /// </remarks>
-        public static BmsGaugeUpdateResult ApplyJudgement(Lr2GaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes)
+        public static BmsGaugeUpdateResult ApplyJudgement(Lr2GaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes, double rate = 1)
         {
             GaugeTable table = getTable(gauge);
-            double increase = getHealthChangeUnits(table, result, currentHealth, total, totalNotes) / table.Maximum;
+            double increase = getHealthChangeUnits(table, result, currentHealth, total, totalNotes) * rate / table.Maximum;
 
             if (IsSurvivalGauge(gauge))
             {
@@ -241,8 +241,8 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static bool IsSurvivalGauge(BmsGaugeType gauge)
             => IsSurvivalGauge(toLr2Gauge(gauge));
 
-        public static BmsGaugeUpdateResult ApplyJudgement(BmsGaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes)
-            => ApplyJudgement(toLr2Gauge(gauge), result, currentHealth, total, totalNotes);
+        public static BmsGaugeUpdateResult ApplyJudgement(BmsGaugeType gauge, HitResult result, double currentHealth, double total, int totalNotes, double rate = 1)
+            => ApplyJudgement(toLr2Gauge(gauge), result, currentHealth, total, totalNotes, rate);
 
         public static bool IsCleared(BmsGaugeType gauge, double health, bool failed = false)
             => IsCleared(toLr2Gauge(gauge), health, failed);
