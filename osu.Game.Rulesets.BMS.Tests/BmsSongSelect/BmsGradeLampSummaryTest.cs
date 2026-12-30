@@ -18,23 +18,19 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.That(summary.HasChart, Is.False);
             Assert.That(summary.SongsCount, Is.EqualTo(12));
             Assert.That(summary.Grade, Is.Null);
-            Assert.That(summary.OtherDifficulties, Is.Empty);
+            Assert.That(summary.Difficulties, Is.Empty);
         }
 
         [Test]
-        public void TestOtherDifficultiesExcludeSelected()
+        public void TestSlotLabelIncludesDifficultyAndLevel()
         {
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(4, 1), Is.EqualTo(new[] { 0, 2, 3 }));
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(1, 0), Is.Empty);
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(0, 0), Is.Empty);
-        }
+            var withName = new BmsGradeLampSlot(18, BmsClearLamp.Hard, BmsClearLamp.NoPlay, "ANOTHER", IsSelected: true);
+            var levelOnly = new BmsGradeLampSlot(18, BmsClearLamp.NoPlay, BmsClearLamp.NoPlay);
 
-        [Test]
-        public void TestOtherDifficultiesKeepNearestThreeInListOrder()
-        {
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(6, 0), Is.EqualTo(new[] { 1, 2, 3 }));
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(6, 5), Is.EqualTo(new[] { 2, 3, 4 }));
-            Assert.That(BmsGradeLampSummary.PickOtherDifficultyIndices(7, 3), Is.EqualTo(new[] { 1, 2, 4 }));
+            Assert.That(withName.Label, Is.EqualTo("ANOTHER LV 18"));
+            Assert.That(withName.IsSelected, Is.True);
+            Assert.That(withName.BestLamp, Is.EqualTo(BmsClearLamp.Hard));
+            Assert.That(levelOnly.Label, Is.EqualTo("LV 18"));
         }
 
         [TestCase(BmsClearLamp.Normal, "NORMAL")]

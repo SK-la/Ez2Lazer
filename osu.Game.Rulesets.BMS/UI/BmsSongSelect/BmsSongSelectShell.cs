@@ -22,6 +22,7 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
@@ -245,7 +246,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
 
             songHeaderPanel.CategorySelected += selectFilterCategory;
-            GradeLampPanel.OtherDifficultyActivated += playOtherDifficulty;
+            GradeLampPanel.DifficultyActivated += selectDifficulty;
             navigator.Changed += refresh;
             refresh();
         }
@@ -577,21 +578,34 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             var difficulties = navigator.DifficultyBars;
-            int selectedIndex = difficulties.ToList().FindIndex(d => d.BeatmapId == song.BeatmapId);
             var slots = new List<BmsGradeLampSlot>();
 
-            if (selectedIndex >= 0)
+            if (difficulties.Count > 0)
             {
-                foreach (int index in BmsGradeLampSummary.PickOtherDifficultyIndices(difficulties.Count, selectedIndex))
+                foreach (BmsSongBar diff in difficulties)
                 {
-                    BmsSongBar other = difficulties[index];
+                    bool isSelected = diff.BeatmapId == song.BeatmapId;
+                    BmsScoreRank? diffGrade = isSelected ? scoreSummary.DjLevel : getDjLevel(diff);
                     slots.Add(new BmsGradeLampSlot(
-                        other.Summary.PlayLevel,
-                        getLamp(other, other.Summary.ContentHash, BmsPlayMode.LR2),
-                        getLamp(other, other.Summary.ContentHash, BmsPlayMode.IIDX),
-                        readDifficultyName(other.Summary.ChartPath),
-                        other.BeatmapId));
+                        diff.Summary.PlayLevel,
+                        getLamp(diff, diff.Summary.ContentHash, BmsPlayMode.LR2),
+                        getLamp(diff, diff.Summary.ContentHash, BmsPlayMode.IIDX),
+                        readDifficultyName(diff.Summary.ChartPath),
+                        diff.BeatmapId,
+                        isSelected,
+                        diffGrade));
                 }
+            }
+            else
+            {
+                slots.Add(new BmsGradeLampSlot(
+                    song.Summary.PlayLevel,
+                    getLamp(song, song.Summary.ContentHash, BmsPlayMode.LR2),
+                    getLamp(song, song.Summary.ContentHash, BmsPlayMode.IIDX),
+                    readDifficultyName(song.Summary.ChartPath),
+                    song.BeatmapId,
+                    IsSelected: true,
+                    Grade: scoreSummary.DjLevel));
             }
 
             GradeLampPanel.SetSummary(new BmsGradeLampSummary(
@@ -600,7 +614,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Grade: scoreSummary.DjLevel,
                 Lr2Lamp: getLamp(song, song.Summary.ContentHash, BmsPlayMode.LR2),
                 IidxLamp: getLamp(song, song.Summary.ContentHash, BmsPlayMode.IIDX),
-                OtherDifficulties: slots));
+                Difficulties: slots));
         }
 
         private string? getContentHash(BmsSongBar song)
@@ -989,14 +1003,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.MoveDifficulty(1);
         }
 
-        /// <summary>Component 2: clicking another difficulty of the selected song selects that difficulty and starts it.</summary>
-        private void playOtherDifficulty(Guid beatmapId)
+        private BmsScoreRank? getDjLevel(BmsSongBar diff)
         {
-            if (!navigator.SelectDifficulty(beatmapId))
-                return;
+            try
+            {
+                string? hash = getContentHash(diff);
+                ScoreInfo? best = getBestLocalScore(diff, hash);
+                if (best == null)
+                    return null;
 
-            if (navigator.GetSelectedSong()?.BeatmapId == beatmapId)
-                RequestPlay?.Invoke();
+                BmsLampRecord? lampRecord = getLampRecordForSummary(diff, hash, best);
+                return BmsScoreDataSummary.FromLocalData(best, 1, lampRecord, diff.Summary.TotalNotes).DjLevel;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Clicking a difficulty pad button switches selection to that difficulty.</summary>
+        private void selectDifficulty(Guid beatmapId)
+        {
+            navigator.SelectDifficulty(beatmapId);
         }
 
         /// <summary>Confirm the current selection, shared by keyboard input and the bottom bar Confirm button.</summary>
@@ -1317,7 +1345,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (isDisposing)
             {
                 songHeaderPanel.CategorySelected -= selectFilterCategory;
-                GradeLampPanel.OtherDifficultyActivated -= playOtherDifficulty;
+                GradeLampPanel.DifficultyActivated -= selectDifficulty;
                 navigator.Changed -= refresh;
                 cancelNotesRadarLoad();
                 cancelLeaderboardOnlineRequest();
