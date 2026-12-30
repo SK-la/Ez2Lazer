@@ -41,6 +41,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         private const double time_after_tail = 5250;
 
         private readonly List<JudgementResult> judgementResults = new List<JudgementResult>();
+        private readonly List<(JudgementResult Result, double Time)> timedJudgements = new List<(JudgementResult, double)>();
         private ScoreAccessibleReplayPlayer currentPlayer = null!;
 
         [Test]
@@ -118,6 +119,11 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             assertTail(HitResult.Miss);
             assertJudgedNotes(HitResult.Miss);
+            AddAssert("missed hold settles after head BAD window and before tail", () =>
+            {
+                var tailMiss = timedJudgements.Single(j => j.Result.HitObject is TailNote);
+                return tailMiss.Time >= time_head + 200 && tailMiss.Time < time_tail;
+            });
         }
 
         /// <summary>
@@ -205,11 +211,15 @@ namespace osu.Game.Rulesets.BMS.Tests
                     player.ScoreProcessor.NewJudgement += result =>
                     {
                         if (currentPlayer == player)
+                        {
                             judgementResults.Add(result);
+                            timedJudgements.Add((result, player.DrawableRuleset.Playfield.Time.Current));
+                        }
                     };
                 };
 
                 judgementResults.Clear();
+                timedJudgements.Clear();
                 LoadScreen(currentPlayer = player);
             });
 

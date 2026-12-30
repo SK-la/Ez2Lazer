@@ -248,8 +248,20 @@ namespace osu.Game.Rulesets.BMS.UI
 
             if (!HeadWasHit)
             {
-                if (Tail.HitObject.HitWindows != null && (!Tail.HitObject.HitWindows.CanBeHit(tailOffset) || tailOffset >= 0))
+                double headOffset = Time.Current - Head.HitObject.StartTime;
+                HitWindows? headWindows = Head.HitObject.HitWindows;
+
+                bool headMissed = headWindows != null
+                    ? headOffset > 0 && !headWindows.CanBeHit(headOffset)
+                    : headOffset > 0;
+
+                if (headMissed || tailOffset >= 0)
+                {
+                    if (Head is BmsLr2DrawableManiaHoldHead missedHead)
+                        missedHead.MarkHeadConsumed();
+
                     applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                }
 
                 return;
             }
