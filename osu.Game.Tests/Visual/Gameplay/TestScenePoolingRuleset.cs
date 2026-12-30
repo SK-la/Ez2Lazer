@@ -248,10 +248,15 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddAssert("3 objects judged", () => playfield.JudgedObjects.Count, () => Is.EqualTo(3));
             AddAssert("entry not all judged", () => playfield.HitObjectContainer.Entries.Single().AllJudged, () => Is.False);
 
-            AddStep("removing object doesn't crash", () => playfield.Remove(hitObjectWithNested));
+            HitObject playableObject = null!;
+            AddStep("removing object doesn't crash", () =>
+            {
+                playableObject = playfield.HitObjectContainer.Entries.Single().HitObject;
+                playfield.Remove(playableObject);
+            });
             AddStep("clear judged", () => playfield.JudgedObjects.Clear());
 
-            AddStep("add object back", () => playfield.Add(hitObjectWithNested));
+            AddStep("add object back", () => playfield.Add(playableObject));
             AddAssert("entry not all judged", () => playfield.HitObjectContainer.Entries.Single().AllJudged, () => Is.False);
 
             AddStep("skip to long past object", () => clock.CurrentTime = 100_000);

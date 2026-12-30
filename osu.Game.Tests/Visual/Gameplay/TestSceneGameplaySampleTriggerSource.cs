@@ -109,7 +109,8 @@ namespace osu.Game.Tests.Visual.Gameplay
         {
             base.SetUpSteps();
 
-            AddStep("Add trigger source", () => Player.DrawableRuleset.FrameStableComponents.Add(sampleTriggerSource = new TestGameplaySampleTriggerSource(Player.DrawableRuleset.Playfield.HitObjectContainer)));
+            AddStep("Add trigger source",
+                () => Player.DrawableRuleset.FrameStableComponents.Add(sampleTriggerSource = new TestGameplaySampleTriggerSource(Player.DrawableRuleset.Playfield.HitObjectContainer)));
         }
 
         [Test]
@@ -143,7 +144,7 @@ namespace osu.Game.Tests.Visual.Gameplay
             checkValidObjectIndex(0);
 
             // still too far away.
-            seekBeforeIndex(1, 400);
+            seekBeforeIndex(1, 900);
             checkValidObjectIndex(0);
 
             // Still object 1 as it's not hit yet.
@@ -160,7 +161,7 @@ namespace osu.Game.Tests.Visual.Gameplay
             waitForAliveObjectIndex(1);
             checkValidObjectIndex(1);
 
-            seekBeforeIndex(1, 400);
+            seekBeforeIndex(1, 900);
             checkValidObjectIndex(0);
 
             seekBeforeIndex(3);
@@ -172,18 +173,18 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             // Even before the object, we should prefer the first nested object's sample.
             // This is because the (parent) object will only play its sample at the final EndTime.
-            AddAssert("check valid object is slider's first nested", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(beatmap.HitObjects[4].NestedHitObjects.First()));
+            AddAssert("check valid object is slider's first nested", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(getPlayableObject(4).NestedHitObjects.First()));
 
-            AddStep("seek to just before slider ends", () => Player.GameplayClockContainer.Seek(beatmap.HitObjects[4].GetEndTime() - 100));
+            AddStep("seek to just before slider ends", () => Player.GameplayClockContainer.Seek(getPlayableObject(4).GetEndTime() - 100));
             waitForCatchUp();
-            AddUntilStep("wait until valid object is slider's last nested", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(beatmap.HitObjects[4].NestedHitObjects.Last()));
+            AddUntilStep("wait until valid object is slider's last nested", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(getPlayableObject(4).NestedHitObjects.Last()));
 
             // After we get far enough away, the samples of the object itself should be used, not any nested object.
-            AddStep("seek to further after slider", () => Player.GameplayClockContainer.Seek(beatmap.HitObjects[4].GetEndTime() + 1000));
+            AddStep("seek to further after slider", () => Player.GameplayClockContainer.Seek(getPlayableObject(4).GetEndTime() + 1000));
             waitForCatchUp();
-            AddUntilStep("wait until valid object is slider itself", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(beatmap.HitObjects[4]));
+            AddUntilStep("wait until valid object is slider itself", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(getPlayableObject(4)));
 
-            AddStep("Seek into future", () => Player.GameplayClockContainer.Seek(beatmap.HitObjects.Last().GetEndTime() + 10000));
+            AddStep("Seek into future", () => Player.GameplayClockContainer.Seek(getPlayableObject(beatmap.HitObjects.Count - 1).GetEndTime() + 10000));
             waitForCatchUp();
             waitForAliveObjectIndex(null);
             checkValidObjectIndex(4);
@@ -203,11 +204,13 @@ namespace osu.Game.Tests.Visual.Gameplay
             if (index == null)
                 AddUntilStep("wait for no alive objects", getNextAliveObject, () => Is.Null);
             else
-                AddUntilStep($"wait for next alive to be {index}", () => getNextAliveObject()?.HitObject, () => Is.EqualTo(beatmap.HitObjects[index.Value]));
+                AddUntilStep($"wait for next alive to be {index}", () => getNextAliveObject()?.HitObject, () => Is.EqualTo(getPlayableObject(index.Value)));
         }
 
         private void checkValidObjectIndex(int index) =>
-            AddAssert($"check object at index {index} is correct", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(beatmap.HitObjects[index]));
+            AddAssert($"check object at index {index} is correct", () => sampleTriggerSource.GetMostValidObject(), () => Is.EqualTo(getPlayableObject(index)));
+
+        private HitObject getPlayableObject(int index) => Player.DrawableRuleset.Objects.ElementAt(index);
 
         private DrawableHitObject? getNextAliveObject() =>
             Player.DrawableRuleset.Playfield.HitObjectContainer.AliveObjects.FirstOrDefault();
@@ -224,6 +227,9 @@ namespace osu.Game.Tests.Visual.Gameplay
                 : base(hitObjectContainer)
             {
             }
+
+            protected override double SampleWindowFor(HitObject hitObject)
+                => hitObject is Slider slider ? slider.HeadCircle.HitWindows.WindowFor(HitResult.Miss) : base.SampleWindowFor(hitObject);
 
             public new HitObject? GetMostValidObject() => base.GetMostValidObject();
         }
