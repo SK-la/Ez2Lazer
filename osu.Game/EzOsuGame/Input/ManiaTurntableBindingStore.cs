@@ -26,7 +26,7 @@ namespace osu.Game.EzOsuGame.Input
         public JoystickButton Button { get; }
         public string DeviceName { get; }
 
-        public bool IsEmpty => string.IsNullOrEmpty(DeviceKey) || Button == 0;
+        public bool IsEmpty => string.IsNullOrEmpty(DeviceKey);
 
         public ControllerButtonBinding(string deviceKey, JoystickButton button, string deviceName = "")
         {
