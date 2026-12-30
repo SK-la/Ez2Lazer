@@ -52,6 +52,9 @@ namespace osu.Game.EzOsuGame.UserInterface
             set
             {
                 items = value ?? Array.Empty<T>();
+                rebuildFilteredItems();
+                if (highlightedIndex >= filteredItems.Count)
+                    highlightedIndex = filteredItems.Count - 1;
                 if (menuOpen)
                     openPopover?.Rebuild();
                 updateLabel();
@@ -750,14 +753,18 @@ namespace osu.Game.EzOsuGame.UserInterface
                             Width = 2,
                             Alpha = 0,
                         },
-                        label = new TruncatingSpriteText
+                        new Container
                         {
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            RelativeSizeAxes = Axes.X,
-                            Font = OsuFont.GetFont(size: 14),
-                            Margin = new MarginPadding { Left = 12, Right = 28 },
-                            Text = text,
+                            RelativeSizeAxes = Axes.Both,
+                            Padding = new MarginPadding { Left = 12, Right = 28 },
+                            Child = label = new TruncatingSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                RelativeSizeAxes = Axes.X,
+                                Font = OsuFont.GetFont(size: 14),
+                                Text = text,
+                            },
                         },
                         check = new SpriteIcon
                         {
