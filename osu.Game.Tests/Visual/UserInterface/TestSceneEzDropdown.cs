@@ -25,6 +25,15 @@ namespace osu.Game.Tests.Visual.UserInterface
         [Resolved]
         private Ez2ConfigManager ezConfig { get; set; } = null!;
 
+        private EzMaterialUiMode? restoreMaterialMode;
+
+        [TearDown]
+        public void TearDown() => Schedule(() =>
+        {
+            if (restoreMaterialMode is EzMaterialUiMode mode)
+                ezConfig.SetValue(Ez2Setting.MaterialUiMode, mode);
+        });
+
         [Test]
         public void TestStaticDropdownSelectsItem()
         {
@@ -104,12 +113,17 @@ namespace osu.Game.Tests.Visual.UserInterface
             });
         }
 
-        [Test]
-        public void TestPopoverUsesGlassWhenMaterialEnabled()
+        [TestCase(EzMaterialUiMode.LiquidGlass)]
+        [TestCase(EzMaterialUiMode.Acrylic)]
+        public void TestPopoverUsesMaterialWhenEnabled(EzMaterialUiMode mode)
         {
             EzDropdown<string> dropdown = null!;
 
-            AddStep("enable liquid glass", () => ezConfig.SetValue(Ez2Setting.MaterialUiMode, EzMaterialUiMode.LiquidGlass));
+            AddStep($"enable {mode}", () =>
+            {
+                restoreMaterialMode ??= ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+                ezConfig.SetValue(Ez2Setting.MaterialUiMode, mode);
+            });
             AddStep("create dropdown", () =>
             {
                 Child = new PopoverContainer
@@ -132,10 +146,13 @@ namespace osu.Game.Tests.Visual.UserInterface
                 InputManager.MoveMouseTo(dropdown);
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("glass capture enabled", () =>
+            AddUntilStep("material capture enabled", () =>
             {
                 var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
-                return glass != null && glass.MaterialCaptureVisible && glass.Alpha > 0;
+                var classic = classicFallback(glass);
+                return glass != null && glass.MaterialCaptureVisible && glass.Alpha > 0
+                       && classic != null && classic.Alpha == 0
+                       && ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode) == mode;
             });
         }
 
@@ -144,7 +161,11 @@ namespace osu.Game.Tests.Visual.UserInterface
         {
             EzDropdown<string> dropdown = null!;
 
-            AddStep("disable material", () => ezConfig.SetValue(Ez2Setting.MaterialUiMode, EzMaterialUiMode.Default));
+            AddStep("disable material", () =>
+            {
+                restoreMaterialMode ??= ezConfig.Get<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+                ezConfig.SetValue(Ez2Setting.MaterialUiMode, EzMaterialUiMode.Default);
+            });
             AddStep("create dropdown", () =>
             {
                 Child = new PopoverContainer
@@ -170,10 +191,14 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddUntilStep("classic fallback visible", () =>
             {
                 var glass = this.ChildrenOfType<EzMaterialPanelBackground>().FirstOrDefault();
-                var classic = this.ChildrenOfType<osu.Framework.Graphics.Shapes.Box>()
-                                  .FirstOrDefault(b => b.Parent == glass?.Parent && b != glass?.TintBox);
-                return glass != null && glass.Alpha == 0 && classic != null && classic.Alpha > 0;
+                var classic = classicFallback(glass);
+                return glass != null && glass.Alpha == 0 && classic != null && classic.Alpha > 0
+                       && classic.Colour == colourProvider.Background6;
             });
         }
+
+        private Drawable? classicFallback(EzMaterialPanelBackground? glass) =>
+            this.ChildrenOfType<osu.Framework.Graphics.Shapes.Box>()
+                .FirstOrDefault(b => b.Parent == glass?.Parent && b != glass?.TintBox);
     }
 }
