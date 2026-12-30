@@ -92,6 +92,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
             // Column dependency loading replaces InternalChildren, which drops pools registered in the constructor.
             // Register afterwards so BMS long notes get the LR2 drawables instead of a disposed pool.
+            RegisterPool<BmsManiaNote, BmsLr2DrawableManiaNote>(10, 50);
             RegisterPool<BmsManiaHoldNote, BmsLr2DrawableManiaHoldNote>(10, 50);
             RegisterPool<BmsManiaHeadNote, BmsLr2DrawableManiaHoldHead>(10, 50);
             RegisterPool<BmsManiaTailNote, BmsLr2DrawableManiaHoldTail>(10, 50);
@@ -105,12 +106,19 @@ namespace osu.Game.Rulesets.BMS.UI
             if (activeHold != null && activeHold.Lr2Holding)
                 return true;
 
-            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate();
+            double now = Time.Current;
+            LaneCandidateSnapshot snapshot = collectLaneCandidates(now);
+            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate(snapshot, now);
+
+            bool handled;
 
             if (hold == null)
-                return base.OnPressed(e);
+                handled = base.OnPressed(e);
+            else
+                handled = hold.TryBeginLr2Hold(now);
 
-            return hold.TryBeginLr2Hold(Time.Current);
+            applyIncidentalMultiBads(snapshot, now);
+            return handled;
         }
 
         void IKeyBindingHandler<ManiaAction>.OnReleased(KeyBindingReleaseEvent<ManiaAction> e)
@@ -140,12 +148,9 @@ namespace osu.Game.Rulesets.BMS.UI
                 activeHold = null;
         }
 
-        private BmsLr2DrawableManiaHoldNote? findLongNoteCandidate()
+        private LaneCandidateSnapshot collectLaneCandidates(double now)
         {
-            double now = Time.Current;
-            var candidates = new List<BmsLaneCandidate>();
-            var byId = new Dictionary<int, DrawableHitObject>();
-            int nextId = 0;
+            var snapshot = new LaneCandidateSnapshot();
 
             foreach (DrawableHitObject drawable in HitObjectContainer.Objects)
             {
@@ -153,6 +158,10 @@ namespace osu.Game.Rulesets.BMS.UI
                     continue;
 
                 if (drawable.HitObject is not Note && drawable.HitObject is not HoldNote)
+                    continue;
+
+                // A charge note whose head was already consumed (for example by a head BAD) is no longer a press target.
+                if (drawable is BmsLr2DrawableManiaHoldNote { HeadWasHit: true })
                     continue;
 
                 HitWindows? hw = drawable is BmsLr2DrawableManiaHoldNote holdDrawable
@@ -169,9 +178,9 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (offset < -searchEarly || offset > badLate)
                     continue;
 
-                int id = nextId++;
-                byId[id] = drawable;
-                candidates.Add(new BmsLaneCandidate(
+                int id = snapshot.Candidates.Count;
+                snapshot.ById[id] = drawable;
+                snapshot.Candidates.Add(new BmsLaneCandidate(
                     id,
                     drawable.HitObject.StartTime,
                     drawable is BmsLr2DrawableManiaHoldNote,
@@ -181,13 +190,86 @@ namespace osu.Game.Rulesets.BMS.UI
                     badLate));
             }
 
-            EzEnumJudgePrecedence precedence = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
-            BmsLaneCandidate? selected = BmsLaneCandidateSelector.SelectPrimary(candidates, now, precedence);
+            return snapshot;
+        }
 
-            if (selected == null || !byId.TryGetValue(selected.Value.Id, out DrawableHitObject? target))
+        private static BmsLr2DrawableManiaHoldNote? findLongNoteCandidate(LaneCandidateSnapshot snapshot, double now)
+        {
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+
+            if (selected == null || !snapshot.ById.TryGetValue(selected.Value.Id, out DrawableHitObject? target))
                 return null;
 
             return target as BmsLr2DrawableManiaHoldNote;
+        }
+
+        private static BmsLaneCandidate? selectPrimary(LaneCandidateSnapshot snapshot, double now)
+        {
+            EzEnumJudgePrecedence precedence = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+            return BmsLaneCandidateSelector.SelectPrimary(snapshot.Candidates, now, precedence);
+        }
+
+        /// <summary>
+        /// Applies lr2oraja <c>JudgeManager.MultiBadCollector</c>: when a press judged a primary note, other same-lane
+        /// notes that sit in the BAD zone are judged BAD on the same press.
+        /// </summary>
+        private void applyIncidentalMultiBads(LaneCandidateSnapshot snapshot, double now)
+        {
+            if (snapshot.Candidates.Count < 2)
+                return;
+
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+
+            // The note route may pick a different primary than the selector, so when the selected candidate was not
+            // judged by this press, the primary is the candidate the press actually judged.
+            if (selected == null || !snapshot.ById.TryGetValue(selected.Value.Id, out DrawableHitObject? primary) || !wasJudgedByPress(primary))
+            {
+                selected = null;
+
+                foreach (BmsLaneCandidate candidate in snapshot.Candidates.OrderBy(c => c.NoteTime))
+                {
+                    if (snapshot.ById.TryGetValue(candidate.Id, out DrawableHitObject? drawable) && wasJudgedByPress(drawable))
+                    {
+                        selected = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (selected == null)
+                return;
+
+            foreach (BmsLaneCandidate bad in BmsLaneCandidateSelector.CollectMultiBads(snapshot.Candidates, selected.Value, now))
+            {
+                if (!snapshot.ById.TryGetValue(bad.Id, out DrawableHitObject? drawable))
+                    continue;
+
+                switch (drawable)
+                {
+                    case BmsLr2DrawableManiaNote note:
+                        note.ApplyIncidentalBad();
+                        break;
+
+                    case BmsLr2DrawableManiaHoldNote hold:
+                        hold.ApplyIncidentalBad();
+                        break;
+                }
+            }
+        }
+
+        private static bool wasJudgedByPress(DrawableHitObject primary)
+        {
+            if (primary is BmsLr2DrawableManiaHoldNote hold)
+                return hold.HeadWasHit || hold.Head.Judged || hold.Tail.Judged;
+
+            return primary.Judged;
+        }
+
+        private sealed class LaneCandidateSnapshot
+        {
+            public List<BmsLaneCandidate> Candidates { get; } = new List<BmsLaneCandidate>();
+
+            public Dictionary<int, DrawableHitObject> ById { get; } = new Dictionary<int, DrawableHitObject>();
         }
     }
 
@@ -238,6 +320,32 @@ namespace osu.Game.Rulesets.BMS.UI
             Lr2Holding = false;
             HeadWasHit = false;
             HeadJudgeResult = HitResult.None;
+        }
+
+        /// <summary>
+        /// Judges this long note as an incidental BAD collected by lr2oraja multi-BAD handling on another note's press.
+        /// Classic LN scores once, so the BAD lands on the tail. CN / HCN judge the head BAD and leave the tail to its
+        /// own missed-end settlement.
+        /// </summary>
+        internal void ApplyIncidentalBad()
+        {
+            if (HeadWasHit || Tail.AllJudged)
+                return;
+
+            if (isChargeNote)
+            {
+                if (Head is BmsLr2DrawableManiaHoldHead chargeHead)
+                    chargeHead.ApplyLr2Result(HitResult.Meh);
+
+                return;
+            }
+
+            HeadWasHit = true;
+
+            if (Head is BmsLr2DrawableManiaHoldHead head)
+                head.MarkHeadConsumed();
+
+            applyTail(HitResult.Meh);
         }
 
         public bool TryBeginLr2Hold(double currentTime)
