@@ -28,6 +28,7 @@ using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.HUD;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Playback;
 using osu.Game.EzOsuGame.Screens;
 using osu.Game.EzOsuGame.ScriptedSkin;
@@ -561,8 +562,13 @@ namespace osu.Game.Overlays.SkinEditor
                 });
             }
 
+            var customSongSelect = IEzCustomSongSelectHudScreen.From(TargetScreen);
+            IReadOnlyList<Type>? customTypes = customSongSelect != null && ReferenceEquals(skinComponentsContainer, customSongSelect.SongSelectHudContainer)
+                ? customSongSelect.SongSelectHudComponentTypes
+                : null;
+
             // Remove the ruleset from the lookup to get base components.
-            selectSections.Add(new SkinComponentToolbox(skinComponentsContainer, null)
+            selectSections.Add(new SkinComponentToolbox(skinComponentsContainer, null, customTypes)
             {
                 RequestPlacement = requestPlacement
             });
@@ -732,6 +738,14 @@ namespace osu.Game.Overlays.SkinEditor
 
             foreach (var t in targetContainers)
             {
+                if (t is EzLayoutContainer ezLayout)
+                {
+                    // Reset only this container's own layout file, never the skin area it reports as lookup.
+                    ezLayout.Store.Reset(ezLayout.LayoutFile, ezLayout.Ruleset);
+                    ezLayout.LoadFromStore();
+                    continue;
+                }
+
                 currentSkin.Value.ResetDrawableTarget(t);
 
                 // add back default components
@@ -816,7 +830,18 @@ namespace osu.Game.Overlays.SkinEditor
         {
             foreach (var target in AvailableTargets)
             {
-                if (target.ComponentsLoaded)
+                if (!target.ComponentsLoaded)
+                    continue;
+
+                // Ez layout containers (including a custom song select HUD) are stored in their own layout
+                // JSON. Their lookup can equal the solo song select skin area, so writing them into the skin
+                // would leak that layout into solo song select.
+                if (target is EzLayoutContainer ezLayout)
+                {
+                    ezLayout.Store.Capture(ezLayout);
+                    ezLayout.Store.FlushPending(ezLayout.LayoutFile);
+                }
+                else
                     skin.UpdateDrawableTarget(target);
             }
         }

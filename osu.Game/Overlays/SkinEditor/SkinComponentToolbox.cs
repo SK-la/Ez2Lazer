@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -38,6 +39,8 @@ namespace osu.Game.Overlays.SkinEditor
 
         private readonly RulesetInfo? ruleset;
 
+        private readonly IReadOnlyList<Type>? additionalTypes;
+
         private FillFlowContainer fill = null!;
 
         [Resolved(canBeNull: true)]
@@ -48,11 +51,12 @@ namespace osu.Game.Overlays.SkinEditor
         /// </summary>
         /// <param name="target">The target. This is mainly used as a dependency source to find candidate components.</param>
         /// <param name="ruleset">A ruleset to filter components by. If null, only components which are not ruleset-specific will be included.</param>
-        public SkinComponentToolbox(SkinnableContainer target, RulesetInfo? ruleset)
+        public SkinComponentToolbox(SkinnableContainer target, RulesetInfo? ruleset, IReadOnlyList<Type>? additionalTypes = null)
             : base(ruleset == null ? SkinEditorStrings.Components : LocalisableString.Interpolate($"{SkinEditorStrings.Components} ({ruleset.Name})"))
         {
             this.target = target;
             this.ruleset = ruleset;
+            this.additionalTypes = additionalTypes;
         }
 
         [BackgroundDependencyLoader]
@@ -73,7 +77,19 @@ namespace osu.Game.Overlays.SkinEditor
         {
             fill.Clear();
 
-            var skinnableTypes = SerialisedDrawableInfo.GetAllAvailableDrawables(ruleset);
+            var skinnableTypes = SerialisedDrawableInfo.GetAllAvailableDrawables(ruleset).ToList();
+
+            if (additionalTypes != null)
+            {
+                foreach (var type in additionalTypes)
+                {
+                    if (!skinnableTypes.Contains(type))
+                        skinnableTypes.Add(type);
+                }
+
+                skinnableTypes.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+            }
+
             foreach (var type in skinnableTypes)
                 attemptAddComponent(type);
         }
@@ -93,11 +109,13 @@ namespace osu.Game.Overlays.SkinEditor
 
                 if (!((ISerialisableDrawable)instance).CanBePlaced(target.Components)) return;
 
-                fill.Add(new ToolboxComponentButton(instance, target)
+                ToolboxComponentButton? button = null;
+                button = new ToolboxComponentButton(instance, target, () => removeFailedButton(button!))
                 {
                     RequestPlacement = t => RequestPlacement?.Invoke(t),
                     Expanding = contractOtherButtons,
-                });
+                };
+                fill.Add(button);
             }
             catch (DependencyNotRegisteredException)
             {
@@ -108,6 +126,15 @@ namespace osu.Game.Overlays.SkinEditor
             {
                 Logger.Error(e, $"Skin component {type} could not be loaded in the editor component list due to an error");
             }
+        }
+
+        private void removeFailedButton(ToolboxComponentButton button)
+        {
+            Schedule(() =>
+            {
+                if (ReferenceEquals(button.Parent, fill))
+                    fill.Remove(button, true);
+            });
         }
 
         private void contractOtherButtons(ToolboxComponentButton obj)
@@ -128,6 +155,7 @@ namespace osu.Game.Overlays.SkinEditor
 
             private readonly Drawable component;
             private readonly CompositeDrawable? dependencySource;
+            private readonly Action? onPreviewFailed;
 
             private Container innerContainer = null!;
 
@@ -136,10 +164,11 @@ namespace osu.Game.Overlays.SkinEditor
             private const float contracted_size = 60;
             private const float expanded_size = 120;
 
-            public ToolboxComponentButton(Drawable component, CompositeDrawable? dependencySource)
+            public ToolboxComponentButton(Drawable component, CompositeDrawable? dependencySource, Action? onPreviewFailed = null)
             {
                 this.component = component;
                 this.dependencySource = dependencySource;
+                this.onPreviewFailed = onPreviewFailed;
 
                 Enabled.Value = true;
 
@@ -196,7 +225,7 @@ namespace osu.Game.Overlays.SkinEditor
                         RelativeSizeAxes = Axes.Both,
                         Padding = new MarginPadding(10) { Bottom = 20 },
                         Masking = true,
-                        Child = innerContainer = new DependencyBorrowingContainer(component, dependencySource)
+                        Child = innerContainer = new DependencyBorrowingContainer(component, dependencySource, onPreviewFailed)
                         {
                             RelativeSizeAxes = Axes.Both,
                             Anchor = Anchor.Centre,
@@ -215,13 +244,14 @@ namespace osu.Game.Overlays.SkinEditor
                 // adjust provided component to fit / display in a known state.
                 component.Anchor = Anchor.Centre;
                 component.Origin = Anchor.Centre;
+                component.Position = Vector2.Zero;
             }
 
             protected override void UpdateAfterChildren()
             {
                 base.UpdateAfterChildren();
 
-                if (component.DrawSize != Vector2.Zero)
+                if (component.DrawWidth > 0 && component.DrawHeight > 0)
                 {
                     float bestScale = Math.Min(
                         innerContainer.DrawWidth / component.DrawWidth,
@@ -247,11 +277,13 @@ namespace osu.Game.Overlays.SkinEditor
             private readonly Drawable preview;
 
             private readonly CompositeDrawable? donor;
+            private readonly Action? onPreviewFailed;
 
-            public DependencyBorrowingContainer(Drawable preview, CompositeDrawable? donor)
+            public DependencyBorrowingContainer(Drawable preview, CompositeDrawable? donor, Action? onPreviewFailed = null)
             {
                 this.preview = preview;
                 this.donor = donor;
+                this.onPreviewFailed = onPreviewFailed;
             }
 
             [BackgroundDependencyLoader]
@@ -268,6 +300,7 @@ namespace osu.Game.Overlays.SkinEditor
                 catch (Exception e) when (SkinEditorPreviewDependencies.IsUnplaceable(e))
                 {
                     preview.Dispose();
+                    onPreviewFailed?.Invoke();
                     return;
                 }
 
