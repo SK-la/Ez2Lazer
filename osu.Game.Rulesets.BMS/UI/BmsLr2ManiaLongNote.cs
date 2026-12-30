@@ -5,6 +5,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania;
@@ -186,6 +187,10 @@ namespace osu.Game.Rulesets.BMS.UI
 
         public bool HeadWasHit { get; private set; }
 
+        public BmsLongNoteMode LongNoteMode => (HitObject as BmsManiaHoldNote)?.LongNoteMode ?? BmsLongNoteMode.LongNote;
+
+        private bool isChargeNote => LongNoteMode is BmsLongNoteMode.ChargeNote or BmsLongNoteMode.HellChargeNote;
+
         /// <summary>
         /// Column that recorded this drawable as its active hold. Kept so the column can be cleared when the drawable
         /// returns to the pool, at which point it is no longer in the hierarchy.
@@ -232,6 +237,44 @@ namespace osu.Game.Rulesets.BMS.UI
                 return false;
 
             double headOffset = currentTime - Head.HitObject.StartTime;
+
+            if (isChargeNote)
+            {
+                var playMode = BmsPlayModeState.Current;
+                BmsChargeHeadOutcome chargeOutcome = BmsLr2LongNoteRules.EvaluateChargeHeadPress(headWindows, headOffset, playMode);
+
+                if (chargeOutcome.ConsumesHead)
+                {
+                    HeadJudgeResult = chargeOutcome.HeadResult;
+                    HeadWasHit = true;
+
+                    if (Head is BmsLr2DrawableManiaHoldHead chargeHead)
+                        chargeHead.ApplyLr2Result(chargeOutcome.HeadResult);
+
+                    if (chargeOutcome.StartsHold)
+                    {
+                        Lr2Holding = true;
+                        Result.ReportHoldState(currentTime, true);
+                        this.FindClosestParent<BmsLr2ManiaColumn>()?.SetActiveHold(this);
+                    }
+                    else if (LongNoteMode == BmsLongNoteMode.ChargeNote)
+                    {
+                        // IIDX CN head BAD consumes head and disables normal tail judgement without a second timeout POOR.
+                        applyTail(HitResult.IgnoreHit);
+                    }
+
+                    return true;
+                }
+
+                if (chargeOutcome.IsEmptyPoor && Head is BmsLr2DrawableManiaHoldHead chargePoorHead)
+                {
+                    chargePoorHead.EmitEmptyPoor();
+                    return true;
+                }
+
+                return true;
+            }
+
             BmsLr2LongNoteHeadOutcome outcome = BmsLr2LongNoteRules.EvaluateHeadPress(headWindows, headOffset);
 
             if (outcome.StartsHold)
@@ -288,21 +331,52 @@ namespace osu.Game.Rulesets.BMS.UI
 
                 if (headMissed || tailOffset >= 0)
                 {
-                    if (Head is BmsLr2DrawableManiaHoldHead missedHead)
-                        missedHead.MarkHeadConsumed();
+                    if (isChargeNote)
+                    {
+                        if (Head is BmsLr2DrawableManiaHoldHead missedChargeHead)
+                            missedChargeHead.ApplyLr2Result(HitResult.Miss);
 
-                    applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                        if (BmsPlayModeState.Current == BmsPlayMode.IIDX && LongNoteMode == BmsLongNoteMode.ChargeNote)
+                            applyTail(HitResult.IgnoreHit);
+                        else
+                            applyTail(HitResult.Miss);
+                    }
+                    else
+                    {
+                        if (Head is BmsLr2DrawableManiaHoldHead missedHead)
+                            missedHead.MarkHeadConsumed();
+
+                        applyTail(BmsLr2LongNoteRules.EvaluateHeadMiss());
+                    }
                 }
 
                 return;
             }
 
-            if (Lr2Holding && tailOffset >= 0)
+            if (Lr2Holding)
             {
-                Lr2Holding = false;
-                Result.ReportHoldState(Time.Current, false);
-                settle(tailOffset);
-                this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                if (isChargeNote)
+                {
+                    HitWindows? tailWindows = Tail.HitObject.HitWindows;
+                    bool tailTimedOut = tailWindows != null
+                        ? tailOffset > 0 && !tailWindows.CanBeHit(tailOffset)
+                        : tailOffset > 0;
+
+                    if (tailTimedOut)
+                    {
+                        Lr2Holding = false;
+                        Result.ReportHoldState(Time.Current, false);
+                        applyTail(HitResult.Miss);
+                        this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                    }
+                }
+                else if (tailOffset >= 0)
+                {
+                    Lr2Holding = false;
+                    Result.ReportHoldState(Time.Current, false);
+                    settle(tailOffset);
+                    this.FindClosestParent<BmsLr2ManiaColumn>()?.ClearActiveHold(this);
+                }
             }
         }
 
@@ -311,7 +385,11 @@ namespace osu.Game.Rulesets.BMS.UI
             if (Tail.HitObject.HitWindows is not BmsHitWindows tailWindows)
                 return;
 
-            applyTail(BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset));
+            HitResult tailResult = isChargeNote
+                ? BmsLr2LongNoteRules.EvaluateChargeTailRelease(tailWindows, releaseTimeOffset)
+                : BmsLr2LongNoteRules.EvaluateRelease(tailWindows, HeadJudgeResult, releaseTimeOffset);
+
+            applyTail(tailResult);
         }
 
         private void applyTail(HitResult result)
@@ -338,6 +416,12 @@ namespace osu.Game.Rulesets.BMS.UI
                 ApplyResult(HitResult.IgnoreHit);
         }
 
+        public void ApplyLr2Result(HitResult result)
+        {
+            if (!Judged)
+                ApplyResult(BmsLr2LongNoteRules.ApplyJudgementResult, result);
+        }
+
         public void EmitEmptyPoor() => DispatchNewResult(HitResult.Poor);
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)
@@ -346,7 +430,12 @@ namespace osu.Game.Rulesets.BMS.UI
                 return;
 
             if (!userTriggered && HitObject.HitWindows != null && !HitObject.HitWindows.CanBeHit(timeOffset) && timeOffset > 0)
-                ApplyResult(HitResult.IgnoreHit);
+            {
+                if (HitObject is BmsManiaHeadNote { LongNoteMode: not BmsLongNoteMode.LongNote })
+                    ApplyLr2Result(HitResult.Miss);
+                else
+                    ApplyResult(HitResult.IgnoreHit);
+            }
         }
     }
 
