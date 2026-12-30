@@ -225,45 +225,42 @@ namespace osu.Game.Rulesets.BMS.UI
             });
         }
 
-        internal bool TryRoutePostBadKPoor(IReadOnlyList<DrawableBMSNote> laneTargets, double inputTime)
+        internal bool TryRouteRepeatedNoteKPoor(IReadOnlyList<DrawableBMSNote> laneTargets, double inputTime)
         {
-            var targets = laneTargets.Select(note => new ManiaJudgementLaneTarget(
-                note.HitObject,
-                note.Judged,
-                bmsRouteStates.GetValue(note, _ => new BmsJudgeModeJudgement.BmsRouteState()))).ToArray();
-
             if (!JudgementRound.PoorEnabled)
                 return false;
 
-            return routePostBadKPoor(laneTargets, inputTime);
+            return routeRepeatedNoteKPoor(laneTargets, inputTime);
         }
 
         /// <summary>
-        /// Post-BAD empty POOR routing using each note's BMS windows, so the route follows the chart rank and BMS mode
-        /// instead of the fixed mania judge-mode table.
+        /// Routes repeated-note empty POOR using the active BMS judgement windows.
         /// </summary>
-        private bool routePostBadKPoor(IReadOnlyList<DrawableBMSNote> laneTargets, double inputTime)
+        private bool routeRepeatedNoteKPoor(IReadOnlyList<DrawableBMSNote> laneTargets, double inputTime)
         {
-            DrawableBMSNote? postBadCandidate = null;
-            double postBadDistance = double.PositiveInfinity;
+            bool isLr2 = ActiveBmsMode == BmsPlayMode.LR2;
+            DrawableBMSNote? repeatedNoteCandidate = null;
+            double repeatedNoteDistance = double.PositiveInfinity;
 
             foreach (var note in laneTargets)
             {
-                var state = bmsRouteStates.GetValue(note, _ => new BmsJudgeModeJudgement.BmsRouteState());
+                if (!note.Judged || !isWithinRepeatedNoteWindow(note, inputTime, isLr2))
+                    continue;
 
-                if (!note.Judged || !state.CanRouteToKPoor || !isWithinMissWindow(note, inputTime))
+                if (!isLr2 && (!bmsRouteStates.TryGetValue(note, out var routeState) || !routeState.CanRouteToKPoor))
                     continue;
 
                 double distance = distanceToNonBadWindow(note, inputTime);
+                int distanceComparison = distance.CompareTo(repeatedNoteDistance);
 
-                if (postBadCandidate == null || distance < postBadDistance || (distance == postBadDistance && note.HitObject.StartTime < postBadCandidate.HitObject.StartTime))
-                {
-                    postBadCandidate = note;
-                    postBadDistance = distance;
-                }
+                if (repeatedNoteCandidate != null && distanceComparison >= 0 && (distanceComparison != 0 || note.HitObject.StartTime >= repeatedNoteCandidate.HitObject.StartTime))
+                    continue;
+
+                repeatedNoteCandidate = note;
+                repeatedNoteDistance = distance;
             }
 
-            if (postBadCandidate == null)
+            if (repeatedNoteCandidate == null)
                 return false;
 
             double unjudgedDistance = double.PositiveInfinity;
@@ -274,17 +271,33 @@ namespace osu.Game.Rulesets.BMS.UI
                     unjudgedDistance = Math.Min(unjudgedDistance, distanceToNonBadWindow(note, inputTime));
             }
 
-            var route = bmsRouteStates.GetValue(postBadCandidate, _ => new BmsJudgeModeJudgement.BmsRouteState());
-
-            if (postBadDistance > unjudgedDistance || route.HasLateKPoor)
+            if (repeatedNoteDistance > unjudgedDistance)
                 return false;
 
-            route.HasLateKPoor = true;
-            route.CanRouteToKPoor = false;
+            if (!isLr2)
+            {
+                if (!bmsRouteStates.TryGetValue(repeatedNoteCandidate, out var route) || route.HasLateKPoor)
+                    return false;
 
-            double offset = inputTime - postBadCandidate.HitObject.StartTime + gameplayEnvironment.OffsetPlusMania;
+                route.HasLateKPoor = true;
+                route.CanRouteToKPoor = false;
+            }
+
+            double offset = inputTime - repeatedNoteCandidate.HitObject.StartTime + gameplayEnvironment.OffsetPlusMania;
             ApplyPoorHitResult(inputTime, offset);
             return true;
+        }
+
+        private static bool isWithinRepeatedNoteWindow(DrawableBMSNote note, double inputTime, bool isLr2)
+        {
+            if (note.HitObject.HitWindows is not BmsHitWindows windows)
+                return false;
+
+            if (!isLr2)
+                return isWithinMissWindow(note, inputTime);
+
+            double timeOffset = inputTime - note.HitObject.StartTime;
+            return BmsLr2JudgeWindowProvider.IsRepeatedNoteEmptyPoor(timeOffset, windows.WindowFor(HitResult.Poor, true));
         }
 
         private static bool isWithinMissWindow(DrawableBMSNote note, double inputTime)

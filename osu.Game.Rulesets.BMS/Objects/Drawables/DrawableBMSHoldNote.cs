@@ -177,7 +177,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
             {
                 var column = this.FindClosestParent<UI.BMSColumn>();
 
-                if (column?.TryRoutePostBadKPoor(e) == true)
+                if (column?.TryRouteRepeatedNoteKPoor(e) == true)
                     return true;
 
                 if (CheckHittable?.Invoke(this, Time.Current) == false)
