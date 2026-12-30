@@ -495,10 +495,17 @@ namespace osu.Game.Overlays.SkinEditor
 
             void loadBlueprintContainer()
             {
+                var previousTarget = SelectedTarget.Value;
                 SelectedTarget.Default = GetFirstTarget()?.Lookup;
 
                 if (!AvailableTargets.Any(t => t.Lookup.Equals(SelectedTarget.Value)))
                     SelectedTarget.SetDefault();
+
+                // Switching between two screens that share the same lookup (such as standard song select and a
+                // custom song select screen) leaves SelectedTarget.Value unchanged while TargetScreen changed.
+                // Re-trigger targetChanged so blueprints, component listeners, and toolboxes rebind to the new screen.
+                if (EqualityComparer<GlobalSkinnableContainerLookup?>.Default.Equals(previousTarget, SelectedTarget.Value))
+                    SelectedTarget.TriggerChange();
             }
         }
 
@@ -514,7 +521,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void targetChanged(ValueChangedEvent<GlobalSkinnableContainerLookup?> target)
         {
-            foreach (var toolbox in componentsSidebar.OfType<SkinComponentToolbox>())
+            foreach (var toolbox in componentsSidebar.SelectSections.OfType<SkinComponentToolbox>())
                 toolbox.Expire();
 
             componentsSidebar.Clear();
@@ -610,7 +617,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void reloadToolboxes()
         {
-            foreach (var toolbox in componentsSidebar.OfType<SkinComponentToolbox>())
+            foreach (var toolbox in componentsSidebar.SelectSections.OfType<SkinComponentToolbox>())
                 toolbox.ReloadComponents();
         }
 

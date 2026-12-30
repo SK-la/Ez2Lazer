@@ -157,6 +157,54 @@ namespace osu.Game.Tests.Visual.Edit
                 customScreen.SongSelectHudContainer!.ComponentsLoaded
                 && customScreen.SongSelectHudContainer.Components.OfType<TestCustomSongSelectHudComponent>().Count() == 1);
 
+            AddStep("switch official SkinEditor to a plain SongSelect container with same lookup", () =>
+            {
+                var plainHost = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new SkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.SongSelect))
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                };
+                Add(plainHost);
+                officialEditor!.UpdateTargetScreen(plainHost);
+            });
+
+            AddUntilStep("official toolbox drops custom component on plain SongSelect target", () =>
+                !officialEditor!.ChildrenOfType<SkinComponentToolbox.ToolboxComponentButton>()
+                                .Any(b => b.ChildrenOfType<TestCustomSongSelectHudComponent>().Any()));
+
+            AddStep("switch official SkinEditor back to custom song select screen (same SongSelect lookup)", () =>
+                officialEditor!.UpdateTargetScreen(customScreen));
+
+            AddStep("delete custom component via official SkinEditor.DeleteItems", () =>
+            {
+                var existing = customScreen.SongSelectHudContainer!.Components.OfType<TestCustomSongSelectHudComponent>().Single();
+                officialEditor!.DeleteItems(new ISerialisableDrawable[] { existing });
+            });
+
+            AddUntilStep("official toolbox rebinds and shows deleted custom component after same-lookup screen switch", () =>
+            {
+                var button = officialEditor!.ChildrenOfType<SkinComponentToolbox.ToolboxComponentButton>()
+                                            .FirstOrDefault(b => b.ChildrenOfType<TestCustomSongSelectHudComponent>().Any());
+                if (button == null)
+                    return false;
+
+                var preview = button.ChildrenOfType<TestCustomSongSelectHudComponent>().Single();
+                return preview.Position == Vector2.Zero && preview.DrawWidth > 0 && preview.DrawHeight > 0;
+            });
+
+            AddStep("re-add custom component via toolbox button after screen switch", () =>
+            {
+                var button = officialEditor!.ChildrenOfType<SkinComponentToolbox.ToolboxComponentButton>()
+                                            .First(b => b.ChildrenOfType<TestCustomSongSelectHudComponent>().Any());
+                button.RequestPlacement?.Invoke(typeof(TestCustomSongSelectHudComponent));
+            });
+
+            AddUntilStep("custom component restored after same-lookup screen switch", () =>
+                customScreen.SongSelectHudContainer!.Components.OfType<TestCustomSongSelectHudComponent>().Count() == 1);
+
             AddStep("cleanup official SkinEditor", () =>
             {
                 officialEditor?.Expire();
