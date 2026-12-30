@@ -24,7 +24,7 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private IReadOnlyList<BmsStopEvent>? stopEvents => (Beatmap as BmsManiaBeatmap)?.StopEvents;
 
-        protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages);
+        protected override Playfield CreatePlayfield() => new BmsLr2ManiaPlayfield(Beatmap.Stages, (Beatmap as BmsManiaBeatmap)?.MineNotes);
 
         protected override void LoadComplete()
         {

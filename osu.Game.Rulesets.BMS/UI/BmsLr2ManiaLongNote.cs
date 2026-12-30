@@ -4,6 +4,7 @@
 using osu.Framework.Graphics;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Mania;
@@ -21,13 +22,37 @@ namespace osu.Game.Rulesets.BMS.UI
     /// </summary>
     internal partial class BmsLr2ManiaPlayfield : ManiaPlayfield
     {
-        public BmsLr2ManiaPlayfield(List<StageDefinition> stages)
+        private readonly IReadOnlyList<BmsMineNote>? mineNotes;
+
+        public BmsLr2ManiaPlayfield(List<StageDefinition> stages, IReadOnlyList<BmsMineNote>? mineNotes = null)
             : base(stages)
         {
+            this.mineNotes = mineNotes;
         }
 
         protected override Stage CreateStage(int firstColumnIndex, StageDefinition stageDefinition, ref ManiaAction columnAction)
             => new BmsLr2ManiaStage(firstColumnIndex, stageDefinition, ref columnAction);
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (mineNotes is not { Count: > 0 })
+                return;
+
+            foreach (var stage in Stages)
+            {
+                foreach (var column in stage.Columns)
+                {
+                    if (column is BmsLr2ManiaColumn bmsColumn)
+                    {
+                        var columnMines = mineNotes.Where(m => m.Column == column.Index).ToArray();
+                        if (columnMines.Length > 0)
+                            bmsColumn.AttachMineOverlay(columnMines);
+                    }
+                }
+            }
+        }
     }
 
     internal partial class BmsLr2ManiaStage : Stage
@@ -51,6 +76,12 @@ namespace osu.Game.Rulesets.BMS.UI
         public BmsLr2ManiaColumn(int index, bool isSpecial)
             : base(index, isSpecial)
         {
+        }
+
+        public void AttachMineOverlay(IReadOnlyList<BmsMineNote> columnMines)
+        {
+            if (columnMines.Count > 0)
+                HitObjectArea.Add(new BmsMineLaneOverlay(columnMines));
         }
 
         protected override void LoadComplete()
