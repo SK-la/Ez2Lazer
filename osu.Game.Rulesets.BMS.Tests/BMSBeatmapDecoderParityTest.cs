@@ -188,6 +188,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             const string chart = "#LNTYPE 2\n#LNMODE 3";
 
             Assert.That(decode(chart).LnType, Is.EqualTo(2));
+            Assert.That(decode(chart).LnMode, Is.Zero);
         }
 
         [Test]

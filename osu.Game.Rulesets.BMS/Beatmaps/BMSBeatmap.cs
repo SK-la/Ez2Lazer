@@ -76,7 +76,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Long-note encoding from <c>#LNTYPE</c> when present.</summary>
         public int LnType { get; set; } = 1;
 
-        /// <summary>Long-note judgment mode from the <c>#LNMODE</c> header (0=default, 1=LN, 2=CN, 3=HCN).</summary>
+        /// <summary>LR2-compatible value for <c>#LNMODE</c>. LR2 ignores this header and keeps the value at 0.</summary>
         public int LnMode { get; set; }
 
         /// <summary>Optional preview audio path from <c>#PREVIEW</c>.</summary>

@@ -223,15 +223,14 @@ namespace osu.Game.Rulesets.BMS.Tests
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]
-        public void TestLnModeDoesNotOverrideLegacyLnTypeEncoding(int lnMode)
+        public void TestLnModeIsIgnoredByLr2(int lnMode)
         {
             string chart = $"#LNMODE {lnMode}\n#LNTYPE 2\n#WAV01 start.wav\n#WAVZZ end.wav\n#LNOBJ ZZ\n#00011:01\n#00111:ZZ";
             BMSBeatmap beatmap = (BMSBeatmap)decode(chart);
             BMSHoldNote hold = beatmap.HitObjects.OfType<BMSHoldNote>().Single();
 
             Assert.That(beatmap.LnType, Is.EqualTo(2), "LNMODE must not replace the #LNTYPE encoding type");
-            Assert.That(beatmap.LnMode, Is.EqualTo(lnMode), "LNMODE is preserved independently from LNTYPE");
-            Assert.That(((BMSBeatmap)decode($"#LNMODE {lnMode}\n#WAV01 start.wav\n#WAV02 end.wav\n#00051:01\n#00151:02")).LnMode, Is.EqualTo(lnMode), "LN channel pairs must retain the chart LN mode");
+            Assert.That(beatmap.LnMode, Is.Zero);
             Assert.That(hold.Duration, Is.GreaterThan(0), "the chart must still decode a long note using its LNOBJ marker");
         }
 
