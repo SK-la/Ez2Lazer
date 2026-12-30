@@ -16,12 +16,13 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Graphics.UserInterface;
+using osu.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -51,11 +52,11 @@ namespace osu.Game.EzOsuGame.UserInterface
             get => items;
             set
             {
-                items = value ?? Array.Empty<T>();
+                items = value;
                 rebuildFilteredItems();
-                if (highlightedIndex >= filteredItems.Count)
-                    highlightedIndex = filteredItems.Count - 1;
-                if (menuOpen)
+                if (HighlightedIndex >= filteredItems.Count)
+                    HighlightedIndex = filteredItems.Count - 1;
+                if (MenuOpen)
                     openPopover?.Rebuild();
                 updateLabel();
             }
@@ -67,7 +68,7 @@ namespace osu.Game.EzOsuGame.UserInterface
         /// <summary>Invoked immediately before the menu opens so callers can refresh dynamic item sources.</summary>
         public Action? BeforeOpen { get; set; }
 
-        public Func<T, LocalisableString> GetLabel { get; set; } = item => item?.ToString() ?? string.Empty;
+        public Func<T, LocalisableString> GetLabel { get; set; } = item => item.ToString() ?? string.Empty;
 
         public Func<T, T, bool> ItemEquals { get; set; } = (a, b) => EqualityComparer<T>.Default.Equals(a, b);
 
@@ -101,13 +102,13 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         public void RefreshLabel() => updateLabel();
 
-        public bool MenuOpen => menuOpen;
+        public bool MenuOpen { get; private set; }
 
         public override bool HandlePositionalInput => true;
 
         internal IReadOnlyList<T> FilteredItems => filteredItems;
 
-        internal int HighlightedIndex => highlightedIndex;
+        internal int HighlightedIndex { get; private set; } = -1;
 
         private IReadOnlyList<T> items = Array.Empty<T>();
         private readonly List<T> filteredItems = new List<T>();
@@ -120,15 +121,12 @@ namespace osu.Game.EzOsuGame.UserInterface
         private readonly SpriteIcon searchIcon;
         private readonly Box divider;
         private readonly SpriteIcon chevron;
-        private readonly ChevronButton chevronButton;
 
         private EzDropdownPopover? openPopover;
         private IBindable<Visibility>? popoverState;
 
         private bool hovered;
-        private bool menuOpen;
         private bool keepSearchOnReopen;
-        private int highlightedIndex = -1;
         private string searchQuery = string.Empty;
 
         public EzDropdown()
@@ -202,9 +200,11 @@ namespace osu.Game.EzOsuGame.UserInterface
                                 Width = 1,
                                 Height = 20,
                             },
-                            chevronButton = new ChevronButton
+                            new ChevronButton
                             {
                                 RelativeSizeAxes = Axes.Both,
+                                Action = onChevronClicked,
+                                CloseRequested = () => keepSearchOnReopen = false,
                                 Child = chevron = new SpriteIcon
                                 {
                                     Anchor = Anchor.Centre,
@@ -221,8 +221,6 @@ namespace osu.Game.EzOsuGame.UserInterface
             searchBox.QueryChanged = onSearchQueryChanged;
             searchBox.NavigationKey = handleNavigationKey;
             searchBox.ArmReopen = () => keepSearchOnReopen = Searchable;
-            chevronButton.Action = onChevronClicked;
-            chevronButton.CloseRequested = () => keepSearchOnReopen = false;
             searchBox.Hide();
         }
 
@@ -294,7 +292,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
-            if (menuOpen && Searchable)
+            if (MenuOpen && Searchable)
                 keepSearchOnReopen = true;
 
             return base.OnMouseDown(e);
@@ -302,7 +300,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         protected override bool OnClick(ClickEvent e)
         {
-            if (menuOpen)
+            if (MenuOpen)
             {
                 if (Searchable)
                 {
@@ -321,7 +319,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
-            if (!menuOpen)
+            if (!MenuOpen)
                 return base.OnKeyDown(e);
 
             return handleNavigationKey(e.Key) || base.OnKeyDown(e);
@@ -329,7 +327,7 @@ namespace osu.Game.EzOsuGame.UserInterface
 
         private void onChevronClicked()
         {
-            if (menuOpen)
+            if (MenuOpen)
                 CloseMenu();
             else
                 OpenMenu();
@@ -338,9 +336,9 @@ namespace osu.Game.EzOsuGame.UserInterface
         private void onMenuOpened(EzDropdownPopover popover)
         {
             openPopover = popover;
-            menuOpen = true;
+            MenuOpen = true;
             keepSearchOnReopen = false;
-            highlightedIndex = indexOfCurrent();
+            HighlightedIndex = indexOfCurrent();
             updateSearchChrome(true);
             updateDisplay();
             chevron.RotateTo(180, transition_duration, Easing.OutQuint);
@@ -356,15 +354,15 @@ namespace osu.Game.EzOsuGame.UserInterface
                 // Trigger / search clicks dismiss the framework popover on mouse-down, then reopen.
                 Schedule(() =>
                 {
-                    if (!menuOpen && keepSearchOnReopen)
+                    if (!MenuOpen && keepSearchOnReopen)
                         OpenMenu();
                 });
                 return;
             }
 
-            menuOpen = false;
+            MenuOpen = false;
             openPopover = null;
-            highlightedIndex = -1;
+            HighlightedIndex = -1;
             searchQuery = string.Empty;
             searchBox.Text = string.Empty;
             updateSearchChrome(false);
@@ -377,13 +375,13 @@ namespace osu.Game.EzOsuGame.UserInterface
         {
             searchQuery = query;
             rebuildFilteredItems();
-            highlightedIndex = filteredItems.Count == 0 ? -1 : 0;
+            HighlightedIndex = filteredItems.Count == 0 ? -1 : 0;
             openPopover?.Rebuild();
         }
 
         private bool handleNavigationKey(Key key)
         {
-            if (!menuOpen)
+            if (!MenuOpen)
                 return false;
 
             switch (key)
@@ -402,8 +400,8 @@ namespace osu.Game.EzOsuGame.UserInterface
 
                 case Key.Enter:
                 case Key.KeypadEnter:
-                    if (highlightedIndex >= 0 && highlightedIndex < filteredItems.Count)
-                        SelectItem(filteredItems[highlightedIndex]);
+                    if (HighlightedIndex >= 0 && HighlightedIndex < filteredItems.Count)
+                        SelectItem(filteredItems[HighlightedIndex]);
                     else if (filteredItems.Count > 0)
                         SelectItem(filteredItems[0]);
                     return true;
@@ -417,10 +415,10 @@ namespace osu.Game.EzOsuGame.UserInterface
             if (filteredItems.Count == 0)
                 return;
 
-            if (highlightedIndex < 0)
-                highlightedIndex = 0;
+            if (HighlightedIndex < 0)
+                HighlightedIndex = 0;
             else
-                highlightedIndex = (highlightedIndex + delta + filteredItems.Count) % filteredItems.Count;
+                HighlightedIndex = (HighlightedIndex + delta + filteredItems.Count) % filteredItems.Count;
 
             openPopover?.Rebuild();
         }
@@ -432,7 +430,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             foreach (var item in items)
             {
                 if (!Searchable || string.IsNullOrWhiteSpace(searchQuery)
-                    || GetLabel(item).ToString().Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
+                                || GetLabel(item).ToString().Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
                     filteredItems.Add(item);
                 }
@@ -484,7 +482,7 @@ namespace osu.Game.EzOsuGame.UserInterface
             Color4 chevronColour;
             Color4 dividerColour = EzUIStyleV1.COMPONENT_LIGHT.Opacity(0.30f);
 
-            if (menuOpen)
+            if (MenuOpen)
             {
                 fillColour = EzUIStyleV1.COMPONENT_ACCENT.Opacity(0.20f);
                 borderColour = EzUIStyleV1.COMPONENT_ACCENT;
@@ -600,13 +598,17 @@ namespace osu.Game.EzOsuGame.UserInterface
         {
             private readonly EzDropdown<T> dropdown;
             private readonly FillFlowContainer listFlow;
-            private readonly OsuScrollContainer scroll;
             private readonly Container bodyContent;
+
+            private Container materialLayer = null!;
+            private EzMaterialPanelBackground materialBackground = null!;
+            private Box classicBackground = null!;
+            private Bindable<EzMaterialUiMode> materialUiMode = null!;
 
             public EzDropdownPopover(EzDropdown<T> dropdown)
             {
                 this.dropdown = dropdown;
-                Child = createBody(out listFlow, out scroll, out bodyContent);
+                Child = createBody(out listFlow, out bodyContent);
             }
 
             public override bool AcceptsFocus => false;
@@ -614,8 +616,10 @@ namespace osu.Game.EzOsuGame.UserInterface
             public override bool RequestsFocus => false;
 
             [BackgroundDependencyLoader]
-            private void load()
+            private void load(Ez2ConfigManager ezConfig, OverlayColourProvider? colourProvider)
             {
+                materialUiMode = ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode);
+
                 Background.Alpha = 0;
                 Body.Masking = true;
                 Body.CornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER;
@@ -626,10 +630,33 @@ namespace osu.Game.EzOsuGame.UserInterface
                 Content.AutoSizeAxes = Axes.None;
                 Content.RelativeSizeAxes = Axes.Both;
 
-                Body.Add(new EzMaterialPanelBackground(EzUIStyleV1.FooterVeil)
+                // Capture stays off until the popover is shown; the material container defaults to hidden.
+                // The frosted veil sits above the material layer so SharedBackbufferAcrylic's per-frame snapshot
+                // cannot erase the tint, and so renderers without backbuffer capture still show a legible panel.
+                Body.Add(materialLayer = new Container
                 {
+                    RelativeSizeAxes = Axes.Both,
                     Depth = 2,
-                    MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER,
+                    Children = new Drawable[]
+                    {
+                        materialBackground = new EzMaterialPanelBackground(Color4.Transparent)
+                        {
+                            Depth = 2,
+                            MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_FOOTER,
+                        },
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Depth = 1,
+                            Colour = new Color4(12 / 255f, 15 / 255f, 20 / 255f, 0.58f),
+                        },
+                    },
+                });
+                Body.Add(classicBackground = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Depth = 3,
+                    Colour = colourProvider?.Background6 ?? new Color4(23, 26, 28, 255),
                 });
 
                 AllowableAnchors = dropdown.AlignMenuRight
@@ -643,6 +670,8 @@ namespace osu.Game.EzOsuGame.UserInterface
             protected override void LoadComplete()
             {
                 base.LoadComplete();
+                EzMaterialOverlayAlpha.BindExclusive(classicBackground, materialLayer, materialUiMode);
+                State.BindValueChanged(v => setMaterialCaptureVisible(v.NewValue == Visibility.Visible), true);
                 dropdown.NotifyPopoverState(this, State);
             }
 
@@ -650,12 +679,23 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             protected override void PopIn()
             {
+                setMaterialCaptureVisible(true);
                 this.FadeIn(transition_duration, Easing.OutQuint);
                 bodyContent.MoveToY(PopoverAnchor.HasFlag(Anchor.y0) ? 4 : -4);
                 bodyContent.MoveToY(0, transition_duration, Easing.OutQuint);
             }
 
-            protected override void PopOut() => this.FadeOut(transition_duration, Easing.OutQuint);
+            protected override void PopOut()
+            {
+                setMaterialCaptureVisible(false);
+                this.FadeOut(transition_duration, Easing.OutQuint);
+            }
+
+            private void setMaterialCaptureVisible(bool visible)
+            {
+                materialBackground.MaterialCaptureVisible = visible;
+                materialBackground.SyncMaterialCaptureState();
+            }
 
             protected override bool OnKeyDown(KeyDownEvent e) => dropdown.HandleNavigationKey(e.Key) || base.OnKeyDown(e);
 
@@ -688,7 +728,7 @@ namespace osu.Game.EzOsuGame.UserInterface
                 Height = Math.Min(dropdown.MenuMaxHeight, contentHeight);
             }
 
-            private static Drawable createBody(out FillFlowContainer flow, out OsuScrollContainer scrollContainer, out Container content)
+            private static Drawable createBody(out FillFlowContainer flow, out Container content)
             {
                 flow = new FillFlowContainer
                 {
@@ -699,16 +739,14 @@ namespace osu.Game.EzOsuGame.UserInterface
                     Padding = new MarginPadding(menu_padding),
                 };
 
-                scrollContainer = new OsuScrollContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = flow,
-                };
-
                 return content = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Child = scrollContainer,
+                    Child = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = flow,
+                    },
                 };
             }
 

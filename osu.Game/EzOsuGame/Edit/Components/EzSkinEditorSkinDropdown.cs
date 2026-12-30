@@ -56,8 +56,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 MenuMaxHeight = 200,
                 Prefix = EzEditorStrings.DROPDOWN_SKIN_PREFIX,
                 PlaceholderText = EzEditorStrings.DROPDOWN_SEARCH_SKINS,
-                GetLabel = skin => skin == null ? string.Empty : skin.PerformRead(EzLegacySkinFolders.GetDisplayName),
-                ItemEquals = (a, b) => a != null && b != null && a.ID == b.ID,
+                GetLabel = skin => skin.PerformRead(EzLegacySkinFolders.GetDisplayName),
+                ItemEquals = (a, b) => a.ID == b.ID,
                 BeforeOpen = refreshSkinsList,
             };
         }

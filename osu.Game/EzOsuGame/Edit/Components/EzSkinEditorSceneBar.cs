@@ -64,7 +64,6 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private EzEditorLayerButton layerButton = null!;
         private EzStateToggleButton colouringPreviewerButton = null!;
-        private EzStateToggleButton visualPickerButton = null!;
         private SkinEditorPageNavigation pageNavigation = null!;
 
         private readonly Dictionary<EzEditorSceneGroup, GroupTabButton> groupButtons = new Dictionary<EzEditorSceneGroup, GroupTabButton>();
@@ -144,7 +143,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                                         TextSize = 14,
                                         Active = { BindTarget = ColouringPreviewerOpen },
                                     },
-                                    visualPickerButton = new EzStateToggleButton
+                                    new EzStateToggleButton
                                     {
                                         AutoSizeAxes = Axes.X,
                                         Height = EzUIStyleV1.SceneBarControlHeight(),
@@ -181,7 +180,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private IEnumerable<Drawable> buildGroupButtons() => EzSkinEditorSceneRegistry.Groups.Select(group =>
         {
-            var button = new GroupTabButton(group, getGroupTitle(group), () => GroupRequested?.Invoke(group));
+            var button = new GroupTabButton(getGroupTitle(group), () => GroupRequested?.Invoke(group));
             groupButtons[group] = button;
             return button;
         });
@@ -218,11 +217,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private partial class GroupTabButton : EzSceneBarButton
         {
-            public EzEditorSceneGroup Group { get; }
-
-            public GroupTabButton(EzEditorSceneGroup group, LocalisableString text, Action action)
+            public GroupTabButton(LocalisableString text, Action action)
             {
-                Group = group;
                 Text = text;
                 Action = action;
             }
