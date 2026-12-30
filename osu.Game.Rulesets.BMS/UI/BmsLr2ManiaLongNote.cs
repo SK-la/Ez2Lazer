@@ -4,6 +4,7 @@
 using osu.Framework.Graphics;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
@@ -141,9 +142,10 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private BmsLr2DrawableManiaHoldNote? findLongNoteCandidate()
         {
-            DrawableHitObject? nearest = null;
-            double nearestDistance = double.MaxValue;
             double now = Time.Current;
+            var candidates = new List<BmsLaneCandidate>();
+            var byId = new Dictionary<int, DrawableHitObject>();
+            int nextId = 0;
 
             foreach (DrawableHitObject drawable in HitObjectContainer.Objects)
             {
@@ -153,29 +155,39 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (drawable.HitObject is not Note && drawable.HitObject is not HoldNote)
                     continue;
 
-                double distance = Math.Abs(now - drawable.HitObject.StartTime);
+                HitWindows? hw = drawable is BmsLr2DrawableManiaHoldNote holdDrawable
+                    ? holdDrawable.Head.HitObject.HitWindows
+                    : drawable.HitObject.HitWindows;
 
-                if (distance < nearestDistance)
-                {
-                    nearest = drawable;
-                    nearestDistance = distance;
-                }
+                double goodEarly = hw?.WindowFor(HitResult.Good) ?? 100;
+                double goodLate = goodEarly;
+                double badEarly = hw?.WindowFor(HitResult.Meh) ?? 200;
+                double badLate = hw?.WindowFor(HitResult.Miss) ?? 200;
+                double searchEarly = hw is BmsHitWindows bmsHw ? bmsHw.WindowFor(HitResult.Poor, isEarly: true) : (hw?.WindowFor(HitResult.Poor) ?? 1000);
+
+                double offset = now - drawable.HitObject.StartTime;
+                if (offset < -searchEarly || offset > badLate)
+                    continue;
+
+                int id = nextId++;
+                byId[id] = drawable;
+                candidates.Add(new BmsLaneCandidate(
+                    id,
+                    drawable.HitObject.StartTime,
+                    drawable is BmsLr2DrawableManiaHoldNote,
+                    goodEarly,
+                    goodLate,
+                    badEarly,
+                    badLate));
             }
 
-            if (nearest is not BmsLr2DrawableManiaHoldNote hold)
+            EzEnumJudgePrecedence precedence = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+            BmsLaneCandidate? selected = BmsLaneCandidateSelector.SelectPrimary(candidates, now, precedence);
+
+            if (selected == null || !byId.TryGetValue(selected.Value.Id, out DrawableHitObject? target))
                 return null;
 
-            if (hold.Head.HitObject.HitWindows is not BmsHitWindows windows)
-                return hold;
-
-            double offset = now - hold.Head.HitObject.StartTime;
-            double early = windows.WindowFor(HitResult.Poor, isEarly: true);
-            double late = windows.WindowFor(HitResult.Miss);
-
-            if (offset < -early || offset > late)
-                return null;
-
-            return hold;
+            return target as BmsLr2DrawableManiaHoldNote;
         }
     }
 
