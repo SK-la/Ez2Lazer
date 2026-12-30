@@ -5,33 +5,31 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.UserInterface;
-using osu.Framework.Localisation;
+using osu.Framework.Input.Events;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Localization;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
-using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
-using osu.Game.Graphics.UserInterface;
-using osu.Game.Graphics.UserInterfaceV2;
-using osu.Game.Overlays;
 using osu.Game.Skinning;
-using osuTK;
 using Realms;
 
 namespace osu.Game.EzOsuGame.Edit.Components
 {
     /// <summary>
-    /// Skin selector for the editor menu bar (right side). Uses a popover so the list does not expand inline over the editor.
+    /// Searchable skin selector for the Ez exclusive editor menu bar. Filtering happens in the trigger body.
     /// </summary>
-    public partial class EzSkinEditorSkinDropdown : EzSceneBarButton, IHasPopover
+    public partial class EzSkinEditorSkinDropdown : CompositeDrawable, IHasPopover
     {
-        public new const float DEFAULT_WIDTH = 200;
+        public const float DEFAULT_WIDTH = 200;
 
         private readonly List<Live<SkinInfo>> dropdownItems = new List<Live<SkinInfo>>();
+        public override bool HandlePositionalInput => true;
+
+        private readonly EzDropdown<Live<SkinInfo>> dropdown;
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -46,12 +44,28 @@ namespace osu.Game.EzOsuGame.Edit.Components
             Anchor = Anchor.CentreLeft;
             Origin = Anchor.CentreLeft;
             Width = DEFAULT_WIDTH;
+            Height = EzUIStyleV1.SceneBarControlHeight();
+
+            InternalChild = dropdown = new EzDropdown<Live<SkinInfo>>
+            {
+                Width = DEFAULT_WIDTH,
+                Height = EzUIStyleV1.SceneBarControlHeight(),
+                Searchable = true,
+                AlignMenuRight = true,
+                MenuWidth = 280,
+                MenuMaxHeight = 200,
+                Prefix = EzEditorStrings.DROPDOWN_SKIN_PREFIX,
+                PlaceholderText = EzEditorStrings.DROPDOWN_SEARCH_SKINS,
+                GetLabel = skin => skin == null ? string.Empty : skin.PerformRead(EzLegacySkinFolders.GetDisplayName),
+                ItemEquals = (a, b) => a != null && b != null && a.ID == b.ID,
+                BeforeOpen = refreshSkinsList,
+            };
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
-            Action = this.ShowPopover;
+            dropdown.ItemSelected = selectSkin;
         }
 
         protected override void LoadComplete()
@@ -62,14 +76,20 @@ namespace osu.Game.EzOsuGame.Edit.Components
                                                                          .Where(s => !s.DeletePending)
                                                                          .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase), skinsChanged);
 
-            skins.CurrentSkinInfo.BindValueChanged(e => Text = e.NewValue.PerformRead(EzLegacySkinFolders.GetDisplayName), true);
+            skins.CurrentSkinInfo.BindValueChanged(e => dropdown.Current.Value = e.NewValue, true);
 
             skins.ScriptedSkinsCatalogUpdated += refreshSkinsList;
             skins.LegacySkinsCatalogUpdated += refreshSkinsList;
             refreshSkinsList();
         }
 
-        public Popover GetPopover() => new SkinListPopover(dropdownItems, skins);
+        private void selectSkin(Live<SkinInfo> skin)
+        {
+            if (skin.ID == SkinInfo.RANDOM_SKIN)
+                skins.SelectRandomSkin();
+            else
+                skins.CurrentSkinInfo.Value = skin;
+        }
 
         private void skinsChanged(IRealmCollection<SkinInfo> sender, ChangeSet? changes)
         {
@@ -83,6 +103,15 @@ namespace osu.Game.EzOsuGame.Edit.Components
         {
             dropdownItems.Clear();
             dropdownItems.AddRange(skins.GetAllUsableSkins());
+            dropdown.Items = dropdownItems.ToList();
+        }
+
+        public Popover GetPopover() => dropdown.GetPopover();
+
+        protected override bool OnClick(ClickEvent e)
+        {
+            dropdown.OpenMenu();
+            return true;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -96,126 +125,6 @@ namespace osu.Game.EzOsuGame.Edit.Components
             skins.ScriptedSkinsCatalogUpdated -= refreshSkinsList;
             skins.LegacySkinsCatalogUpdated -= refreshSkinsList;
             realmSubscription?.Dispose();
-        }
-
-        private partial class SkinListPopover : OsuPopover
-        {
-            private const float body_width = 280;
-            private const float body_padding = 10;
-            private const float search_height = 32;
-            private const float list_height = 200;
-            private const float content_spacing = 8;
-            private const float body_height = body_padding * 2 + search_height + content_spacing + list_height;
-
-            private readonly IReadOnlyList<Live<SkinInfo>> items;
-            private readonly SkinManager skins;
-
-            private OsuTextBox searchBox = null!;
-            private FillFlowContainer listFlow = null!;
-
-            public SkinListPopover(IReadOnlyList<Live<SkinInfo>> items, SkinManager skins)
-                : base(withPadding: false)
-            {
-                this.items = items;
-                this.skins = skins;
-            }
-
-            [BackgroundDependencyLoader]
-            private void load()
-            {
-                // Popover.Body defaults to AutoSize and grows with every skin row — lock body size here.
-                Width = body_width;
-                Height = body_height;
-
-                Content.AutoSizeAxes = Axes.None;
-                Content.RelativeSizeAxes = Axes.Both;
-
-                AllowableAnchors = new[]
-                {
-                    Anchor.BottomRight,
-                    Anchor.BottomLeft,
-                    Anchor.TopRight,
-                    Anchor.TopLeft,
-                };
-
-                Child = new FillFlowContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(content_spacing),
-                    Padding = new MarginPadding(body_padding),
-                    Children = new Drawable[]
-                    {
-                        searchBox = new OsuTextBox
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Height = search_height,
-                            PlaceholderText = @"Search skins",
-                        },
-                        new OsuScrollContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Height = list_height,
-                            ScrollbarOverlapsContent = false,
-                            Child = listFlow = new FillFlowContainer
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Direction = FillDirection.Vertical,
-                                Spacing = new Vector2(4),
-                            },
-                        },
-                    },
-                };
-
-                searchBox.Current.BindValueChanged(_ => rebuildList(searchBox.Text), true);
-                rebuildList(string.Empty);
-            }
-
-            private void rebuildList(string query)
-            {
-                listFlow.Clear(false);
-
-                foreach (var skin in items)
-                {
-                    string name = skin.PerformRead(EzLegacySkinFolders.GetDisplayName);
-
-                    if (!string.IsNullOrWhiteSpace(query)
-                        && name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
-                    {
-                        continue;
-                    }
-
-                    var captured = skin;
-
-                    listFlow.Add(new SkinSelectButton(name, () =>
-                    {
-                        if (captured.ID == SkinInfo.RANDOM_SKIN)
-                            skins.SelectRandomSkin();
-                        else
-                            skins.CurrentSkinInfo.Value = captured;
-
-                        this.HidePopover();
-                    }));
-                }
-            }
-
-            private partial class SkinSelectButton : OsuButton
-            {
-                public SkinSelectButton(LocalisableString text, Action action)
-                {
-                    Text = text;
-                    Action = action;
-                    RelativeSizeAxes = Axes.X;
-                    Height = 32;
-                }
-
-                [BackgroundDependencyLoader]
-                private void load(OverlayColourProvider? colourProvider, OsuColour colours)
-                {
-                    BackgroundColour = colourProvider?.Background4 ?? colours.Blue3;
-                }
-            }
         }
     }
 }

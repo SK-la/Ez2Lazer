@@ -234,7 +234,7 @@ namespace osu.Game.Overlays.SkinEditor
                                                     Origin = Anchor.CentreLeft,
                                                     BeatmapPreviewRequested = ruleset => skinEditorOverlay?.PresentGameplayForRuleset(ruleset),
                                                 },
-                                                new EzSkinEditorSkinDropdown
+                                                new SkinEditorSkinDropdown
                                                 {
                                                     Anchor = Anchor.CentreLeft,
                                                     Origin = Anchor.CentreLeft,
