@@ -369,12 +369,12 @@ namespace osu.Game.Tests.Visual.Navigation
                    && Math.Abs(songQuad.Bottom - footerQuad.Top) <= tolerance
                    && Math.Abs(songQuad.Left - window.Left) <= tolerance
                    && Math.Abs(songQuad.Right - window.Right) <= tolerance
-                   && Math.Abs(songQuad.Height - scalingQuad.Height) <= tolerance
+                   && Math.Abs(songQuad.Height + footerQuad.Height - scalingQuad.Height) <= tolerance
                    && Math.Abs(footerQuad.Top - songQuad.Bottom) <= tolerance
                    && Math.Abs(footerQuad.Bottom - window.Bottom) <= tolerance
                    && Math.Abs(footerQuad.Left - window.Left) <= tolerance
                    && Math.Abs(footerQuad.Right - window.Right) <= tolerance
-                   && Math.Abs(footerQuad.Height - ScreenFooter.HEIGHT) <= tolerance
+                   && Math.Abs(footer.DrawHeight - ScreenFooter.HEIGHT) <= tolerance
                    && Math.Abs(songQuad.Height + footerQuad.Height + toolbarQuad.Height - window.Height) <= tolerance * 2;
         }
 
@@ -391,7 +391,7 @@ namespace osu.Game.Tests.Visual.Navigation
             var quad = drawable.ScreenSpaceDrawQuad.AABBFloat;
             return Math.Abs(quad.Top - footerQuad.Top) <= tolerance
                    && Math.Abs(quad.Bottom - footerQuad.Bottom) <= tolerance
-                   && Math.Abs(quad.Height - ScreenFooter.HEIGHT) <= tolerance;
+                   && Math.Abs(quad.Height - footerQuad.Height) <= tolerance;
         }
 
         private static Box createBottomMarker() => new Box
