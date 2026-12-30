@@ -95,7 +95,7 @@ namespace osu.Game.Tests.EzOsuGame.Screens.Menu
         [Test]
         public void TestUndefinedTypefaceFallsBackToUiDefault()
         {
-            Assert.That(OsuFont.GetFamilyString((Typeface)3), Is.EqualTo(EzUiFontIds.BUNDLED_UI_DEFAULT));
+            Assert.That(OsuFont.GetFamilyString((Typeface)int.MaxValue), Is.EqualTo(EzUiFontIds.BUNDLED_UI_DEFAULT));
         }
 
         [Test]

@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Audio;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
+using osu.Game.Rulesets.Mania.Judgements;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Scoring;
@@ -20,6 +22,8 @@ namespace osu.Game.Rulesets.BMS.Objects
         /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
         /// </summary>
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+        public BmsLongNoteMode LongNoteMode { get; set; } = BmsLongNoteMode.LongNote;
 
         // 私有字段 + init 属性：对外仍是初始化后不可替换，但 Clone() 能给副本换上自己的列表。
         private List<HitSampleInfo> keySoundSamples = new List<HitSampleInfo>();
@@ -52,6 +56,7 @@ namespace osu.Game.Rulesets.BMS.Objects
                 Column = Column,
                 Samples = GetNodeSamples(0),
                 Lr2JudgePercent = Lr2JudgePercent,
+                LongNoteMode = LongNoteMode,
             });
 
             AddNested(Tail = new BmsManiaTailNote
@@ -60,6 +65,7 @@ namespace osu.Game.Rulesets.BMS.Objects
                 Column = Column,
                 Samples = GetNodeSamples(NodeSamples.Count - 1),
                 Lr2JudgePercent = Lr2JudgePercent,
+                LongNoteMode = LongNoteMode,
             });
 
             AddNested(Body = new HoldNoteBody
@@ -85,8 +91,10 @@ namespace osu.Game.Rulesets.BMS.Objects
     {
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
+        public BmsLongNoteMode LongNoteMode { get; set; } = BmsLongNoteMode.LongNote;
+
         // LR2 LNTYPE_LONGNOTE scores the long note once, at the end. The head only records the press.
-        public override Judgement CreateJudgement() => new IgnoreJudgement();
+        public override Judgement CreateJudgement() => LongNoteMode == BmsLongNoteMode.LongNote ? new IgnoreJudgement() : new ManiaJudgement();
 
         protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false);
     }
@@ -94,6 +102,8 @@ namespace osu.Game.Rulesets.BMS.Objects
     public class BmsManiaTailNote : TailNote
     {
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
+
+        public BmsLongNoteMode LongNoteMode { get; set; } = BmsLongNoteMode.LongNote;
 
         protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: true);
 

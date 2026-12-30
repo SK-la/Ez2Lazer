@@ -55,8 +55,13 @@ namespace osu.Game.Beatmaps
         [CanBeNull]
         private readonly GameHost host;
 
-        public WorkingBeatmapCache(ITrackStore trackStore, AudioManager audioManager, IResourceStore<byte[]> resources, IResourceStore<byte[]> files, WorkingBeatmap defaultBeatmap = null,
-                                   GameHost host = null, RealmAccess realm = null)
+        public WorkingBeatmapCache(ITrackStore trackStore,
+                                   AudioManager audioManager,
+                                   IResourceStore<byte[]> resources,
+                                   IResourceStore<byte[]> files,
+                                   WorkingBeatmap defaultBeatmap = null,
+                                   GameHost host = null,
+                                   RealmAccess realm = null)
         {
             DefaultBeatmap = defaultBeatmap;
 
@@ -144,6 +149,9 @@ namespace osu.Game.Beatmaps
 
                 beatmapInfo = beatmapInfo.Detach();
 
+                if (!confirmFileHashIsUpToDate(beatmapInfo))
+                    beatmapInfo = refreshBeatmapInfo(beatmapInfo);
+
                 // If this ever gets hit, a request has arrived with an outdated BeatmapInfo.
                 // An outdated BeatmapInfo may contain a reference to a previous version of the beatmap's files on disk.
                 Debug.Assert(confirmFileHashIsUpToDate(beatmapInfo), "working beatmap returned with outdated path");
@@ -161,6 +169,14 @@ namespace osu.Game.Beatmaps
         {
             string refetchPath = realm.Run(r => r.Find<BeatmapInfo>(beatmapInfo.ID)?.File?.File.Hash);
             return refetchPath == null || refetchPath == beatmapInfo.File?.File.Hash;
+        }
+
+        private BeatmapInfo refreshBeatmapInfo(BeatmapInfo beatmapInfo)
+        {
+            if (realm == null)
+                return beatmapInfo;
+
+            return realm.Run(r => r.Find<BeatmapInfo>(beatmapInfo.ID)?.Detach()) ?? beatmapInfo;
         }
 
         #region IResourceStorageProvider

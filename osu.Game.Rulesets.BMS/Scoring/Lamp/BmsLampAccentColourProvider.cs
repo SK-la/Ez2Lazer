@@ -20,8 +20,6 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
     /// </remarks>
     public class BmsLampAccentColourProvider : IPanelAccentColourProvider
     {
-        private const string bms_ruleset_short_name = "bms";
-
         private readonly BmsLampStore lampStore;
 
         public BmsLampAccentColourProvider(BmsLampStore lampStore)
@@ -32,7 +30,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         public Color4? GetAccentColourFor(BeatmapInfo? beatmap)
         {
             var lamp = lampStore.GetLamp(beatmap);
-            return lampStore.Scheme.GetLampColour(lamp);
+            return BmsLampPalette.GetDefaultColour(lamp);
         }
     }
 }

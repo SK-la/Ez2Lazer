@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Concurrent;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
@@ -10,31 +9,25 @@ using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
 namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 {
     /// <summary>
-    /// Process-wide lookup of best lamp, best EX score, and minimum BP (MINBP) per BMS beatmap and play mode.
-    /// Indexed by both <see cref="BeatmapInfo.ID"/> and stable content hash (<see cref="BeatmapInfo.Hash"/>).
+    /// In-memory lookup of best lamp, EX score, and minimum BP per beatmap and play mode.
+    /// Records can also be found by stable content hash after a chart is reimported.
     /// </summary>
     public class BmsLampStore
     {
         private static readonly BmsPlayMode[] play_modes = Enum.GetValues<BmsPlayMode>();
 
-        private readonly ConcurrentDictionary<(BmsPlayMode Mode, Guid BeatmapId), BmsLampRecord> bestByBeatmap = new ConcurrentDictionary<(BmsPlayMode, Guid), BmsLampRecord>();
-        private readonly ConcurrentDictionary<string, BmsLampRecord> bestByContentHash = new ConcurrentDictionary<string, BmsLampRecord>(StringComparer.OrdinalIgnoreCase);
+        private readonly Lock storeLock = new Lock();
+
+        private Dictionary<(BmsPlayMode Mode, Guid BeatmapId), BmsLampRecord> bestByBeatmap = new Dictionary<(BmsPlayMode, Guid), BmsLampRecord>();
+        private Dictionary<string, BmsLampRecord> bestByContentHash = new Dictionary<string, BmsLampRecord>(StringComparer.OrdinalIgnoreCase);
 
         private IBmsLampRepository? repository;
-
-        public BmsLampStore(IBmsLampScheme scheme)
-        {
-            Scheme = scheme;
-        }
-
-        public IBmsLampScheme Scheme { get; }
 
         /// <summary>
         /// Wire up a persistence backend. Loads every persisted record into memory synchronously.
         /// </summary>
         /// <remarks>
-        /// The repository is authoritative: rebinding (for example when the storage is switched) drops
-        /// records loaded from the previous repository instead of merging them into the new one.
+        /// The repository is authoritative. Rebinding drops records loaded from the previous repository.
         /// </remarks>
         public void AttachRepository(IBmsLampRepository repo)
         {
@@ -42,26 +35,31 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 
             try
             {
-                var rows = repo.LoadAll();
-
-                lock (persistLock)
+                lock (storeLock)
                 {
-                    repository = repo;
-                    bestByBeatmap.Clear();
-                    bestByContentHash.Clear();
+                    var recordsByBeatmap = new Dictionary<(BmsPlayMode, Guid), BmsLampRecord>();
 
-                    foreach (var row in rows)
+                    foreach (var row in repo.LoadAll())
                     {
-                        bestByBeatmap.AddOrUpdate(
-                            (row.PlayMode, row.BeatmapId),
-                            row,
-                            (_, existing) => mergeRecords(existing, row));
+                        var key = (row.PlayMode, row.BeatmapId);
 
-                        indexByContentHash(bestByBeatmap[(row.PlayMode, row.BeatmapId)]);
+                        if (recordsByBeatmap.TryGetValue(key, out var existing))
+                            recordsByBeatmap[key] = existing.Merge(row);
+                        else
+                            recordsByBeatmap.Add(key, row);
                     }
-                }
 
-                Logger.Log($"[BMS] Lamp store attached: loaded {rows.Count} record(s).", LoggingTarget.Database, LogLevel.Debug);
+                    var recordsByContentHash = new Dictionary<string, BmsLampRecord>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var record in recordsByBeatmap.Values)
+                        mergeByContentHash(recordsByContentHash, record);
+
+                    repository = repo;
+                    bestByBeatmap = recordsByBeatmap;
+                    bestByContentHash = recordsByContentHash;
+
+                    Logger.Log($"[BMS] Lamp store attached: loaded {recordsByBeatmap.Count} record(s).", LoggingTarget.Database, LogLevel.Debug);
+                }
             }
             catch (Exception ex)
             {
@@ -70,110 +68,69 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         }
 
         public BmsClearLamp GetLamp(BeatmapInfo? beatmap)
-        {
-            if (beatmap == null)
-                return BmsClearLamp.NoPlay;
-
-            if (TryGetRecord(beatmap.ID, out BmsLampRecord byId))
-                return byId.Lamp;
-
-            if (TryGetRecordByContentHash(beatmap.Hash, out BmsLampRecord byHash))
-                return byHash.Lamp;
-
-            return BmsClearLamp.NoPlay;
-        }
+            => TryGetRecord(beatmap, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
 
         public BmsClearLamp GetLamp(Guid beatmapId)
-            => TryGetRecord(beatmapId, out BmsLampRecord record) ? record.Lamp : BmsClearLamp.NoPlay;
+            => TryGetRecord(beatmapId, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
 
         public BmsClearLamp GetLamp(Guid beatmapId, BmsPlayMode mode)
-            => bestByBeatmap.TryGetValue((mode, beatmapId), out var record) ? record.Lamp : BmsClearLamp.NoPlay;
+        {
+            lock (storeLock)
+                return bestByBeatmap.TryGetValue((mode, beatmapId), out var record) ? record.Lamp : BmsClearLamp.NoPlay;
+        }
 
         public BmsClearLamp GetLampByContentHash(string? contentHash)
-            => TryGetRecordByContentHash(contentHash, out BmsLampRecord record) ? record.Lamp : BmsClearLamp.NoPlay;
+            => TryGetRecordByContentHash(contentHash, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
 
         public BmsClearLamp GetLampByContentHash(string? contentHash, BmsPlayMode mode)
-            => !string.IsNullOrEmpty(contentHash) && bestByContentHash.TryGetValue(contentHashKey(contentHash, mode), out var record)
-                ? record.Lamp
-                : BmsClearLamp.NoPlay;
+            => TryGetRecordByContentHash(contentHash, mode, out var record) ? record.Lamp : BmsClearLamp.NoPlay;
 
         public bool TryGetRecord(Guid beatmapId, out BmsLampRecord record)
         {
-            record = default;
-            bool found = false;
-
-            foreach (BmsPlayMode mode in play_modes)
-            {
-                if (!bestByBeatmap.TryGetValue((mode, beatmapId), out BmsLampRecord candidate))
-                    continue;
-
-                if (!found || isBetter(candidate, record))
-                {
-                    record = candidate;
-                    found = true;
-                }
-            }
-
-            return found;
+            lock (storeLock)
+                return tryGetBestRecord(beatmapId, out record);
         }
 
         public bool TryGetRecord(Guid beatmapId, BmsPlayMode mode, out BmsLampRecord record)
-            => bestByBeatmap.TryGetValue((mode, beatmapId), out record!);
+        {
+            lock (storeLock)
+                return bestByBeatmap.TryGetValue((mode, beatmapId), out record);
+        }
 
         public bool TryGetRecord(BeatmapInfo? beatmap, out BmsLampRecord record)
         {
-            record = default;
+            lock (storeLock)
+            {
+                record = default;
 
-            if (beatmap == null)
-                return false;
+                if (beatmap == null)
+                    return false;
 
-            if (TryGetRecord(beatmap.ID, out record))
-                return true;
-
-            return TryGetRecordByContentHash(beatmap.Hash, out record);
+                return tryGetBestRecord(beatmap.ID, out record) || tryGetBestRecordByContentHash(beatmap.Hash, out record);
+            }
         }
 
         public bool TryGetRecordByContentHash(string? contentHash, out BmsLampRecord record)
         {
-            record = default;
-
-            if (string.IsNullOrEmpty(contentHash))
-                return false;
-
-            bool found = false;
-
-            foreach (BmsPlayMode mode in play_modes)
-            {
-                if (!bestByContentHash.TryGetValue(contentHashKey(contentHash, mode), out BmsLampRecord candidate))
-                    continue;
-
-                if (!found || isBetter(candidate, record))
-                {
-                    record = candidate;
-                    found = true;
-                }
-            }
-
-            return found;
+            lock (storeLock)
+                return tryGetBestRecordByContentHash(contentHash, out record);
         }
 
         public bool TryGetRecordByContentHash(string? contentHash, BmsPlayMode mode, out BmsLampRecord record)
         {
-            record = default;
-            return !string.IsNullOrEmpty(contentHash) && bestByContentHash.TryGetValue(contentHashKey(contentHash, mode), out record);
+            lock (storeLock)
+            {
+                record = default;
+                return !string.IsNullOrEmpty(contentHash) && bestByContentHash.TryGetValue(contentHashKey(contentHash, mode), out record);
+            }
         }
 
-        public BmsClearLamp ReportPlay(BeatmapInfo? beatmap, BmsLampContext context, BmsPlayMode? playMode = null)
+        public BmsClearLamp ReportPlay(BeatmapInfo? beatmap, BmsLampContext context, BmsPlayMode playMode = BmsPlayMode.LR2)
         {
-            BmsPlayMode mode = playMode ?? BmsPlayMode.LR2;
-            var lamp = Scheme.ResolveLamp(context, mode);
+            var lamp = BmsLampRules.ResolveLamp(context, playMode);
 
             if (beatmap == null)
                 return lamp;
-
-            string contentHash = beatmap.Hash;
-            int exScore = context.ExScore;
-            int bp = context.Bp;
 
             var candidate = new BmsLampRecord(
                 BeatmapId: beatmap.ID,
@@ -186,78 +143,60 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 TotalNotes: context.TotalNotes,
                 UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 GaugeType: context.Gauge,
-                BestExScore: exScore,
-                MinBp: bp,
+                BestExScore: context.ExScore,
+                MinBp: context.Bp,
                 FinalGauge: context.FinalGauge,
-                ContentHash: contentHash,
-                PlayMode: mode);
+                ContentHash: beatmap.Hash,
+                PlayMode: playMode);
 
-            bool changed = false;
+            BmsLampRecord stored;
+            IBmsLampRepository? repo;
 
-            BmsLampRecord stored = bestByBeatmap.AddOrUpdate(
-                (mode, beatmap.ID),
-                _ =>
+            lock (storeLock)
+            {
+                var key = (playMode, beatmap.ID);
+                bool changed;
+                string? previousHash = null;
+
+                if (bestByBeatmap.TryGetValue(key, out var existing))
                 {
+                    previousHash = existing.ContentHash;
+                    stored = existing.Merge(candidate);
+                    changed = stored != existing;
+                }
+                else
+                {
+                    stored = candidate;
                     changed = true;
-                    return candidate;
-                },
-                (_, existing) =>
-                {
-                    BmsLampRecord merged = mergeRecords(existing, candidate);
-                    if (merged != existing)
-                        changed = true;
-                    return merged;
-                });
+                }
 
-            indexByContentHash(stored);
+                if (!changed)
+                    return lamp;
 
-            if (changed)
-                persist(stored);
+                bestByBeatmap[key] = stored;
+                updateContentHashIndex(playMode, previousHash, stored.ContentHash);
+                repo = repository;
+            }
+
+            if (repo != null)
+                persist(stored, repo);
 
             return lamp;
         }
 
-        public void SetLamp(BeatmapInfo? beatmap, BmsClearLamp lamp)
-            => SetLamp(beatmap, lamp, BmsPlayMode.LR2);
-
-        public void SetLamp(BeatmapInfo? beatmap, BmsClearLamp lamp, BmsPlayMode mode)
-        {
-            if (beatmap == null)
-                return;
-
-            var record = new BmsLampRecord(
-                BeatmapId: beatmap.ID,
-                Lamp: lamp,
-                MissCount: 0,
-                GreatCount: 0,
-                GoodCount: 0,
-                BadCount: 0,
-                PerfectGreatCount: 0,
-                TotalNotes: 0,
-                UpdatedAtUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                ContentHash: beatmap.Hash,
-                PlayMode: mode);
-
-            string? previousHash = bestByBeatmap.TryGetValue((mode, beatmap.ID), out var previous) ? previous.ContentHash : null;
-
-            bestByBeatmap[(mode, beatmap.ID)] = record;
-
-            // SetLamp pins the lamp, including a downgrade, so the content-hash index is rebuilt from the
-            // ID entries instead of being merged (which would keep an older higher lamp).
-            rebuildContentHashIndex(mode, previousHash);
-            rebuildContentHashIndex(mode, record.ContentHash);
-            persist(record);
-        }
-
         public void Clear(bool alsoPersistent = false)
         {
-            // Serialised with background persists so a queued upsert cannot run between the delete and the clear.
-            lock (persistLock)
+            lock (storeLock)
             {
                 if (alsoPersistent && repository != null)
                 {
+                    var deletedBeatmapIds = new HashSet<Guid>();
+
                     foreach (var key in bestByBeatmap.Keys)
                     {
+                        if (!deletedBeatmapIds.Add(key.BeatmapId))
+                            continue;
+
                         try
                         {
                             repository.Delete(key.BeatmapId);
@@ -274,55 +213,58 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             }
         }
 
-        private static BmsLampRecord mergeRecords(BmsLampRecord existing, BmsLampRecord incoming)
+        private bool tryGetBestRecord(Guid beatmapId, out BmsLampRecord record)
         {
-            bool betterLamp = (int)incoming.Lamp > (int)existing.Lamp;
-            int bestExScore = Math.Max(existing.BestExScore, incoming.BestExScore);
-            int minBp = existing.MinBp < 0
-                ? incoming.MinBp
-                : incoming.MinBp < 0
-                    ? existing.MinBp
-                    : Math.Min(existing.MinBp, incoming.MinBp);
-            string hash = !string.IsNullOrEmpty(incoming.ContentHash) ? incoming.ContentHash : existing.ContentHash;
+            record = default;
+            bool found = false;
 
-            if (betterLamp)
+            foreach (BmsPlayMode mode in play_modes)
             {
-                return incoming with
+                if (!bestByBeatmap.TryGetValue((mode, beatmapId), out var candidate))
+                    continue;
+
+                if (!found || isBetter(candidate, record))
                 {
-                    BestExScore = bestExScore,
-                    MinBp = minBp,
-                    ContentHash = hash,
-                };
+                    record = candidate;
+                    found = true;
+                }
             }
 
-            if (bestExScore != existing.BestExScore || minBp != existing.MinBp || !string.Equals(hash, existing.ContentHash, StringComparison.Ordinal))
+            return found;
+        }
+
+        private bool tryGetBestRecordByContentHash(string? contentHash, out BmsLampRecord record)
+        {
+            record = default;
+
+            if (string.IsNullOrEmpty(contentHash))
+                return false;
+
+            bool found = false;
+
+            foreach (BmsPlayMode mode in play_modes)
             {
-                return existing with
+                if (!bestByContentHash.TryGetValue(contentHashKey(contentHash, mode), out var candidate))
+                    continue;
+
+                if (!found || isBetter(candidate, record))
                 {
-                    BestExScore = bestExScore,
-                    MinBp = minBp,
-                    ContentHash = hash,
-                    UpdatedAtUnixMs = Math.Max(existing.UpdatedAtUnixMs, incoming.UpdatedAtUnixMs),
-                };
+                    record = candidate;
+                    found = true;
+                }
             }
 
-            return existing;
+            return found;
         }
 
-        private void indexByContentHash(BmsLampRecord record)
+        private void updateContentHashIndex(BmsPlayMode mode, string? previousHash, string? currentHash)
         {
-            if (string.IsNullOrEmpty(record.ContentHash))
-                return;
+            if (!string.Equals(previousHash, currentHash, StringComparison.OrdinalIgnoreCase))
+                rebuildContentHashIndex(mode, previousHash);
 
-            bestByContentHash.AddOrUpdate(
-                contentHashKey(record.ContentHash, record.PlayMode),
-                record,
-                (_, existing) => mergeRecords(existing, record));
+            rebuildContentHashIndex(mode, currentHash);
         }
 
-        /// <summary>
-        /// Recomputes the content-hash entry for <paramref name="contentHash"/> from the current ID entries.
-        /// </summary>
         private void rebuildContentHashIndex(BmsPlayMode mode, string? contentHash)
         {
             if (string.IsNullOrEmpty(contentHash))
@@ -332,16 +274,34 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 
             foreach (var record in bestByBeatmap.Values)
             {
-                if (record.PlayMode == mode && string.Equals(record.ContentHash, contentHash, StringComparison.OrdinalIgnoreCase))
-                    merged = merged == null ? record : mergeRecords(merged.Value, record);
+                if (record.PlayMode != mode || !string.Equals(record.ContentHash, contentHash, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (merged.HasValue)
+                    merged = merged.Value.Merge(record);
+                else
+                    merged = record;
             }
 
             string key = contentHashKey(contentHash, mode);
 
             if (merged == null)
-                bestByContentHash.TryRemove(key, out _);
+                bestByContentHash.Remove(key);
             else
                 bestByContentHash[key] = merged.Value;
+        }
+
+        private static void mergeByContentHash(Dictionary<string, BmsLampRecord> records, BmsLampRecord record)
+        {
+            if (string.IsNullOrEmpty(record.ContentHash))
+                return;
+
+            string key = contentHashKey(record.ContentHash, record.PlayMode);
+
+            if (records.TryGetValue(key, out var existing))
+                records[key] = existing.Merge(record);
+            else
+                records.Add(key, record);
         }
 
         private static string contentHashKey(string contentHash, BmsPlayMode mode) => $"{(int)mode}:{contentHash}";
@@ -349,27 +309,17 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         private static bool isBetter(BmsLampRecord candidate, BmsLampRecord current)
             => candidate.Lamp > current.Lamp || candidate.Lamp == current.Lamp && candidate.BestExScore > current.BestExScore;
 
-        private readonly Lock persistLock = new Lock();
-
-        private void persist(BmsLampRecord record)
+        private void persist(BmsLampRecord record, IBmsLampRepository repo)
         {
-            var repo = repository;
-            if (repo == null)
-                return;
-
-            Guid id = record.BeatmapId;
+            var key = (record.PlayMode, record.BeatmapId);
 
             Task.Run(() =>
             {
                 try
                 {
-                    lock (persistLock)
+                    lock (storeLock)
                     {
-                        // Skip records removed by Clear, or queued before the store was rebound to another repository.
-                        if (!ReferenceEquals(repository, repo))
-                            return;
-
-                        if (!bestByBeatmap.TryGetValue((record.PlayMode, id), out BmsLampRecord latest))
+                        if (!ReferenceEquals(repository, repo) || !bestByBeatmap.TryGetValue(key, out var latest))
                             return;
 
                         repo.Upsert(latest);
@@ -377,7 +327,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 }
                 catch (Exception ex)
                 {
-                    Logger.Log($"[BMS] Lamp store persist failed for {id}: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
+                    Logger.Log($"[BMS] Lamp store persist failed for {record.BeatmapId}: {ex.Message}", LoggingTarget.Database, LogLevel.Important);
                 }
             });
         }

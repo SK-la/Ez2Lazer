@@ -46,7 +46,11 @@ namespace osu.Game.Tests.Visual.Edit
             AddUntilStep("results screen loaded", () => resultsScreen.IsLoaded);
             AddUntilStep("results layout loaded", () =>
             {
-                layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault()!;
+                var layer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault();
+                if (layer == null)
+                    return false;
+
+                layoutLayer = layer;
                 return layoutLayer.ResultsContainer?.ComponentsLoaded == true
                        && layoutLayer.ResultsContainer.Components.OfType<EzResultsV2Page>().Any();
             });
@@ -208,8 +212,8 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("bind hud layer", () =>
             {
-                if (hudLayer.Parent != null)
-                    hudLayer.Expire();
+                foreach (var existing in Game.ChildrenOfType<EzSkinEditorHudLayer>().ToArray())
+                    existing.Expire();
 
                 Game.Add(hudLayer = new EzSkinEditorHudLayer());
             });
@@ -226,7 +230,11 @@ namespace osu.Game.Tests.Visual.Edit
 
         private bool resultsLayoutLoaded()
         {
-            layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault()!;
+            var layer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault();
+            if (layer == null)
+                return false;
+
+            layoutLayer = layer;
             return layoutLayer.ResultsContainer?.ComponentsLoaded == true
                    && layoutLayer.ResultsContainer.Components.OfType<EzResultsV2Page>().Any();
         }

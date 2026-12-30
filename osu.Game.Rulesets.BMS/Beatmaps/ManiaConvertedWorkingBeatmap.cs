@@ -6,6 +6,7 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.Mania.Objects;
@@ -146,6 +147,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         KeySoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
                         Lr2JudgePercent = judgePercent,
+                        LongNoteMode = BmsLongNoteModeState.ResolveEffectiveMode(holdNote.ExplicitLnMode, BmsPlayModeState.Current),
                     },
                     _ => new BmsManiaNote
                     {

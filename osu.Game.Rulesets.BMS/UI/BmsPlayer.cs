@@ -11,7 +11,6 @@ using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 
@@ -96,35 +95,12 @@ namespace osu.Game.Rulesets.BMS.UI
 
             var stats = score.ScoreInfo.Statistics;
 
-            int get(HitResult r) => stats.GetValueOrDefault(r, 0);
-
-            int perfect = get(HitResult.Perfect);
-            int great = get(HitResult.Great);
-            int good = get(HitResult.Good) + get(HitResult.Ok);
-            int bad = get(HitResult.Meh);
-            int emptyPoor = get(HitResult.Poor);
-            int miss = get(HitResult.Miss);
-            int total = perfect + great + good + bad + miss;
-
             var bmsHealthProcessor = HealthProcessor as BMSNoFailHealthProcessor;
             BmsPlayMode playMode = DrawableBMSRuleset.ResolveStoredMode(score.ScoreInfo, bmsHealthProcessor?.BmsMode ?? BmsPlayMode.LR2);
             bool cleared = clearedOverride ?? (bmsHealthProcessor?.IsCleared == true);
             BmsGaugeType gaugeType = bmsHealthProcessor?.GaugeType ?? BmsGaugeType.Normal;
             double finalGauge = bmsHealthProcessor?.Health.Value ?? 0;
-
-            var context = new BmsLampContext(
-                HasPlayed: true,
-                Cleared: cleared,
-                Gauge: gaugeType,
-                MissCount: miss,
-                GreatCount: great,
-                GoodCount: good,
-                BadCount: bad,
-                PerfectGreatCount: perfect,
-                TotalNotes: total,
-                UsedHighestJudgementWindow: false,
-                EmptyPoorCount: emptyPoor,
-                FinalGauge: finalGauge);
+            var context = BmsLampContext.FromStatistics(stats, cleared, gaugeType, finalGauge);
 
             BmsClearLamp lamp = lampStore.ReportPlay(beatmapInfo, context, playMode);
 
@@ -133,9 +109,9 @@ namespace osu.Game.Rulesets.BMS.UI
                 GaugeType: gaugeType,
                 FinalGauge: finalGauge,
                 Lamp: lamp,
-                ExScore: BmsLr2ScoreMetrics.ComputeExScore(stats),
-                MaxExScore: total * 2,
-                Bp: BmsLr2ScoreMetrics.ComputeBp(stats)));
+                ExScore: context.ExScore,
+                MaxExScore: context.TotalNotes * 2,
+                Bp: context.Bp));
         }
 
         [BackgroundDependencyLoader]

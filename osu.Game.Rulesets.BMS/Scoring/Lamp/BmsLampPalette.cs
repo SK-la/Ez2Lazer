@@ -22,8 +22,6 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
     /// <item><description>Perfect: pale gold</description></item>
     /// <item><description>Max: rainbow stand-in (solid white-gold)</description></item>
     /// </list>
-    /// Schemes that want a different palette can either subclass this or just bypass
-    /// it entirely and define their own <see cref="IBmsLampScheme.GetLampColour"/>.
     /// </summary>
     public static class BmsLampPalette
     {
@@ -41,22 +39,6 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             BmsClearLamp.Perfect => Color4Extensions.FromHex("F7E08C"),
             BmsClearLamp.Max => Color4Extensions.FromHex("FFFFFF"),
             _ => Color4Extensions.FromHex("3F4248"),
-        };
-
-        /// <summary>
-        /// Default foreground colour (text/icon) intended to read on top of
-        /// <see cref="GetDefaultColour"/>. Light lamps (Easy and below) take dark text;
-        /// brighter / wider-gamut lamps still read well against near-black.
-        /// </summary>
-        public static Color4 GetDefaultTextColour(BmsClearLamp lamp) => lamp switch
-        {
-            BmsClearLamp.NoPlay => Color4Extensions.FromHex("D0D0D0"),
-            BmsClearLamp.LightAssistEasy => Color4Extensions.FromHex("1A1A1A"),
-            BmsClearLamp.Easy => Color4Extensions.FromHex("0A2A0A"),
-            BmsClearLamp.ExHard => Color4Extensions.FromHex("1A1A1A"),
-            BmsClearLamp.Perfect => Color4Extensions.FromHex("1A1A1A"),
-            BmsClearLamp.Max => Color4Extensions.FromHex("1A1A1A"),
-            _ => Color4.White,
         };
     }
 }

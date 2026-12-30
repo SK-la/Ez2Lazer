@@ -211,7 +211,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 SqlQuery = new BmsSqlSongQuery(Path.Combine(root, "filter.db"), manager),
                 FilterDatabasePath = Path.Combine(root, "filter.db"),
                 Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
-                LampStore = new BmsLampStore(new BeatorajaLampScheme()),
+                LampStore = new BmsLampStore(),
                 Realm = null!,
                 BackbeatContentSource = source,
             };

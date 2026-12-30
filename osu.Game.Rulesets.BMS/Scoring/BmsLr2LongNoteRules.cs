@@ -1,7 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
+using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Scoring
@@ -12,13 +14,18 @@ namespace osu.Game.Rulesets.BMS.Scoring
     public readonly record struct BmsLr2LongNoteHeadOutcome(bool StartsHold, HitResult HeadResult, bool IsEmptyPoor);
 
     /// <summary>
+    /// Outcome of evaluating a key press against a CN / HCN head.
+    /// </summary>
+    public readonly record struct BmsChargeHeadOutcome(bool ConsumesHead, bool StartsHold, HitResult HeadResult, bool IsEmptyPoor);
+
+    /// <summary>
     /// LR2 classic long-note (<c>LNTYPE_LONGNOTE</c>) judgement and scoring semantics,
     /// ported from lr2oraja-endlessdream <c>JudgeManager.java</c>.
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
     /// <item><description>Each LN counts as 1 judged note (not 2).</description></item>
-    /// <item><description>Head press within PGREAT/GREAT/GOOD or early BAD starts the hold without emitting a score judgement yet; late BAD on LN head is not accepted.</description></item>
+    /// <item><description>Head press within PGREAT/GREAT/GOOD/BAD starts the hold without emitting a score judgement yet. Late BAD on LN head is not accepted.</description></item>
     /// <item><description>Early release before the GOOD end window settles as BAD (<see cref="HitResult.Meh"/>), breaking combo and adding 1 to BP.</description></item>
     /// <item><description>Release within the end window settles as the worse of head and release judgements.</description></item>
     /// <item><description>Holding past <c>EndTime</c> is not penalised: it settles with the head judgement.</description></item>
@@ -27,9 +34,6 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </remarks>
     public static class BmsLr2LongNoteRules
     {
-        public static bool CanEmitEmptyPoor(bool emptyPoorEnabled, bool hasUnjudgedNoteInEarlyWindow)
-            => emptyPoorEnabled && hasUnjudgedNoteInEarlyWindow;
-
         public static BmsLr2LongNoteHeadOutcome EvaluateHeadPress(BmsHitWindows headWindows, double headTimeOffset)
         {
             HitResult result = headWindows.ResultFor(headTimeOffset);
@@ -38,15 +42,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 return new BmsLr2LongNoteHeadOutcome(StartsHold: true, HeadResult: result, IsEmptyPoor: false);
 
             // LR2oraja removes late BAD for LN head press (dmtime < mjudge[2][0] -> ignore).
-            // Early BAD (headTimeOffset <= 0) still starts the hold with BAD as headResult.
-            if (result == HitResult.Meh && headTimeOffset <= 0)
+            if (result == HitResult.Meh && headTimeOffset < 0)
                 return new BmsLr2LongNoteHeadOutcome(StartsHold: true, HeadResult: HitResult.Meh, IsEmptyPoor: false);
 
             // Early press outside BAD but inside empty-POOR recognition window emits KPOOR without consuming the LN.
             if (headTimeOffset < 0)
             {
                 double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
-                if (Math.Abs(headTimeOffset) <= emptyPoorEarly)
+                if (Math.Abs(headTimeOffset) < emptyPoorEarly)
                     return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
             }
 
@@ -74,11 +77,72 @@ namespace osu.Game.Rulesets.BMS.Scoring
             return WorseOf(normaliseHeadResult(headResult), releaseResult);
         }
 
+        /// <summary>
+        /// Evaluates a key press on a CN / HCN head under LR2 or IIDX semantics.
+        /// Under IIDX, a head BAD consumes the head and breaks combo without enabling normal tail judgement.
+        /// Under LR2, early BAD starts the hold while late BAD is ignored.
+        /// </summary>
+        public static BmsChargeHeadOutcome EvaluateChargeHeadPress(BmsHitWindows headWindows, double headTimeOffset, BmsPlayMode playMode)
+        {
+            HitResult result = headWindows.ResultFor(headTimeOffset);
+
+            if (result is HitResult.Perfect or HitResult.Great or HitResult.Good)
+                return new BmsChargeHeadOutcome(ConsumesHead: true, StartsHold: true, HeadResult: result, IsEmptyPoor: false);
+
+            if (result == HitResult.Meh)
+            {
+                if (playMode == BmsPlayMode.IIDX)
+                    return new BmsChargeHeadOutcome(ConsumesHead: true, StartsHold: false, HeadResult: HitResult.Meh, IsEmptyPoor: false);
+
+                if (headTimeOffset < 0)
+                    return new BmsChargeHeadOutcome(ConsumesHead: true, StartsHold: true, HeadResult: HitResult.Meh, IsEmptyPoor: false);
+
+                return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.None, IsEmptyPoor: false);
+            }
+
+            if (headTimeOffset < 0)
+            {
+                double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
+                if (Math.Abs(headTimeOffset) < emptyPoorEarly)
+                    return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
+            }
+
+            return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.None, IsEmptyPoor: false);
+        }
+
+        /// <summary>
+        /// Evaluates an independent CN / HCN tail release judgement (not merged with head).
+        /// Inside the good release window upgrades to Perfect; inside BAD settles as Meh; earlier settles as Miss (POOR).
+        /// </summary>
+        public static HitResult EvaluateChargeTailRelease(BmsHitWindows tailWindows, double releaseTimeOffset)
+        {
+            HitResult releaseResult = tailWindows.ResultFor(releaseTimeOffset);
+
+            if (releaseResult is HitResult.Perfect or HitResult.Great or HitResult.Good)
+                return HitResult.Perfect;
+
+            if (releaseResult == HitResult.Meh)
+                return HitResult.Meh;
+
+            return HitResult.Miss;
+        }
+
         public static HitResult EvaluateHeadMiss() => HitResult.Miss;
 
         public static HitResult WorseOf(HitResult a, HitResult b) => severity(a) >= severity(b) ? a : b;
 
         public static bool BreaksCombo(HitResult result) => result is HitResult.Meh or HitResult.Miss;
+
+        /// <summary>
+        /// Applies an LR2 long-note judgement and its combo effect to a scoring result.
+        /// </summary>
+        public static void ApplyJudgementResult(JudgementResult result, HitResult hitResult)
+        {
+            result.Type = hitResult;
+
+            if (BreaksCombo(hitResult))
+                result.IsComboHit = false;
+        }
 
         public static bool CountsAsBp(HitResult result) => result is HitResult.Meh or HitResult.Miss or HitResult.Poor;
 
@@ -96,43 +160,5 @@ namespace osu.Game.Rulesets.BMS.Scoring
             HitResult.Miss => 4,
             _ => 4,
         };
-    }
-
-    /// <summary>
-    /// Canonical LR2 score statistics computed from <see cref="HitResult"/> counts.
-    /// </summary>
-    public static class BmsLr2ScoreMetrics
-    {
-        public static int GetCount(IReadOnlyDictionary<HitResult, int> stats, HitResult result)
-            => stats.GetValueOrDefault(result, 0);
-
-        public static int ComputeExScore(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Perfect) * 2 + GetCount(stats, HitResult.Great);
-
-        /// <summary>
-        /// LR2 BP (Bad + Poor): BAD (<see cref="HitResult.Meh"/>) + missed POOR (<see cref="HitResult.Miss"/>) + empty POOR (<see cref="HitResult.Poor"/>).
-        /// </summary>
-        public static int ComputeBp(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Meh) + GetCount(stats, HitResult.Miss) + GetCount(stats, HitResult.Poor);
-
-        /// <summary>
-        /// Total judged chart notes (excludes empty POOR <see cref="HitResult.Poor"/> which is an extra penalty, not a chart note).
-        /// </summary>
-        public static int ComputeJudgedNotes(IReadOnlyDictionary<HitResult, int> stats)
-            => GetCount(stats, HitResult.Perfect)
-               + GetCount(stats, HitResult.Great)
-               + GetCount(stats, HitResult.Good)
-               + GetCount(stats, HitResult.Ok)
-               + GetCount(stats, HitResult.Meh)
-               + GetCount(stats, HitResult.Miss);
-
-        public static int ComputeMaxExScore(int chartNoteCount, IReadOnlyDictionary<HitResult, int> stats)
-            => Math.Max(Math.Max(0, chartNoteCount), ComputeJudgedNotes(stats)) * 2;
-
-        public static double ComputeExScoreRate(IReadOnlyDictionary<HitResult, int> stats)
-        {
-            int maxEx = ComputeMaxExScore(0, stats);
-            return maxEx > 0 ? (double)ComputeExScore(stats) / maxEx : 0;
-        }
     }
 }

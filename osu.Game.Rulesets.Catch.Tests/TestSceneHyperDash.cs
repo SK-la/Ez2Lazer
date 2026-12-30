@@ -47,7 +47,7 @@ namespace osu.Game.Rulesets.Catch.Tests
                 };
             });
 
-            AddAssert("First note is hyperdash", () => Beatmap.Value.Beatmap.HitObjects[0] is Fruit f && f.HyperDash);
+            AddAssert("First note is hyperdash", () => Player.GameplayState.Beatmap.HitObjects[0] is Fruit f && f.HyperDash);
 
             for (int i = 0; i < 11; i++)
             {

@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Objects.Drawables;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
@@ -26,15 +25,10 @@ namespace osu.Game.Rulesets.BMS.UI
             helper = new OrderedHitPolicyHelper(hitObjectContainer);
         }
 
-        public bool IsHittable(DrawableHitObject hitObject, double time)
-        {
-            // 优先级由 helper 在构造时冻结，这里读普通值即可；勿改成每次按键查配置。
-            if (helper.JudgePrecedence != EzEnumJudgePrecedence.Earliest)
-                return helper.IsHittableWithPrecedence(hitObject, time);
+        public EzEnumJudgePrecedence JudgePrecedence => helper.JudgePrecedence;
 
-            var nextObject = hitObjectContainer.AliveObjects.GetNext(hitObject);
-            return nextObject == null || time < nextObject.HitObject.StartTime;
-        }
+        public bool IsHittable(DrawableHitObject hitObject, double time)
+            => helper.IsHittableWithPrecedence(hitObject, time);
 
         public void HandleHit(DrawableHitObject hitObject)
         {

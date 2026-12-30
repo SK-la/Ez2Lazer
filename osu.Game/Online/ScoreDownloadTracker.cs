@@ -33,11 +33,11 @@ namespace osu.Game.Online
         {
             base.LoadComplete();
 
-            if (Downloader == null)
-                return;
-
-            Downloader.DownloadBegan += downloadBegan;
-            Downloader.DownloadFailed += downloadFailed;
+            if (Downloader != null)
+            {
+                Downloader.DownloadBegan += downloadBegan;
+                Downloader.DownloadFailed += downloadFailed;
+            }
 
             // Required local for iOS. Will cause runtime crash if inlined.
             bool hasLocalId = TrackedItem is ScoreInfo;
@@ -73,7 +73,8 @@ namespace osu.Game.Online
                     Schedule(() =>
                     {
                         UpdateState(DownloadState.NotDownloaded);
-                        attachDownload(Downloader.GetExistingDownload(TrackedItem));
+                        if (Downloader != null)
+                            attachDownload(Downloader.GetExistingDownload(TrackedItem));
                     });
                 }
             });

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Scoring;
@@ -119,6 +120,21 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayJudge.Mappings
 
         public static double WindowFor(JudgeModeHelper helper, BmsJudge judge, bool early)
             => helper.WindowFor(MapTo(judge), early);
+
+        public static bool CanEmitEmptyPoorFallback(EzEnumJudgeMode judgeMode, bool emptyPoorEnabled, bool hasEarlyCandidate)
+            => emptyPoorEnabled && judgeMode switch
+            {
+                EzEnumJudgeMode.IIDX_HD => true,
+                EzEnumJudgeMode.LR2_HD => hasEarlyCandidate,
+                _ => false,
+            };
+
+        public static bool IsEarlyEmptyPoorCandidate(ManiaHitWindows windows, double timeOffset)
+        {
+            double badEarly = WindowFor(windows, BmsJudge.Bad, true);
+            double kPoorEarly = WindowFor(windows, BmsJudge.KPoor, true);
+            return kPoorEarly > badEarly && timeOffset < -badEarly && timeOffset > -kPoorEarly;
+        }
 
         public static void ExpandMissCollectionWindows(JudgeModeHelper helper, double lenienceFactor, ref double missEarly, ref double missLate)
         {

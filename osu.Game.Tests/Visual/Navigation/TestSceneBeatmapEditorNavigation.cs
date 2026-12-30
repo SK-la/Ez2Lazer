@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -319,7 +319,14 @@ namespace osu.Game.Tests.Visual.Navigation
             openEditor();
 
             AddUntilStep("music still stopped", () => !Game.MusicController.IsPlaying);
-            AddStep("user request play", () => Game.MusicController.Play(requestedByUser: true));
+            AddStep("user request play in compose", () => Game.MusicController.Play(requestedByUser: true));
+            AddUntilStep("editor preview playback started", () => Game.MusicController.IsPlaying && getEditor().ChildrenOfType<EditorClock>().First().IsRunning);
+            AddStep("user request stop in compose", () => Game.MusicController.Stop(requestedByUser: true));
+            AddUntilStep("editor preview playback stopped", () => !Game.MusicController.IsPlaying && !getEditor().ChildrenOfType<EditorClock>().First().IsRunning);
+
+            AddStep("switch to song setup", () => getEditor().Mode.Value = EditorScreenMode.SongSetup);
+            AddUntilStep("preview playback source cleared", () => Game.MusicController.PreviewPlaybackSource == null);
+            AddStep("user request play without preview source", () => Game.MusicController.Play(requestedByUser: true));
             AddUntilStep("music still stopped", () => !Game.MusicController.IsPlaying);
 
             AddStep("exit to song select", () => Game.PerformFromScreen(_ => { }, typeof(SoloSongSelect).Yield()));

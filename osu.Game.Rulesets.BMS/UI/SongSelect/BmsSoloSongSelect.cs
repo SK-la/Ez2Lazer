@@ -47,15 +47,6 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         private BMSRulesetConfigManager? bmsConfig;
         private RulesetInfo bmsRulesetInfo = null!;
 
-        // Lamp template wiring: scheme picks lamp-from-context rules, store keeps the best lamp per
-        // beatmap, and the IPanelAccentColourProvider bridge feeds those colours into osu.Game's
-        // panel accent strip. All three are [Cached] below so child UI (PanelBeatmap and any future
-        // lamp HUD widgets) can [Resolved] them. Swap schemes here later — nothing else needs to change.
-        // If osu.Game panels omit IPanelAccentColourProvider resolution, they use [Resolved(canBeNull: true)]
-        // and fall back to star colours; BMS gameplay and this screen still run — lamp strip is optional UI only.
-        [Cached(typeof(IBmsLampScheme))]
-        private readonly IBmsLampScheme lampScheme = new Lr2LampScheme();
-
         [Cached]
         private readonly BmsLampStore lampStore;
 
@@ -96,7 +87,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
         public BmsSoloSongSelect()
         {
-            lampStore = new BmsLampStore(lampScheme);
+            lampStore = new BmsLampStore();
             lampAccentColourProvider = new BmsLampAccentColourProvider(lampStore);
 
             // BMS audio is not stored in osu's RealmFileStore. Disable SongSelect's standard MusicController

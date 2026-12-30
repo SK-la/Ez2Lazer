@@ -226,6 +226,12 @@ namespace osu.Game.Rulesets.BMS.UI
                     HintText = "Selects the health gauge independently from chart judgement rank.",
                     Current = bmsConfig.GetBindable<BmsGaugeSelection>(BMSRulesetSetting.BmsGaugeSelection),
                 }),
+                new SettingsItemV2(new FormEnumDropdown<BmsLongNoteMode>
+                {
+                    Caption = "BMS Long Note Mode",
+                    HintText = "Applies to unspecified BMS long notes (LN, CN, or HCN). Explicit BMSON note types are preserved.",
+                    Current = bmsConfig.GetBindable<BmsLongNoteMode>(BMSRulesetSetting.BmsLongNoteMode),
+                }),
             };
         }
 

@@ -26,7 +26,7 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Tests.Resources;
 using osu.Game.Users;
 using osuTK.Input;
@@ -208,8 +208,7 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddUntilStep("results displayed", () => ResultsScreenTestHelper.IsResultsScreenLoaded(Player.GetChildScreen()));
             AddUntilStep("score in database", () => Realm.Run(r => r.Find<ScoreInfo>(Player.Score.ScoreInfo.ID) != null));
 
-            // 回放按钮挂在全局页脚上，不在结算屏里面。
-            AddUntilStep("wait for button clickable", () => this.ChildrenOfType<ReplayDownloadButton>().Any(b => b.Enabled.Value));
+            AddUntilStep("wait for replay actions available", () => osu.ChildrenOfType<ResultsReplayHandler>().Any(handler => handler.CanWatchReplay.Value));
 
             AddAssert("no export files", () => !LocalStorage.GetFiles("exports").Any());
 

@@ -33,6 +33,8 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
         private const string col_min_bp = "min_bp";
         private const string col_final_gauge = "final_gauge";
         private const string col_content_hash = "content_hash";
+        private const string select_record_columns =
+            $"{col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at}, {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}";
 
         private readonly string databasePath;
         private bool initialized;
@@ -65,42 +67,14 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence
 
                 using var connection = openConnection();
                 using var cmd = connection.CreateCommand();
-                cmd.CommandText = $@"
-SELECT {col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
-       {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}
-FROM {table_lamp};";
+                cmd.CommandText = $"SELECT {select_record_columns} FROM {table_lamp};";
 
                 using var reader = cmd.ExecuteReader();
 
                 while (reader.Read())
                 {
-                    if (!Guid.TryParse(reader.GetString(1), out var id))
-                        continue;
-
-                    BmsPlayMode playMode = Enum.IsDefined(typeof(BmsPlayMode), reader.GetInt32(0))
-                        ? (BmsPlayMode)reader.GetInt32(0)
-                        : BmsPlayMode.LR2;
-                    var lamp = (BmsClearLamp)reader.GetInt32(2);
-                    var gauge = Enum.IsDefined(typeof(BmsGaugeType), reader.GetInt32(10))
-                        ? (BmsGaugeType)reader.GetInt32(10)
-                        : BmsGaugeType.Normal;
-
-                    rows.Add(new BmsLampRecord(
-                        BeatmapId: id,
-                        Lamp: lamp,
-                        MissCount: reader.GetInt32(3),
-                        GreatCount: reader.GetInt32(4),
-                        GoodCount: reader.GetInt32(5),
-                        BadCount: reader.GetInt32(6),
-                        PerfectGreatCount: reader.GetInt32(7),
-                        TotalNotes: reader.GetInt32(8),
-                        UpdatedAtUnixMs: reader.GetInt64(9),
-                        GaugeType: gauge,
-                        BestExScore: reader.GetInt32(11),
-                        MinBp: reader.GetInt32(12),
-                        FinalGauge: reader.GetDouble(13),
-                        ContentHash: reader.IsDBNull(14) ? string.Empty : reader.GetString(14),
-                        PlayMode: playMode));
+                    if (tryReadRecord(reader, out var record))
+                        rows.Add(record);
                 }
             }
             catch (Exception ex)
@@ -121,8 +95,25 @@ FROM {table_lamp};";
                 ensureInitialized();
 
                 using var connection = openConnection();
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = $@"
+                using var transaction = connection.BeginTransaction(deferred: false);
+
+                using (var read = connection.CreateCommand())
+                {
+                    read.Transaction = transaction;
+                    read.CommandText = $"SELECT {select_record_columns} FROM {table_lamp} WHERE {col_play_mode} = $play_mode AND {col_beatmap_id} = $id;";
+                    read.Parameters.AddWithValue("$play_mode", (int)record.PlayMode);
+                    read.Parameters.AddWithValue("$id", record.BeatmapId.ToString("D", CultureInfo.InvariantCulture));
+
+                    using var reader = read.ExecuteReader();
+
+                    if (reader.Read() && tryReadRecord(reader, out var existing))
+                        record = existing.Merge(record);
+                }
+
+                using (var cmd = connection.CreateCommand())
+                {
+                    cmd.Transaction = transaction;
+                    cmd.CommandText = $@"
 INSERT INTO {table_lamp} (
     {col_play_mode}, {col_beatmap_id}, {col_lamp}, {col_miss}, {col_great}, {col_good}, {col_bad}, {col_pgreat}, {col_total}, {col_updated_at},
     {col_gauge_type}, {col_best_ex_score}, {col_min_bp}, {col_final_gauge}, {col_content_hash}
@@ -132,37 +123,40 @@ VALUES (
     $gauge_type, $best_ex_score, $min_bp, $final_gauge, $content_hash
 )
 ON CONFLICT({col_play_mode}, {col_beatmap_id}) DO UPDATE SET
-    {col_lamp}          = MAX({table_lamp}.{col_lamp}, excluded.{col_lamp}),
-    {col_miss}          = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_miss} ELSE {table_lamp}.{col_miss} END,
-    {col_great}         = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_great} ELSE {table_lamp}.{col_great} END,
-    {col_good}          = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_good} ELSE {table_lamp}.{col_good} END,
-    {col_bad}           = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_bad} ELSE {table_lamp}.{col_bad} END,
-    {col_pgreat}        = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_pgreat} ELSE {table_lamp}.{col_pgreat} END,
-    {col_total}         = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_total} ELSE {table_lamp}.{col_total} END,
-    {col_updated_at}    = MAX({table_lamp}.{col_updated_at}, excluded.{col_updated_at}),
-    {col_gauge_type}    = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_gauge_type} ELSE {table_lamp}.{col_gauge_type} END,
-    {col_best_ex_score} = MAX({table_lamp}.{col_best_ex_score}, excluded.{col_best_ex_score}),
-    {col_min_bp}        = CASE WHEN {table_lamp}.{col_min_bp} < 0 THEN excluded.{col_min_bp} WHEN excluded.{col_min_bp} < 0 THEN {table_lamp}.{col_min_bp} ELSE MIN({table_lamp}.{col_min_bp}, excluded.{col_min_bp}) END,
-    {col_final_gauge}   = CASE WHEN excluded.{col_lamp} >= {table_lamp}.{col_lamp} THEN excluded.{col_final_gauge} ELSE {table_lamp}.{col_final_gauge} END,
-    {col_content_hash}  = CASE WHEN excluded.{col_content_hash} != '' THEN excluded.{col_content_hash} ELSE {table_lamp}.{col_content_hash} END;";
+    {col_lamp} = excluded.{col_lamp},
+    {col_miss} = excluded.{col_miss},
+    {col_great} = excluded.{col_great},
+    {col_good} = excluded.{col_good},
+    {col_bad} = excluded.{col_bad},
+    {col_pgreat} = excluded.{col_pgreat},
+    {col_total} = excluded.{col_total},
+    {col_updated_at} = excluded.{col_updated_at},
+    {col_gauge_type} = excluded.{col_gauge_type},
+    {col_best_ex_score} = excluded.{col_best_ex_score},
+    {col_min_bp} = excluded.{col_min_bp},
+    {col_final_gauge} = excluded.{col_final_gauge},
+    {col_content_hash} = excluded.{col_content_hash};";
 
-                cmd.Parameters.AddWithValue("$play_mode", (int)record.PlayMode);
-                cmd.Parameters.AddWithValue("$id", record.BeatmapId.ToString("D", CultureInfo.InvariantCulture));
-                cmd.Parameters.AddWithValue("$lamp", (int)record.Lamp);
-                cmd.Parameters.AddWithValue("$miss", record.MissCount);
-                cmd.Parameters.AddWithValue("$great", record.GreatCount);
-                cmd.Parameters.AddWithValue("$good", record.GoodCount);
-                cmd.Parameters.AddWithValue("$bad", record.BadCount);
-                cmd.Parameters.AddWithValue("$pgreat", record.PerfectGreatCount);
-                cmd.Parameters.AddWithValue("$total", record.TotalNotes);
-                cmd.Parameters.AddWithValue("$updated_at", record.UpdatedAtUnixMs);
-                cmd.Parameters.AddWithValue("$gauge_type", (int)record.GaugeType);
-                cmd.Parameters.AddWithValue("$best_ex_score", record.BestExScore);
-                cmd.Parameters.AddWithValue("$min_bp", record.MinBp);
-                cmd.Parameters.AddWithValue("$final_gauge", record.FinalGauge);
-                cmd.Parameters.AddWithValue("$content_hash", record.ContentHash ?? string.Empty);
+                    cmd.Parameters.AddWithValue("$play_mode", (int)record.PlayMode);
+                    cmd.Parameters.AddWithValue("$id", record.BeatmapId.ToString("D", CultureInfo.InvariantCulture));
+                    cmd.Parameters.AddWithValue("$lamp", (int)record.Lamp);
+                    cmd.Parameters.AddWithValue("$miss", record.MissCount);
+                    cmd.Parameters.AddWithValue("$great", record.GreatCount);
+                    cmd.Parameters.AddWithValue("$good", record.GoodCount);
+                    cmd.Parameters.AddWithValue("$bad", record.BadCount);
+                    cmd.Parameters.AddWithValue("$pgreat", record.PerfectGreatCount);
+                    cmd.Parameters.AddWithValue("$total", record.TotalNotes);
+                    cmd.Parameters.AddWithValue("$updated_at", record.UpdatedAtUnixMs);
+                    cmd.Parameters.AddWithValue("$gauge_type", (int)record.GaugeType);
+                    cmd.Parameters.AddWithValue("$best_ex_score", record.BestExScore);
+                    cmd.Parameters.AddWithValue("$min_bp", record.MinBp);
+                    cmd.Parameters.AddWithValue("$final_gauge", record.FinalGauge);
+                    cmd.Parameters.AddWithValue("$content_hash", record.ContentHash ?? string.Empty);
 
-                cmd.ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
             }
             catch (Exception ex)
             {
@@ -399,6 +393,36 @@ DROP TABLE {table_lamp}_v2;";
             var connection = new SqliteConnection($"Data Source={databasePath};Cache=Shared;Mode=ReadWriteCreate");
             connection.Open();
             return connection;
+        }
+
+        private static bool tryReadRecord(SqliteDataReader reader, out BmsLampRecord record)
+        {
+            record = default;
+
+            if (!Guid.TryParse(reader.GetString(1), out var id))
+                return false;
+
+            int playModeValue = reader.GetInt32(0);
+            int gaugeValue = reader.GetInt32(10);
+
+            record = new BmsLampRecord(
+                BeatmapId: id,
+                Lamp: (BmsClearLamp)reader.GetInt32(2),
+                MissCount: reader.GetInt32(3),
+                GreatCount: reader.GetInt32(4),
+                GoodCount: reader.GetInt32(5),
+                BadCount: reader.GetInt32(6),
+                PerfectGreatCount: reader.GetInt32(7),
+                TotalNotes: reader.GetInt32(8),
+                UpdatedAtUnixMs: reader.GetInt64(9),
+                GaugeType: Enum.IsDefined(typeof(BmsGaugeType), gaugeValue) ? (BmsGaugeType)gaugeValue : BmsGaugeType.Normal,
+                BestExScore: reader.GetInt32(11),
+                MinBp: reader.GetInt32(12),
+                FinalGauge: reader.GetDouble(13),
+                ContentHash: reader.IsDBNull(14) ? string.Empty : reader.GetString(14),
+                PlayMode: Enum.IsDefined(typeof(BmsPlayMode), playModeValue) ? (BmsPlayMode)playModeValue : BmsPlayMode.LR2);
+
+            return true;
         }
 
         private static int readSchemaVersion(SqliteConnection connection)

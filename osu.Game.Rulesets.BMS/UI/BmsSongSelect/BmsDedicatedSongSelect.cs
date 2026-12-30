@@ -92,9 +92,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsFilterDatabaseSync? filterSync;
         private CancellationTokenSource? screenWorkCts;
 
-        [Cached(typeof(IBmsLampScheme))]
-        private readonly IBmsLampScheme lampScheme = new Lr2LampScheme();
-
         [Cached]
         private readonly BmsLampStore lampStore;
 
@@ -130,7 +127,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsBmsSongSelect()
         {
-            lampStore = new BmsLampStore(lampScheme);
+            lampStore = new BmsLampStore();
 
             FooterContent.Value = ScreenFooterContent.None;
         }
@@ -224,7 +221,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             cachedHudRegions.Set(typeof(BmsSearchHudComponent), searchRegion, "SEARCH");
 
-            SongSelectHudContainer = new EzLayoutContainer(layoutStore, HUD_LAYOUT_FILE, null, GlobalSkinnableContainers.SongSelect)
+            SongSelectHudContainer = new BmsDedicatedHudLayoutContainer(layoutStore, HUD_LAYOUT_FILE)
             {
                 RelativeSizeAxes = Axes.Both,
             };

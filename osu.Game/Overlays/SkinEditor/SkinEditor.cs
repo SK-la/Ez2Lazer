@@ -479,7 +479,9 @@ namespace osu.Game.Overlays.SkinEditor
         public void UpdateTargetScreen(Drawable targetScreen)
         {
             TargetScreen = targetScreen;
-            sceneLibrary.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
+
+            if (LoadState >= LoadState.Ready)
+                sceneLibrary.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
 
             changeHandler?.Dispose();
 

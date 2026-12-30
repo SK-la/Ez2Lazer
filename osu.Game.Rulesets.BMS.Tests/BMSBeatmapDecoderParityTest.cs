@@ -188,6 +188,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             const string chart = "#LNTYPE 2\n#LNMODE 3";
 
             Assert.That(decode(chart).LnType, Is.EqualTo(2));
+            Assert.That(decode(chart).LnMode, Is.Zero);
         }
 
         [Test]
@@ -372,6 +373,44 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(beatmap.TotalColumns, Is.EqualTo(9));
             Assert.That(beatmap.HitObjects.OfType<BMSHitObject>().Count(), Is.EqualTo(1));
+            Assert.That(beatmap.ResolvedRandoms, Is.EqualTo(new[] { 1 }));
+        }
+
+        [Test]
+        public void TestResolvedRandomsReproduceIdenticalBranchAcrossDecodes()
+        {
+            const string chart = """
+                                 #BPM 120
+                                 #WAV01 a.wav
+                                 #WAV02 b.wav
+                                 #RANDOM 4
+                                 #IF 1
+                                 #00111:01
+                                 #ENDIF
+                                 #IF 2
+                                 #00112:02
+                                 #ENDIF
+                                 #IF 3
+                                 #00113:0102
+                                 #ENDIF
+                                 #IF 4
+                                 #00114:010101
+                                 #ENDIF
+                                 #ENDRANDOM
+                                 """;
+
+            BMSBeatmap first = decode(chart);
+            Assert.That(first.ResolvedRandoms, Has.Count.EqualTo(1));
+            Assert.That(first.ResolvedRandoms[0], Is.InRange(1, 4));
+
+            var replayDecoder = new BMSBeatmapDecoder(isPms: false, selectedRandoms: first.ResolvedRandoms);
+            var second = new BMSBeatmap();
+            replayDecoder.ParseLines(chart.Split('\n'), second);
+
+            Assert.That(second.ResolvedRandoms, Is.EqualTo(first.ResolvedRandoms));
+            Assert.That(
+                second.HitObjects.OfType<BMSHitObject>().Select(h => (h.StartTime, h.Column)).ToArray(),
+                Is.EqualTo(first.HitObjects.OfType<BMSHitObject>().Select(h => (h.StartTime, h.Column)).ToArray()));
         }
     }
 }

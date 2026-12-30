@@ -75,6 +75,7 @@ VALUES ($sha, 90, 10, 0, 0, 100, 12, 18, 10, 140);";
                 Assert.That(query.Execute("score.clear >= 5"), Has.Count.EqualTo(1));
                 Assert.That(query.Execute("peakdensity >= 15 AND peakdensity < 20"), Has.Count.EqualTo(1));
                 Assert.That(query.Execute("density >= 10 AND density < 15"), Has.Count.EqualTo(1));
+                Assert.That(query.Execute("playcount > 0 ORDER BY playcount DESC LIMIT 10"), Has.Count.EqualTo(1));
                 Assert.That(query.Execute("playcount = 0"), Is.Empty);
 
                 using JsonDocument filterJson = JsonDocument.Parse("5");

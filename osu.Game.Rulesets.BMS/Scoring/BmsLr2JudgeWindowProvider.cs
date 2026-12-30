@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Configuration;
+
 namespace osu.Game.Rulesets.BMS.Scoring
 {
     internal static class BmsLr2JudgeWindowProvider
@@ -22,11 +24,22 @@ namespace osu.Game.Rulesets.BMS.Scoring
         private const long bad = 200000;
         private const long empty_poor_early = 1000000;
 
-        public static BmsJudgeWindows ForNote(int judgePercent) => create(note_pg, note_gr, note_gd, judgePercent);
+        public static BmsJudgeWindows ForNote(int judgePercent)
+            => ForNote(judgePercent, BmsJudgeWindowRates.DEFAULT);
 
-        public static BmsJudgeWindows ForLongNoteEnd(int judgePercent) => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent);
+        public static BmsJudgeWindows ForNote(int judgePercent, BmsJudgeWindowRates windowRates)
+            => create(note_pg, note_gr, note_gd, judgePercent, windowRates);
 
-        private static BmsJudgeWindows create(long pg, long gr, long gd, int judgePercent)
+        public static BmsJudgeWindows ForLongNoteEnd(int judgePercent)
+            => ForLongNoteEnd(judgePercent, BmsJudgeWindowRates.DEFAULT);
+
+        public static BmsJudgeWindows ForLongNoteEnd(int judgePercent, BmsJudgeWindowRates windowRates)
+            => create(ln_end_pg, ln_end_gr, ln_end_gd, judgePercent, windowRates);
+
+        public static bool IsRepeatedNoteEmptyPoor(double timeOffset, double earlyWindow)
+            => timeOffset <= 0 && timeOffset > -earlyWindow;
+
+        private static BmsJudgeWindows create(long pg, long gr, long gd, int judgePercent, BmsJudgeWindowRates windowRates)
         {
             long sPg = lr2JudgeScaling(pg, judgePercent);
             long sGr = lr2JudgeScaling(gr, judgePercent);
@@ -35,6 +48,22 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (Math.Abs(sGd) > bad) sGd = bad;
             if (Math.Abs(sGr) > Math.Abs(sGd)) sGr = sGd;
             if (Math.Abs(sPg) > Math.Abs(sGr)) sPg = sGr;
+
+            int pgRate = Math.Max(0, windowRates.PGreat);
+            int grRate = Math.Max(0, windowRates.Great);
+            int gdRate = Math.Max(0, windowRates.Good);
+
+            // Follows lr2oraja JudgeProperty.JudgeWindowRule.createLR2 judgeWindowRate adjustment.
+            sPg = sPg * pgRate / 100;
+            if (Math.Abs(sPg) > bad) sPg = bad;
+
+            sGr = sGr * grRate / 100;
+            if (Math.Abs(sGr) > bad) sGr = bad;
+            if (Math.Abs(sGr) < Math.Abs(sPg)) sGr = sPg;
+
+            sGd = sGd * gdRate / 100;
+            if (Math.Abs(sGd) > bad) sGd = bad;
+            if (Math.Abs(sGd) < Math.Abs(sGr)) sGd = sGr;
 
             return new BmsJudgeWindows(
                 BmsJudgeWindow.Symmetric(sPg / 1000.0),
