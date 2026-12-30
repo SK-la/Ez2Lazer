@@ -39,6 +39,11 @@ namespace osu.Game.Rulesets.BMS.Scoring
             ? BmsIidxGaugeRules.IsSurvivalGauge(toIidxGauge(GaugeType))
             : BmsGaugeRules.IsSurvivalGauge(GaugeType);
 
+        /// <summary>The normalised health threshold below which the selected survival gauge fails.</summary>
+        public double DeathThreshold => BmsMode == BmsPlayMode.IIDX
+            ? BmsIidxGaugeRules.ToHealth(BmsIidxGaugeRules.GetDeathThresholdUnits(toIidxGauge(GaugeType)))
+            : BmsGaugeRules.GetDeathThreshold(GaugeType);
+
         public bool IsCleared => BmsMode == BmsPlayMode.IIDX
             ? BmsIidxGaugeRules.IsCleared(toIidxGauge(GaugeType), Health.Value, failed: HasGaugeFailed || HasFailed)
             : BmsGaugeRules.IsCleared(GaugeType, Health.Value, failed: HasGaugeFailed || HasFailed);

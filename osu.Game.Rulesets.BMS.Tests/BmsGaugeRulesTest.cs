@@ -393,6 +393,17 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(processor.Health.Value, Is.EqualTo(BmsGaugeRules.GetInitialHealth(Lr2GaugeType.Normal)).Within(1e-10));
         }
 
+        [TestCase(BmsPlayMode.LR2)]
+        [TestCase(BmsPlayMode.IIDX)]
+        public void TestSurvivalDeathThresholdFollowsSelectedMode(BmsPlayMode mode)
+        {
+            var processor = new BMSNoFailHealthProcessor(0, BmsGaugeType.Hard);
+            processor.ApplyBeatmap(new BMSBeatmap());
+            processor.ApplyBmsMode(mode);
+
+            Assert.That(processor.DeathThreshold, Is.EqualTo(0.02));
+        }
+
         [TestCase(BmsGaugeType.Hard)]
         [TestCase(BmsGaugeType.ExHard)]
         public void TestBmsGaugeTypeUsesTheMatchingLr2Gauge(BmsGaugeType gauge)

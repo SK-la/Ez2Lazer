@@ -35,7 +35,6 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         public const double MAXIMUM_HEALTH = 1;
         public const double SURVIVAL_INITIAL_HEALTH = 1;
-        public const double DEATH_THRESHOLD = 0;
 
         private readonly record struct GutsThreshold(double Value, double Multiplier);
 
@@ -236,6 +235,8 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static double GetInitialHealth(BmsGaugeType gauge) => GetInitialHealth(toLr2Gauge(gauge));
 
         public static double GetMinimumHealth(BmsGaugeType gauge) => GetMinimumHealth(toLr2Gauge(gauge));
+
+        public static double GetDeathThreshold(BmsGaugeType gauge) => GetDeathThreshold(toLr2Gauge(gauge));
 
         public static bool IsSurvivalGauge(BmsGaugeType gauge)
             => IsSurvivalGauge(toLr2Gauge(gauge));
