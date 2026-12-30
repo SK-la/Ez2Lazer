@@ -87,10 +87,42 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return false;
         }
 
+        private bool isHostedInOtherSkinnableContainer()
+        {
+            for (Drawable? d = Parent; d != null; d = d.Parent)
+            {
+                if (d is SkinnableContainer)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void clearPreview()
+        {
+            if (previewLabel != null)
+            {
+                RemoveInternal(previewLabel, true);
+                previewLabel = null;
+            }
+
+            if (previewBackground != null)
+            {
+                RemoveInternal(previewBackground, true);
+                previewBackground = null;
+            }
+        }
+
         private void attachIfLive()
         {
             if (!isLive())
             {
+                if (isHostedInOtherSkinnableContainer())
+                {
+                    clearPreview();
+                    return;
+                }
+
                 if (previewLabel == null)
                 {
                     AddInternal(previewLabel = new OsuSpriteText
@@ -117,17 +149,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (region == null || ReferenceEquals(hosted, region))
                 return;
 
-            if (previewLabel != null)
-            {
-                RemoveInternal(previewLabel, true);
-                previewLabel = null;
-            }
-
-            if (previewBackground != null)
-            {
-                RemoveInternal(previewBackground, true);
-                previewBackground = null;
-            }
+            clearPreview();
 
             // The region can only have one parent. A previous host (for example before a layout reload) releases it first.
             if (region.Parent is BmsDedicatedHudRegionComponent previousHost && !ReferenceEquals(previousHost, this))
