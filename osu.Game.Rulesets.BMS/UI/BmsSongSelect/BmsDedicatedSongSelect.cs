@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
@@ -19,6 +20,7 @@ using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Skinning;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Input.Bindings;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
@@ -42,7 +44,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// Qwilight-inspired BMS song select with independent difficulty tables. This is the BMS-owned entry for both the
     /// local library and the read-only Backbeat library, so it never depends on osu.Game's beatmap set carousel.
     /// </summary>
-    public partial class BmsBmsSongSelect : OsuScreen, IEzCustomSongSelectHudScreen
+    public partial class BmsBmsSongSelect : OsuScreen, IEzCustomSongSelectHudScreen, IKeyBindingHandler<GlobalAction>
     {
         private BMSBeatmapManager beatmapManager = null!;
         private BmsSongSelectNavigator navigator = null!;
@@ -204,6 +206,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             shell.RequestOpenDownload += openSelectedChartDownload;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
+            // The text box consumes Enter itself, so search confirmation must go through its commit event.
+            searchTextBox.OnCommit += onSearchCommitted;
         }
 
         /// <summary>
@@ -384,41 +388,84 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            bool typing = IsLoaded && GetContainingInputManager()?.FocusedDrawable is TextBox;
+
             if (e.Key == Key.F5 && e.ControlPressed)
             {
                 refreshLibrary();
                 return true;
             }
 
-            if (e.Key == Key.Number1)
+            if (!typing && e.Key == Key.Number1)
             {
                 barContext.KeyModeFilter.CycleNext();
                 navigator.ReloadPreservingLocation();
                 return true;
             }
 
-            if (e.Key == Key.Number2)
+            if (!typing && e.Key == Key.Number2)
             {
                 barContext.SortPolicy.CycleNext();
                 navigator.ReloadPreservingLocation();
                 return true;
             }
 
-            if (e.Key == Key.Enter && searchTextBox.HasFocus)
+            if (e.Key is Key.Enter or Key.KeypadEnter)
             {
-                // Global search when not inside a table level; otherwise list filter already applied.
-                if (navigator.ActiveLevel == null)
-                    navigator.AddSearch(searchTextBox.Text);
-                searchTextBox.Text = string.Empty;
-                return true;
-            }
+                if (e.AltPressed || e.ControlPressed || e.ShiftPressed || e.SuperPressed)
+                    return base.OnKeyDown(e);
 
-            if (e.Key == Key.Enter && !searchTextBox.HasFocus)
-            {
-                // Shell handles Enter for navigation/play when focused.
+                return confirmFromKeyboard(e.Repeat);
             }
 
             return base.OnKeyDown(e);
+        }
+
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            if (e.Action != GlobalAction.Select)
+                return false;
+
+            return confirmFromKeyboard(e.Repeat);
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
+        }
+
+        private bool confirmFromKeyboard(bool repeat)
+        {
+            if (!IsLoaded || !this.IsCurrentScreen())
+                return false;
+
+            if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                return false;
+
+            // Holding the key must not open a folder and then immediately start one of its charts.
+            if (!repeat)
+                shell.ConfirmSelection();
+
+            return true;
+        }
+
+        private void onSearchCommitted(TextBox sender, bool newText)
+        {
+            if (!IsLoaded || !this.IsCurrentScreen())
+                return;
+
+            if (!string.IsNullOrWhiteSpace(searchTextBox.Text))
+            {
+                // A typed query submits the search or keeps the local filter; the next press confirms a result.
+                if (navigator.ActiveLevel == null)
+                {
+                    navigator.AddSearch(searchTextBox.Text);
+                    searchTextBox.Text = string.Empty;
+                }
+
+                return;
+            }
+
+            shell.ConfirmSelection();
         }
 
         public virtual IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
@@ -515,6 +562,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void tryStartSelectedChart()
         {
+            if (!this.IsCurrentScreen())
+                return;
+
             var song = navigator.GetSelectedSong();
 
             if (song == null)

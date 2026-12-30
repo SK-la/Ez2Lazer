@@ -235,7 +235,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         SelectPrevious = () => moveFocusedSelection(-1),
                         SelectNext = () => moveFocusedSelection(1),
                         Sort = cycleSort,
-                        Confirm = confirmSelection,
+                        Confirm = ConfirmSelection,
                         OpenGameOptions = () => settingsOverlay?.Show(),
                         CycleKeyMode = cycleKeyMode,
                         ChangeDifficulty = changeDifficulty,
@@ -998,37 +998,25 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 RequestPlay?.Invoke();
         }
 
-        /// <summary>Same as the Enter key, shared with the bottom bar Confirm button.</summary>
-        private void confirmSelection()
+        /// <summary>Confirm the current selection, shared by keyboard input and the bottom bar Confirm button.</summary>
+        internal void ConfirmSelection()
         {
             if (navigator.FocusPane == BmsSongSelectFocusPane.Source)
             {
                 navigator.ActivateSource();
+                return;
             }
-            else if (navigator.FocusPane == BmsSongSelectFocusPane.Difficulty)
-            {
-                if (navigator.GetSelectedSong() != null)
-                    RequestPlay?.Invoke();
-            }
-            else
-            {
-                if (navigator.GetSelectedListBar() is BmsDirectoryBar)
-                {
-                    navigator.ActivateList();
-                    return;
-                }
 
-                if (navigator.DifficultyBars.Count > 1)
-                {
-                    navigator.FocusDifficulty();
-                    return;
-                }
-
-                if (navigator.GetSelectedSong() != null)
-                    RequestPlay?.Invoke();
-                else if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)
-                    RequestOpenDownload?.Invoke();
+            if (navigator.FocusPane == BmsSongSelectFocusPane.List && navigator.GetSelectedListBar() is BmsDirectoryBar)
+            {
+                navigator.ActivateList();
+                return;
             }
+
+            if (navigator.GetSelectedSong() != null)
+                RequestPlay?.Invoke();
+            else if (navigator.GetSelectedMissingChart()?.Entry.HasDownloadUrl == true)
+                RequestOpenDownload?.Invoke();
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -1079,10 +1067,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             break;
                     }
 
-                    return true;
-
-                case Key.Enter:
-                    confirmSelection();
                     return true;
 
                 case Key.PageDown:
