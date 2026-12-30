@@ -123,6 +123,36 @@ namespace osu.Game.Rulesets.BMS.Scoring
             HasGaugeFailed = false;
         }
 
+        /// <summary>
+        /// Applies LR2-style mine note damage (0..100 gauge percentage points) to the current gauge.
+        /// </summary>
+        public void ApplyMineDamage(double damage)
+        {
+            if (damage <= 0)
+                return;
+
+            if (IsSurvivalGauge && (HasGaugeFailed || Health.Value <= 0))
+                return;
+
+            double next = Health.Value - damage / 100.0;
+
+            if (!IsSurvivalGauge)
+            {
+                Health.Value = Math.Max(BmsGaugeRules.MINIMUM_HEALTH, next);
+                return;
+            }
+
+            if (next <= 0 || next < DeathThreshold)
+            {
+                Health.Value = 0;
+                HasGaugeFailed = true;
+                TriggerFailure();
+                return;
+            }
+
+            Health.Value = next;
+        }
+
         protected override double GetHealthIncreaseFor(JudgementResult result)
         {
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX

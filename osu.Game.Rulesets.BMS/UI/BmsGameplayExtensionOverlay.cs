@@ -443,20 +443,14 @@ namespace osu.Game.Rulesets.BMS.UI
             if (healthProcessor == null || damage <= 0)
                 return;
 
-            // lr2oraja subtracts the mine value from the 0-100 gauge.
-            double next = healthProcessor.Health.Value - damage / 100.0;
-            var bmsHealth = healthProcessor as BMSNoFailHealthProcessor;
-
-            if (bmsHealth != null && !bmsHealth.IsSurvivalGauge)
-                next = Math.Max(BmsGaugeRules.MINIMUM_HEALTH, next);
-
-            healthProcessor.Health.Value = Math.Max(0, next);
-
-            if (bmsHealth is { IsSurvivalGauge: true } && healthProcessor.Health.Value < bmsHealth.DeathThreshold)
+            if (healthProcessor is BMSNoFailHealthProcessor bmsHealth)
             {
-                healthProcessor.Health.Value = 0;
-                healthProcessor.TriggerFailure();
+                bmsHealth.ApplyMineDamage(damage);
+                return;
             }
+
+            // lr2oraja subtracts the mine value from the 0-100 gauge.
+            healthProcessor.Health.Value = Math.Max(0, healthProcessor.Health.Value - damage / 100.0);
         }
 
         public bool OnPressed(KeyBindingPressEvent<ManiaAction> e)
