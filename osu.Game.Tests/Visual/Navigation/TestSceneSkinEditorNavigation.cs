@@ -980,7 +980,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("click ruleset layer option", () =>
             {
-                var options = ezSkinEditor.Workspace!.ChildrenOfType<EzEditorLayerButton.LayerListPopover.LayerSelectButton>().ToArray();
+                var options = ezSkinEditor.Workspace!.ChildrenOfType<EzDropdown<EzHUDLayer>.EzDropdownPopover.MenuItem>().ToArray();
                 TestContext.Progress.WriteLine("OPTIONS=" + string.Join(" | ", options.Select(o => o.Text.ToString())));
 
                 string rulesetLayerLabel = EzSkinEditorLayerOptions.GetDisplayName(EzHUDLayer.EzHudRuleset,

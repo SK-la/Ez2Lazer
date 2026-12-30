@@ -411,13 +411,13 @@ namespace osu.Game.Tests.Visual.Edit
 
             var bar = (EzSkinEditorSceneBar)null!;
             var layer = (EzEditorLayerButton)null!;
-            var picker = (EzToggleButton)null!;
+            var picker = (EzStateToggleButton)null!;
 
             AddStep("capture scene bar controls", () =>
             {
                 bar = editorScreen.ChildrenOfType<EzSkinEditorSceneBar>().Single();
                 layer = editorScreen.ChildrenOfType<EzEditorLayerButton>().Single();
-                picker = editorScreen.ChildrenOfType<EzToggleButton>().Single(b => b.Text.ToString() == EzEditorStrings.TOOLBAR_VISUAL_PICKER.ToString());
+                picker = editorScreen.ChildrenOfType<EzStateToggleButton>().Single(b => b.Text.ToString() == EzEditorStrings.TOOLBAR_VISUAL_PICKER.ToString());
             });
 
             AddUntilStep("controls laid out", () => layer.ScreenSpaceDrawQuad.Width > 0 && picker.ScreenSpaceDrawQuad.Width > 0
@@ -842,7 +842,7 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("click ruleset layer option", () =>
             {
-                var options = editorScreen.ChildrenOfType<EzEditorLayerButton.LayerListPopover.LayerSelectButton>().ToArray();
+                var options = editorScreen.ChildrenOfType<EzDropdown<EzHUDLayer>.EzDropdownPopover.MenuItem>().ToArray();
                 TestContext.Progress.WriteLine("OPTIONS=" + string.Join(" | ", options.Select(o => o.Text.ToString())));
 
                 string rulesetLayerLabel = EzSkinEditorLayerOptions.GetDisplayName(EzHUDLayer.EzHudRuleset, sceneBar.Ruleset.Value).ToString();

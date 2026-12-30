@@ -644,6 +644,15 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString TOOLBAR_COLOURING_PREVIEWER = new EzLocalizationManager.EzLocalisableString(
             "着色预览器", "Colouring previewer");
 
+        public static readonly LocalisableString DROPDOWN_SKIN_PREFIX = new EzLocalizationManager.EzLocalisableString(
+            "皮肤", "Skin");
+
+        public static readonly LocalisableString DROPDOWN_SEARCH_SKINS = new EzLocalizationManager.EzLocalisableString(
+            "搜索皮肤...", "Search skins...");
+
+        public static readonly LocalisableString DROPDOWN_NO_MATCH = new EzLocalizationManager.EzLocalisableString(
+            "无匹配结果", "No matching results");
+
         public static readonly LocalisableString TOOLBAR_PREVIOUS_PAGE = new EzLocalizationManager.EzLocalisableString(
             "<", "<");
 

@@ -63,8 +63,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
         public BindableBool ColouringPreviewerOpen { get; } = new BindableBool();
 
         private EzEditorLayerButton layerButton = null!;
-        private EzToggleButton colouringPreviewerButton = null!;
-        private EzToggleButton visualPickerButton = null!;
+        private EzStateToggleButton colouringPreviewerButton = null!;
+        private EzStateToggleButton visualPickerButton = null!;
         private SkinEditorPageNavigation pageNavigation = null!;
 
         private readonly Dictionary<EzEditorSceneGroup, GroupTabButton> groupButtons = new Dictionary<EzEditorSceneGroup, GroupTabButton>();
@@ -136,7 +136,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                                 Children = new Drawable[]
                                 {
                                     pageNavigation = new SkinEditorPageNavigation(),
-                                    colouringPreviewerButton = new EzToggleButton
+                                    colouringPreviewerButton = new EzStateToggleButton
                                     {
                                         AutoSizeAxes = Axes.X,
                                         Height = EzUIStyleV1.SceneBarControlHeight(),
@@ -144,7 +144,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                                         TextSize = 14,
                                         Active = { BindTarget = ColouringPreviewerOpen },
                                     },
-                                    visualPickerButton = new EzToggleButton
+                                    visualPickerButton = new EzStateToggleButton
                                     {
                                         AutoSizeAxes = Axes.X,
                                         Height = EzUIStyleV1.SceneBarControlHeight(),
