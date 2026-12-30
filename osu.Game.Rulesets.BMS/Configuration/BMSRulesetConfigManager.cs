@@ -16,6 +16,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
             BmsPlayModeState.Attach(this);
             BmsJudgementOverrideState.Attach(this);
             BmsGaugeSelectionState.Attach(this);
+            BmsJudgeWindowRateState.Attach(this);
         }
 
         protected override void InitialiseDefaults()
@@ -35,6 +36,9 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.BmsPlayMode, BmsPlayMode.LR2);
             SetDefault(BMSRulesetSetting.BmsJudgementOverride, BmsJudgementOverride.ChartRank);
             SetDefault(BMSRulesetSetting.BmsGaugeSelection, BmsGaugeSelection.Normal);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRatePGreat, 100, 0, 400);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGreat, 100, 0, 400);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGood, 100, 0, 400);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -138,5 +142,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
         BmsJudgementOverride,
         /// <summary>Selected LR2 gauge, stored independently from chart judgement rank.</summary>
         BmsGaugeSelection,
+        BmsJudgeWindowRatePGreat,
+        BmsJudgeWindowRateGreat,
+        BmsJudgeWindowRateGood,
     }
 }

@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring;
@@ -294,6 +295,47 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(((BmsHitWindows)hold.Tail.HitWindows).IsLongNoteEnd, Is.True);
                 Assert.That(hold.Head.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(expectedPerfectMs).Within(0.01));
                 Assert.That(hold.Tail.MaximumJudgementOffset, Is.EqualTo(200.0).Within(0.01));
+            }
+        }
+
+        [Test]
+        public void TestLr2PerTierJudgeWindowRatesAndClamping()
+        {
+            // Normal (75%): base PG 18ms, GR 40ms, GD 100ms, BAD 200ms.
+            var scaled = BmsLr2JudgeWindowProvider.ForNote(75, new BmsJudgeWindowRates(50, 75, 80));
+            assertSymmetric(scaled.Perfect, 9.0, "PG 50%");
+            assertSymmetric(scaled.Great, 30.0, "GR 75%");
+            assertSymmetric(scaled.Good, 80.0, "GD 80%");
+            assertSymmetric(scaled.Bad, 200.0, "BAD unchanged");
+
+            // Monotonicity: PG scaled above GR pulls GR up; GD scaled above BAD clamps to BAD.
+            var clamped = BmsLr2JudgeWindowProvider.ForNote(75, new BmsJudgeWindowRates(200, 50, 300));
+            assertSymmetric(clamped.Perfect, 36.0, "PG 200%");
+            assertSymmetric(clamped.Great, 36.0, "GR clamped up to PG");
+            assertSymmetric(clamped.Good, 200.0, "GD clamped to BAD");
+            assertSymmetric(clamped.Bad, 200.0, "BAD unchanged");
+        }
+
+        [Test]
+        public void TestBmsHitWindowsFollowConfiguredJudgeWindowRates()
+        {
+            var config = new BMSRulesetConfigManager(null, new BMSRuleset().RulesetInfo);
+
+            try
+            {
+                config.SetValue(BMSRulesetSetting.BmsJudgeWindowRatePGreat, 50);
+                config.SetValue(BMSRulesetSetting.BmsJudgeWindowRateGreat, 75);
+                config.SetValue(BMSRulesetSetting.BmsJudgeWindowRateGood, 80);
+
+                var windows = new BmsHitWindows(75, longNoteEnd: false);
+                Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(9.0).Within(0.001));
+                Assert.That(windows.WindowFor(HitResult.Great), Is.EqualTo(30.0).Within(0.001));
+                Assert.That(windows.WindowFor(HitResult.Good), Is.EqualTo(80.0).Within(0.001));
+                Assert.That(windows.WindowFor(HitResult.Meh), Is.EqualTo(200.0).Within(0.001));
+            }
+            finally
+            {
+                BmsJudgeWindowRateState.Attach(null);
             }
         }
     }
