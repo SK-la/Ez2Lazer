@@ -211,7 +211,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 Result.ReportHoldState(currentTime, true);
 
                 if (Head is BmsLr2DrawableManiaHoldHead head)
-                    head.MarkHeld();
+                    head.MarkHeadConsumed();
 
                 this.FindClosestParent<BmsLr2ManiaColumn>()?.SetActiveHold(this);
                 return true;
@@ -289,7 +289,7 @@ namespace osu.Game.Rulesets.BMS.UI
         {
         }
 
-        public void MarkHeld()
+        public void MarkHeadConsumed()
         {
             if (!Judged)
                 ApplyResult(HitResult.IgnoreHit);
@@ -321,7 +321,7 @@ namespace osu.Game.Rulesets.BMS.UI
         public void ApplyLr2Result(HitResult result)
         {
             if (!Judged)
-                ApplyResult(result);
+                ApplyResult(BmsLr2LongNoteRules.ApplyJudgementResult, result);
         }
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)

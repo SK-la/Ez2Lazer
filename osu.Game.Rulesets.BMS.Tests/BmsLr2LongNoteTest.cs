@@ -36,7 +36,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
-        public void TestHeadPressAcceptsPgGrGdAndEarlyBadButRejectsLateBad()
+        public void TestHeadPressStartsForAcceptedResultsAndRejectsLateBad()
         {
             // Normal (75%): PG=18ms, GR=40ms, GD=100ms, BAD=200ms
             Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(normal_head_windows, 0),
@@ -120,12 +120,8 @@ namespace osu.Game.Rulesets.BMS.Tests
 
         private static void apply(BMSScoreProcessor processor, BMSHitObject obj, HitResult result)
         {
-            var jr = new JudgementResult(obj, new Judgement())
-            {
-                Type = result,
-            };
-            if (BmsLr2LongNoteRules.BreaksCombo(result))
-                jr.IsComboHit = false;
+            var jr = new JudgementResult(obj, new Judgement());
+            BmsLr2LongNoteRules.ApplyJudgementResult(jr, result);
 
             processor.ApplyResult(jr);
         }
