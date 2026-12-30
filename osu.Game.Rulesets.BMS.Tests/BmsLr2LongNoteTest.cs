@@ -66,6 +66,13 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestEmptyPoorEarlyWindowEndIsExclusive()
+        {
+            Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(normal_head_windows, -999.9).IsEmptyPoor, Is.True);
+            Assert.That(BmsLr2LongNoteRules.EvaluateHeadPress(normal_head_windows, -1000).IsEmptyPoor, Is.False);
+        }
+
+        [Test]
         public void TestEarlyReleaseSettlesAsBadAndLateHoldPreservesHeadJudgement()
         {
             // Early release well before EndTime -> BAD
