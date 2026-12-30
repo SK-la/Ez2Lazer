@@ -59,6 +59,41 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void TestFewDifficultiesDoNotStretchAcrossFullPanelWidth()
+        {
+            createPanel(new Vector2(620, 188));
+
+            float singleButtonWidth = 0;
+
+            AddStep("set 1 difficulty", () => setDifficulties(1));
+            AddWaitStep("wait for single difficulty layout", 5);
+            AddAssert("single difficulty button stays capped to one adaptive slot width", () =>
+            {
+                if (panel.IsScrollableLayout || panel.PadButtons.Count != 1)
+                    return false;
+
+                singleButtonWidth = panel.PadButtons[0].DrawWidth;
+                float maxSlotWidth = panel.DrawWidth / BmsGradeLampSummary.ADAPTIVE_HORIZONTAL_THRESHOLD + 1f;
+                return singleButtonWidth > 0 && singleButtonWidth <= maxSlotWidth && inside(panel.PadButtons[0], panel);
+            });
+
+            AddStep("set 2 difficulties", () => setDifficulties(2));
+            AddWaitStep("wait for two difficulty layout", 5);
+            AddAssert("two difficulty buttons keep the same compact slot width", () =>
+            {
+                if (panel.IsScrollableLayout || panel.PadButtons.Count != 2)
+                    return false;
+
+                float maxSlotWidth = panel.DrawWidth / BmsGradeLampSummary.ADAPTIVE_HORIZONTAL_THRESHOLD + 1f;
+                return panel.PadButtons.All(b =>
+                    b.DrawWidth > 0
+                    && b.DrawWidth <= maxSlotWidth
+                    && Math.Abs(b.DrawWidth - singleButtonWidth) <= 1f
+                    && inside(b, panel));
+            });
+        }
+
+        [Test]
         public void TestScrollableLayoutAdaptsToLandscapeAndPortraitAboveFive()
         {
             var slots = new List<BmsGradeLampSlot>();

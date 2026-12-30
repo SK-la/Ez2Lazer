@@ -56,6 +56,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private Drawable? hosted;
         private OsuSpriteText? previewLabel;
         private Box? previewBackground;
+        private bool removalScheduled;
 
         protected abstract string DefaultLabel { get; }
 
@@ -87,15 +88,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return false;
         }
 
-        private bool isHostedInOtherSkinnableContainer()
+        private SkinnableContainer? findForeignSkinnableContainer()
         {
             for (Drawable? d = Parent; d != null; d = d.Parent)
             {
-                if (d is SkinnableContainer)
-                    return true;
+                if (d is SkinnableContainer container)
+                    return container;
             }
 
-            return false;
+            return null;
         }
 
         private void clearPreview()
@@ -117,9 +118,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (!isLive())
             {
-                if (isHostedInOtherSkinnableContainer())
+                if (findForeignSkinnableContainer() is { } foreignContainer)
                 {
                     clearPreview();
+
+                    if (!removalScheduled)
+                    {
+                        removalScheduled = true;
+                        Schedule(() =>
+                        {
+                            if (IsDisposed || isLive())
+                                return;
+
+                            foreignContainer.Remove(this, true);
+                        });
+                    }
+
                     return;
                 }
 

@@ -359,19 +359,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ActiveScrollDirection = null;
                 builtForLandscape = null;
 
-                var columns = new Dimension[padButtons.Count];
-                var cells = new Drawable[padButtons.Count];
+                int columnCount = BmsGradeLampSummary.ADAPTIVE_HORIZONTAL_THRESHOLD;
+                var columns = new Dimension[columnCount];
+                var cells = new Drawable[columnCount];
 
-                for (int i = 0; i < padButtons.Count; i++)
+                for (int i = 0; i < columnCount; i++)
                 {
                     columns[i] = new Dimension();
-                    padButtons[i].RelativeSizeAxes = Axes.Both;
-                    cells[i] = new Container
+
+                    if (i < padButtons.Count)
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Horizontal = 4 },
-                        Child = padButtons[i],
-                    };
+                        padButtons[i].RelativeSizeAxes = Axes.Both;
+                        cells[i] = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Padding = new MarginPadding { Horizontal = 4 },
+                            Child = padButtons[i],
+                        };
+                    }
+                    else
+                    {
+                        cells[i] = Empty();
+                    }
                 }
 
                 padHost.Child = new GridContainer

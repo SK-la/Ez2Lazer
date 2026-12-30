@@ -244,23 +244,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             try
             {
-                var components = SongSelectHudContainer.Components.OfType<Drawable>().ToList();
-
-                if (components.Count == 0)
-                {
+                if (SongSelectHudContainer.Components.Count == 0)
                     addDefaultHudComponents();
-                    components = SongSelectHudContainer.Components.OfType<Drawable>().ToList();
-                }
 
-                foreach (var (componentType, region, _) in allRegions())
-                {
-                    Drawable? component = components.FirstOrDefault(c => c.GetType() == componentType);
-
-                    if (component == null)
-                        continue;
-
+                // Every screen region belongs to the HUD layer once SongSelectHudContainer is active.
+                // Regions whose HUD component was removed from the saved layout must also be detached
+                // from the shell so they do not stay fixed on screen outside HUD editing.
+                foreach (var (_, region, _) in allRegions())
                     detachRegion(region);
-                }
             }
             finally
             {
@@ -868,6 +859,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             shell.RequestPlay -= tryStartSelectedChart;
             shell.RequestOpenDownload -= openSelectedChartDownload;
+
+            if (isDisposing)
+            {
+                foreach (var (_, region, _) in allRegions())
+                {
+                    if (region.Parent == null)
+                        region.Dispose();
+                }
+            }
         }
 
         private void rebuildBarContext()
