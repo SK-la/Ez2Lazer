@@ -61,7 +61,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         public async Task<EzResultsScoreSnapshot> LoadAsync(ScoreInfo score, bool requirePlayableBeatmap, CancellationToken cancellationToken)
         {
-            var key = new LoadKey(score, beatmapManager, scoreManager, replaySession, requirePlayableBeatmap);
+            var key = new LoadKey(score, beatmapManager, scoreManager, replaySession, requirePlayableBeatmap, score.HitEvents.Count, score.HealthGraph.Count);
 
             while (true)
             {
@@ -246,7 +246,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        private readonly record struct LoadKey(ScoreInfo Score, BeatmapManager? BeatmapManager, ScoreManager? ScoreManager, IEzReplaySession? ReplaySession, bool RequirePlayableBeatmap);
+        private readonly record struct LoadKey(ScoreInfo Score, BeatmapManager? BeatmapManager, ScoreManager? ScoreManager, IEzReplaySession? ReplaySession, bool RequirePlayableBeatmap, int HitEventCount, int HealthGraphCount);
 
         private sealed class InflightLoad
         {
@@ -266,14 +266,16 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 && ReferenceEquals(x.BeatmapManager, y.BeatmapManager)
                 && ReferenceEquals(x.ScoreManager, y.ScoreManager)
                 && ReferenceEquals(x.ReplaySession, y.ReplaySession)
-                && x.RequirePlayableBeatmap == y.RequirePlayableBeatmap;
+                && x.RequirePlayableBeatmap == y.RequirePlayableBeatmap && x.HitEventCount == y.HitEventCount && x.HealthGraphCount == y.HealthGraphCount;
 
             public int GetHashCode(LoadKey obj) => HashCode.Combine(
                 RuntimeHelpers.GetHashCode(obj.Score),
                 obj.BeatmapManager == null ? 0 : RuntimeHelpers.GetHashCode(obj.BeatmapManager),
                 obj.ScoreManager == null ? 0 : RuntimeHelpers.GetHashCode(obj.ScoreManager),
                 obj.ReplaySession == null ? 0 : RuntimeHelpers.GetHashCode(obj.ReplaySession),
-                obj.RequirePlayableBeatmap);
+                obj.RequirePlayableBeatmap,
+                obj.HitEventCount,
+                obj.HealthGraphCount);
         }
     }
 }
