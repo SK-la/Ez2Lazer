@@ -529,6 +529,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (navigator.GetSelectedSong() is not BmsSongBar song)
             {
                 chartBackground.ClearChart();
+                setSelectedWorkingBeatmap(null);
                 return;
             }
 
@@ -539,9 +540,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (working == null)
                 {
                     chartBackground.ClearChart();
+                    setSelectedWorkingBeatmap(null);
                     return;
                 }
 
+                setSelectedWorkingBeatmap(working);
                 chartBackground.SetFromWorking(working);
                 previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
                 if (previewPlayer.StartPreview(working))
@@ -550,8 +553,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             catch (Exception ex)
             {
                 chartBackground.ClearChart();
+                setSelectedWorkingBeatmap(null);
                 Logger.Error(ex, "[BMS] preview failed");
             }
+        }
+
+        private void setSelectedWorkingBeatmap(WorkingBeatmap? working)
+        {
+            if (Beatmap.Disabled)
+                return;
+
+            Beatmap.Value = working ?? Beatmap.Default;
         }
 
         private void clearPreviewPlaybackSource()
@@ -945,3 +957,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
     }
 }
+
