@@ -23,6 +23,9 @@ using osu.Framework.Threading;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+#if DEBUG
+using osu.Game.EzOsuGame.Courses.UI;
+#endif
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Overlays;
 using osu.Game.EzOsuGame.Screens.Visualizer;
@@ -168,6 +171,9 @@ namespace osu.Game.Screens.Menu
                             OnQuickPlay = loadQuickPlay,
                             OnRankedPlay = loadRankedPlay,
                             OnPlaylists = () => this.Push(new Playlists()),
+#if DEBUG
+                            OnCourse = () => this.Push(new CourseSelectScreen()),
+#endif
                             OnDailyChallenge = room =>
                             {
                                 if (statics.Get<bool>(Static.DailyChallengeIntroPlayed))
