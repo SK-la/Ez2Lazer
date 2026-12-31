@@ -1065,7 +1065,7 @@ namespace osu.Game.Database
                     if (b.EzRatingData.SunnySR >= 0 && b.EzRatingData.SunnyPP >= 0)
                         continue;
 
-                    if (!EzSSRUnit.SupportsRuleset(b.Ruleset.OnlineID))
+                    if (!EzSSRUnit.SupportsRuleset(b.Ruleset))
                         continue;
 
                     list.Add(b.ID);

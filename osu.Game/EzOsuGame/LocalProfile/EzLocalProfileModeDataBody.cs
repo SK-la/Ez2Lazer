@@ -42,7 +42,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
         {
             var ruleset = rulesets.GetRuleset(rulesetId);
             bool showSunnySR = rulesetId == EzLocalProfileConstants.MANIA_RULESET_ID
-                           || (ruleset != null && EzSSRUnit.SupportsRuleset(ruleset.OnlineID));
+                           || (ruleset != null && EzSSRUnit.SupportsRuleset(ruleset));
 
             var lineSection = new FillFlowContainer
             {

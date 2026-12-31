@@ -106,7 +106,7 @@ namespace osu.Game.Screens.Select
         private Bindable<EzMaterialUiMode> materialUiMode = null!;
         private Bindable<bool> useEzPanelColours = null!;
 
-        private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
+        private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value);
 
         #endregion
 
@@ -511,7 +511,7 @@ namespace osu.Game.Screens.Select
             // 库存基线缺 PP 时不要拿会话里另一次计算的 PP 来配这颗星。
             if (showingStoredBaseline
                 && lastStarDifficulty.PerformanceAttributes == null
-                && EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID) is { } readout
+                && EzRulesetReadout.Selected(beatmap.Ruleset) is { } readout
                 && EzRulesetReadout.IsOfficial(readout))
             {
                 values = values with { PerformancePoints = null };

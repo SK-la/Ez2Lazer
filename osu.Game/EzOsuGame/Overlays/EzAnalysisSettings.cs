@@ -123,12 +123,12 @@ namespace osu.Game.EzOsuGame.Overlays
 
             foreach (var ruleset in rulesetStore?.AvailableRulesets ?? Enumerable.Empty<RulesetInfo>())
             {
-                var variants = EzRulesetReadout.All(ruleset.OnlineID);
+                var variants = EzRulesetReadout.All(ruleset);
 
                 if (variants.Count <= 1)
                     continue;
 
-                var current = new Bindable<EzReadout>(EzRulesetReadout.Selected(ruleset.OnlineID) ?? variants[0]);
+                var current = new Bindable<EzReadout>(EzRulesetReadout.Selected(ruleset) ?? variants[0]);
 
                 current.BindValueChanged(c =>
                 {
@@ -139,7 +139,7 @@ namespace osu.Game.EzOsuGame.Overlays
                 // The song select chip writes the same setting; follow it so both stay one value.
                 selection.BindValueChanged(_ =>
                 {
-                    if (EzRulesetReadout.Selected(ruleset.OnlineID) is { } selected && selected != current.Value)
+                    if (EzRulesetReadout.Selected(ruleset) is { } selected && selected != current.Value)
                         current.Value = selected;
                 });
 

@@ -2198,7 +2198,7 @@ namespace osu.Game.EzOsuGame.Skills
                     if (beatmap.BeatmapSet == null || string.IsNullOrEmpty(beatmap.Hash))
                         continue;
 
-                    if (!EzKeyPatternUnit.SupportsRuleset(beatmap.Ruleset.OnlineID))
+                    if (!EzKeyPatternUnit.SupportsRuleset(beatmap.Ruleset))
                         continue;
 
                     double sunnySR = beatmap.EzRatingData.SunnySR;
@@ -2259,7 +2259,7 @@ namespace osu.Game.EzOsuGame.Skills
                     if (beatmap.BeatmapSet == null || string.IsNullOrEmpty(beatmap.Hash))
                         continue;
 
-                    if (!EzSSRUnit.SupportsRuleset(beatmap.Ruleset.OnlineID))
+                    if (!EzSSRUnit.SupportsRuleset(beatmap.Ruleset))
                         continue;
 
                     if (beatmap.EzRatingData.SunnySR < 0)
@@ -2292,7 +2292,7 @@ namespace osu.Game.EzOsuGame.Skills
             int universe = realmAccess.Run(r => r.All<BeatmapInfo>().AsEnumerable().Count(b =>
                 b.BeatmapSet != null
                 && !string.IsNullOrEmpty(b.Hash)
-                && EzKeyPatternUnit.SupportsRuleset(b.Ruleset.OnlineID)));
+                && EzKeyPatternUnit.SupportsRuleset(b.Ruleset)));
 
             var facet = new EzFacetStatus
             {
@@ -2315,7 +2315,7 @@ namespace osu.Game.EzOsuGame.Skills
             int universe = realmAccess.Run(r => r.All<BeatmapInfo>().AsEnumerable().Count(b =>
                 b.BeatmapSet != null
                 && !string.IsNullOrEmpty(b.Hash)
-                && EzSSRUnit.SupportsRuleset(b.Ruleset.OnlineID)
+                && EzSSRUnit.SupportsRuleset(b.Ruleset)
                 && b.EzRatingData.SunnySR >= 0));
 
             var facet = new EzDataStateFacet
