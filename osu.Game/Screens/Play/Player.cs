@@ -32,6 +32,7 @@ using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Performance;
 using osu.Game.EzOsuGame.Scoring;
+using osu.Game.EzOsuGame.WarmUp;
 using osu.Game.EzOsuGame.Scoring.Bonus;
 using osu.Game.EzOsuGame.Screens.Play;
 using osu.Game.EzOsuGame.Screens.Rotation;
@@ -72,6 +73,16 @@ namespace osu.Game.Screens.Play
         /// Raised after <see cref="StartGameplay"/> is called.
         /// </summary>
         public event Action OnGameplayStarted;
+
+        /// <summary>
+        /// Safety timeout for the first-present clock barrier. Gameplay still starts even if a draw never arrives.
+        /// </summary>
+        internal const double GAMEPLAY_PRESENT_TIMEOUT = 2000;
+
+        private bool gameplayStartPending;
+        private int gameplayPresentFrames;
+        private double gameplayPresentWaitStart;
+        private bool restoreAlwaysPresentAfterStart;
 
         public override bool AllowUserExit => false; // handled by HoldForMenuButton
 
@@ -1500,11 +1511,51 @@ namespace osu.Game.Screens.Play
 
             GameplayClockContainer.FadeInFromZero(750, Easing.OutQuint);
 
-            StartGameplay();
-            OnGameplayStarted?.Invoke();
+            // Seek to the intro start immediately so skip overlays see the correct time,
+            // but keep the clock and track paused until the first present completes.
+            GameplayClockContainer.Reset();
+
+            restoreAlwaysPresentAfterStart = !AlwaysPresent;
+            AlwaysPresent = true;
+            gameplayStartPending = true;
+            gameplayPresentFrames = 0;
+            gameplayPresentWaitStart = Time.Current;
 
             // [Ez] 探针名单与落盘时机都归 EzDiagnosticSession；这里只交代本局的开场事实。
             EzOsuGame.Diagnostics.EzDiagnosticSession.Begin($"beatmap={Beatmap.Value?.BeatmapInfo?.ToString() ?? "?"}");
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            tryStartGameplayAfterPresentation();
+        }
+
+        private void tryStartGameplayAfterPresentation()
+        {
+            if (!gameplayStartPending || !LoadedBeatmapSuccessfully)
+                return;
+
+            if (!this.IsCurrentScreen())
+                return;
+
+            gameplayPresentFrames++;
+
+            bool timedOut = Time.Current - gameplayPresentWaitStart >= GAMEPLAY_PRESENT_TIMEOUT;
+            bool presented = gameplayPresentFrames >= 2;
+            bool uploadsReady = EzDrawableTextureUploads.AllComplete(this);
+            bool uploadWaitExpired = Time.Current - gameplayPresentWaitStart >= 400;
+
+            if (!timedOut && (!presented || (!uploadsReady && !uploadWaitExpired)))
+                return;
+
+            gameplayStartPending = false;
+
+            if (restoreAlwaysPresentAfterStart)
+                AlwaysPresent = false;
+
+            StartGameplay();
+            OnGameplayStarted?.Invoke();
         }
 
         /// <summary>
@@ -1513,10 +1564,9 @@ namespace osu.Game.Screens.Play
         /// </summary>
         protected virtual void StartGameplay()
         {
-            if (GameplayClockContainer.IsRunning)
-                Logger.Error(new InvalidOperationException($"{nameof(StartGameplay)} should not be called when the gameplay clock is already running"), "Clock failure");
-
-            GameplayClockContainer.Reset(startClock: true);
+            // Tests and resume flows may start the clock while the first-present barrier is still waiting.
+            if (!GameplayClockContainer.IsRunning)
+                GameplayClockContainer.Start();
 
             if (Configuration.AutomaticallySkipIntro)
                 SkipIntroOverlay.SkipWhenReady();
@@ -1538,6 +1588,7 @@ namespace osu.Game.Screens.Play
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            gameplayStartPending = false;
             screenSuspension?.RemoveAndDisposeImmediately();
 
             // Eagerly clean these up as disposal of child components is asynchronous and may leave sounds playing beyond user expectations.
