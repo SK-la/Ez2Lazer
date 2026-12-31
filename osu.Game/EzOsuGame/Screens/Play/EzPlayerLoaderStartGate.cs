@@ -17,6 +17,7 @@ using osu.Game.EzOsuGame.Scoring;
 using osu.Game.EzOsuGame.Screens.Rotation;
 using osu.Game.EzOsuGame.Startup;
 using osu.Game.EzOsuGame.WarmUp;
+using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
@@ -49,6 +50,8 @@ namespace osu.Game.EzOsuGame.Screens.Play
         /// <summary>是否已开始等待预热。默认 <c>true</c>，仅在进入 PlayerLoader 时置 false。</summary>
         private bool warmUpFinished = true;
 
+        private bool warmUpReleasedEarly;
+
         private Task? warmUpCompletionTask;
         private double warmUpStartTime;
         private CancellationTokenSource? warmUpCts;
@@ -64,9 +67,16 @@ namespace osu.Game.EzOsuGame.Screens.Play
         }
 
         public bool CanStartPlayer =>
-            warmUpFinished
+            CanStartAfterWarmUp(warmUpFinished, warmUpReleasedEarly, skinManager.IsCurrentSkinReady)
             && (scoreRaceService?.CanStartPlayer ?? true)
             && !blocksQuickRotationPool();
+
+        /// <summary>
+        /// Warm-up may finish normally, or be released early for timeout / start failure.
+        /// Any early release must unblock the loader even if the scripted skin is still falling back.
+        /// </summary>
+        internal static bool CanStartAfterWarmUp(bool warmUpFinished, bool releasedEarly, bool skinReady)
+            => warmUpFinished && (releasedEarly || skinReady);
 
         [Resolved]
         private OsuGame game { get; set; } = null!;
@@ -82,6 +92,9 @@ namespace osu.Game.EzOsuGame.Screens.Play
 
         [Resolved]
         private IBindable<WorkingBeatmap> workingBeatmap { get; set; } = null!;
+
+        [Resolved]
+        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
         /// <summary>
         /// 当前选择中的 mods。用它取共享谱面：选歌侧（标题栏 SR、轮换基线等）也是拿这一份去转换的，
@@ -166,6 +179,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
             warmUpService.BeginSession();
 
             warmUpFinished = false;
+            warmUpReleasedEarly = false;
             warmUpStartTime = Time.Current;
             warmUpCompletionTask = null;
         }
@@ -242,7 +256,15 @@ namespace osu.Game.EzOsuGame.Screens.Play
         {
             IWorkingBeatmap? working = workingBeatmap.Value;
 
-            if (working is null or DummyWorkingBeatmap || working.BeatmapInfo?.Ruleset is not { } rulesetInfo)
+            if (working is null or DummyWorkingBeatmap)
+                return null;
+
+            RulesetInfo? rulesetInfo = ruleset.Value;
+
+            if (rulesetInfo == null && working.BeatmapInfo.Ruleset is RulesetInfo beatmapRuleset)
+                rulesetInfo = beatmapRuleset;
+
+            if (rulesetInfo == null)
                 return null;
 
             if (rulesetInfo.CreateInstance() is not IEzGameplayWarmUpSource source)
@@ -277,6 +299,9 @@ namespace osu.Game.EzOsuGame.Screens.Play
                 return;
             }
 
+            if (!skinManager.IsCurrentSkinReady)
+                return;
+
             if (warmUpCompletionTask != null)
             {
                 if (warmUpCompletionTask.IsCompleted)
@@ -305,7 +330,10 @@ namespace osu.Game.EzOsuGame.Screens.Play
                 return;
 
             if (reason != null)
+            {
+                warmUpReleasedEarly = true;
                 Logger.Log($"[EzPlayerLoaderStartGate] Texture warm-up released early ({reason}).", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
+            }
 
             EzSongSelectEnterTrace.RecordWarmUpFinished();
 

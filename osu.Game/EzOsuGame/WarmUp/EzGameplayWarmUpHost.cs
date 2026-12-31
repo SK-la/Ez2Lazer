@@ -16,7 +16,7 @@ namespace osu.Game.EzOsuGame.WarmUp
     /// <remarks>
     /// 很多皮肤组件（例如走 <c>Scheduler.AddOnce</c> 建纹理的 note 系列）只有真正被更新到才会触发
     /// 纹理创建，所以光 <c>LoadComponentAsync</c> 还不够——需要在加载完成后再放它更新几帧，
-    /// 才能保证转圈结束后进局不会有首次解码/创建的卡顿。
+    /// 并等到这些纹理的 GPU 上传完成，才能保证转圈结束后进局不会有首次解码/上传的卡顿。
     /// </remarks>
     public partial class EzGameplayWarmUpHost : CompositeDrawable, IEzGameplayWarmUp
     {
@@ -59,6 +59,9 @@ namespace osu.Game.EzOsuGame.WarmUp
                 return;
 
             if (settleFramesRemaining-- > 0)
+                return;
+
+            if (!EzDrawableTextureUploads.AllComplete(content))
                 return;
 
             completion.TrySetResult(true);

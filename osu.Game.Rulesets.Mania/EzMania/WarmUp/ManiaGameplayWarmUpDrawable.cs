@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -14,10 +15,10 @@ using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.EzOsuGame;
 using osu.Game.EzOsuGame.WarmUp;
 using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.EzMania;
 using osu.Game.Rulesets.Mania.EzMania.Editor;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
-using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
@@ -62,39 +63,51 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
             RelativeSizeAxes = Axes.Both;
 
             int keyCount = Math.Max(1, beatmap.GetStageForColumnIndex(0).Columns);
-
-            var host = new EzSkinLNEditorProvider.PreviewDependencyContainer(keyCount, 0, ManiaAction.Key1);
+            var stage = new StageDefinition(keyCount);
+            int[] columns = representativeColumns(stage);
 
             ISkin? transformer = ruleset.CreateSkinTransformer(skin, beatmap);
+            var columnHosts = new List<Drawable>();
 
-            if (transformer != null)
+            foreach (int column in columns)
             {
-                foreach (ManiaSkinComponents component in Enum.GetValues<ManiaSkinComponents>())
+                bool isSpecial = stage.EzIsSpecialColumn(column) || stage.IsSpecialColumn(column);
+                var host = new EzSkinLNEditorProvider.PreviewDependencyContainer(keyCount, column, ManiaAction.Key1 + column, isSpecial);
+
+                if (transformer != null)
                 {
-                    if (isOwnedByHitObject(component))
-                        continue;
+                    foreach (ManiaSkinComponents component in Enum.GetValues<ManiaSkinComponents>())
+                    {
+                        if (isOwnedByHitObject(component))
+                            continue;
 
-                    Drawable? drawable = transformer.GetDrawableComponent(new ManiaSkinComponentLookup(component));
+                        Drawable? drawable = transformer.GetDrawableComponent(new ManiaSkinComponentLookup(component));
 
-                    if (drawable != null)
-                        host.Add(drawable);
+                        if (drawable != null)
+                            host.Add(drawable);
+                    }
                 }
 
-                host.Add(createNoteDrawable());
-                host.Add(createHoldNoteDrawable());
-
-                // 组件必须拿到「当前皮肤的 transformer」而不是全局皮肤：否则它们会去查错皮肤的资源，
-                // 预热等于白做（编辑器预览同样是这么包的，见 EzSkinLNEditorProvider）。
-                Child = new SkinProvidingContainer(transformer)
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = host,
-                };
-
-                return;
+                host.Add(createNoteDrawable(column));
+                host.Add(createHoldNoteDrawable(column));
+                columnHosts.Add(host);
             }
 
-            Child = host;
+            var content = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = columnHosts.ToArray(),
+            };
+
+            // 组件必须拿到「当前皮肤的 transformer」而不是全局皮肤：否则它们会去查错皮肤的资源，
+            // 预热等于白做（编辑器预览同样是这么包的，见 EzSkinLNEditorProvider）。
+            Child = transformer != null
+                ? new SkinProvidingContainer(transformer)
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = content,
+                }
+                : content;
         }
 
         [BackgroundDependencyLoader]
@@ -132,6 +145,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
                     uploads.Add(frames[f]);
             }
 
+            foreach (var texture in EzDrawableTextureUploads.Collect(this))
+                uploads.Add(texture);
+
             EzGameplayWarmUpService.WaitForUpload(uploads, cancellationToken);
         }
 
@@ -141,6 +157,43 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
                 warmUpService.Unregister(this);
 
             base.Dispose(isDisposing);
+        }
+
+        /// <summary>
+        /// One representative column per distinct visual class: normal, scratch/special, and 14K panel/alpha.
+        /// </summary>
+        internal static int[] RepresentativeColumns(int keyCount) => representativeColumns(new StageDefinition(Math.Max(1, keyCount)));
+
+        private static int[] representativeColumns(StageDefinition stage)
+        {
+            var columns = new List<int>();
+            var seen = new HashSet<string>();
+
+            for (int i = 0; i < stage.Columns; i++)
+            {
+                string key = columnClass(stage, i);
+
+                if (!seen.Add(key))
+                    continue;
+
+                columns.Add(i);
+            }
+
+            return columns.ToArray();
+        }
+
+        private static string columnClass(StageDefinition stage, int column)
+        {
+            if (stage.Columns == 14 && column == 6)
+                return "panel";
+
+            if (stage.Columns == 14 && column == 13)
+                return "alpha";
+
+            if (stage.EzIsSpecialColumn(column) || stage.IsSpecialColumn(column))
+                return "special";
+
+            return "normal";
         }
 
         // note 系列的组件不是独立存在的：它们在 BDL 里注入 owner 的 DrawableHitObject 并按 owner 初始化，
@@ -156,9 +209,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
             _ => false,
         };
 
-        private static DrawableHitObject createNoteDrawable()
+        private static DrawableNote createNoteDrawable(int column)
         {
-            var hitObject = new Note { StartTime = 0, Column = 0 };
+            var hitObject = new Note { StartTime = 0, Column = column };
             hitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
 
             return new DrawableNote(hitObject)
@@ -171,9 +224,9 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
 
         // HoldNote 的 DHO 在应用时会按 HitObject.NestedHitObjects 建出 head / tail / body，
         // 这三个组件的纹理创建因此一并被覆盖，不需要再各自单独预热。
-        private static DrawableHitObject createHoldNoteDrawable()
+        private static DrawableHoldNote createHoldNoteDrawable(int column)
         {
-            var hitObject = new HoldNote { StartTime = 0, Duration = warm_up_hold_duration, Column = 0 };
+            var hitObject = new HoldNote { StartTime = 0, Duration = warm_up_hold_duration, Column = column };
             hitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
 
             return new DrawableHoldNote(hitObject)
