@@ -72,7 +72,12 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                 ? (danRuleOverride ?? DanRuleDefinition.TryFromJson(definition.RequirementsJson))
                 : null;
 
-            var allowedMods = danRule?.AllowedModAcronyms ?? definition.Environment?.AllowedModAcronyms;
+            if (definition.Kind == CourseDefinitionKind.Dan && danRule == null)
+                throw new InvalidOperationException("Dan definition requires a valid DanRuleDefinition in RequirementsJson.");
+
+            var allowedMods = danRule != null && danRule.AllowedModAcronyms.Count > 0
+                ? danRule.AllowedModAcronyms
+                : definition.Environment?.AllowedModAcronyms;
             bool restrictToAllowed = danRule?.RestrictToAllowedMods ?? false;
 
             var modValidation = CourseModValidator.ValidateAcronyms(
@@ -178,6 +183,13 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             Func<Guid, CourseScoreLookupResult?>? scoreResolver,
             long? nowMs)
         {
+            if (session.Definition.Kind == CourseDefinitionKind.Dan && activeDanRule == null)
+            {
+                session.ApplyEvaluationOutcome(CourseRunStatus.Invalid, string.Empty, "Dan rule definition is missing or invalid.");
+                tryPersistRun(session);
+                return;
+            }
+
             if (session.Definition.Kind == CourseDefinitionKind.Dan && activeDanRule != null)
             {
                 var evalResult = evaluationService.EvaluateRun(

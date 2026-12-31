@@ -310,5 +310,52 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(chainRes.EvaluatedStatus, Is.EqualTo(CourseRunStatus.Invalid));
             Assert.That(chainRes.TrackResults[1].Status, Is.EqualTo(CourseTrackEvaluationStatus.Invalid));
         }
+
+        [Test]
+        public void TestCoordinatorRejectsInvalidDanRuleJsonAndFallsBackToEnvironmentModAllowlist()
+        {
+            using var storage = new TemporaryNativeStorage(nameof(TestCoordinatorRejectsInvalidDanRuleJsonAndFallsBackToEnvironmentModAllowlist));
+            using var database = new EzLocalProfileDatabase(storage);
+            var store = new EzCourseDanStore(database);
+            using var coordinator = new CourseCoordinator(store);
+
+            var (validDef, _) = createDanDefinition();
+
+            // Invalid RequirementsJson must be rejected rather than silently skipping evaluation.
+            var brokenDan = new CourseDefinition
+            {
+                Id = Guid.NewGuid(),
+                Kind = CourseDefinitionKind.Dan,
+                Name = "Broken Dan",
+                Tracks = validDef.Tracks,
+                Environment = validDef.Environment,
+                ContentVersion = validDef.ContentVersion,
+                RequirementsJson = "{not-valid-json",
+            };
+            Assert.Throws<InvalidOperationException>(() => coordinator.StartRun(brokenDan, Array.Empty<string>()));
+
+            // Dan rule omitting AllowedModAcronyms falls back to definition.Environment.AllowedModAcronyms ("MR").
+            var ruleWithoutMods = new DanRuleDefinition
+            {
+                DanId = validDef.Id,
+                RuleVersion = 1,
+                ExpectedContentVersion = validDef.ContentVersion,
+                RestrictToAllowedMods = true,
+                AllowedModAcronyms = Array.Empty<string>(),
+            };
+            var fallbackDef = new CourseDefinition
+            {
+                Id = validDef.Id,
+                Kind = CourseDefinitionKind.Dan,
+                Name = validDef.Name,
+                Tracks = validDef.Tracks,
+                Environment = validDef.Environment,
+                ContentVersion = validDef.ContentVersion,
+                RequirementsJson = ruleWithoutMods.ToJson(),
+            };
+
+            var start = coordinator.StartRun(fallbackDef, new[] { "MR" });
+            Assert.That(start.Started, Is.True);
+        }
     }
 }

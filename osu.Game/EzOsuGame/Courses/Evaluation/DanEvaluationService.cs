@@ -87,7 +87,9 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
             }
 
             // Mod validation
-            var allowedMods = trackReq?.AllowedModAcronyms ?? rule.AllowedModAcronyms;
+            var allowedMods = trackReq?.AllowedModAcronyms is { Count: > 0 }
+                ? trackReq.AllowedModAcronyms
+                : (rule.AllowedModAcronyms.Count > 0 ? rule.AllowedModAcronyms : definition.Environment?.AllowedModAcronyms);
             var modCheck = CourseModValidator.ValidateAcronyms(
                 evidence.AppliedModAcronyms,
                 definition.Environment,

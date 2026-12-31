@@ -104,7 +104,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
 
             var allowedSet = buildAllowedSet(environment, explicitAllowedAcronyms);
             bool enforceAllowlist = restrictToAllowedList || allowedSet.Count > 0;
-            bool hasFixedRate = environment != null && Math.Abs(environment.Rate - 1.0) < 1e-6;
+            bool hasFixedRate = environment != null;
 
             var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

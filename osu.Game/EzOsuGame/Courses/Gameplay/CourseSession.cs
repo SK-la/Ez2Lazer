@@ -231,7 +231,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                 if (Status == CourseRunStatus.InProgress)
                     CurrentTrackIndex++;
             };
-            controller.Aborted += () => Abort(nowMs);
+            controller.Aborted += () => Abort();
 
             ActiveIntermission = controller;
             return record;

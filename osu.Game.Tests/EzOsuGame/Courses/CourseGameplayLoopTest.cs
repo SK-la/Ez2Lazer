@@ -243,6 +243,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(CourseModValidator.ValidateAcronyms(new[] { "AT" }, env).IsValid, Is.False);
             Assert.That(CourseModValidator.ValidateAcronyms(new[] { "RX" }, env).IsValid, Is.False);
             Assert.That(CourseModValidator.ValidateAcronyms(new[] { "DT" }, env).IsValid, Is.False);
+            Assert.That(CourseModValidator.ValidateAcronyms(new[] { "DT" }, new CourseEnvironmentSnapshot { Rate = 1.2 }).IsValid, Is.False);
             Assert.That(CourseModValidator.ValidateAcronyms(new[] { "MR" }, env).IsValid, Is.True);
 
             var restricted = CourseModValidator.ValidateAcronyms(
@@ -281,7 +282,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         public void TestPersistenceFailureOnCourseClearDoesNotCrashStage()
         {
             using var storage = new TemporaryNativeStorage(nameof(TestPersistenceFailureOnCourseClearDoesNotCrashStage));
-            var database = new EzLocalProfileDatabase(storage);
+            using var database = new EzLocalProfileDatabase(storage);
             var store = new EzCourseDanStore(database);
             using var coordinator = new CourseCoordinator(store);
 
@@ -315,7 +316,6 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(capturedError, Is.Not.Null);
             Assert.That(coordinator.LastPersistenceException, Is.Not.Null);
 
-            database.Dispose();
         }
 
         private sealed partial class TestHealthProcessor : HealthProcessor
