@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using Container = osu.Framework.Graphics.Containers.Container;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
@@ -276,12 +277,12 @@ namespace osu.Game.EzOsuGame.HUD
                     if (data is ManiaPreviewData valid)
                         applyPreviewData(valid, null);
                     else
-                        applyPreviewData(null, "Chart preview unavailable");
+                        applyPreviewData(null, EzHUDStrings.CHART_PREVIEW_UNAVAILABLE);
                 });
             }, token);
         }
 
-        private void applyPreviewData(ManiaPreviewData? data, string? message)
+        private void applyPreviewData(ManiaPreviewData? data, LocalisableString? message)
         {
             currentData = data;
             hasCurrentData = data != null;
@@ -311,15 +312,38 @@ namespace osu.Game.EzOsuGame.HUD
 
             RulesetInfo effectiveRuleset = ruleset ?? working.BeatmapInfo.Ruleset;
 
+            if (tryBuildPreviewData(working, effectiveRuleset, mods ?? Array.Empty<Mod>(), out ManiaPreviewData? data))
+                return data;
+
+            // The globally selected ruleset can be unable to convert the beatmap, for example when a column-based
+            // chart is browsed from a custom song select while another ruleset is active. Fall back to the beatmap's
+            // own ruleset (without the other ruleset's mods) so the static preview still shows its columns.
+            RulesetInfo ownRuleset = working.BeatmapInfo.Ruleset;
+
+            if (!ownRuleset.Equals(effectiveRuleset) && tryBuildPreviewData(working, ownRuleset, Array.Empty<Mod>(), out data))
+                return data;
+
+            return null;
+        }
+
+        private static bool tryBuildPreviewData(WorkingBeatmap working, RulesetInfo ruleset, IReadOnlyList<Mod> mods, out ManiaPreviewData? data)
+        {
+            data = null;
+
             try
             {
-                IBeatmap playable = working.GetPlayableBeatmap(effectiveRuleset, mods ?? Array.Empty<Mod>());
-                ManiaPreviewData data = ManiaPreviewGeometryBuilder.Build(playable);
-                return data.Notes.Count > 0 ? data : null;
+                IBeatmap playable = working.GetPlayableBeatmap(ruleset, mods);
+                ManiaPreviewData built = ManiaPreviewGeometryBuilder.Build(playable);
+
+                if (built.Notes.Count == 0)
+                    return false;
+
+                data = built;
+                return true;
             }
             catch
             {
-                return null;
+                return false;
             }
         }
 

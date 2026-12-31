@@ -407,6 +407,8 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString BOUNCE_START_ALPHA_LABEL = new EzLocalizationManager.EzLocalisableString("起始透明度", "Start Alpha");
         public static readonly LocalisableString BOUNCE_START_ALPHA_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("弹出开始时的透明度。", "Alpha at the start of the pop.");
 
+        public static readonly LocalisableString CHART_PREVIEW_UNAVAILABLE = new EzLocalizationManager.EzLocalisableString("谱面预览不可用", "Chart preview unavailable");
+
         public static readonly LocalisableString CHART_PREVIEW_MODE = new EzLocalizationManager.EzLocalisableString("预览模式", "Preview Mode");
         public static readonly LocalisableString CHART_PREVIEW_MODE_TOOLTIP = new EzLocalizationManager.EzLocalisableString("选择全谱网格或横向滚动预览。", "Select full-map grid or horizontal scroll preview.");
 
