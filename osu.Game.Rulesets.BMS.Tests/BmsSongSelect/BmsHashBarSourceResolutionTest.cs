@@ -56,7 +56,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             BmsTableEntry entry = tableEntry(chart_text);
 
             BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                            .GetChildren(createContext(manager, null, BmsLibrarySource.Local)).Single();
+                            .GetChildren(createContext(manager, backbeat, BmsLibrarySource.Local)).Single();
 
             Assert.That(result, Is.TypeOf<BmsSongBar>());
             Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.Null);
@@ -224,7 +224,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
                 LampStore = new BmsLampStore(),
                 Realm = null!,
-                BackbeatContentSource = effectiveSource == BmsLibrarySource.Backbeat ? source : null,
+                // Keep a supplied Backbeat source attached even under Local so isolation assertions are meaningful.
+                BackbeatContentSource = source,
                 ActiveSource = activeSource,
             };
         }

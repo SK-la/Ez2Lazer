@@ -156,8 +156,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return true;
             }
 
-            if (tryLookupFallbackProjection(entry, out _))
+            if (tryLookupFallbackProjection(entry, out BmsBackbeatChartProjection projection))
+            {
+                summary = BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection).Summary;
                 return true;
+            }
 
             return false;
         }

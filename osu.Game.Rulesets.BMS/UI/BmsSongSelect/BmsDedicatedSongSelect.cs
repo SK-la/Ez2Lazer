@@ -92,6 +92,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
         private readonly Bindable<BmsLibrarySource> activeLibrarySource = new Bindable<BmsLibrarySource>(BmsLibrarySource.Local);
         private long sourceGeneration;
+        private readonly Lock backbeatSyncLock = new Lock();
+        private CancellationTokenSource? backbeatSyncCts;
+        private Task? backbeatSyncTask;
+        private bool backbeatSyncForced;
         private bool capturedMusicControllerState;
         private bool savedAllowTrackControl;
 
@@ -342,7 +346,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             tableStore.Invalidate();
             navigator.Reset();
             ensureBackbeatLibrarySynced();
-            backbeatEnabled.BindValueChanged(_ => rebuildNavigator(preserveLocation: activeLibrarySource.Value == BmsLibrarySource.Local));
+            backbeatEnabled.BindValueChanged(_ => onBackbeatEnabledChanged());
             activeLibrarySource.BindValueChanged(_ => rebuildNavigator(preserveLocation: false));
         }
 
@@ -653,6 +657,26 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, beatmapInfo, resourceProvider, null);
         }
 
+        internal static bool ShouldRebuildForBackbeatEnabledChange(BmsLibrarySource activeSource)
+            => activeSource == BmsLibrarySource.Backbeat;
+
+        internal static bool ShouldRebuildUnavailableBackbeatOnRefresh(BmsLibrarySource activeSource, bool activeSourceAvailable)
+            => activeSource == BmsLibrarySource.Backbeat && !activeSourceAvailable;
+
+        /// <summary>
+        /// A running, uncancelled sync already satisfies a non-forced request, and a running forced sync satisfies a forced one.
+        /// A forced request still follows a running automatic sync, which the synchronizer serializes.
+        /// </summary>
+        internal static bool ShouldSkipBackbeatSyncRequest(bool syncRunning, bool syncCancelled, bool runningSyncForced, bool requestedForce)
+            => syncRunning && !syncCancelled && (!requestedForce || runningSyncForced);
+
+        // The Backbeat enabled setting only affects the Backbeat source; rebuilding under Local would cancel an in-flight local refresh.
+        private void onBackbeatEnabledChanged()
+        {
+            if (ShouldRebuildForBackbeatEnabledChange(activeLibrarySource.Value))
+                rebuildNavigator(preserveLocation: false);
+        }
+
         private void ensureBackbeatLibrarySynced(bool force = false)
         {
             if (barContext.LibrarySourceKind != BmsLibrarySource.Backbeat || !barContext.ActiveSource.IsAvailable || barContext.BackbeatContentSource == null)
@@ -660,43 +684,69 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             BmsBarContext context = barContext;
             long generation = Interlocked.Read(ref sourceGeneration);
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
-                        storage,
-                        realm,
-                        bmsRulesetInfo,
-                        BackbeatContentService.INSTANCE,
-                        force: force,
-                        CancellationToken.None).ConfigureAwait(false);
+            CancellationToken token;
 
-                    if (generation != Interlocked.Read(ref sourceGeneration))
+            lock (backbeatSyncLock)
+            {
+                // Repeated refreshes must not queue parallel forced rebuilds of the same index.
+                if (ShouldSkipBackbeatSyncRequest(backbeatSyncTask is { IsCompleted: false }, backbeatSyncCts is { IsCancellationRequested: true }, backbeatSyncForced, force))
+                    return;
+
+                if (backbeatSyncCts == null || backbeatSyncCts.IsCancellationRequested)
+                {
+                    backbeatSyncCts = new CancellationTokenSource();
+                }
+
+                token = backbeatSyncCts.Token;
+                backbeatSyncForced = force;
+                backbeatSyncTask = Task.Run(() => runBackbeatSyncAsync(context, generation, force, token), token);
+            }
+        }
+
+        private async Task runBackbeatSyncAsync(BmsBarContext context, long generation, bool force, CancellationToken token)
+        {
+            try
+            {
+                await BmsBackbeatLibrarySynchronizer.SynchronizeAsync(
+                    storage,
+                    realm,
+                    bmsRulesetInfo,
+                    BackbeatContentService.INSTANCE,
+                    force: force,
+                    token).ConfigureAwait(false);
+
+                if (generation != Interlocked.Read(ref sourceGeneration))
+                    return;
+
+                context.BuildBackbeatHashIndex();
+
+                Schedule(() =>
+                {
+                    if (!this.IsCurrentScreen() || context != barContext || generation != Interlocked.Read(ref sourceGeneration))
                         return;
 
-                    context.BuildBackbeatHashIndex();
-
-                    Schedule(() =>
-                    {
-                        if (!this.IsCurrentScreen() || context != barContext || generation != Interlocked.Read(ref sourceGeneration))
-                            return;
-
-                        navigator.RefreshOpenBackbeatSource();
-                        navigator.RefreshOpenTableLevel();
-                    });
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, "[BMS] Backbeat auto sync failed");
-                }
-            });
+                    navigator.RefreshOpenBackbeatSource();
+                    navigator.RefreshOpenTableLevel();
+                });
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Source switch, exit, or disposal cancelled this sync.
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "[BMS] Backbeat auto sync failed");
+            }
         }
 
         private void refreshLibrary()
         {
             if (activeLibrarySource.Value == BmsLibrarySource.Backbeat)
             {
+                // Availability is evaluated when the context is built; rebuild so a reader that became available is picked up.
+                if (ShouldRebuildUnavailableBackbeatOnRefresh(activeLibrarySource.Value, barContext.ActiveSource.IsAvailable))
+                    rebuildNavigator(preserveLocation: false);
+
                 ensureBackbeatLibrarySynced(force: true);
                 return;
             }
@@ -904,6 +954,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void cancelBackgroundWork()
         {
             screenWorkCts?.Cancel();
+            backbeatSyncCts?.Cancel();
             beatmapManager.CancelScan();
             BmsLibraryOperationGate.Shared.CancelCurrent();
         }
