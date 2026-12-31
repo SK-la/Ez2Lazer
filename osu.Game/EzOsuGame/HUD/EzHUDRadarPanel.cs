@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -493,14 +494,17 @@ namespace osu.Game.EzOsuGame.HUD
         /// </summary>
         private void requestLiveAnalysis(BeatmapInfo beatmapInfo)
         {
-            if (analysisCache == null)
-                return;
-
             // 游玩期间只读已有结果：分析计算放到选歌、结算等非游玩路径，避免进局瞬间抢 CPU 和大量分配。
             if (gameplayState != null)
                 return;
 
             if (getLiveAnalysis(beatmapInfo) != null)
+                return;
+
+            WorkingBeatmap localWorking = beatmap.Value;
+            bool useCache = analysisCache != null && beatmapInfo.BeatmapSet?.IsManaged == true;
+
+            if (!useCache && localWorking is DummyWorkingBeatmap)
                 return;
 
             var key = createAnalysisKey(beatmapInfo, ruleset.Value, mods.Value);
@@ -516,38 +520,41 @@ namespace osu.Game.EzOsuGame.HUD
             RulesetInfo localRuleset = ruleset.Value;
             IReadOnlyList<Mod> localMods = mods.Value;
 
+            Task<EzAnalysisResult?> analysisTask = useCache
+                ? analysisCache!.GetAnalysisAsync(beatmapInfo, localRuleset, localMods, cancellationToken)
+                : Task.Run(() => ComputeStandaloneAnalysis(localWorking, beatmapInfo, localRuleset, localMods, cancellationToken), cancellationToken);
+
             // The continuation is not registered against the pass' own token: a superseded pass that still completes
             // has warmed the shared store, and dropping its callback is what left the radar permanently empty.
-            analysisCache.GetAnalysisAsync(beatmapInfo, localRuleset, localMods, cancellationToken)
-                         .ContinueWith(task =>
-                         {
-                             Schedule(() =>
-                             {
-                                 EzAnalysisResult? result = task.IsCanceled || task.IsFaulted ? null : task.GetResultSafely();
+            analysisTask.ContinueWith(task =>
+            {
+                Schedule(() =>
+                {
+                    EzAnalysisResult? result = task.IsCanceled || task.IsFaulted ? null : task.GetResultSafely();
 
-                                 if (result == null)
-                                 {
-                                     // Do not refresh on a failed pass. The refresh would find the cache still empty,
-                                     // kick another full pass, and a chart that cannot be analysed would spin forever:
-                                     // the kick guard stays set until the chart / mods / ruleset change drops it.
-                                     if (cancellationToken.IsCancellationRequested && lastLiveAnalysisKickKey == key)
-                                         lastLiveAnalysisKickKey = null;
+                    if (result == null)
+                    {
+                        // Do not refresh on a failed pass. The refresh would find the cache still empty,
+                        // kick another full pass, and a chart that cannot be analysed would spin forever:
+                        // the kick guard stays set until the chart / mods / ruleset change drops it.
+                        if (cancellationToken.IsCancellationRequested && lastLiveAnalysisKickKey == key)
+                            lastLiveAnalysisKickKey = null;
 
-                                     return;
-                                 }
+                        return;
+                    }
 
-                                 if (cancellationToken.IsCancellationRequested)
-                                     return;
+                    if (cancellationToken.IsCancellationRequested)
+                        return;
 
-                                 cachedLiveAnalysisKey = key;
-                                 cachedLiveAnalysis = result;
+                    cachedLiveAnalysisKey = key;
+                    cachedLiveAnalysis = result;
 
-                                 if (lastLiveAnalysisKickKey == key)
-                                     lastLiveAnalysisKickKey = null;
+                    if (lastLiveAnalysisKickKey == key)
+                        lastLiveAnalysisKickKey = null;
 
-                                 refreshRadarPresentation();
-                             });
-                         }, CancellationToken.None);
+                    refreshRadarPresentation();
+                });
+            }, CancellationToken.None);
         }
 
         private void updateSkillRadarPresentation()
@@ -772,8 +779,36 @@ namespace osu.Game.EzOsuGame.HUD
 
         private static string skillAxisDisplayName(EzMinaSkillAxis axis) => axis.Chip().Name.ToString();
 
+        internal static EzAnalysisResult? ComputeStandaloneAnalysis(
+            WorkingBeatmap workingBeatmap,
+            BeatmapInfo beatmapInfo,
+            RulesetInfo ruleset,
+            IReadOnlyList<Mod>? mods,
+            CancellationToken cancellationToken = default)
+        {
+            if (workingBeatmap is DummyWorkingBeatmap)
+                return null;
+
+            try
+            {
+                var lookup = new EzAnalysisLookupCache(beatmapInfo, ruleset, mods);
+                return EzAnalysisComputation.Compute(workingBeatmap, lookup, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static EzRadarComputeKey createAnalysisKey(BeatmapInfo beatmapInfo, RulesetInfo ruleset, IReadOnlyList<Mod>? mods)
-            => new EzRadarComputeKey(beatmapInfo.Hash, ruleset.OnlineID, EzAnalysisLookupCache.ComputeModsSignature(mods));
+            => new EzRadarComputeKey(
+                string.IsNullOrEmpty(beatmapInfo.Hash) ? beatmapInfo.ID.ToString("N") : beatmapInfo.Hash,
+                ruleset.OnlineID,
+                EzAnalysisLookupCache.ComputeModsSignature(mods));
 
         private void cancelRadarAnalysis()
         {
@@ -1053,3 +1088,4 @@ namespace osu.Game.EzOsuGame.HUD
         }
     }
 }
+

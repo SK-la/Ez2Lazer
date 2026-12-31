@@ -406,5 +406,14 @@ namespace osu.Game.EzOsuGame.Localization
 
         public static readonly LocalisableString BOUNCE_START_ALPHA_LABEL = new EzLocalizationManager.EzLocalisableString("起始透明度", "Start Alpha");
         public static readonly LocalisableString BOUNCE_START_ALPHA_DESCRIPTION = new EzLocalizationManager.EzLocalisableString("弹出开始时的透明度。", "Alpha at the start of the pop.");
+
+        public static readonly LocalisableString CHART_PREVIEW_MODE = new EzLocalizationManager.EzLocalisableString("预览模式", "Preview Mode");
+        public static readonly LocalisableString CHART_PREVIEW_MODE_TOOLTIP = new EzLocalizationManager.EzLocalisableString("选择全谱网格或横向滚动预览。", "Select full-map grid or horizontal scroll preview.");
+
+        public static readonly LocalisableString CHART_PREVIEW_DENSITY = new EzLocalizationManager.EzLocalisableString("预览密度", "Preview Density");
+        public static readonly LocalisableString CHART_PREVIEW_DENSITY_TOOLTIP = new EzLocalizationManager.EzLocalisableString("调整静态谱面预览的小节缩放密度。", "Adjust measure scaling density for the static chart preview.");
+
+        public static readonly LocalisableString CHART_PREVIEW_BACKGROUND_OPACITY = new EzLocalizationManager.EzLocalisableString("背景不透明度", "Background Opacity");
+        public static readonly LocalisableString CHART_PREVIEW_BACKGROUND_OPACITY_TOOLTIP = new EzLocalizationManager.EzLocalisableString("调整谱面预览面板背景的不透明度。", "Adjust opacity of the chart preview panel background.");
     }
 }
