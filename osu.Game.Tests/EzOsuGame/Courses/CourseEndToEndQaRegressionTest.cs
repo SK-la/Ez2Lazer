@@ -38,6 +38,8 @@ namespace osu.Game.Tests.EzOsuGame.Courses
         [TearDown]
         public void TearDown()
         {
+            database.Dispose();
+
             try
             {
                 if (Directory.Exists(tempDir))

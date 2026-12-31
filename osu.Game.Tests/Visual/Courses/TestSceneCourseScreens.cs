@@ -20,6 +20,7 @@ namespace osu.Game.Tests.Visual.Courses
     public partial class TestSceneCourseScreens : ScreenTestScene
     {
         private readonly string tempDir;
+        private readonly EzLocalProfileDatabase database;
 
         [Cached]
         private EzCourseDanStore courseStore;
@@ -31,13 +32,15 @@ namespace osu.Game.Tests.Visual.Courses
         {
             tempDir = Path.Combine(Path.GetTempPath(), $"ez-course-ui-test-{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempDir);
-            var database = new EzLocalProfileDatabase(new NativeStorage(tempDir));
+            database = new EzLocalProfileDatabase(new NativeStorage(tempDir));
             courseStore = new EzCourseDanStore(database);
         }
 
         [OneTimeTearDown]
         public void OneTimeTearDown()
         {
+            database.Dispose();
+
             try
             {
                 if (Directory.Exists(tempDir))
