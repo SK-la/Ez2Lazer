@@ -5,11 +5,14 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern;
 using osu.Game.EzOsuGame.Skills.SSR;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Objects;
+using osu.Game.Tests.Beatmaps;
 
 namespace osu.Game.Tests.EzOsuGame.Analysis
 {
@@ -153,6 +156,90 @@ namespace osu.Game.Tests.EzOsuGame.Analysis
             {
                 EzRulesetReadout.PPP,
             }));
+        }
+
+        [Test]
+        public void Chart_metric_filter_matches_bpm_note_count_length_and_clones()
+        {
+            var filter = new EzChartMetricFilter
+            {
+                MinStar = 5,
+                MaxStar = 10,
+                MinBpm = 140,
+                MaxBpm = 200,
+                MinNoteCount = 500,
+                MaxNoteCount = 2000,
+                MinLengthMs = 60_000,
+                MaxLengthMs = 180_000,
+            };
+
+            Assert.That(filter.IsActive, Is.True);
+            Assert.That(filter.Matches(7.5, null, bpm: 170, noteCount: 1000, lengthMs: 120_000), Is.True);
+            Assert.That(filter.Matches(7.5, null, bpm: 120, noteCount: 1000, lengthMs: 120_000), Is.False);
+            Assert.That(filter.Matches(7.5, null, bpm: 170, noteCount: 300, lengthMs: 120_000), Is.False);
+            Assert.That(filter.Matches(7.5, null, bpm: 170, noteCount: 1000, lengthMs: 30_000), Is.False);
+            Assert.That(filter.Matches(7.5, null, bpm: double.NaN, noteCount: 1000, lengthMs: 120_000), Is.False);
+
+            var copy = filter.Clone();
+            filter.Clear();
+
+            Assert.That(filter.IsActive, Is.False);
+            Assert.That(copy.IsActive, Is.True);
+            Assert.That(copy.Matches(7.5, null, bpm: 170, noteCount: 1000, lengthMs: 120_000), Is.True);
+        }
+
+        [Test]
+        public void Radar_panel_computes_standalone_analysis_from_working_beatmap()
+        {
+            var mania = new ManiaRuleset();
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo = new BeatmapInfo
+                {
+                    Ruleset = mania.RulesetInfo,
+                    Difficulty = new BeatmapDifficulty { CircleSize = 4, OverallDifficulty = 8 },
+                }
+            };
+
+            for (int i = 0; i < 64; i++)
+            {
+                beatmap.HitObjects.Add(new Note
+                {
+                    StartTime = 1000 + i * 120,
+                    Column = i % 4,
+                });
+            }
+
+            var working = new TestWorkingBeatmap(beatmap);
+            var result = EzHUDRadarPanel.ComputeStandaloneAnalysis(working, beatmap.BeatmapInfo, mania.RulesetInfo, null);
+
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.Value.SsrPatternRadar, Is.Not.Null);
+            Assert.That(result.Value.SsrPatternRadar!.Value.Count, Is.EqualTo(6));
+            Assert.That(result.Value.KeyPatternRadar, Is.Not.Null);
+        }
+
+        [Test]
+        public void Two_argument_matches_ignores_bpm_note_count_and_length_bounds()
+        {
+            var filter = new EzChartMetricFilter
+            {
+                MinStar = 5,
+                MaxStar = 10,
+                MinPerformance = 100,
+                MaxPerformance = 500,
+                MinBpm = 120,
+                MaxBpm = 200,
+                MinNoteCount = 500,
+                MaxNoteCount = 2000,
+                MinLengthMs = 60_000,
+                MaxLengthMs = 180_000,
+            };
+
+            Assert.That(filter.Matches(7, 200), Is.True);
+            Assert.That(filter.Matches(4.9, 200), Is.False);
+            Assert.That(filter.Matches(7, 50), Is.False);
+            Assert.That(filter.Matches(7, 200, bpm: null, noteCount: null, lengthMs: null), Is.False);
         }
     }
 }
