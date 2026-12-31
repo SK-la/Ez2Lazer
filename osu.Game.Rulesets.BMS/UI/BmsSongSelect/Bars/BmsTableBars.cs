@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
@@ -80,21 +79,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
         private static BmsBar resolve(BmsBarContext context, BmsTableEntry entry, string levelName)
         {
-            if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Sha256, out BmsChartSummary summary))
-                return new BmsSongBar(summary);
-
-            if (!string.IsNullOrEmpty(entry.Md5)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Md5, out summary))
-                return new BmsSongBar(summary);
-
-            if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out BmsBackbeatChartProjection projection))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
-
-            if (!string.IsNullOrEmpty(entry.Md5)
-                && context.TryGetBackbeatBundleByContentHash(entry.Md5, out projection))
-                return BmsBackbeatLibraryBar.CreateSongBarForDifficultyTable(projection);
+            if (context.ActiveSource.TryResolveDifficultyTableEntry(entry, out BmsSongBar? songBar) && songBar != null)
+                return songBar;
 
             return new BmsMissingChartBar(entry, levelName);
         }

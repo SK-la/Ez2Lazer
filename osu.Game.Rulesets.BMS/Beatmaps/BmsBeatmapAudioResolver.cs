@@ -4,6 +4,7 @@
 using osu.Framework.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.Objects;
 
 namespace osu.Game.Rulesets.BMS.Beatmaps
@@ -14,17 +15,36 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             => TryResolveContentSource(beatmapInfo, BackbeatContentService.INSTANCE, out folder, out provider);
 
         public static bool TryResolveContentSource(BeatmapInfo? beatmapInfo, IBackbeatContentSource backbeatSource, out string folder, out IBmsChartResourceProvider? provider)
+            => TryResolveContentSource(
+                beatmapInfo,
+                BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmapInfo) ? BmsLibrarySource.Backbeat : BmsLibrarySource.Local,
+                backbeatSource,
+                out folder,
+                out provider);
+
+        /// <summary>
+        /// Resolves audio/resource content strictly within <paramref name="expectedSource"/>.
+        /// Never falls back across Local and Backbeat sources.
+        /// </summary>
+        public static bool TryResolveContentSource(BeatmapInfo? beatmapInfo, BmsLibrarySource expectedSource, IBackbeatContentSource? backbeatSource,
+                                                   out string folder, out IBmsChartResourceProvider? provider)
         {
             folder = string.Empty;
             provider = null;
             if (beatmapInfo == null || !string.Equals(beatmapInfo.Ruleset.ShortName, "bms", StringComparison.Ordinal))
                 return false;
 
-            if (BackbeatVirtualLibrary.TryGetBundleId(beatmapInfo, out string bundleId))
+            if (expectedSource == BmsLibrarySource.Backbeat)
             {
+                if (backbeatSource == null || !BackbeatVirtualLibrary.TryGetBundleId(beatmapInfo, out string bundleId))
+                    return false;
+
                 provider = backbeatSource.TryOpenChart(bundleId);
                 return provider != null;
             }
+
+            if (BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmapInfo))
+                return false;
 
             BeatmapSetInfo? set = beatmapInfo.BeatmapSet;
             if (set == null || !set.IsExternallyHosted)
@@ -55,8 +75,21 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static BmsKeySoundManager? TryPrepare(IWorkingBeatmap workingBeatmap, AudioManager audioManager, bool preloadKeySounds)
         {
             BeatmapInfo? info = workingBeatmap.BeatmapInfo as BeatmapInfo;
-            if (info == null || !TryResolveContentSource(info, out string folder, out IBmsChartResourceProvider? provider))
+            if (info == null)
                 return null;
+
+            string folder;
+            IBmsChartResourceProvider? provider;
+
+            if (workingBeatmap is BMSWorkingBeatmap bmsWorking)
+            {
+                if (!TryResolveContentSource(info, bmsWorking.LibrarySource, bmsWorking.LibrarySource == BmsLibrarySource.Backbeat ? BackbeatContentService.INSTANCE : null, out folder, out provider))
+                    return null;
+            }
+            else if (!TryResolveContentSource(info, out folder, out provider))
+            {
+                return null;
+            }
 
             var manager = new BmsKeySoundManager(audioManager, folder, provider);
 

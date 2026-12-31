@@ -11,6 +11,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Screens;
 
@@ -158,13 +159,31 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, IBackbeatContentSource backbeatSource, out string chartPath, out BMSChartCache? chartCache,
                                             out IBmsChartResourceProvider? resourceProvider)
+            => TryResolveSource(
+                beatmapManager,
+                info,
+                BackbeatVirtualLibrary.IsBackbeatBeatmap(info) ? BmsLibrarySource.Backbeat : BmsLibrarySource.Local,
+                backbeatSource,
+                out chartPath,
+                out chartCache,
+                out resourceProvider);
+
+        /// <summary>
+        /// Resolves a beatmap strictly within <paramref name="expectedSource"/>.
+        /// Local never falls back to Backbeat, and Backbeat never falls back to local disk paths.
+        /// </summary>
+        public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, BmsLibrarySource expectedSource, IBackbeatContentSource? backbeatSource,
+                                            out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
         {
             chartPath = string.Empty;
             chartCache = null;
             resourceProvider = null;
 
-            if (BackbeatVirtualLibrary.TryGetBundleId(info, out string bundleId))
+            if (expectedSource == BmsLibrarySource.Backbeat)
             {
+                if (backbeatSource == null || !BackbeatVirtualLibrary.TryGetBundleId(info, out string bundleId))
+                    return false;
+
                 BackbeatBmsChart? chart = backbeatSource.TryOpenChart(bundleId);
 
                 if (chart == null)
@@ -174,6 +193,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 chartPath = BackbeatVirtualLibrary.GetVirtualChartPath(bundleId, chart.Extension);
                 return true;
             }
+
+            if (BackbeatVirtualLibrary.IsBackbeatBeatmap(info))
+                return false;
 
             if (tryResolveRealmExternalPath(info, out string realmPath))
                 chartPath = realmPath;

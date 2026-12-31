@@ -13,6 +13,7 @@ using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
@@ -30,7 +31,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private readonly string bmsFilePath;
         private readonly AudioManager audioManager;
-        private readonly BMSChartCache? chartCache;
 
         /// <summary>
         /// Per-instance texture store rooted at <see cref="FolderPath"/>. Each chart owns its own cache so
@@ -50,6 +50,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// The single selected asset source for this chart. A null provider means the chart is loaded from its local folder.
         /// </summary>
         public IBmsChartResourceProvider? ResourceProvider { get; }
+
+        /// <summary>
+        /// The library source that owns this working beatmap. Resource and audio resolution stay strictly within this source.
+        /// </summary>
+        public BmsLibrarySource LibrarySource { get; }
 
         public BmsKeySoundManager? KeySoundManager { get; private set; }
 
@@ -182,8 +187,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             this.bmsFilePath = bmsFilePath;
             FolderPath = Path.GetDirectoryName(bmsFilePath) ?? string.Empty;
             this.audioManager = audioManager;
-            this.chartCache = chartCache;
             ResourceProvider = resourceProvider;
+            LibrarySource = resourceProvider != null || BackbeatVirtualLibrary.IsBackbeatBeatmap(BeatmapInfo)
+                ? BmsLibrarySource.Backbeat
+                : BmsLibrarySource.Local;
 
             if (chartDescription != null)
             {
@@ -519,8 +526,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public override Stream? GetStream(string storagePath)
         {
-            if (ResourceProvider != null)
-                return ResourceProvider.OpenStream(storagePath);
+            if (LibrarySource == BmsLibrarySource.Backbeat)
+                return ResourceProvider?.OpenStream(storagePath);
 
             return new BmsFolderChartResourceProvider(bmsFilePath).OpenStream(storagePath);
         }

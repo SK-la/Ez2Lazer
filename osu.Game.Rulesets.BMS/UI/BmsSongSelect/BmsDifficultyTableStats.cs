@@ -89,37 +89,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         private static bool tryResolveOwnedChart(BmsTableEntry entry, BmsBarContext context, out BmsChartSummary? summary)
-        {
-            if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Sha256, out BmsChartSummary shaSummary))
-            {
-                summary = shaSummary;
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.Md5)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(entry.Md5, out BmsChartSummary md5Summary))
-            {
-                summary = md5Summary;
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.Sha256)
-                && context.TryGetBackbeatBundleByContentHash(entry.Sha256, out _))
-            {
-                summary = null;
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.Md5)
-                && context.TryGetBackbeatBundleByContentHash(entry.Md5, out _))
-            {
-                summary = null;
-                return true;
-            }
-
-            summary = null;
-            return false;
-        }
+            => context.ActiveSource.HasChartForTableEntry(entry, out summary);
     }
 }

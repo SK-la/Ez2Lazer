@@ -173,7 +173,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         {
             var info = Beatmap.Value?.BeatmapInfo;
 
-            if (info == null || info.Ruleset.ShortName != "bms")
+            if (info == null || info.Ruleset.ShortName != "bms" || BackbeatVirtualLibrary.IsBackbeatBeatmap(info))
                 return;
 
             bool exists = realm.Run(r => r.Find<BeatmapInfo>(info.ID) != null);
@@ -186,18 +186,26 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 string expectedRelative = BMSOsuLibrarySynchronizer.ComputeRelativeChartFilename(sourceRef.ChartPath, sourceRef.FolderPath);
                 string fileNameOnly = Path.GetFileName(sourceRef.ChartPath);
 
-                var replacement = realm.Run(r => r.All<BeatmapInfo>().AsEnumerable()
-                                                  .FirstOrDefault(b => string.Equals(b.Ruleset.ShortName, "bms", StringComparison.Ordinal)
-                                                                       && (BackbeatVirtualLibrary.IsBackbeatBeatmap(b)
-                                                                           || (b.BeatmapSet != null && b.BeatmapSet.IsExternallyHosted
-                                                                                                    && (string.Equals(b.Path, expectedRelative, StringComparison.OrdinalIgnoreCase)
-                                                                                                        || string.Equals(b.Path, fileNameOnly, StringComparison.OrdinalIgnoreCase)
-                                                                                                        || string.Equals(b.MD5Hash, sourceRef.Md5Hash, StringComparison.OrdinalIgnoreCase))))));
+                var replacement = realm.Run(r => FindLocalReplacementBeatmap(r.All<BeatmapInfo>(), sourceRef, expectedRelative, fileNameOnly));
 
                 if (replacement != null)
                     Beatmap.Value = beatmaps.GetWorkingBeatmap(replacement, true);
             }
         }
+
+        internal static BeatmapInfo? FindLocalReplacementBeatmap(
+            IEnumerable<BeatmapInfo> candidates,
+            BMSSourceReference sourceRef,
+            string expectedRelative,
+            string fileNameOnly)
+            => candidates.FirstOrDefault(b => string.Equals(b.Ruleset.ShortName, "bms", StringComparison.Ordinal)
+                                              && !BackbeatVirtualLibrary.IsBackbeatBeatmap(b)
+                                              && b.BeatmapSet != null
+                                              && b.BeatmapSet.IsExternallyHosted
+                                              && (string.Equals(b.Path, expectedRelative, StringComparison.OrdinalIgnoreCase)
+                                                  || string.Equals(b.Path, fileNameOnly, StringComparison.OrdinalIgnoreCase)
+                                                  || (!string.IsNullOrEmpty(sourceRef.Md5Hash)
+                                                      && string.Equals(b.MD5Hash, sourceRef.Md5Hash, StringComparison.OrdinalIgnoreCase))));
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
@@ -372,7 +380,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
         private void ensureBackbeatLibrarySynced()
         {
-            if (bmsConfig == null || !bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
+            if (bmsConfig == null
+                || !bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled)
+                || bmsConfig.Get<BmsLibrarySource>(BMSRulesetSetting.ActiveLibrarySource) != BmsLibrarySource.Backbeat)
                 return;
 
             _ = Task.Run(async () =>
