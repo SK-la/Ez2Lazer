@@ -4,6 +4,7 @@
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Screens.Menu;
@@ -15,6 +16,13 @@ namespace osu.Game.EzOsuGame.Pets
 {
     public partial class EzDesktopPetLayer
     {
+        /// <summary>
+        /// Solo song select implements <see cref="ISongSelect"/>. Custom song select screens (ruleset-dedicated or
+        /// scripted) are plain <c>OsuScreen</c>s that declare themselves through the generic
+        /// <see cref="IEzCustomSongSelectHudScreen"/>, so both count as the song select scene for the pet.
+        /// </summary>
+        private static bool isSongSelectScreen(IScreen? screen) => screen is ISongSelect || IEzCustomSongSelectHudScreen.From(screen) != null;
+
         private void onScreenChanged(IScreen lastScreen, IScreen newScreen) => applyCurrentScreen(newScreen);
 
         private void applyCurrentScreen(IScreen? screen)
@@ -26,7 +34,7 @@ namespace osu.Game.EzOsuGame.Pets
 
             if (screen is MainMenu)
                 currentScene = PetScene.Menu;
-            else if (screen is ISongSelect)
+            else if (isSongSelectScreen(screen))
                 currentScene = PetScene.SongSelect;
             else if (screen is Player)
                 currentScene = PetScene.Gameplay;
@@ -61,7 +69,7 @@ namespace osu.Game.EzOsuGame.Pets
                 }
             }
 
-            if (screen is ISongSelect)
+            if (isSongSelectScreen(screen))
                 tryHandleStarRating();
 
             updateVisibility();
@@ -69,7 +77,7 @@ namespace osu.Game.EzOsuGame.Pets
 
         private void onBeatmapChanged()
         {
-            if (game?.ScreenStack.CurrentScreen is ISongSelect)
+            if (isSongSelectScreen(game?.ScreenStack.CurrentScreen))
                 tryHandleStarRating();
 
             updateMouthSyncGate();
