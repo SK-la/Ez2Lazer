@@ -407,8 +407,26 @@ namespace osu.Game.Screens.Play
         /// <summary>
         /// Whether this loader should refetch the active working beatmap after entering.
         /// Isolated replay/spectator loaders override this to preserve their caller-supplied working beatmap.
+        /// Caller-supplied wrappers that are not the library cache instance are also preserved.
         /// </summary>
-        protected virtual bool ShouldRefetchWorkingBeatmap => true;
+        protected virtual bool ShouldRefetchWorkingBeatmap => shouldRefetchLibraryWorkingBeatmap();
+
+        /// <summary>
+        /// Library song-select hands the cache instance to gameplay. BMS and other wrappers construct their own
+        /// <see cref="WorkingBeatmap"/>; refetching would replace it with a plain cache instance and drop prepared state.
+        /// </summary>
+        internal static bool ShouldPreserveWorkingBeatmap(WorkingBeatmap current, WorkingBeatmap cachedLibrary)
+            => current is not DummyWorkingBeatmap && !ReferenceEquals(current, cachedLibrary);
+
+        private bool shouldRefetchLibraryWorkingBeatmap()
+        {
+            WorkingBeatmap current = Beatmap.Value;
+
+            if (current is DummyWorkingBeatmap)
+                return true;
+
+            return !ShouldPreserveWorkingBeatmap(current, beatmaps.GetWorkingBeatmap(current.BeatmapInfo));
+        }
 
         private void refetchWorkingBeatmap()
         {

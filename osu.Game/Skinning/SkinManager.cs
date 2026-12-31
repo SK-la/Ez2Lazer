@@ -80,6 +80,26 @@ namespace osu.Game.Skinning
 
         public readonly Bindable<Skin> CurrentSkin = new Bindable<Skin>();
 
+        /// <summary>
+        /// Whether <see cref="CurrentSkin"/> is the skin selected by <see cref="CurrentSkinInfo"/>.
+        /// Scripted skins load asynchronously and may briefly expose a fallback instance.
+        /// </summary>
+        public bool IsCurrentSkinReady
+        {
+            get
+            {
+                Skin current = CurrentSkin.Value;
+
+                if (current == null)
+                    return false;
+
+                if (!CurrentSkinInfo.Value.PerformRead(isScriptedSkin))
+                    return true;
+
+                return current is ScriptedSkinWrapper && current.SkinInfo.Value.ID == CurrentSkinInfo.Value.ID;
+            }
+        }
+
         public readonly Bindable<Live<SkinInfo>> CurrentSkinInfo = new Bindable<Live<SkinInfo>>(ArgonSkin.CreateInfo().ToLiveUnmanaged());
 
         private readonly SkinImporter skinImporter;
