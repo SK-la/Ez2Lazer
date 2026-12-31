@@ -371,7 +371,7 @@ namespace osu.Game.Screens.Play
             bool aspireBeatmap = gameplayMods.Any(m => m.Acronym == "ASP");
 
             // [Ez] 冻结当前全局游玩环境（JudgeMode 等）；必须先于 ApplyBeatmap 的全谱模拟。
-            ScoreProcessor.ApplyEzGameplayEnvironment(aspireBeatmap);
+            ApplyEzScoreProcessorEnvironment(aspireBeatmap);
             ScoreProcessor.Mods.Value = gameplayMods;
             ScoreProcessor.ApplyBeatmap(playableBeatmap);
 
@@ -391,7 +391,7 @@ namespace osu.Game.Screens.Play
             HealthProcessor = gameplayMods.OfType<IApplicableHealthProcessor>().FirstOrDefault()?.CreateHealthProcessor(playableBeatmap.HitObjects[0].StartTime);
             HealthProcessor ??= ruleset.CreateHealthProcessor(playableBeatmap.HitObjects[0].StartTime);
             // [Ez] 与 ScoreProcessor 同源：冻结当前全局游玩环境（血量模式等）；必须先于 ApplyBeatmap。
-            HealthProcessor.ApplyEzGameplayEnvironment();
+            ApplyEzHealthProcessorEnvironment();
             HealthProcessor.ApplyBeatmap(playableBeatmap);
 
             dependencies.CacheAs(HealthProcessor);
@@ -1661,6 +1661,20 @@ namespace osu.Game.Screens.Play
 
             return exitCancelled;
         }
+        /// <summary>
+        /// Applies the frozen gameplay environment to <see cref="ScoreProcessor"/> before <see cref="JudgementProcessor.ApplyBeatmap"/>.
+        /// Subclasses (such as Course gameplay) may override this to inject a fixed definition snapshot.
+        /// </summary>
+        protected virtual void ApplyEzScoreProcessorEnvironment(bool forceStableClassic) =>
+            ScoreProcessor.ApplyEzGameplayEnvironment(forceStableClassic);
+
+        /// <summary>
+        /// Applies the frozen gameplay environment and initial health to <see cref="HealthProcessor"/> before <see cref="JudgementProcessor.ApplyBeatmap"/>.
+        /// Subclasses (such as Course gameplay) may override this to inject a fixed definition snapshot and carryover health.
+        /// </summary>
+        protected virtual void ApplyEzHealthProcessorEnvironment() =>
+            HealthProcessor.ApplyEzGameplayEnvironment();
+
 
         /// <summary>
         /// Creates the player's <see cref="Scoring.Score"/>.

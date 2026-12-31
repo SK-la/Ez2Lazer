@@ -165,5 +165,23 @@ namespace osu.Game.Rulesets.Mania.Tests
 
             public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
         }
+
+        [Test]
+        public void TestApplyInitialHealthCarriesOverAcrossApplyBeatmap()
+        {
+            var beatmap = new ManiaBeatmap(new StageDefinition(4))
+            {
+                HitObjects = { new Note { StartTime = 1000 } }
+            };
+
+            var carryover = new ManiaHealthProcessor(0);
+            carryover.ApplyInitialHealth(0.62);
+            carryover.ApplyBeatmap(beatmap);
+            Assert.That(carryover.Health.Value, Is.EqualTo(0.62).Within(1e-6));
+
+            var normal = new ManiaHealthProcessor(0);
+            normal.ApplyBeatmap(beatmap);
+            Assert.That(normal.Health.Value, Is.EqualTo(1.0).Within(1e-6));
+        }
     }
 }
