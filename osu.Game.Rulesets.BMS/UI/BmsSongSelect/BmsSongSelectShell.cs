@@ -3,6 +3,7 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
@@ -1282,11 +1283,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             Task.Run(() =>
             {
-                BmsNotesRadarSummary summary;
+                EzColumnSkillRadar.Result? skill = null;
+                BmsNotesRadarSummary? notesSummary = null;
 
                 try
                 {
-                    summary = BmsNotesRadarSummary.FromChartPath(chartPath, token);
+                    skill = BmsUnifiedSkillRadar.TryFromChartPath(chartPath, token);
+
+                    if (skill == null)
+                        notesSummary = BmsNotesRadarSummary.FromChartPath(chartPath, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1294,8 +1299,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "[BMS] notes radar chart parse failed");
-                    summary = BmsNotesRadarSummary.Unavailable();
+                    Logger.Error(ex, "[BMS] notes/skill radar chart parse failed");
+                    notesSummary = BmsNotesRadarSummary.Unavailable();
                 }
 
                 if (token.IsCancellationRequested)
@@ -1306,7 +1311,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     if (IsDisposed || generation != notesRadarLoadGeneration || !string.Equals(notesRadarChartPath, chartPath, StringComparison.Ordinal))
                         return;
 
-                    NotesRadarPanel.SetSummary(summary);
+                    if (skill is { } unified)
+                        NotesRadarPanel.SetSkillRadar(unified.Radar, unified.SunnySR);
+                    else
+                        NotesRadarPanel.SetSummary(notesSummary ?? BmsNotesRadarSummary.Unavailable());
                 });
             }, token);
         }

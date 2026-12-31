@@ -4,6 +4,7 @@
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Graphics;
@@ -15,10 +16,9 @@ using osuTK.Graphics;
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     /// <summary>
-    /// #417 step 6: six-axis BMS notes radar song-select HUD component.
-    /// Reuses <see cref="EzRadarChart"/> from osu.Game instead of drawing a custom polygon graph,
-    /// feeding the six IIDX-style axes (NOTES, PEAK, SCRATCH, SOFLAN, CHARGE, CHORD) from <see cref="BmsNotesRadarSummary"/>.
-    /// Ratios are scaled onto [0, 1] by dividing VisualRatios [0, 2] by 2 so grid ring 2/4 represents 100.00 and the outer ring represents 200.00.
+    /// Six-axis song-select radar HUD for dedicated BMS song select.
+    /// Prefers the unified Sunny skill axes when analysis is available; otherwise falls back to
+    /// notes-density axes from <see cref="BmsNotesRadarSummary"/>.
     /// </summary>
     public partial class BmsNotesRadarPanel : CompositeDrawable, ISerialisableDrawable, IEzSceneHudComponent
     {
@@ -33,18 +33,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static readonly Colour4 panel_colour = new Colour4(0.03f, 0.055f, 0.07f, 0.78f);
         private static readonly Colour4 title_colour = new Colour4(0.50f, 0.88f, 0.96f, 1f);
 
-        // Distinct axis label colours clockwise from top: NOTES, PEAK, SCRATCH, SOFLAN, CHARGE, CHORD.
         private static readonly Colour4[] axis_colours =
         {
-            new Colour4(0.95f, 0.42f, 0.72f, 1f), // NOTES
-            new Colour4(0.98f, 0.66f, 0.28f, 1f), // PEAK
-            new Colour4(0.96f, 0.36f, 0.36f, 1f), // SCRATCH
-            new Colour4(0.32f, 0.86f, 0.92f, 1f), // SOFLAN
-            new Colour4(0.58f, 0.56f, 0.98f, 1f), // CHARGE
-            new Colour4(0.54f, 0.92f, 0.42f, 1f), // CHORD
+            new Colour4(0.95f, 0.42f, 0.72f, 1f),
+            new Colour4(0.98f, 0.66f, 0.28f, 1f),
+            new Colour4(0.96f, 0.36f, 0.36f, 1f),
+            new Colour4(0.32f, 0.86f, 0.92f, 1f),
+            new Colour4(0.58f, 0.56f, 0.98f, 1f),
+            new Colour4(0.54f, 0.92f, 0.42f, 1f),
         };
 
-        // Clockwise from the top, matching BmsNotesRadarSummary.AXIS_LABELS.
         private static readonly Vector2[] label_offsets =
         {
             new Vector2(0, -86),
@@ -56,6 +54,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         };
 
         private readonly EzRadarChart chart;
+        private readonly OsuSpriteText titleText;
+        private readonly OsuSpriteText[] labelTexts = new OsuSpriteText[BmsNotesRadarSummary.AXIS_LABELS.Count];
         private readonly OsuSpriteText[] valueTexts = new OsuSpriteText[BmsNotesRadarSummary.AXIS_LABELS.Count];
 
         public BmsNotesRadarPanel()
@@ -80,6 +80,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 DataPointColour = new Color4(255, 220, 120, 255),
             };
 
+            titleText = new OsuSpriteText
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Y = 4,
+                Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                Colour = title_colour,
+                Text = "NOTES RADAR",
+            };
+
             var children = new List<Drawable>
             {
                 new Box
@@ -87,15 +97,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     RelativeSizeAxes = Axes.Both,
                     Colour = panel_colour,
                 },
-                new OsuSpriteText
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Y = 4,
-                    Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
-                    Colour = title_colour,
-                    Text = "NOTES RADAR",
-                },
+                titleText,
                 chart,
             };
 
@@ -110,7 +112,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Position = label_offsets[i] + new Vector2(0, 8),
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText
+                        labelTexts[i] = new OsuSpriteText
                         {
                             Anchor = Anchor.TopCentre,
                             Origin = Anchor.TopCentre,
@@ -136,8 +138,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void SetSummary(BmsNotesRadarSummary summary)
         {
-            for (int i = 0; i < valueTexts.Length; i++)
+            titleText.Text = "NOTES RADAR";
+
+            for (int i = 0; i < labelTexts.Length; i++)
+            {
+                labelTexts[i].Text = BmsNotesRadarSummary.AXIS_LABELS[i];
                 valueTexts[i].Text = summary.AxisValues[i];
+            }
 
             float[] normalized = new float[BmsNotesRadarSummary.AXIS_LABELS.Count];
 
@@ -149,5 +156,49 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             chart.SetData(normalized);
         }
+
+        /// <summary>
+        /// Shows the unified Sunny skill radar. Falls back to a cleared notes radar when data is incomplete.
+        /// </summary>
+        public void SetSkillRadar(EzRadarChartData<string>? radarData, double? sunnySR = null)
+        {
+            if (radarData is not { Count: > 0 } data || data.Count != labelTexts.Length)
+            {
+                SetSummary(BmsNotesRadarSummary.Unavailable());
+                return;
+            }
+
+            titleText.Text = "SKILL RADAR";
+
+            double max = sunnySR is double sr && double.IsFinite(sr) && sr > 0 ? sr : 0;
+
+            for (int i = 0; i < data.Count; i++)
+            {
+                if (double.IsFinite(data[i].Value) && data[i].Value > max)
+                    max = data[i].Value;
+            }
+
+            if (max <= 0)
+                max = 1;
+
+            float[] normalized = new float[labelTexts.Length];
+
+            for (int i = 0; i < labelTexts.Length; i++)
+            {
+                var axis = data[i];
+                labelTexts[i].Text = axis.Axis;
+                valueTexts[i].Text = double.IsFinite(axis.Value)
+                    ? axis.Value.ToString(axis.Format, System.Globalization.CultureInfo.InvariantCulture)
+                    : BmsNotesRadarSummary.DASH;
+                normalized[i] = NormalizeAxisValue(axis.Value, max);
+            }
+
+            chart.SetData(normalized);
+        }
+
+        internal static float NormalizeAxisValue(double value, double max)
+            => double.IsFinite(value) && double.IsFinite(max) && max > 0
+                ? Math.Clamp((float)(value / max), 0f, 1f)
+                : 0f;
     }
 }

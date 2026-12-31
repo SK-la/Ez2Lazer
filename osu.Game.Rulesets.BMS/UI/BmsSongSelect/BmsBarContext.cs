@@ -6,6 +6,7 @@ using osu.Game.Database;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
@@ -151,6 +152,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public string ListFilterText { get; set; } = string.Empty;
 
         public BmsKeyModeFilter KeyModeFilter { get; } = new BmsKeyModeFilter();
+
+        /// <summary>
+        /// Unified chart metric ranges (independent star / performance) applied alongside key-mode and text filters.
+        /// </summary>
+        public EzChartMetricFilter MetricFilter { get; } = new EzChartMetricFilter();
 
         public BmsSortPolicy SortPolicy { get; } = new BmsSortPolicy();
 
