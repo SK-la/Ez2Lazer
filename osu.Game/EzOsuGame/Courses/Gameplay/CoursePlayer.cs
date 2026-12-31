@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using osu.Framework.Screens;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Courses.Evaluation;
-using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Screens.Ranking;
 using osu.Game.Scoring;
 using osu.Game.Screens;

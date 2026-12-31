@@ -70,8 +70,6 @@ namespace osu.Game.EzOsuGame.Courses.UI
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
-        private CourseCoordinator coordinator = null!;
-
         private WorkingBeatmap? savedBeatmap;
         private RulesetInfo? savedRuleset;
         private IReadOnlyList<Mod>? savedMods;
@@ -86,13 +84,11 @@ namespace osu.Game.EzOsuGame.Courses.UI
         private FillFlowContainer summaryFlow = null!;
         private FillFlowContainer historyFlow = null!;
 
-        private CourseRunRecord? inspectedRun;
-
         public CourseDefinition Definition { get; }
 
-        public CourseCoordinator Coordinator => coordinator;
+        public CourseCoordinator Coordinator { get; private set; } = null!;
 
-        public CourseRunRecord? InspectedRun => inspectedRun;
+        public CourseRunRecord? InspectedRun { get; private set; }
 
         /// <summary>
         /// Optional resolver override used by headless/visual tests when synthetic scores are not imported into Realm.
@@ -108,8 +104,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
         [BackgroundDependencyLoader]
         private void load()
         {
-            coordinator = new CourseCoordinator(courseStore, evaluationService);
-            coordinator.PersistenceFailed += _ => Schedule(() => showBanner(EzCourseStrings.PERSISTENCE_ERROR_NOTICE, colours.RedLight));
+            Coordinator = new CourseCoordinator(courseStore, evaluationService);
+            Coordinator.PersistenceFailed += _ => Schedule(() => showBanner(EzCourseStrings.PERSISTENCE_ERROR_NOTICE, colours.RedLight));
 
             InternalChildren = new Drawable[]
             {
@@ -130,8 +126,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
                     },
                     Content = new[]
                     {
-                        new Drawable[] { buildHeader() },
-                        new Drawable[] { buildHealthAndBannerBar() },
+                        new[] { buildHeader() },
+                        new[] { buildHealthAndBannerBar() },
                         new Drawable[]
                         {
                             new GridContainer
@@ -146,7 +142,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                                 },
                                 Content = new[]
                                 {
-                                    new Drawable[]
+                                    new[]
                                     {
                                         buildTracksPanel(),
                                         Empty(),
@@ -192,7 +188,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
             if (!cancelled)
             {
                 // Always reset carryover health and active session on exit so normal play is never affected.
-                coordinator.Reset();
+                Coordinator.Reset();
                 restoreSavedSelection();
             }
 
@@ -203,7 +199,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             base.Update();
 
-            var session = coordinator.ActiveSession;
+            var session = Coordinator.ActiveSession;
             var intermission = session?.ActiveIntermission;
 
             if (this.IsCurrentScreen() && session != null && session.Status == CourseRunStatus.InProgress && intermission != null && !intermission.HasResolved)
@@ -212,8 +208,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 {
                     bool shouldAdvance = intermission.Tick(Math.Max(0, Clock.ElapsedFrameTime / 1000.0));
 
-                    if (countdownText != null)
-                        countdownText.Text = EzCourseStrings.AutoContinueCountdown((int)Math.Ceiling(intermission.RemainingSeconds));
+                    countdownText?.Text = EzCourseStrings.AutoContinueCountdown((int)Math.Ceiling(intermission.RemainingSeconds));
 
                     if (shouldAdvance)
                         LaunchCurrentTrack();
@@ -225,8 +220,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             clearBanner();
 
-            var modAcronyms = Mods.Value.Select(m => m.Acronym).ToArray();
-            var startResult = coordinator.StartRun(Definition, modAcronyms, playerKey);
+            string[] modAcronyms = Mods.Value.Select(m => m.Acronym).ToArray();
+            var startResult = Coordinator.StartRun(Definition, modAcronyms, playerKey);
 
             if (!startResult.Started)
             {
@@ -235,14 +230,14 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 return startResult;
             }
 
-            inspectedRun = null;
+            InspectedRun = null;
             refreshAllPanels();
             return startResult;
         }
 
         public bool TryAdvanceIntermission()
         {
-            var session = coordinator.ActiveSession;
+            var session = Coordinator.ActiveSession;
             var intermission = session?.ActiveIntermission;
             if (session == null || intermission == null)
                 return false;
@@ -262,14 +257,14 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public bool AbortActiveRun()
         {
-            bool aborted = coordinator.AbortRun();
+            bool aborted = Coordinator.AbortRun();
             refreshAllPanels();
             return aborted;
         }
 
         public bool LaunchCurrentTrack()
         {
-            var session = coordinator.ActiveSession;
+            var session = Coordinator.ActiveSession;
 
             if (session == null || session.Status != CourseRunStatus.InProgress)
                 return false;
@@ -281,7 +276,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 return false;
             }
 
-            var launchContext = coordinator.BeginCurrentTrack();
+            var launchContext = Coordinator.BeginCurrentTrack();
 
             if (rulesetStore != null && !string.IsNullOrWhiteSpace(launchContext.Track.RulesetShortName))
             {
@@ -306,12 +301,12 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             ArgumentNullException.ThrowIfNull(outcome);
 
-            if (coordinator.ActiveSession == null || coordinator.ActiveSession.Status != CourseRunStatus.InProgress)
+            if (Coordinator.ActiveSession == null || Coordinator.ActiveSession.Status != CourseRunStatus.InProgress)
                 return null;
 
             if (outcome.Aborted)
             {
-                coordinator.AbortRun();
+                Coordinator.AbortRun();
                 refreshAllPanels();
                 return null;
             }
@@ -326,13 +321,13 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 MaxCombo = outcome.ScoreInfo?.MaxCombo,
             };
 
-            var trackRecord = coordinator.RecordTrackCompleted(
+            var trackRecord = Coordinator.RecordTrackCompleted(
                 input,
                 danEvidence: outcome.DanEvidence,
                 scoreResolver: resolveScoreLookup);
 
-            if (coordinator.ActiveSession.Status != CourseRunStatus.InProgress)
-                inspectedRun = courseStore.GetRun(coordinator.ActiveSession.RunId);
+            if (Coordinator.ActiveSession.Status != CourseRunStatus.InProgress)
+                InspectedRun = courseStore.GetRun(Coordinator.ActiveSession.RunId);
 
             refreshAllPanels();
             return trackRecord;
@@ -391,7 +386,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public void InspectHistoricalRun(Guid runId)
         {
-            inspectedRun = courseStore.GetRun(runId);
+            InspectedRun = courseStore.GetRun(runId);
             refreshAllPanels();
         }
 
@@ -415,21 +410,18 @@ namespace osu.Game.EzOsuGame.Courses.UI
             if (ScoreLookupOverride != null)
                 return ScoreLookupOverride(scoreId);
 
-            if (realm == null)
-                return null;
-
-            return realm.Run(r =>
+            return realm?.Run(r =>
             {
                 var s = r.Find<ScoreInfo>(scoreId);
                 if (s == null)
                     return null;
 
-                bool beatmapExists = s.BeatmapInfo != null && s.BeatmapInfo.BeatmapSet != null && !s.BeatmapInfo.BeatmapSet.DeletePending;
+                bool beatmapExists = s.BeatmapInfo?.BeatmapSet != null && !s.BeatmapInfo.BeatmapSet.DeletePending;
 
                 return new CourseScoreLookupResult
                 {
                     ScoreId = s.ID,
-                    ScoreHash = s.Hash ?? string.Empty,
+                    ScoreHash = s.Hash,
                     BeatmapMd5 = s.BeatmapInfo?.MD5Hash ?? string.Empty,
                     BeatmapExists = beatmapExists,
                 };
@@ -657,11 +649,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         private void refreshAllPanels()
         {
-            var session = coordinator.ActiveSession;
-            double displayedHealth = session?.ActiveCarryoverHealth
-                ?? inspectedRun?.FinalHealth
-                ?? Definition.Environment?.InitialHealth
-                ?? 1.0;
+            var session = Coordinator.ActiveSession;
+            double displayedHealth = session?.ActiveCarryoverHealth ?? InspectedRun?.FinalHealth ?? Definition.Environment?.InitialHealth ?? 1.0;
 
             displayedHealth = Math.Clamp(displayedHealth, 0.0, 1.0);
             healthFillBar.Width = (float)displayedHealth;
@@ -678,13 +667,13 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             tracksFlow.Clear();
 
-            var session = coordinator.ActiveSession;
+            var session = Coordinator.ActiveSession;
             IReadOnlyList<CourseRunTrackRecord> recordedTracks = session != null
                 ? session.CompletedTracks
-                : (inspectedRun?.Tracks ?? Array.Empty<CourseRunTrackRecord>());
+                : (InspectedRun?.Tracks ?? Array.Empty<CourseRunTrackRecord>());
 
-            CourseRunScoreVerification? verification = inspectedRun != null && realm != null
-                ? courseStore.ReconcileScoreAvailability(inspectedRun.RunId, resolveScoreLookup)
+            CourseRunScoreVerification? verification = InspectedRun != null && realm != null
+                ? courseStore.ReconcileScoreAvailability(InspectedRun.RunId, resolveScoreLookup)
                 : null;
 
             for (int i = 0; i < Definition.Tracks.Count; i++)
@@ -811,7 +800,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
             intermissionFlow.Clear();
             countdownText = null;
 
-            var session = coordinator.ActiveSession;
+            var session = Coordinator.ActiveSession;
 
             if (session == null || session.Status != CourseRunStatus.InProgress)
                 return;
@@ -902,8 +891,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             summaryFlow.Clear();
 
-            var run = inspectedRun;
-            var session = coordinator.ActiveSession;
+            var run = InspectedRun;
+            var session = Coordinator.ActiveSession;
 
             if (run == null && (session == null || session.Status == CourseRunStatus.InProgress))
                 return;
@@ -943,9 +932,9 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 });
             }
 
-            if (coordinator.LastEvaluationResult != null && Definition.Kind == CourseDefinitionKind.Dan && (run == null || run.RunId == coordinator.LastEvaluationResult.RunId))
+            if (Coordinator.LastEvaluationResult != null && Definition.Kind == CourseDefinitionKind.Dan && (run == null || run.RunId == Coordinator.LastEvaluationResult.RunId))
             {
-                var eval = coordinator.LastEvaluationResult;
+                var eval = Coordinator.LastEvaluationResult;
                 LocalisableString evalText = eval.EvaluatedStatus switch
                 {
                     CourseRunStatus.Cleared => EzCourseStrings.DAN_EVALUATION_PASSED,
@@ -1013,7 +1002,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                         new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = inspectedRun?.RunId == run.RunId ? new Color4(52, 62, 88, 255) : new Color4(38, 42, 58, 220),
+                            Colour = InspectedRun?.RunId == run.RunId ? new Color4(52, 62, 88, 255) : new Color4(38, 42, 58, 220),
                         },
                         new OsuSpriteText
                         {

@@ -12,7 +12,6 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
-using osu.Game.EzOsuGame.Courses.Evaluation;
 using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.Localization;
@@ -51,12 +50,9 @@ namespace osu.Game.EzOsuGame.Courses.UI
         private FillFlowContainer detailsFlow = null!;
         private OsuSpriteText emptyHint = null!;
 
-        private IReadOnlyList<CourseDefinition> definitions = Array.Empty<CourseDefinition>();
-        private CourseDefinition? selectedDefinition;
+        public IReadOnlyList<CourseDefinition> CourseDefinitions { get; private set; } = Array.Empty<CourseDefinition>();
 
-        public IReadOnlyList<CourseDefinition> CourseDefinitions => definitions;
-
-        public CourseDefinition? SelectedDefinition => selectedDefinition;
+        public CourseDefinition? SelectedDefinition { get; private set; }
 
         public CourseSelectScreen(string playerKey = "local")
         {
@@ -84,7 +80,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                     },
                     Content = new[]
                     {
-                        new Drawable[]
+                        new[]
                         {
                             buildHeader(),
                         },
@@ -102,7 +98,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                                 },
                                 Content = new[]
                                 {
-                                    new Drawable[]
+                                    new[]
                                     {
                                         buildLeftPanel(),
                                         Empty(),
@@ -130,24 +126,24 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public void RefreshDefinitions()
         {
-            Guid? previousId = selectedDefinition?.Id;
-            definitions = courseStore.ListDefinitions();
+            Guid? previousId = SelectedDefinition?.Id;
+            CourseDefinitions = courseStore.ListDefinitions();
 
             courseListFlow.Clear();
-            emptyHint.Alpha = definitions.Count == 0 ? 1 : 0;
+            emptyHint.Alpha = CourseDefinitions.Count == 0 ? 1 : 0;
 
-            if (definitions.Count == 0)
+            if (CourseDefinitions.Count == 0)
             {
-                selectedDefinition = null;
+                SelectedDefinition = null;
                 rebuildDetailsPanel();
                 return;
             }
 
-            selectedDefinition = previousId.HasValue
-                ? definitions.FirstOrDefault(d => d.Id == previousId.Value) ?? definitions[0]
-                : definitions[0];
+            SelectedDefinition = previousId.HasValue
+                ? CourseDefinitions.FirstOrDefault(d => d.Id == previousId.Value) ?? CourseDefinitions[0]
+                : CourseDefinitions[0];
 
-            foreach (var def in definitions)
+            foreach (var def in CourseDefinitions)
                 courseListFlow.Add(buildCourseListCard(def));
 
             rebuildDetailsPanel();
@@ -155,11 +151,11 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public void SelectDefinition(Guid definitionId)
         {
-            var match = definitions.FirstOrDefault(d => d.Id == definitionId);
+            var match = CourseDefinitions.FirstOrDefault(d => d.Id == definitionId);
             if (match == null)
                 return;
 
-            selectedDefinition = match;
+            SelectedDefinition = match;
             rebuildListSelection();
             rebuildDetailsPanel();
         }
@@ -315,7 +311,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         private Drawable buildCourseListCard(CourseDefinition def)
         {
-            bool isSelected = selectedDefinition?.Id == def.Id;
+            bool isSelected = SelectedDefinition?.Id == def.Id;
             int missing = CountMissingBeatmaps(def);
             PlayerDanProgressRecord? progress = def.Kind == CourseDefinitionKind.Dan
                 ? courseStore.GetPlayerProgress(playerKey, def.Id)
@@ -326,7 +322,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
                 Spacing = new Vector2(6, 0),
-                Children = new Drawable[]
+                Children = new[]
                 {
                     createPill(def.Kind.GetLocalisableDescription(),
                         def.Kind == CourseDefinitionKind.Dan ? colours.PurpleDark : colours.BlueDarker),
@@ -345,7 +341,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 badges.Add(createPill(progress.HighestGrade, colours.GreenDark));
             }
 
-            return new CourseListCardContainer(def.Id, () => SelectDefinition(def.Id))
+            return new CourseListCardContainer(() => SelectDefinition(def.Id))
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
@@ -391,7 +387,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             courseListFlow.Clear();
 
-            foreach (var def in definitions)
+            foreach (var def in CourseDefinitions)
                 courseListFlow.Add(buildCourseListCard(def));
         }
 
@@ -399,7 +395,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             detailsFlow.Clear();
 
-            if (selectedDefinition == null)
+            if (SelectedDefinition == null)
             {
                 detailsFlow.Add(new OsuSpriteText
                 {
@@ -410,7 +406,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 return;
             }
 
-            var def = selectedDefinition;
+            var def = SelectedDefinition;
             int missing = CountMissingBeatmaps(def);
 
             detailsFlow.Add(new OsuSpriteText
@@ -514,7 +510,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                             Padding = new MarginPadding(8),
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(8, 0),
-                            Children = new Drawable[]
+                            Children = new[]
                             {
                                 new OsuSpriteText
                                 {
@@ -693,11 +689,8 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         private partial class CourseListCardContainer : ClickableContainer
         {
-            public Guid DefinitionId { get; }
-
-            public CourseListCardContainer(Guid definitionId, Action onClick)
+            public CourseListCardContainer(Action onClick)
             {
-                DefinitionId = definitionId;
                 Action = onClick;
             }
         }

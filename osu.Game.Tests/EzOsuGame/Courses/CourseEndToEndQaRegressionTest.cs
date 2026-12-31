@@ -156,7 +156,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
                 [score1] = new CourseScoreLookupResult { ScoreId = score1, ScoreHash = "hash-1", BeatmapMd5 = "qa-md5-1", BeatmapExists = true },
             };
 
-            var okVerify = store.ReconcileScoreAvailability(runId, id => allLive.GetValueOrDefault(id));
+            var okVerify = store.ReconcileScoreAvailability(runId, allLive.GetValueOrDefault);
             Assert.That(okVerify.FingerprintValid, Is.True);
             Assert.That(okVerify.AllLinkedTracksVerified, Is.True);
 
@@ -166,7 +166,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
                 [score1] = new CourseScoreLookupResult { ScoreId = score1, ScoreHash = "hash-1", BeatmapMd5 = "qa-md5-1", BeatmapExists = false },
             };
 
-            var degradedVerify = store.ReconcileScoreAvailability(runId, id => degraded.GetValueOrDefault(id));
+            var degradedVerify = store.ReconcileScoreAvailability(runId, degraded.GetValueOrDefault);
             Assert.That(degradedVerify.RunExists, Is.True);
             Assert.That(degradedVerify.AllLinkedTracksVerified, Is.False);
             Assert.That(degradedVerify.Tracks[0].ScoreExists, Is.False);

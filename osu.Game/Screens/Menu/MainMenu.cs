@@ -95,7 +95,6 @@ namespace osu.Game.Screens.Menu
         protected override bool PlayExitSound => false;
 
         private Bindable<double> holdDelay;
-        private Bindable<bool> loginDisplayed;
         private Bindable<bool> showMobileDisclaimer;
         private Bindable<bool> hideMainMenuOnlineBanner;
         private Bindable<bool> festiveTheming;
@@ -130,7 +129,6 @@ namespace osu.Game.Screens.Menu
         private void load(BeatmapListingOverlay beatmapListing, SettingsOverlay settings, OsuConfigManager config, SessionStatics statics, AudioManager audio, Ez2ConfigManager ezConfig)
         {
             holdDelay = config.GetBindable<double>(OsuSetting.UIHoldActivationDelay);
-            loginDisplayed = statics.GetBindable<bool>(Static.LoginOverlayDisplayed);
             showMobileDisclaimer = config.GetBindable<bool>(OsuSetting.ShowMobileDisclaimer);
             hideMainMenuOnlineBanner = ezConfig.GetBindable<bool>(Ez2Setting.HideMainMenuOnlineBanner);
             festiveTheming = config.GetBindable<bool>(OsuSetting.FestiveTheming);

@@ -112,7 +112,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                     },
                     Content = new[]
                     {
-                        new Drawable[] { buildHeader() },
+                        new[] { buildHeader() },
                         new Drawable[]
                         {
                             new GridContainer
@@ -127,7 +127,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                                 },
                                 Content = new[]
                                 {
-                                    new Drawable[]
+                                    new[]
                                     {
                                         buildLibraryPanel(),
                                         Empty(),
@@ -151,12 +151,12 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public void SetName(string name)
         {
-            nameBox.Text = name ?? string.Empty;
+            nameBox.Text = name;
         }
 
         public void SetDescription(string description)
         {
-            descriptionBox.Text = description ?? string.Empty;
+            descriptionBox.Text = description;
         }
 
         public void SetKind(CourseDefinitionKind kind)
@@ -536,7 +536,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                             AutoSizeAxes = Axes.Y,
                             Direction = FillDirection.Vertical,
                             Spacing = new Vector2(0, 10),
-                            Children = new Drawable[]
+                            Children = new[]
                             {
                                 validationText,
                                 buildLabeledField(EzCourseStrings.COURSE_NAME_LABEL, nameBox),
@@ -585,7 +585,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
             AutoSizeAxes = Axes.Y,
             Direction = FillDirection.Vertical,
             Spacing = new Vector2(0, 4),
-            Children = new Drawable[]
+            Children = new[]
             {
                 new OsuSpriteText
                 {
@@ -605,20 +605,19 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
             var sets = beatmapManager.GetAllUsableBeatmapSets();
 
-            availableBeatmaps = sets
-                .SelectMany(s => s.Beatmaps)
-                .Where(b => !string.IsNullOrWhiteSpace(b.MD5Hash))
-                .OrderByDescending(b => string.Equals(b.Ruleset.ShortName, "mania", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(b => b.Metadata.Title, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.DifficultyName, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            availableBeatmaps = sets.SelectMany(s => s.Beatmaps)
+                                    .Where(b => !string.IsNullOrWhiteSpace(b.MD5Hash))
+                                    .OrderByDescending(b => string.Equals(b.Ruleset.ShortName, "mania", StringComparison.OrdinalIgnoreCase))
+                                    .ThenBy(b => b.Metadata.Title, StringComparer.OrdinalIgnoreCase)
+                                    .ThenBy(b => b.DifficultyName, StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
         }
 
         private void rebuildLibraryList()
         {
             libraryFlow.Clear();
 
-            string query = searchBox?.Text.Trim() ?? string.Empty;
+            string query = searchBox.Text.Trim();
 
             var filtered = availableBeatmaps.Where(b =>
                 string.IsNullOrWhiteSpace(query)

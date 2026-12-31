@@ -14,18 +14,15 @@ using osu.Game.EzOsuGame.Courses.UI;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.Scoring;
-using osu.Game.Screens;
-using osu.Game.Tests.Visual;
 
 namespace osu.Game.Tests.Visual.Courses
 {
     public partial class TestSceneCourseScreens : ScreenTestScene
     {
-        private string tempDir = null!;
-        private EzLocalProfileDatabase database = null!;
+        private readonly string tempDir;
 
         [Cached]
-        private EzCourseDanStore courseStore = null!;
+        private EzCourseDanStore courseStore;
 
         [Cached]
         private DanEvaluationService evaluationService = new DanEvaluationService();
@@ -34,7 +31,7 @@ namespace osu.Game.Tests.Visual.Courses
         {
             tempDir = Path.Combine(Path.GetTempPath(), $"ez-course-ui-test-{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempDir);
-            database = new EzLocalProfileDatabase(new NativeStorage(tempDir));
+            var database = new EzLocalProfileDatabase(new NativeStorage(tempDir));
             courseStore = new EzCourseDanStore(database);
         }
 
