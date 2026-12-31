@@ -3,7 +3,6 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Game.EzOsuGame.Analysis;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
@@ -25,6 +24,7 @@ using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play.Leaderboards;
@@ -65,6 +65,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         internal const float TITLE_WIDTH = 0.44f;
         internal const float TITLE_HEIGHT = 68;
 
+        // Top-left beatmap title wedge placed cleanly below the breadcrumb/title strip.
+        internal const float TITLE_WEDGE_X = 18;
+        internal const float TITLE_WEDGE_TOP_Y = 82;
+        internal const float TITLE_WEDGE_WIDTH = 480;
+        internal const float TITLE_WEDGE_HEIGHT = 196;
+
+        // Chart preview sits directly below the top-left title wedge.
+        internal const float CHART_PREVIEW_X = TITLE_WEDGE_X;
+        internal const float CHART_PREVIEW_TOP_Y = TITLE_WEDGE_TOP_Y + TITLE_WEDGE_HEIGHT + 8;
+        internal const float CHART_PREVIEW_WIDTH = 360;
+        internal const float CHART_PREVIEW_HEIGHT = 160;
+
         // Search box sitting left of the top-right song header.
         internal const float SEARCH_WIDTH = 0.16f;
         internal const float SEARCH_HEIGHT = 40;
@@ -87,11 +99,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         internal const float GRADE_LAMP_HEIGHT = 190;
         private const float grade_lamp_gap = 10;
 
-        // #417 step 6: center-upper notes radar.
-        internal const float NOTES_RADAR_WIDTH = 260;
-        internal const float NOTES_RADAR_HEIGHT = 240;
-        internal const float NOTES_RADAR_CENTRE_OFFSET_X = 16;
-        internal const float NOTES_RADAR_TOP_Y = 96;
+        // Center-upper unified radar placement and skill axis / timeline panel directly beneath it.
+        internal const float RADAR_CENTRE_OFFSET_X = 16;
+        internal const float RADAR_TOP_Y = 96;
+        internal const float ANALYSIS_PANEL_WIDTH = 260;
+        internal const float ANALYSIS_PANEL_HEIGHT = 196;
+        internal const float ANALYSIS_PANEL_TOP_Y = 324;
 
         // #417 step 4: top-right header strip aligned above the right-third song list.
         internal const float SONG_HEADER_WIDTH = LIST_WIDTH;
@@ -118,12 +131,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container listPanel;
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
+        private readonly BmsFilterOverlayPanel filterOverlayPanel;
         private readonly BmsBottomControlBar bottomControlBar;
         private BmsSongFilterCategory activeFilterCategory = BmsSongFilterCategory.SongTitle;
 
-        private CancellationTokenSource? notesRadarLoadCts;
-        private int notesRadarLoadGeneration;
-        private string? notesRadarChartPath;
+        private CancellationTokenSource? analysisLoadCts;
+        private int analysisLoadGeneration;
+        private string? analysisChartPath;
 
         // #417 step 3: score leaderboard beside the bottom-left panels.
         [Resolved(canBeNull: true)]
@@ -246,12 +260,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Height = LEADERBOARD_HEIGHT,
                         Position = new Vector2(LEADERBOARD_CENTRE_OFFSET_X, -BOTTOM_PANEL_OFFSET),
                     },
-                    NotesRadarPanel = new BmsNotesRadarPanel
+                    ChartAnalysisPanel = new BmsChartAnalysisPanel
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        Size = new Vector2(NOTES_RADAR_WIDTH, NOTES_RADAR_HEIGHT),
-                        Position = new Vector2(NOTES_RADAR_CENTRE_OFFSET_X, NOTES_RADAR_TOP_Y),
+                        Size = new Vector2(ANALYSIS_PANEL_WIDTH, ANALYSIS_PANEL_HEIGHT),
+                        Position = new Vector2(RADAR_CENTRE_OFFSET_X, ANALYSIS_PANEL_TOP_Y),
                     },
                     bottomControlBar = new BmsBottomControlBar
                     {
@@ -265,6 +279,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                 },
             };
+
+            string presetsPath = string.IsNullOrWhiteSpace(context.FilterPresetsPath)
+                ? Path.Combine(Path.GetDirectoryName(context.FilterDatabasePath) ?? Path.GetTempPath(), "bms-filter-presets.json")
+                : context.FilterPresetsPath;
+            filterOverlayPanel = new BmsFilterOverlayPanel(context, new BmsFilterPresetStore(presetsPath), navigator.RefreshFilters)
+            {
+                Anchor = Anchor.TopRight,
+                Origin = Anchor.TopRight,
+                Position = new Vector2(-16, LIST_TOP_Y + 4),
+            };
+            AddInternal(filterOverlayPanel);
 
             songHeaderPanel.CategorySelected += selectFilterCategory;
             GradeLampPanel.DifficultyActivated += selectDifficulty;
@@ -300,7 +325,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             (typeof(BmsGradeLampHudComponent), GradeLampPanel, "GRADE / LAMP"),
             (typeof(BmsScoreDataHudComponent), ScoreDataPanel, "SCORE DATA"),
             (typeof(BmsScoreLeaderboardHudComponent), LeaderboardPanel, "LEADERBOARD"),
-            (typeof(BmsNotesRadarHudComponent), NotesRadarPanel, "NOTES RADAR"),
+            (typeof(BmsSkillAxisHudComponent), ChartAnalysisPanel, "SKILL AXIS"),
             (typeof(BmsBottomControlHudComponent), bottomControlBar, "BOTTOM BAR"),
         };
 
@@ -310,7 +335,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         internal BmsScoreLeaderboardPanel LeaderboardPanel { get; }
 
-        internal BmsNotesRadarPanel NotesRadarPanel { get; }
+        internal BmsChartAnalysisPanel ChartAnalysisPanel { get; }
 
         public void Rebind(BmsSongSelectNavigator newNavigator, BmsBarContext newContext)
         {
@@ -318,6 +343,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator = newNavigator;
             context = newContext;
             navigator.Changed += refresh;
+            filterOverlayPanel.Rebind(newContext, newNavigator.RefreshFilters);
             refresh();
         }
 
@@ -408,7 +434,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             string pageStatus = navigator.HasPreviousListPage || navigator.HasNextListPage
                 ? $"  ·  PAGE {navigator.ListPageIndex + 1}"
                 : string.Empty;
-            statusText.Text = $"{navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}";
+            string tableProgress = navigator.GetActiveTableProgress() is { } progress ? $"  ·  {progress.FormatCompactBadge()}" : string.Empty;
+            statusText.Text = $"{navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
 
             bool showingSources = navigator.ListBars.Count == 0 || navigator.FocusPane == BmsSongSelectFocusPane.Source;
             listHeadingText.Text = showingSources ? BmsStrings.BMS_SELECT_LIBRARY : BmsStrings.BMS_SELECT_CHARTS;
@@ -497,7 +524,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateScoreData();
             updateGradeLamp();
             updateSongHeader();
-            updateNotesRadar();
+            updateChartAnalysis();
             updateLeaderboard();
             bottomControlBar.UpdateState(
                 context.SortPolicy.Mode.ToString().ToUpperInvariant(),
@@ -971,11 +998,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         /// <summary>#417 step 4: selecting a category in the top-right filter bar updates the BMS sort/filter mode.</summary>
+        internal void ToggleFilterPanel() => filterOverlayPanel.ToggleVisibility();
+
         private void selectFilterCategory(BmsSongFilterCategory category)
         {
             activeFilterCategory = category;
             context.SortPolicy.SetMode(BmsSongHeaderPanel.ToSortMode(category));
             navigator.ReloadPreservingLocation();
+
+            if (category == BmsSongFilterCategory.Custom)
+                filterOverlayPanel.Show();
         }
 
         /// <summary>Same as key 1 on the dedicated screen.</summary>
@@ -1245,53 +1277,54 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         /// <summary>
-        /// #417 step 6: refresh the center notes radar for the selected chart by parsing its local chart file off the UI thread.
+        /// Refreshes the non-upstream ratings, skill axes, and KPS timeline panel for the selected chart
+        /// off the UI thread.
         /// </summary>
-        private void updateNotesRadar()
+        private void updateChartAnalysis()
         {
             BmsSongBar? song = navigator.GetSelectedDifficulty() ?? navigator.GetSelectedSong();
 
             if (song == null)
             {
-                cancelNotesRadarLoad();
-                notesRadarChartPath = null;
-                NotesRadarPanel.SetSummary(BmsNotesRadarSummary.NoChart());
+                cancelChartAnalysisLoad();
+                analysisChartPath = null;
+                ChartAnalysisPanel.SetSummary(BmsChartAnalysisSummary.NoChart());
                 return;
             }
 
             string chartPath = song.Summary.ChartPath;
+            BmsAnalyticsRecord? cached = !string.IsNullOrWhiteSpace(song.PathKey)
+                                         && context.Analytics.TryGet(song.PathKey, out BmsAnalyticsRecord rec)
+                ? rec
+                : null;
 
             if (string.IsNullOrWhiteSpace(chartPath) || !File.Exists(chartPath))
             {
-                cancelNotesRadarLoad();
-                notesRadarChartPath = null;
-                NotesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+                cancelChartAnalysisLoad();
+                analysisChartPath = null;
+                ChartAnalysisPanel.SetSummary(BmsChartAnalysisSummary.Unavailable(cached));
                 return;
             }
 
-            if (string.Equals(chartPath, notesRadarChartPath, StringComparison.Ordinal))
+            if (string.Equals(chartPath, analysisChartPath, StringComparison.Ordinal))
                 return;
 
-            cancelNotesRadarLoad();
-            notesRadarChartPath = chartPath;
-            int generation = ++notesRadarLoadGeneration;
+            cancelChartAnalysisLoad();
+            analysisChartPath = chartPath;
+            int generation = ++analysisLoadGeneration;
             var cts = new CancellationTokenSource();
-            notesRadarLoadCts = cts;
+            analysisLoadCts = cts;
             CancellationToken token = cts.Token;
 
-            NotesRadarPanel.SetSummary(BmsNotesRadarSummary.Unavailable());
+            ChartAnalysisPanel.SetSummary(BmsChartAnalysisSummary.Unavailable(cached));
 
             Task.Run(() =>
             {
-                EzColumnSkillRadar.Result? skill = null;
-                BmsNotesRadarSummary? notesSummary = null;
+                BmsChartAnalysisSummary summary;
 
                 try
                 {
-                    skill = BmsUnifiedSkillRadar.TryFromChartPath(chartPath, token);
-
-                    if (skill == null)
-                        notesSummary = BmsNotesRadarSummary.FromChartPath(chartPath, token);
+                    summary = BmsChartAnalysisSummary.FromChartPath(chartPath, cached, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1299,8 +1332,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error(ex, "[BMS] notes/skill radar chart parse failed");
-                    notesSummary = BmsNotesRadarSummary.Unavailable();
+                    Logger.Error(ex, "[BMS] chart analysis parse failed");
+                    summary = BmsChartAnalysisSummary.Unavailable(cached);
                 }
 
                 if (token.IsCancellationRequested)
@@ -1308,23 +1341,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 Schedule(() =>
                 {
-                    if (IsDisposed || generation != notesRadarLoadGeneration || !string.Equals(notesRadarChartPath, chartPath, StringComparison.Ordinal))
+                    if (IsDisposed || generation != analysisLoadGeneration || !string.Equals(analysisChartPath, chartPath, StringComparison.Ordinal))
                         return;
 
-                    if (skill is { } unified)
-                        NotesRadarPanel.SetSkillRadar(unified.Radar, unified.SunnySR);
-                    else
-                        NotesRadarPanel.SetSummary(notesSummary ?? BmsNotesRadarSummary.Unavailable());
+                    ChartAnalysisPanel.SetSummary(summary);
                 });
             }, token);
         }
 
-        private void cancelNotesRadarLoad()
+        private void cancelChartAnalysisLoad()
         {
-            notesRadarLoadGeneration++;
-            notesRadarLoadCts?.Cancel();
-            notesRadarLoadCts?.Dispose();
-            notesRadarLoadCts = null;
+            analysisLoadGeneration++;
+            analysisLoadCts?.Cancel();
+            analysisLoadCts?.Dispose();
+            analysisLoadCts = null;
         }
 
         private void cancelLeaderboardFetch()
@@ -1346,7 +1376,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 songHeaderPanel.CategorySelected -= selectFilterCategory;
                 GradeLampPanel.DifficultyActivated -= selectDifficulty;
                 navigator.Changed -= refresh;
-                cancelNotesRadarLoad();
+                cancelChartAnalysisLoad();
                 cancelLeaderboardOnlineRequest();
             }
 
@@ -1509,4 +1539,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
 

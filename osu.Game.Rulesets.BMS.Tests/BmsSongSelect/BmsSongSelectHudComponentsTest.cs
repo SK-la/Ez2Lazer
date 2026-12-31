@@ -2,12 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
-using osu.Framework.Testing;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
-using osu.Game.EzOsuGame.UserInterface;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Skinning;
 
@@ -21,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             typeof(BmsScoreDataPanel),
             typeof(BmsGradeLampPanel),
             typeof(BmsScoreLeaderboardPanel),
-            typeof(BmsNotesRadarPanel),
+            typeof(BmsChartAnalysisPanel),
         };
 
         private static readonly Type[] dedicated_hud_component_types =
@@ -29,7 +27,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             typeof(BmsScoreDataHudComponent),
             typeof(BmsGradeLampHudComponent),
             typeof(BmsScoreLeaderboardHudComponent),
-            typeof(BmsNotesRadarHudComponent),
+            typeof(BmsSkillAxisHudComponent),
             typeof(BmsSongListHudComponent),
             typeof(BmsSongHeaderHudComponent),
             typeof(BmsBottomControlHudComponent),
@@ -49,7 +47,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         [TestCase(typeof(BmsScoreDataPanel))]
         [TestCase(typeof(BmsGradeLampPanel))]
         [TestCase(typeof(BmsScoreLeaderboardPanel))]
-        [TestCase(typeof(BmsNotesRadarPanel))]
+        [TestCase(typeof(BmsChartAnalysisPanel))]
         public void TestHudComponentContractAndDefaultSize(Type type)
         {
             var instance = (Drawable)Activator.CreateInstance(type)!;
@@ -124,13 +122,27 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
-        public void TestNotesRadarReusesExistingEzRadarChart()
+        public void TestSharedRadarComponentIsUnifiedEzHudRadarPanel()
         {
-            var panel = new BmsNotesRadarPanel();
-            var chart = panel.ChildrenOfType<EzRadarChart>().SingleOrDefault();
+            var panel = new EzHUDRadarPanel();
+            Assert.That(panel, Is.InstanceOf<ISerialisableDrawable>());
+            Assert.That(panel.RadarDisplayMode, Is.Not.Null);
+        }
 
-            Assert.That(chart, Is.Not.Null);
-            Assert.That(chart!.AxisCount, Is.EqualTo(BmsNotesRadarSummary.AXIS_LABELS.Count));
+        [Test]
+        public void TestDedicatedSongSelectRegistersGenericTitleWedgeAndChartPreviewHuds()
+        {
+            var wedge = new EzHUDBeatmapTitleWedge();
+            var preview = new EzHUDChartPreview();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(wedge, Is.InstanceOf<ISerialisableDrawable>());
+                Assert.That(preview, Is.InstanceOf<ISerialisableDrawable>());
+                Assert.That(wedge.LayoutTarget, Is.EqualTo(GlobalSkinnableContainers.SongSelect));
+                Assert.That(preview.LayoutTarget, Is.EqualTo(GlobalSkinnableContainers.SongSelect));
+            });
         }
     }
 }
+

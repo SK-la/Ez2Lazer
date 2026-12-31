@@ -95,11 +95,11 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var scoreData = (BmsScoreDataPanel)type.GetProperty("ScoreDataPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
             var gradeLamp = (BmsGradeLampPanel)type.GetProperty("GradeLampPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
             var leaderboard = (BmsScoreLeaderboardPanel)type.GetProperty("LeaderboardPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-            var radar = (BmsNotesRadarPanel)type.GetProperty("NotesRadarPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var analysis = (BmsChartAnalysisPanel)type.GetProperty("ChartAnalysisPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
             Assert.Multiple(() =>
             {
-                Assert.That(radar, Is.Not.Null);
+                Assert.That(analysis, Is.Not.Null);
                 Assert.That(-gradeLamp.Y, Is.GreaterThan(-scoreData.Y + scoreData.Height));
                 Assert.That(-gradeLamp.Y, Is.GreaterThan(-leaderboard.Y + leaderboard.Height));
                 Assert.That(leaderboard.Height, Is.LessThan(-gradeLamp.Y - (-leaderboard.Y)));
@@ -131,3 +131,4 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
     }
 }
+

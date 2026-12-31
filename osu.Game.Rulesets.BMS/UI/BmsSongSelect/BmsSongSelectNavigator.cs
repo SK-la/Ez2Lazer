@@ -700,13 +700,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
 
-            if (context.MetricFilter.IsActive)
-                filtered = filtered.Where(matchesMetricFilter);
+            if (context.MultiFilter.IsActive || context.MetricFilter.IsActive)
+                filtered = filtered.Where(bar => context.MultiFilter.MatchesBar(bar, context));
 
             var list = filtered.Where(b => b is BmsSongBar or BmsMissingChartBar or BmsDirectoryBar or BmsSongPackBar).ToList();
 
             if (dir.IsSortable)
-                list = context.SortPolicy.Sort(list).ToList();
+                list = context.SortPolicy.Sort(list, context).ToList();
+
+            if (context.GroupMode != BmsGroupMode.None)
+                list = BmsBarGrouper.Group(list, context.GroupMode, context).ToList();
 
             ListBars = list;
             ListIndex = findNearestSelectable(ListBars, cursor == null ? ListIndex : 0);
@@ -714,6 +717,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             nextListPage = page?.NextCursor;
             ListPageIndex = previousListPages.Count;
             rebuildDifficulties();
+        }
+
+        /// <summary>Re-applies active multi-dimensional filters, sorting, and grouping to the current list.</summary>
+        public void RefreshFilters()
+        {
+            listFilterText = context.ListFilterText.Trim();
+            refreshList();
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Computes ownership and clear-lamp progress for the currently open difficulty table or tier.</summary>
+        public BmsTableProgressSummary? GetActiveTableProgress()
+        {
+            if (ActiveLevel != null)
+                return BmsTableProgressSummary.ComputeForLevel(ActiveLevel.Level, context);
+
+            if (ActiveTable != null)
+                return BmsTableProgressSummary.ComputeForTable(ActiveTable.Table, context);
+
+            return null;
         }
 
         private void clearListPaging()
@@ -959,4 +983,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override string Title { get; }
     }
 }
+
 
