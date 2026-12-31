@@ -320,6 +320,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.LoadComplete();
 
+            Ruleset.BindValueChanged(onRulesetChanged);
+
             if (beatmapManager.NeedsRealmSynchronization && beatmapManager.HasIndexedCharts)
             {
                 try
@@ -365,6 +367,26 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             clearPreviewPlaybackSource();
             stopGlobalMusic();
             onSelectionChanged();
+        }
+
+        private void onRulesetChanged(ValueChangedEvent<RulesetInfo> e)
+        {
+            if (ShouldExitOnRulesetChange(this.IsCurrentScreen(), e.NewValue))
+                this.Exit();
+        }
+
+        /// <summary>
+        /// The dedicated screen is pushed above the regular <see cref="osu.Game.Screens.Select.SoloSongSelect"/>, which only
+        /// routes ruleset changes while it is the current screen. So when the user picks another ruleset from the toolbar,
+        /// this screen has to leave by itself; the regular song select underneath then resumes for the new ruleset.
+        /// Ruleset changes while this screen is suspended (gameplay, loader) are ignored.
+        /// </summary>
+        internal static bool ShouldExitOnRulesetChange(bool isCurrentScreen, RulesetInfo? newRuleset)
+        {
+            if (!isCurrentScreen || newRuleset == null)
+                return false;
+
+            return !string.Equals(newRuleset.ShortName, BMSRuleset.SHORT_NAME, StringComparison.OrdinalIgnoreCase);
         }
 
         public override bool OnBackButton() => navigator.TryGoBack();
