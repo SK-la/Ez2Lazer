@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
@@ -50,8 +51,19 @@ using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory, IEzAnalysisRuleset
     {
+        public EzAnalysisSystem SupportedAnalysisSystems =>
+            EzAnalysisSystem.Official
+            | EzAnalysisSystem.SSR
+            | EzAnalysisSystem.PPP
+            | EzAnalysisSystem.KeyPattern;
+
+        public BMSRuleset()
+        {
+            EzRulesetAnalysisSupport.Register(this);
+        }
+
         static BMSRuleset()
         {
             BMSBeatmapDecoder.Register();

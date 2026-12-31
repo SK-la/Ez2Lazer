@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
@@ -699,6 +700,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
 
+            if (context.MetricFilter.IsActive)
+                filtered = filtered.Where(matchesMetricFilter);
+
             var list = filtered.Where(b => b is BmsSongBar or BmsMissingChartBar or BmsDirectoryBar or BmsSongPackBar).ToList();
 
             if (dir.IsSortable)
@@ -808,6 +812,39 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsFolderBar => BmsSongSelectSourceKind.Folder,
             _ => BmsSongSelectSourceKind.Filter,
         };
+
+        private bool matchesMetricFilter(BmsBar bar)
+            => MatchesMetricFilter(bar, path => context.Analytics.TryGet(path, out var record) ? (record.SunnySR, record.Pp) : null, context.MetricFilter);
+
+        internal static bool MatchesMetricFilter(BmsBar bar, Func<string, (double? Star, double? Pp)?> lookup, EzChartMetricFilter filter)
+        {
+            if (!filter.IsActive)
+                return true;
+
+            switch (bar)
+            {
+                case BmsSongBar song:
+                {
+                    string pathKey = !string.IsNullOrEmpty(song.PathKey) ? song.PathKey : song.Summary.ChartPath;
+                    return matchesMetricForPath(pathKey, lookup, filter);
+                }
+
+                case BmsSongPackBar pack:
+                    return pack.Difficulties.Any(d => matchesMetricForPath(!string.IsNullOrEmpty(d.PathKey) ? d.PathKey : d.ChartPath, lookup, filter));
+
+                default:
+                    return true;
+            }
+        }
+
+        private static bool matchesMetricForPath(string pathKey, Func<string, (double? Star, double? Pp)?> lookup, EzChartMetricFilter filter)
+        {
+            if (string.IsNullOrEmpty(pathKey))
+                return false;
+
+            var metrics = lookup(pathKey);
+            return metrics is { } resolved && filter.Matches(resolved.Star, resolved.Pp);
+        }
 
         private static bool barMatchesFilter(BmsBar bar, string filter)
         {
