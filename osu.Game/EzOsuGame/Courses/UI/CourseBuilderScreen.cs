@@ -263,8 +263,25 @@ namespace osu.Game.EzOsuGame.Courses.UI
             string contentVersion = CourseContentHash.Compute(tracks);
             string requirementsJson = existingDefinition?.RequirementsJson ?? string.Empty;
 
-            if (kind == CourseDefinitionKind.Dan && string.IsNullOrWhiteSpace(requirementsJson))
-                requirementsJson = createDefaultDanRule(defId, ruleVersion, contentVersion).ToJson();
+            if (kind == CourseDefinitionKind.Dan)
+            {
+                var parsedRule = DanRuleDefinition.TryFromJson(requirementsJson);
+                var syncedRule = parsedRule == null
+                    ? createDefaultDanRule(defId, ruleVersion, contentVersion)
+                    : new DanRuleDefinition
+                    {
+                        DanId = parsedRule.DanId != Guid.Empty ? parsedRule.DanId : defId,
+                        RuleVersion = parsedRule.RuleVersion > 0 ? parsedRule.RuleVersion : ruleVersion,
+                        ExpectedContentVersion = contentVersion,
+                        RequireFrozenEnvironmentMatch = parsedRule.RequireFrozenEnvironmentMatch,
+                        RestrictToAllowedMods = parsedRule.RestrictToAllowedMods,
+                        AllowedModAcronyms = parsedRule.AllowedModAcronyms,
+                        TrackRequirements = parsedRule.TrackRequirements,
+                        OverallRequirement = parsedRule.OverallRequirement,
+                        GradeTiers = parsedRule.GradeTiers,
+                    };
+                requirementsJson = syncedRule.ToJson();
+            }
 
             var definition = new CourseDefinition
             {
@@ -594,7 +611,6 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 .OrderByDescending(b => string.Equals(b.Ruleset.ShortName, "mania", StringComparison.OrdinalIgnoreCase))
                 .ThenBy(b => b.Metadata.Title, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(b => b.DifficultyName, StringComparer.OrdinalIgnoreCase)
-                .Take(200)
                 .ToList();
         }
 

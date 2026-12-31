@@ -102,8 +102,9 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
 
         protected override IOsuScreen CreateResults(ScoreInfo score)
         {
-            double endHealth = Math.Clamp(HealthProcessor?.Health.Value ?? capturedEndHealth, 0.0, 1.0);
-            reportOutcomeOnce(score, endHealth, failed: false, aborted: false);
+            bool hasFailed = GameplayState?.HasFailed == true;
+            double endHealth = hasFailed ? 0.0 : Math.Clamp(HealthProcessor?.Health.Value ?? capturedEndHealth, 0.0, 1.0);
+            reportOutcomeOnce(score, endHealth, failed: hasFailed, aborted: false);
 
             if (ReturnDirectlyToStage)
                 return new CourseTrackReturnScreen();

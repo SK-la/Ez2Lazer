@@ -206,7 +206,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
             var session = coordinator.ActiveSession;
             var intermission = session?.ActiveIntermission;
 
-            if (session != null && session.Status == CourseRunStatus.InProgress && intermission != null && !intermission.HasResolved)
+            if (this.IsCurrentScreen() && session != null && session.Status == CourseRunStatus.InProgress && intermission != null && !intermission.HasResolved)
             {
                 if (intermission.Policy == CourseIntermissionPolicy.AutoContinueCountdown)
                 {
@@ -242,8 +242,19 @@ namespace osu.Game.EzOsuGame.Courses.UI
 
         public bool TryAdvanceIntermission()
         {
-            var intermission = coordinator.ActiveSession?.ActiveIntermission;
-            if (intermission == null || !intermission.TryAdvanceManually())
+            var session = coordinator.ActiveSession;
+            var intermission = session?.ActiveIntermission;
+            if (session == null || intermission == null)
+                return false;
+
+            if (!tryResolveCurrentTrackBeatmap(session, out _))
+            {
+                showBanner(EzCourseStrings.BEATMAP_MISSING_FALLBACK, colours.RedLight);
+                refreshAllPanels();
+                return false;
+            }
+
+            if (!intermission.TryAdvanceManually())
                 return false;
 
             return LaunchCurrentTrack();
@@ -263,24 +274,14 @@ namespace osu.Game.EzOsuGame.Courses.UI
             if (session == null || session.Status != CourseRunStatus.InProgress)
                 return false;
 
+            if (beatmapManager == null || !tryResolveCurrentTrackBeatmap(session, out var beatmapInfo) || beatmapInfo == null)
+            {
+                showBanner(EzCourseStrings.BEATMAP_MISSING_FALLBACK, colours.RedLight);
+                refreshAllPanels();
+                return false;
+            }
+
             var launchContext = coordinator.BeginCurrentTrack();
-
-            if (beatmapManager == null)
-            {
-                showBanner(EzCourseStrings.BEATMAP_MISSING_FALLBACK, colours.RedLight);
-                refreshAllPanels();
-                return false;
-            }
-
-            string md5 = launchContext.Track.BeatmapMd5;
-            var beatmapInfo = beatmapManager.QueryBeatmap("MD5Hash == $0 AND BeatmapSet.DeletePending == false", md5);
-
-            if (beatmapInfo == null)
-            {
-                showBanner(EzCourseStrings.BEATMAP_MISSING_FALLBACK, colours.RedLight);
-                refreshAllPanels();
-                return false;
-            }
 
             if (rulesetStore != null && !string.IsNullOrWhiteSpace(launchContext.Track.RulesetShortName))
             {
@@ -392,6 +393,21 @@ namespace osu.Game.EzOsuGame.Courses.UI
         {
             inspectedRun = courseStore.GetRun(runId);
             refreshAllPanels();
+        }
+
+        private bool tryResolveCurrentTrackBeatmap(CourseSession session, out BeatmapInfo? beatmapInfo)
+        {
+            beatmapInfo = null;
+
+            if (beatmapManager == null || session.CurrentTrackIndex < 0 || session.CurrentTrackIndex >= session.Definition.Tracks.Count)
+                return false;
+
+            string md5 = session.Definition.Tracks[session.CurrentTrackIndex].BeatmapMd5;
+            if (string.IsNullOrWhiteSpace(md5))
+                return false;
+
+            beatmapInfo = beatmapManager.QueryBeatmap("MD5Hash == $0 AND BeatmapSet.DeletePending == false", md5);
+            return beatmapInfo != null;
         }
 
         private CourseScoreLookupResult? resolveScoreLookup(Guid scoreId)
@@ -927,7 +943,7 @@ namespace osu.Game.EzOsuGame.Courses.UI
                 });
             }
 
-            if (coordinator.LastEvaluationResult != null && Definition.Kind == CourseDefinitionKind.Dan)
+            if (coordinator.LastEvaluationResult != null && Definition.Kind == CourseDefinitionKind.Dan && (run == null || run.RunId == coordinator.LastEvaluationResult.RunId))
             {
                 var eval = coordinator.LastEvaluationResult;
                 LocalisableString evalText = eval.EvaluatedStatus switch
