@@ -12,6 +12,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Dan;
 using osu.Game.EzOsuGame.Skills.Mina;
@@ -32,7 +33,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
         /// <c>username_partitions.excluded</c> marks a player left out of the archive, and
         /// <c>online_score_contributions.username</c> attributes pulled scores to the account that pulled them.
         /// </summary>
-        public const int SCHEMA_VERSION = 4;
+        public const int SCHEMA_VERSION = 5;
 
         /// <summary>
         /// Logic version for aggregated stats (independent of table schema).
@@ -2284,6 +2285,8 @@ namespace osu.Game.EzOsuGame.LocalProfile
                                             """;
                 insightsTable.ExecuteNonQuery();
             }
+
+            EzCourseDanSchema.Ensure(connection);
 
             setMeta(connection, "schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture));
         }
