@@ -73,7 +73,7 @@ namespace osu.Game.Rulesets.BMS.Localization
             new BmsLocalisableString("BMS 判定", "BMS Judgement");
 
         public static readonly LocalisableString SETTINGS_JUDGEMENT_HINT =
-            new BmsLocalisableString("“谱面等级”使用谱面中的 #RANK / #DEFEXRANK。其他选项仅覆盖 LR2 的判定窗口。IIDX 保持其固定的判定窗口。", "Chart rank uses the chart #RANK / #DEFEXRANK. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.");
+            new BmsLocalisableString("“Chart rank”使用谱面配置。其他选项仅覆盖 LR2 的判定窗口。IIDX 保持其固定的判定窗口。", "Chart rank uses the chart configuration. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.");
 
         public static readonly LocalisableString SETTINGS_GAUGE =
             new BmsLocalisableString("BMS 血条", "BMS Gauge");
@@ -82,26 +82,16 @@ namespace osu.Game.Rulesets.BMS.Localization
             new BmsLocalisableString("独立于谱面判定等级选择血条类型。", "Selects the health gauge independently from chart judgement rank.");
 
         public static readonly LocalisableString SETTINGS_LONG_NOTE_MODE =
-            new BmsLocalisableString("BMS 长条模式", "BMS Long Note Mode");
+            new BmsLocalisableString("BMS LN模式", "BMS Long Note Mode");
 
         public static readonly LocalisableString SETTINGS_LONG_NOTE_MODE_HINT =
             new BmsLocalisableString("适用于未指定类型的 BMS 长条（LN、CN 或 HCN）。BMSON 中明确指定的音符类型保持不变。", "Applies to unspecified BMS long notes (LN, CN, or HCN). Explicit BMSON note types are preserved.");
 
         public static readonly LocalisableString SETTINGS_ENUM_LR2 = new BmsLocalisableString("LR2", "LR2");
         public static readonly LocalisableString SETTINGS_ENUM_IIDX = new BmsLocalisableString("IIDX", "IIDX");
-        public static readonly LocalisableString SETTINGS_ENUM_CHART_RANK = new BmsLocalisableString("谱面等级", "Chart rank");
-        public static readonly LocalisableString SETTINGS_ENUM_EASY = new BmsLocalisableString("简单", "Easy");
-        public static readonly LocalisableString SETTINGS_ENUM_NORMAL = new BmsLocalisableString("普通", "Normal");
-        public static readonly LocalisableString SETTINGS_ENUM_HARD = new BmsLocalisableString("困难", "Hard");
-        public static readonly LocalisableString SETTINGS_ENUM_EX_HARD = new BmsLocalisableString("极难", "Ex-Hard");
-        public static readonly LocalisableString SETTINGS_ENUM_ASSIST_EASY = new BmsLocalisableString("辅助简单", "Assist Easy");
-        public static readonly LocalisableString SETTINGS_ENUM_HAZARD = new BmsLocalisableString("危险", "Hazard");
-        public static readonly LocalisableString SETTINGS_ENUM_CLASS = new BmsLocalisableString("段位", "Class");
-        public static readonly LocalisableString SETTINGS_ENUM_EX_CLASS = new BmsLocalisableString("进阶段位", "Ex-Class");
-        public static readonly LocalisableString SETTINGS_ENUM_EX_HARD_CLASS = new BmsLocalisableString("极难段位", "Ex-Hard Class");
-        public static readonly LocalisableString SETTINGS_ENUM_LONG_NOTE = new BmsLocalisableString("LN（经典长条）", "LN (Classic)");
-        public static readonly LocalisableString SETTINGS_ENUM_CHARGE_NOTE = new BmsLocalisableString("CN（蓄力长条）", "CN (Charge Note)");
-        public static readonly LocalisableString SETTINGS_ENUM_HELL_CHARGE_NOTE = new BmsLocalisableString("HCN（地狱蓄力长条）", "HCN (Hell Charge Note)");
+        public static readonly LocalisableString SETTINGS_ENUM_LONG_NOTE = new BmsLocalisableString("LN（经典）", "LN (Classic)");
+        public static readonly LocalisableString SETTINGS_ENUM_CHARGE_NOTE = new BmsLocalisableString("CN（蓄力LN）", "CN (Charge Note)");
+        public static readonly LocalisableString SETTINGS_ENUM_HELL_CHARGE_NOTE = new BmsLocalisableString("HCN（地狱蓄力LN）", "HCN (Hell Charge Note)");
         public static readonly LocalisableString SETTINGS_ENUM_MANIA_COMPATIBILITY = new BmsLocalisableString("Mania 兼容模式", "Mania compatibility");
         public static readonly LocalisableString SETTINGS_ENUM_BMS_NATIVE = new BmsLocalisableString("BMS 原生模式（实验性）", "BMS native (experimental)");
         public static string Settings_OpenTablesFolderFailed(string message) => settings_open_tables_folder_failed_template.Format(message);

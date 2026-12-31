@@ -1,23 +1,22 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.Localisation;
-using osu.Game.Rulesets.BMS.Localization;
+using System.ComponentModel;
 using osu.Game.Rulesets.BMS.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Configuration
 {
     public enum BmsJudgementOverride
     {
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_CHART_RANK))]
+        [Description("Chart rank")]
         ChartRank,
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EASY))]
+        [Description("Easy")]
         Easy,
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_NORMAL))]
+        [Description("Normal")]
         Normal,
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_HARD))]
+        [Description("Hard")]
         Hard,
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EX_HARD))]
+        [Description("Ex-Hard")]
         ExHard,
     }
 
