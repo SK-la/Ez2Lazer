@@ -80,6 +80,22 @@ namespace osu.Game.EzOsuGame.LocalProfile
             }
         }
 
+        /// <summary>Runs <paramref name="action"/> under the store's lock inside one transaction and returns its result.</summary>
+        public T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+
+            lock (Sync)
+            {
+                EnsureInitialised();
+                using var connection = Open();
+                using var transaction = connection.BeginTransaction();
+                T result = action(connection, transaction);
+                transaction.Commit();
+                return result;
+            }
+        }
+
         public void Dispose()
         {
             if (isDisposed)
