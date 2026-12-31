@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Bindables;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
@@ -23,11 +24,13 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             RulesetInfo bmsRulesetInfo,
             INotificationOverlay? notifications,
             Action<long>? onComplete = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Action<LibraryRefreshOutcome>? onFinished = null)
         {
             if (beatmapManager.RootPaths.Count == 0)
             {
                 notifications?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_ADD_LIBRARY_PATH_FIRST });
+                onFinished?.Invoke(new LibraryRefreshOutcome(false, BmsStrings.SONG_SELECT_ADD_LIBRARY_PATH_FIRST));
                 return new BmsUiBackgroundOperation(new CancellationToken(canceled: true));
             }
 
@@ -73,6 +76,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             _ = Task.Run(async () =>
             {
+                var outcome = new LibraryRefreshOutcome(true, BmsStrings.SCAN_CANCELLED);
+
                 try
                 {
                     var result = await BmsLibraryImportPipeline.RunAsync(
@@ -100,6 +105,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                         },
                         token).ConfigureAwait(false);
 
+                    outcome = new LibraryRefreshOutcome(true, BmsStrings.Settings_ScanCompleteStatus(result.SongCount, result.ChartCount));
+
                     scheduler.Add(() =>
                     {
                         if (operation.IsCancelled)
@@ -120,6 +127,8 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 }
                 catch (Exception ex)
                 {
+                    outcome = new LibraryRefreshOutcome(false, BmsStrings.Settings_ScanFailedStatus(ex.Message));
+
                     scheduler.Add(() =>
                     {
                         if (operation.IsCancelled)
@@ -136,12 +145,26 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                     {
                         beatmapManager.ScanProgress.ValueChanged -= onScanProgress;
                         beatmapManager.StatusMessage.ValueChanged -= onScanStatus;
+                        onFinished?.Invoke(outcome);
                     });
                     linked.Dispose();
                 }
             }, CancellationToken.None);
 
             return operation;
+        }
+
+        public readonly struct LibraryRefreshOutcome
+        {
+            public LibraryRefreshOutcome(bool succeeded, LocalisableString status)
+            {
+                Succeeded = succeeded;
+                Status = status;
+            }
+
+            public bool Succeeded { get; }
+
+            public LocalisableString Status { get; }
         }
     }
 }

@@ -1,7 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.ComponentModel;
+using osu.Framework.Localisation;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 
 namespace osu.Game.Rulesets.BMS.Configuration
@@ -12,39 +13,39 @@ namespace osu.Game.Rulesets.BMS.Configuration
     public enum BmsGaugeSelection
     {
         /// <summary>LR2 Easy gauge.</summary>
-        [Description("Easy")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EASY))]
         Easy = 0,
 
         /// <summary>LR2 Normal gauge.</summary>
-        [Description("Normal")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_NORMAL))]
         Normal = 1,
 
         /// <summary>LR2 Hard gauge.</summary>
-        [Description("Hard")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_HARD))]
         Hard = 2,
 
         /// <summary>LR2 Ex-Hard gauge.</summary>
-        [Description("Ex-Hard")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EX_HARD))]
         ExHard = 3,
 
         /// <summary>LR2 Assist Easy gauge with its own chart-mode-specific recovery and damage values.</summary>
-        [Description("Assist Easy")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_ASSIST_EASY))]
         LightAssistEasy = 4,
 
         /// <summary>LR2 Hazard gauge, which clears only when the survival gauge remains above zero.</summary>
-        [Description("Hazard")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_HAZARD))]
         Hazard = 5,
 
         /// <summary>LR2 Class course gauge.</summary>
-        [Description("Class")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_CLASS))]
         Class = 6,
 
         /// <summary>LR2 Ex-Class course gauge.</summary>
-        [Description("Ex-Class")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EX_CLASS))]
         ExClass = 7,
 
         /// <summary>LR2 Ex-Hard Class course gauge.</summary>
-        [Description("Ex-Hard Class")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_EX_HARD_CLASS))]
         ExHardClass = 8,
     }
 

@@ -1,7 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.ComponentModel;
+using osu.Framework.Localisation;
+using osu.Game.Rulesets.BMS.Localization;
 
 namespace osu.Game.Rulesets.BMS.Configuration
 {
@@ -10,13 +11,13 @@ namespace osu.Game.Rulesets.BMS.Configuration
     /// </summary>
     public enum BmsLongNoteMode
     {
-        [Description("LN (Classic)")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_LONG_NOTE))]
         LongNote = 0,
 
-        [Description("CN (Charge Note)")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_CHARGE_NOTE))]
         ChargeNote = 1,
 
-        [Description("HCN (Hell Charge Note)")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_HELL_CHARGE_NOTE))]
         HellChargeNote = 2,
     }
 
