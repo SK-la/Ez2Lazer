@@ -50,7 +50,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
         /// <summary>是否已开始等待预热。默认 <c>true</c>，仅在进入 PlayerLoader 时置 false。</summary>
         private bool warmUpFinished = true;
 
-        private bool warmUpTimedOut;
+        private bool warmUpReleasedEarly;
 
         private Task? warmUpCompletionTask;
         private double warmUpStartTime;
@@ -67,10 +67,16 @@ namespace osu.Game.EzOsuGame.Screens.Play
         }
 
         public bool CanStartPlayer =>
-            warmUpFinished
-            && (warmUpTimedOut || skinManager.IsCurrentSkinReady)
+            CanStartAfterWarmUp(warmUpFinished, warmUpReleasedEarly, skinManager.IsCurrentSkinReady)
             && (scoreRaceService?.CanStartPlayer ?? true)
             && !blocksQuickRotationPool();
+
+        /// <summary>
+        /// Warm-up may finish normally, or be released early for timeout / start failure.
+        /// Any early release must unblock the loader even if the scripted skin is still falling back.
+        /// </summary>
+        internal static bool CanStartAfterWarmUp(bool warmUpFinished, bool releasedEarly, bool skinReady)
+            => warmUpFinished && (releasedEarly || skinReady);
 
         [Resolved]
         private OsuGame game { get; set; } = null!;
@@ -173,7 +179,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
             warmUpService.BeginSession();
 
             warmUpFinished = false;
-            warmUpTimedOut = false;
+            warmUpReleasedEarly = false;
             warmUpStartTime = Time.Current;
             warmUpCompletionTask = null;
         }
@@ -325,7 +331,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
 
             if (reason != null)
             {
-                warmUpTimedOut = reason == "timed out";
+                warmUpReleasedEarly = true;
                 Logger.Log($"[EzPlayerLoaderStartGate] Texture warm-up released early ({reason}).", Ez2ConfigManager.LOGGER_NAME, LogLevel.Important);
             }
 

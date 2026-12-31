@@ -32,5 +32,16 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddUntilStep("clock running", () => Player.GameplayClockContainer.IsRunning);
             AddAssert("start time preserved", () => Player.GameplayClockContainer.CurrentTime >= Player.GameplayClockContainer.StartTime);
         }
+
+        [Test]
+        public void TestExitDuringPendingStartRestoresAlwaysPresent()
+        {
+            AddStep("load player", LoadPlayer);
+            AddUntilStep("player entered", () => Player.IsCurrentScreen());
+            AddStep("exit immediately", () => Player.Exit());
+            AddUntilStep("player exited", () => !Player.IsCurrentScreen());
+            AddAssert("always present restored", () => !Player.AlwaysPresent);
+            AddAssert("clock did not start after exit", () => Player.GameplayClockContainer == null || !Player.GameplayClockContainer.IsRunning);
+        }
     }
 }

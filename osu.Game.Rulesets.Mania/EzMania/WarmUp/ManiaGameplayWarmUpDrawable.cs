@@ -19,7 +19,6 @@ using osu.Game.Rulesets.Mania.EzMania;
 using osu.Game.Rulesets.Mania.EzMania.Editor;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
-using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
@@ -210,7 +209,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
             _ => false,
         };
 
-        private static DrawableHitObject createNoteDrawable(int column)
+        private static DrawableNote createNoteDrawable(int column)
         {
             var hitObject = new Note { StartTime = 0, Column = column };
             hitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
@@ -225,7 +224,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.WarmUp
 
         // HoldNote 的 DHO 在应用时会按 HitObject.NestedHitObjects 建出 head / tail / body，
         // 这三个组件的纹理创建因此一并被覆盖，不需要再各自单独预热。
-        private static DrawableHitObject createHoldNoteDrawable(int column)
+        private static DrawableHoldNote createHoldNoteDrawable(int column)
         {
             var hitObject = new HoldNote { StartTime = 0, Duration = warm_up_hold_duration, Column = column };
             hitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());

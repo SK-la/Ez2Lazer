@@ -1536,12 +1536,23 @@ namespace osu.Game.Screens.Play
             if (!gameplayStartPending || !LoadedBeatmapSuccessfully)
                 return;
 
+            bool timedOut = Time.Current - gameplayPresentWaitStart >= GAMEPLAY_PRESENT_TIMEOUT;
+
+            // Covered players must not start the clock in the background. Timeout may still
+            // drop the forced AlwaysPresent so a suspended screen does not keep updating forever.
             if (!this.IsCurrentScreen())
+            {
+                if (timedOut)
+                    restoreAlwaysPresentAfterBarrier();
+
                 return;
+            }
+
+            if (restoreAlwaysPresentAfterStart)
+                AlwaysPresent = true;
 
             gameplayPresentFrames++;
 
-            bool timedOut = Time.Current - gameplayPresentWaitStart >= GAMEPLAY_PRESENT_TIMEOUT;
             bool presented = gameplayPresentFrames >= 2;
             bool uploadsReady = EzDrawableTextureUploads.AllComplete(this);
             bool uploadWaitExpired = Time.Current - gameplayPresentWaitStart >= 400;
@@ -1549,13 +1560,28 @@ namespace osu.Game.Screens.Play
             if (!timedOut && (!presented || (!uploadsReady && !uploadWaitExpired)))
                 return;
 
-            gameplayStartPending = false;
+            completeGameplayStartBarrier();
+        }
 
-            if (restoreAlwaysPresentAfterStart)
-                AlwaysPresent = false;
+        private void completeGameplayStartBarrier()
+        {
+            gameplayStartPending = false;
+            restoreAlwaysPresentAfterBarrier();
 
             StartGameplay();
             OnGameplayStarted?.Invoke();
+        }
+
+        private void restoreAlwaysPresentAfterBarrier()
+        {
+            if (restoreAlwaysPresentAfterStart)
+                AlwaysPresent = false;
+        }
+
+        private void releaseGameplayStartBarrier()
+        {
+            gameplayStartPending = false;
+            restoreAlwaysPresentAfterBarrier();
         }
 
         /// <summary>
@@ -1576,6 +1602,10 @@ namespace osu.Game.Screens.Play
         {
             Debug.Assert(!ValidForResume);
 
+            // Keep the barrier pending, but do not leave a covered player permanently present.
+            if (gameplayStartPending)
+                restoreAlwaysPresentAfterBarrier();
+
             screenSuspension?.RemoveAndDisposeImmediately();
 
             // If these are not disposed, audio volume dimming can get stuck.
@@ -1588,7 +1618,6 @@ namespace osu.Game.Screens.Play
 
         public override bool OnExiting(ScreenExitEvent e)
         {
-            gameplayStartPending = false;
             screenSuspension?.RemoveAndDisposeImmediately();
 
             // Eagerly clean these up as disposal of child components is asynchronous and may leave sounds playing beyond user expectations.
@@ -1624,7 +1653,13 @@ namespace osu.Game.Screens.Play
 
             fadeOut();
 
-            return base.OnExiting(e);
+            bool exitCancelled = base.OnExiting(e);
+
+            // Only drop the barrier after the exit actually proceeds. A cancelled exit must keep waiting.
+            if (!exitCancelled)
+                releaseGameplayStartBarrier();
+
+            return exitCancelled;
         }
 
         /// <summary>
