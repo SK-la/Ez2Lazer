@@ -77,10 +77,10 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 ? JsonSerializer.Serialize(saved.Environment, json_options)
                 : string.Empty;
 
+            long persistedCreatedAtMs = createdAtMs;
+
             database.Write((connection, transaction) =>
             {
-                enableForeignKeys(connection, transaction);
-
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
                 cmd.CommandText = """
@@ -106,7 +106,8 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                                       content_version = excluded.content_version,
                                       cover_beatmap_md5 = excluded.cover_beatmap_md5,
                                       requirements_json = excluded.requirements_json,
-                                      updated_at_ms = excluded.updated_at_ms;
+                                      updated_at_ms = excluded.updated_at_ms
+                                  RETURNING created_at_ms;
                                   """;
                 cmd.Parameters.AddWithValue("$definition_id", formatGuid(saved.Id));
                 cmd.Parameters.AddWithValue("$kind", (int)saved.Kind);
@@ -122,8 +123,31 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 cmd.Parameters.AddWithValue("$requirements_json", saved.RequirementsJson);
                 cmd.Parameters.AddWithValue("$created_at_ms", saved.CreatedAtMs);
                 cmd.Parameters.AddWithValue("$updated_at_ms", saved.UpdatedAtMs);
-                cmd.ExecuteNonQuery();
+                object? returned = cmd.ExecuteScalar();
+                if (returned is long existingCreatedAtMs)
+                    persistedCreatedAtMs = existingCreatedAtMs;
             });
+
+            if (persistedCreatedAtMs != saved.CreatedAtMs)
+            {
+                saved = new CourseDefinition
+                {
+                    Id = saved.Id,
+                    Kind = saved.Kind,
+                    Name = saved.Name,
+                    Description = saved.Description,
+                    Tracks = saved.Tracks,
+                    Environment = saved.Environment,
+                    IntermissionPolicy = saved.IntermissionPolicy,
+                    IntermissionCountdownSeconds = saved.IntermissionCountdownSeconds,
+                    RuleVersion = saved.RuleVersion,
+                    ContentVersion = saved.ContentVersion,
+                    CoverBeatmapMd5 = saved.CoverBeatmapMd5,
+                    RequirementsJson = saved.RequirementsJson,
+                    CreatedAtMs = persistedCreatedAtMs,
+                    UpdatedAtMs = saved.UpdatedAtMs,
+                };
+            }
 
             return saved;
         }
@@ -196,8 +220,6 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
             return database.Write((connection, transaction) =>
             {
-                enableForeignKeys(connection, transaction);
-
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
                 cmd.CommandText = "DELETE FROM dan_definitions WHERE definition_id = $definition_id;";
@@ -306,8 +328,6 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
             database.Write((connection, transaction) =>
             {
-                enableForeignKeys(connection, transaction);
-
                 using (var upsertRun = connection.CreateCommand())
                 {
                     upsertRun.Transaction = transaction;
@@ -485,8 +505,6 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
             return database.Write((connection, transaction) =>
             {
-                enableForeignKeys(connection, transaction);
-
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
                 cmd.CommandText = "DELETE FROM dan_runs WHERE run_id = $run_id;";
@@ -1043,13 +1061,6 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
         #region Helpers
 
-        private static void enableForeignKeys(SqliteConnection connection, SqliteTransaction transaction)
-        {
-            using var cmd = connection.CreateCommand();
-            cmd.Transaction = transaction;
-            cmd.CommandText = "PRAGMA foreign_keys = ON;";
-            cmd.ExecuteNonQuery();
-        }
 
         private static IReadOnlyList<CourseTrackEntry> normaliseTracks(IReadOnlyList<CourseTrackEntry> tracks)
         {

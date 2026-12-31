@@ -349,10 +349,20 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(afterDeleteAssociations[0].IsOutdatedVersion, Is.True);
             Assert.That(afterDeleteAssociations[0].DefinitionName, Is.Empty);
 
-            // Deleting the run cascades to dan_run_tracks.
+            // Deleting the run cascades to dan_run_tracks via PRAGMA foreign_keys = ON.
             Assert.That(store.DeleteRun(runId), Is.True);
             Assert.That(store.GetRun(runId), Is.Null);
             Assert.That(store.IsDanScore(scoreIds[0]), Is.False);
+            Assert.That(store.GetScoreAssociations(scoreIds[0]), Is.Empty);
+
+            long remainingTrackRows = database.Read(connection =>
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM dan_run_tracks WHERE run_id = $run_id;";
+                cmd.Parameters.AddWithValue("$run_id", runId.ToString("D"));
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            });
+            Assert.That(remainingTrackRows, Is.EqualTo(0));
         }
 
         [Test]
@@ -471,6 +481,44 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             Assert.That(store.GetBadge("local-player", "badge-dan-1"), Is.Null);
             Assert.That(store.DeletePlayerProgress("local-player", dan1), Is.True);
             Assert.That(store.GetPlayerProgress("local-player", dan1), Is.Null);
+        }
+
+        [Test]
+        public void TestSaveDefinitionUpdateReturnsOriginalCreatedAtMs()
+        {
+            using var storage = new TemporaryNativeStorage(nameof(TestSaveDefinitionUpdateReturnsOriginalCreatedAtMs));
+            using var database = new EzLocalProfileDatabase(storage);
+            var store = new EzCourseDanStore(database);
+
+            Guid id = Guid.NewGuid();
+            var created = store.SaveDefinition(new CourseDefinition
+            {
+                Id = id,
+                Kind = CourseDefinitionKind.Course,
+                Name = "Initial Name",
+                Tracks = new[] { new CourseTrackEntry { Order = 0, BeatmapMd5 = "aaa" } },
+                CreatedAtMs = 123456,
+                UpdatedAtMs = 123456,
+            });
+            Assert.That(created.CreatedAtMs, Is.EqualTo(123456));
+
+            var updated = store.SaveDefinition(new CourseDefinition
+            {
+                Id = id,
+                Kind = CourseDefinitionKind.Course,
+                Name = "Renamed Course",
+                Tracks = new[] { new CourseTrackEntry { Order = 0, BeatmapMd5 = "aaa" } },
+                CreatedAtMs = 999999,
+                UpdatedAtMs = 200000,
+            });
+
+            Assert.That(updated.CreatedAtMs, Is.EqualTo(123456));
+            Assert.That(updated.UpdatedAtMs, Is.EqualTo(200000));
+
+            var reloaded = store.GetDefinition(id);
+            Assert.That(reloaded, Is.Not.Null);
+            Assert.That(reloaded!.CreatedAtMs, Is.EqualTo(123456));
+            Assert.That(reloaded.Name, Is.EqualTo("Renamed Course"));
         }
     }
 }
