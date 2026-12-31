@@ -536,6 +536,63 @@ LIMIT $limit;";
             return result;
         }
 
+        /// <summary>
+        /// Loads every folder path and chart summary stored below <paramref name="parentPath"/> in two queries,
+        /// so folder listings can classify all child folders without querying each child separately.
+        /// Folder paths are returned with '/' separators. Charts are ordered like a level-sorted summary page.
+        /// </summary>
+        public BmsFolderSubtreeSnapshot GetFolderSubtree(string parentPath, IReadOnlyCollection<int>? keyCounts)
+        {
+            ensureInitialized();
+            string normalisedParent = parentPath.Replace('\\', '/').TrimEnd('/');
+            string prefix = normalisedParent + "/";
+
+            using var connection = openConnection();
+            var folders = new List<string>();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = $@"
+SELECT DISTINCT replace(folder_path, '\', '/') AS folder_path
+FROM (
+    SELECT folder_path FROM {table_songs}
+    UNION
+    SELECT folder_path FROM {table_charts}
+)
+WHERE replace(folder_path, '\', '/') = $parent COLLATE NOCASE
+   OR replace(folder_path, '\', '/') LIKE $prefix ESCAPE '\' COLLATE NOCASE;";
+                cmd.Parameters.AddWithValue("$parent", normalisedParent);
+                cmd.Parameters.AddWithValue("$prefix", escapeLike(prefix) + "%");
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                    folders.Add(reader.GetString(0));
+            }
+
+            var charts = new List<BmsChartSummary>();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                var where = new List<string>();
+                appendChartSummaryFilters(cmd, new BmsChartQuery(FolderPath: normalisedParent, KeyCounts: keyCounts, FolderRecursive: true), where);
+
+                cmd.CommandText = $@"
+SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+FROM {table_charts}
+{buildWhereClause(where)}
+ORDER BY {getSortExpression(BmsChartSort.Level)} COLLATE NOCASE, beatmap_id;";
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                    charts.Add(readChartSummary(reader, Guid.Parse(reader.GetString(0))));
+            }
+
+            return new BmsFolderSubtreeSnapshot(folders, charts);
+        }
+
         public IReadOnlyList<SyncChange> GetPendingSyncChanges(int limit)
             => getChangesAboveCursor(SyncCursor, limit);
 

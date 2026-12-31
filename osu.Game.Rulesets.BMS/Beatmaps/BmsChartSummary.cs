@@ -39,4 +39,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public sealed record BmsChartSummaryPage(IReadOnlyList<BmsChartSummary> Items, BmsChartPageCursor? NextCursor);
 
     public sealed record BmsFolderSummary(string FolderPath, string Name);
+
+    /// <summary>
+    /// Folder paths (with '/' separators) and chart summaries stored at or below one folder.
+    /// </summary>
+    public sealed record BmsFolderSubtreeSnapshot(IReadOnlyList<string> FolderPaths, IReadOnlyList<BmsChartSummary> Charts);
 }
