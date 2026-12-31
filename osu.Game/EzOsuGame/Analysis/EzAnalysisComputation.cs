@@ -35,7 +35,7 @@ namespace osu.Game.EzOsuGame.Analysis
     /// <summary>
     /// Chart analysis engines used by both the L3 live pass and the NoMod write units (BDSP / updater).
     /// The full product is <see cref="Compute(WorkingBeatmap, in EzAnalysisLookupCache, CancellationToken)"/>;
-    /// <see cref="ComputeMinaAxes"/> and <see cref="ComputeSsr"/> are the per-system entries so a NoMod live pass
+    /// <see cref="ComputeMinaAxes"/> and <see cref="ComputeSsr(IBeatmap, IRulesetInfo, double, CancellationToken, EzChartMeasurements?)"/> are the per-system entries so a NoMod live pass
     /// and a Realm write cannot assemble the same engine twice.
     /// When mods allow, L1 Sunny star (Realm) is chosen before Dan and scalar ratings so those fields share the headline;
     /// <see cref="EzAnalysisResult.SsrPatternRadar"/> stays the live snapshot.
@@ -90,13 +90,13 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             sunnySR = 0;
 
-            if (!EzSSRUnit.SupportsRuleset(ruleset.OnlineID))
+            if (!EzSSRUnit.SupportsRuleset(ruleset))
                 return false;
 
             if (playable.HitObjects.Count == 0)
                 return true;
 
-            if (ComputeSsr(playable, ruleset.OnlineID, getRateAdjustMultiplier(mods), cancellationToken).SunnySR is not double sr)
+            if (ComputeSsr(playable, ruleset, getRateAdjustMultiplier(mods), cancellationToken).SunnySR is not double sr)
                 return false;
 
             sunnySR = sr;
@@ -111,7 +111,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var working = beatmapManager.GetWorkingBeatmap(beatmapInfo);
 
-            if (!EzSSRUnit.SupportsRuleset(beatmapInfo.Ruleset.OnlineID))
+            if (!EzSSRUnit.SupportsRuleset(beatmapInfo.Ruleset))
                 return -1;
 
             if (working.Beatmap.HitObjects.Count == 0)
@@ -363,7 +363,7 @@ namespace osu.Game.EzOsuGame.Analysis
         public static EzAnalysisResult ComputePersistedSqliteSlice(WorkingBeatmap workingBeatmap, in EzAnalysisLookupCache lookup, CancellationToken cancellationToken = default)
         {
             // Column statistics describe the layout of a column-based chart; every other ruleset has none to store.
-            bool columnRuleset = lookup.Ruleset.OnlineID == EzLocalProfileConstants.MANIA_RULESET_ID;
+            bool columnRuleset = EzRulesetAnalysisSupport.SupportsAny(lookup.Ruleset, EzAnalysisSystem.SSR | EzAnalysisSystem.KeyPattern);
             IBeatmap analysisBeatmap;
 
             using (EzAnalysisPassPerf.Measure(EzAnalysisPassPerf.Stage.Convert))
@@ -414,7 +414,7 @@ namespace osu.Game.EzOsuGame.Analysis
             // the pass always measures them. Products that do need the provider (official performance, the Sunny
             // rating and the ruleset radar) are guarded where they are produced.
             int rulesetOnlineId = lookup.Ruleset.OnlineID;
-            bool columnRuleset = rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID;
+            bool columnRuleset = EzRulesetAnalysisSupport.SupportsAny(lookup.Ruleset, EzAnalysisSystem.SSR | EzAnalysisSystem.KeyPattern);
 
             // One conversion serves this whole pass: the framework's shared cache is skipped here because the
             // difficulty calculator needs an instance it may hand to sibling calculators repeatedly.
@@ -466,7 +466,7 @@ namespace osu.Game.EzOsuGame.Analysis
             SsrAndRadar ssrAndRadar;
 
             using (EzAnalysisPassPerf.Measure(EzAnalysisPassPerf.Stage.Radar))
-                ssrAndRadar = ComputeSsr(analysisBeatmap, rulesetOnlineId, rate, cancellationToken, measurements);
+                ssrAndRadar = ComputeSsr(analysisBeatmap, lookup.Ruleset, rate, cancellationToken, measurements);
 
             double? sunnySR = persistedSunnyStar(lookup) ?? ssrAndRadar.SunnySR;
 
@@ -929,6 +929,30 @@ namespace osu.Game.EzOsuGame.Analysis
             if (!EzSSRUnit.SupportsRuleset(rulesetOnlineId))
                 return default;
 
+            return computeSsrCore(playable, rate, cancellationToken, measurements);
+        }
+
+        internal static SsrAndRadar ComputeSsr(
+            IBeatmap playable,
+            IRulesetInfo ruleset,
+            double rate,
+            CancellationToken cancellationToken = default,
+            EzChartMeasurements? measurements = null)
+        {
+            ArgumentNullException.ThrowIfNull(playable);
+
+            if (!EzSSRUnit.SupportsRuleset(ruleset))
+                return default;
+
+            return computeSsrCore(playable, rate, cancellationToken, measurements);
+        }
+
+        private static SsrAndRadar computeSsrCore(
+            IBeatmap playable,
+            double rate,
+            CancellationToken cancellationToken,
+            EzChartMeasurements? measurements)
+        {
             EzManiaChartInput chart;
             int keyCount;
 
@@ -1023,7 +1047,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             sunnySR = null;
 
-            if (!EzSSRUnit.SupportsRuleset(lookup.Ruleset.OnlineID))
+            if (!EzSSRUnit.SupportsRuleset(lookup.Ruleset))
                 return false;
 
             if (analysisBeatmap.HitObjects.Count == 0)
@@ -1032,7 +1056,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 return true;
             }
 
-            sunnySR = ComputeSsr(analysisBeatmap, lookup.Ruleset.OnlineID, getRateAdjustMultiplier(lookup.OrderedMods), cancellationToken).SunnySR;
+            sunnySR = ComputeSsr(analysisBeatmap, lookup.Ruleset, getRateAdjustMultiplier(lookup.OrderedMods), cancellationToken).SunnySR;
             return sunnySR != null;
         }
 

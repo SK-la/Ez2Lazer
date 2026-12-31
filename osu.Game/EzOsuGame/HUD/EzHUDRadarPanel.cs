@@ -428,7 +428,7 @@ namespace osu.Game.EzOsuGame.HUD
             if (RadarDisplayMode.Value == EzRadarDisplayMode.Metadate || isSkillRadarMode())
                 return;
 
-            if (beatmap.Value.BeatmapInfo is not BeatmapInfo beatmapInfo || !EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID))
+            if (beatmap.Value.BeatmapInfo is not BeatmapInfo beatmapInfo || !EzSSRUnit.SupportsRuleset(ruleset.Value))
             {
                 // This ruleset has no such view: keep the general star/CS/OD radar (pre-existing fallback).
                 cancelRadarAnalysis();

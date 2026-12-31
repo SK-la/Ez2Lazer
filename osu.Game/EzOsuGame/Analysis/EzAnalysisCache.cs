@@ -394,7 +394,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
-            var readout = EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID);
+            var readout = EzRulesetReadout.Selected(beatmap.Ruleset);
 
             if (readout is not { } selected)
                 return EzReadoutValues.Empty;
@@ -561,12 +561,13 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var result = new Dictionary<BeatmapInfo, string[]>();
 
-            foreach (var rulesetGroup in beatmaps.GroupBy(static beatmap => beatmap.Ruleset.OnlineID))
+            foreach (var rulesetGroup in beatmaps.GroupBy(static beatmap => (beatmap.Ruleset.OnlineID, beatmap.Ruleset.ShortName)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                int rulesetOnlineId = rulesetGroup.Key;
-                EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+                var rulesetInfo = rulesetGroup.First().Ruleset;
+                int rulesetOnlineId = rulesetInfo.OnlineID;
+                EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetInfo)?.SkillAxisSystem ?? EzAnalysisSystem.None;
                 EzAnalysisSystem system = skillTagRadarMode.SkillAxisSystemForSkillTag(rulesetOnlineId, readoutSystem);
 
                 if (system == EzAnalysisSystem.None)

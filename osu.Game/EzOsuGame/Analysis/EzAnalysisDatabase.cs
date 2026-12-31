@@ -671,7 +671,7 @@ namespace osu.Game.EzOsuGame.Analysis
                     int sunnySRAlgorithmVersion = 0;
                     int ppAlgorithmVersion = 0;
 
-                    if (EzSSRUnit.SupportsRuleset(localRulesetInfo.OnlineID))
+                    if (EzSSRUnit.SupportsRuleset(localRulesetInfo))
                         sunnySRAlgorithmVersion = EzSSRUnit.VERSION;
 
                     if (tryGetOfficialPerformancePointsVersion(localRulesetInfo, out int resolvedPpVersion))
@@ -871,7 +871,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 if (rulesetInfo is not RulesetInfo localRulesetInfo)
                     continue;
 
-                bool supportsSunnySR = EzSSRUnit.SupportsRuleset(localRulesetInfo.OnlineID);
+                bool supportsSunnySR = EzSSRUnit.SupportsRuleset(localRulesetInfo);
                 int currentSunnySRVersion = supportsSunnySR ? EzSSRUnit.VERSION : 0;
                 bool supportsPp = tryGetOfficialPerformancePointsVersion(localRulesetInfo, out int currentPpVersion);
 
@@ -961,7 +961,7 @@ namespace osu.Game.EzOsuGame.Analysis
                 if (rulesetInfo is not RulesetInfo localRulesetInfo)
                     continue;
 
-                bool supportsSunnySR = EzSSRUnit.SupportsRuleset(localRulesetInfo.OnlineID);
+                bool supportsSunnySR = EzSSRUnit.SupportsRuleset(localRulesetInfo);
                 int currentSunnySRVersion = supportsSunnySR ? EzSSRUnit.VERSION : 0;
                 bool supportsPp = tryGetOfficialPerformancePointsVersion(localRulesetInfo, out int currentPpVersion);
 

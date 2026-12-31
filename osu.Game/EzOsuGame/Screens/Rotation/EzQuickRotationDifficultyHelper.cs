@@ -23,7 +23,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
         public const double MIN_SPEED = 0.4;
         public const double MAX_SPEED = 3.0;
 
-        public static bool UsesSunnyStarRating(RulesetInfo ruleset) => EzSSRUnit.SupportsRuleset(ruleset.OnlineID);
+        public static bool UsesSunnyStarRating(RulesetInfo ruleset) => EzSSRUnit.SupportsRuleset(ruleset);
 
         public static double GetBaselineStarRating(BeatmapManager beatmapManager,
                                                    BeatmapInfo beatmapInfo,

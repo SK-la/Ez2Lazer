@@ -74,19 +74,18 @@ namespace osu.Game.EzOsuGame.UserInterface
 
             Action = () =>
             {
-                int rulesetOnlineId = ruleset.Value?.OnlineID ?? 0;
-                EzRulesetReadout.Cycle(rulesetOnlineId);
-                refresh(rulesetOnlineId);
+                EzRulesetReadout.Cycle(ruleset.Value);
+                refresh(ruleset.Value);
             };
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            ruleset.BindValueChanged(_ => refresh(ruleset.Value?.OnlineID ?? 0), true);
+            ruleset.BindValueChanged(_ => refresh(ruleset.Value), true);
 
             // The settings dropdown writes the same setting; pick that up so the chip and the panel follow it.
-            configSelection?.BindValueChanged(_ => refresh(ruleset.Value?.OnlineID ?? 0));
+            configSelection?.BindValueChanged(_ => refresh(ruleset.Value));
         }
 
         public override LocalisableString TooltipText { get; set; } = EzSettingsStrings.ANALYSIS_SYSTEM_SELECTION_TOOLTIP;
@@ -112,10 +111,10 @@ namespace osu.Game.EzOsuGame.UserInterface
             configSelection?.UnbindAll();
         }
 
-        private void refresh(int rulesetOnlineId)
+        private void refresh(IRulesetInfo? rulesetInfo)
         {
             var previous = Current;
-            Current = EzRulesetReadout.Selected(rulesetOnlineId);
+            Current = EzRulesetReadout.Selected(rulesetInfo);
 
             if (Current is not { } shown)
             {

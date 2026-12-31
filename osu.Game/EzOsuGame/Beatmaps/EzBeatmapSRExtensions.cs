@@ -10,7 +10,7 @@ namespace osu.Game.EzOsuGame.Beatmaps
     public static class EzBeatmapSRExtensions
     {
         public static bool SupportsSunnyStarRating(this BeatmapInfo beatmap)
-            => EzSSRUnit.SupportsRuleset(beatmap.Ruleset.OnlineID);
+            => EzSSRUnit.SupportsRuleset(beatmap.Ruleset);
 
         public static bool HasPersistedSunnyStarRating(this BeatmapInfo beatmap) => beatmap.EzRatingData.SunnySR >= 0;
 
@@ -22,7 +22,7 @@ namespace osu.Game.EzOsuGame.Beatmaps
         /// </summary>
         public static double? GetEzStarRating(this BeatmapInfo beatmap)
         {
-            if (EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID) is not { } readout || readout.SkillRating == EzAnalysisSystem.None)
+            if (EzRulesetReadout.Selected(beatmap.Ruleset) is not { } readout || readout.SkillRating == EzAnalysisSystem.None)
                 return null;
 
             return finite(EzRulesetReadout.StoredStar(beatmap, readout.SkillRating));

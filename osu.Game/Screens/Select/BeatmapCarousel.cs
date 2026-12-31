@@ -214,7 +214,7 @@ namespace osu.Game.Screens.Select
         /// </summary>
         private bool usesBranchStarOperations => useActiveSongsBranchAsBeatmapSource
                                                  && ezAnalysisFilter.Value
-                                                 && EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Rating == EzAnalysisSystem.SSR;
+                                                 && EzRulesetReadout.Selected(ruleset.Value)?.Rating == EzAnalysisSystem.SSR;
 
         private Task<IReadOnlyDictionary<BeatmapInfo, double>> getDifficultiesForOperationsAsync(IEnumerable<BeatmapInfo> beatmaps, CancellationToken cancellationToken)
         {

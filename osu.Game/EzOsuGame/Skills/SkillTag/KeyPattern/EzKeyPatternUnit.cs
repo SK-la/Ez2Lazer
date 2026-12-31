@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
 using osu.Game.EzOsuGame.LocalProfile;
@@ -31,7 +32,9 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
             this.skillStore = skillStore;
         }
 
-        public static bool SupportsRuleset(int rulesetOnlineId) => rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID;
+        public static bool SupportsRuleset(int rulesetOnlineId) => EzRulesetAnalysisSupport.Supports(rulesetOnlineId, EzAnalysisSystem.KeyPattern);
+
+        public static bool SupportsRuleset(IRulesetInfo? rulesetInfo) => EzRulesetAnalysisSupport.Supports(rulesetInfo, EzAnalysisSystem.KeyPattern);
 
         public static bool IsQuantifiableSunny(double sunnySR)
             => double.IsFinite(sunnySR) && sunnySR > 0;
@@ -77,7 +80,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
-            if (!SupportsRuleset(beatmapInfo.Ruleset.OnlineID) || string.IsNullOrEmpty(beatmapInfo.Hash))
+            if (!SupportsRuleset(beatmapInfo.Ruleset) || string.IsNullOrEmpty(beatmapInfo.Hash))
                 return EzKeyPatternMaintenanceResult.NoStoreRequired;
 
             double sunnySR = beatmapInfo.EzRatingData.SunnySR;
