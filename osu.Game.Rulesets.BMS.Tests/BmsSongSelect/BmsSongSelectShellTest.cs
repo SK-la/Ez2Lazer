@@ -87,7 +87,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
-        public void TestPanelPlacementMatches417Arrangement()
+        public void TestDefaultPanelPlacement()
         {
             var (shell, _, _) = createShell();
             Type type = typeof(BmsSongSelectShell);
@@ -100,9 +100,11 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(analysis, Is.Not.Null);
-                Assert.That(-gradeLamp.Y, Is.GreaterThan(-scoreData.Y + scoreData.Height));
-                Assert.That(-gradeLamp.Y, Is.GreaterThan(-leaderboard.Y + leaderboard.Height));
-                Assert.That(leaderboard.Height, Is.LessThan(-gradeLamp.Y - (-leaderboard.Y)));
+                float viewportHeight = BmsSongSelectShell.REFERENCE_HEIGHT;
+                float analysisTop = viewportHeight / 2 + analysis.Y - analysis.Height / 2;
+                float scoreTop = viewportHeight + scoreData.Y - scoreData.Height;
+                Assert.That(gradeLamp.Y + gradeLamp.Height, Is.LessThanOrEqualTo(analysisTop));
+                Assert.That(analysisTop + analysis.Height, Is.LessThanOrEqualTo(scoreTop));
                 Assert.That(gradeLamp.Margin, Is.EqualTo(new MarginPadding()));
                 Assert.That(scoreData.Margin, Is.EqualTo(new MarginPadding()));
                 Assert.That(leaderboard.Margin, Is.EqualTo(new MarginPadding()));

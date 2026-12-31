@@ -225,7 +225,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Origin = Anchor.BottomLeft;
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.SCORE_DATA_WIDTH, BmsSongSelectShell.SCORE_DATA_HEIGHT);
-            Position = new Vector2(20, -BmsSongSelectShell.BOTTOM_PANEL_OFFSET);
+            Position = new Vector2(BmsSongSelectShell.SCORE_DATA_X, -BmsSongSelectShell.CONTENT_BOTTOM_OFFSET);
         }
     }
 
@@ -236,11 +236,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsGradeLampHudComponent()
         {
-            Anchor = Anchor.BottomLeft;
-            Origin = Anchor.BottomLeft;
+            Anchor = Anchor.TopLeft;
+            Origin = Anchor.TopLeft;
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.GRADE_LAMP_WIDTH, BmsSongSelectShell.GRADE_LAMP_HEIGHT);
-            Position = new Vector2(20, -BmsSongSelectShell.GRADE_LAMP_BOTTOM_OFFSET);
+            Position = new Vector2(BmsSongSelectShell.GRADE_LAMP_X, BmsSongSelectShell.GRADE_LAMP_TOP_Y);
         }
     }
 
@@ -254,6 +254,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         protected override void ClearInternal(bool disposeChildren = true)
         {
+            defaultPlacements.Clear();
             foreach (BmsDedicatedHudRegionComponent component in this.ChildrenOfType<BmsDedicatedHudRegionComponent>().ToArray())
                 component.DetachHostedForLayoutReload();
 
@@ -283,10 +284,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsSkillAxisHudComponent()
         {
-            Anchor = Anchor.TopCentre;
-            Origin = Anchor.TopCentre;
+            Anchor = Anchor.Centre;
+            Origin = Anchor.Centre;
             Size = new Vector2(BmsSongSelectShell.ANALYSIS_PANEL_WIDTH, BmsSongSelectShell.ANALYSIS_PANEL_HEIGHT);
-            Position = new Vector2(BmsSongSelectShell.RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.ANALYSIS_PANEL_TOP_Y);
+            Position = new Vector2(BmsSongSelectShell.SKILL_AXIS_CENTRE_OFFSET_X, BmsSongSelectShell.ANALYSIS_CENTRE_OFFSET_Y);
         }
     }
 
@@ -301,7 +302,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Origin = Anchor.TopRight;
             RelativeSizeAxes = Axes.Both;
             Size = new Vector2(BmsSongSelectShell.LIST_WIDTH, BmsSongSelectShell.LIST_HEIGHT);
-            Position = new Vector2(-20, BmsSongSelectShell.LIST_TOP_Y);
+            Position = new Vector2(0, BmsSongSelectShell.LIST_TOP_Y);
         }
     }
 
@@ -316,7 +317,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Origin = Anchor.TopRight;
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.SONG_HEADER_WIDTH, BmsSongSelectShell.SONG_HEADER_HEIGHT);
-            Position = new Vector2(-20, 4);
+            Position = Vector2.Zero;
         }
     }
 
@@ -342,25 +343,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public BmsSearchHudComponent()
         {
             Anchor = Anchor.TopCentre;
-            Origin = Anchor.TopRight;
+            Origin = Anchor.TopLeft;
+            UsesFixedAnchor = true;
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.SEARCH_WIDTH, BmsSongSelectShell.SEARCH_HEIGHT);
-            Position = new Vector2(BmsSongSelectShell.SEARCH_CENTRE_OFFSET_X, 12);
+            Position = Vector2.Zero;
         }
     }
 
-    /// <summary>HUD component hosting the top-left title, breadcrumb and status strip of the dedicated BMS song select.</summary>
+    /// <summary>HUD component hosting the title, breadcrumb and status strip left of the search box.</summary>
     public partial class BmsSongSelectTitleHudComponent : BmsDedicatedHudRegionComponent
     {
         protected override string DefaultLabel => "TITLE";
 
         public BmsSongSelectTitleHudComponent()
         {
-            Anchor = Anchor.TopLeft;
-            Origin = Anchor.TopLeft;
+            Anchor = Anchor.TopCentre;
+            Origin = Anchor.TopRight;
+            UsesFixedAnchor = true;
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.TITLE_WIDTH, BmsSongSelectShell.TITLE_HEIGHT);
-            Position = new Vector2(22, 8);
+            Position = Vector2.Zero;
         }
     }
 }

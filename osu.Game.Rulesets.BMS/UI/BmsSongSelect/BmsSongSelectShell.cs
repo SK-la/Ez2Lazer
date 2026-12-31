@@ -57,64 +57,71 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return dependencies;
         }
 
-        // #417 layout: browsable song/folder list occupies the right third of the screen.
+        // Default composition for the 3440x1440 reference viewport. Outer panels touch the screen edges;
+        // neighbouring panels are separated by a common gap.
+        internal const float HUD_GAP = 8;
+        internal const float REFERENCE_HEIGHT = 768;
+        internal const float REFERENCE_WIDTH = REFERENCE_HEIGHT * 3440 / 1440;
+
+        // Browsable song/folder list occupies the right third of the screen.
         internal const float LIST_WIDTH = 0.34f;
-        internal const float LIST_HEIGHT = 0.78f;
-        internal const float LIST_TOP_Y = 76;
+        internal const float LIST_HEIGHT = 0.84f;
+        internal const float SONG_HEADER_WIDTH = LIST_WIDTH;
+        internal const float SONG_HEADER_HEIGHT = 64;
+        internal const float LIST_TOP_Y = SONG_HEADER_HEIGHT + HUD_GAP;
 
-        // Top-left title, breadcrumb and status strip.
-        internal const float TITLE_WIDTH = 0.44f;
-        internal const float TITLE_HEIGHT = 68;
+        // Breadcrumb/title strip and search box meet at the horizontal centre.
+        internal const float TITLE_WIDTH = 0.21f;
+        internal const float TITLE_HEIGHT = 72;
 
-        // Top-left beatmap title wedge placed cleanly below the breadcrumb/title strip.
-        internal const float TITLE_WEDGE_X = 18;
-        internal const float TITLE_WEDGE_TOP_Y = 82;
-        internal const float TITLE_WEDGE_WIDTH = 480;
-        internal const float TITLE_WEDGE_HEIGHT = 196;
+        // Top-left beatmap title wedge with the density graph directly below it.
+        internal const float TITLE_WEDGE_X = 0;
+        internal const float TITLE_WEDGE_TOP_Y = 0;
+        internal const float TITLE_WEDGE_WIDTH = 520;
+        internal const float TITLE_WEDGE_HEIGHT = 224;
 
-        // Chart preview sits directly below the top-left title wedge.
-        internal const float CHART_PREVIEW_X = TITLE_WEDGE_X;
-        internal const float CHART_PREVIEW_TOP_Y = TITLE_WEDGE_TOP_Y + TITLE_WEDGE_HEIGHT + 8;
-        internal const float CHART_PREVIEW_WIDTH = 360;
-        internal const float CHART_PREVIEW_HEIGHT = 160;
+        internal const float NPS_SCALE = 1.3f;
+        internal const float NPS_TOP_Y = TITLE_WEDGE_TOP_Y + TITLE_WEDGE_HEIGHT + HUD_GAP;
+
+        // Chart preview and score data sit directly above the bottom control bar.
+        internal const float CHART_PREVIEW_X = 0;
+        internal const float CHART_PREVIEW_WIDTH = 640;
+        internal const float CHART_PREVIEW_HEIGHT = 312;
+        internal const float CONTENT_BOTTOM_OFFSET = BmsBottomControlBar.BAR_HEIGHT;
 
         // Search box sitting left of the top-right song header.
         internal const float SEARCH_WIDTH = 0.16f;
         internal const float SEARCH_HEIGHT = 40;
-        internal const float SEARCH_CENTRE_OFFSET_X = 160;
 
         // #417 step 5: dedicated song-list bars.
         private const float song_list_bar_height = 38;
 
-        // #417 step 1: bottom-left SCORE DATA panel.
-        internal const float SCORE_DATA_WIDTH = 0.28f;
-        internal const float SCORE_DATA_HEIGHT = 112;
+        internal const float SCORE_DATA_X = CHART_PREVIEW_X + CHART_PREVIEW_WIDTH + HUD_GAP;
+        internal const float SCORE_DATA_WIDTH = 0.30f;
+        internal const float SCORE_DATA_HEIGHT = 120;
 
-        // #417 step 3: score leaderboard beside SCORE DATA, lower than the grade/lamp panel.
+        // Optional leaderboard remains available in the HUD editor.
         internal const float LEADERBOARD_WIDTH = 0.32f;
         internal const float LEADERBOARD_HEIGHT = 176;
         internal const float LEADERBOARD_CENTRE_OFFSET_X = -36;
 
-        // #417 step 2: left grade/lamp panel above SCORE DATA and leaderboard.
-        internal const float GRADE_LAMP_WIDTH = 0.36f;
-        internal const float GRADE_LAMP_HEIGHT = 190;
-        private const float grade_lamp_gap = 10;
-
-        // Center-upper unified radar placement and skill axis / timeline panel directly beneath it.
-        internal const float RADAR_CENTRE_OFFSET_X = 16;
-        internal const float RADAR_TOP_Y = 96;
         internal const float ANALYSIS_PANEL_WIDTH = 260;
         internal const float ANALYSIS_PANEL_HEIGHT = 196;
-        internal const float ANALYSIS_PANEL_TOP_Y = 324;
+        internal const float RADAR_BASE_SIZE = 216;
+        internal const float RADAR_SCALE = 0.9f;
+        internal const float ANALYSIS_PANEL_TOP_Y = REFERENCE_HEIGHT - CONTENT_BOTTOM_OFFSET - SCORE_DATA_HEIGHT - HUD_GAP - ANALYSIS_PANEL_HEIGHT;
+        internal const float ANALYSIS_CENTRE_OFFSET_Y = ANALYSIS_PANEL_TOP_Y + ANALYSIS_PANEL_HEIGHT / 2 - REFERENCE_HEIGHT / 2;
+        internal const float SKILL_AXIS_CENTRE_OFFSET_X = -140;
+        internal const float RADAR_CENTRE_OFFSET_X = 96;
 
-        // #417 step 4: top-right header strip aligned above the right-third song list.
-        internal const float SONG_HEADER_WIDTH = LIST_WIDTH;
-        internal const float SONG_HEADER_HEIGHT = 64;
+        internal const float GRADE_LAMP_X = TITLE_WEDGE_X + TITLE_WEDGE_WIDTH + HUD_GAP;
+        internal const float GRADE_LAMP_WIDTH = 0.34f;
+        internal const float GRADE_LAMP_HEIGHT = 190;
+        internal const float GRADE_LAMP_TOP_Y = ANALYSIS_PANEL_TOP_Y - HUD_GAP - GRADE_LAMP_HEIGHT;
 
-        // #417 step 7: bottom control bar. The song list and left panels stop above it.
+        // Bottom control bar. The optional leaderboard keeps its manual placement above it.
         private const float bottom_bar_reserve = BmsBottomControlBar.BAR_HEIGHT + 8;
         internal const float BOTTOM_PANEL_OFFSET = 12 + bottom_bar_reserve;
-        internal const float GRADE_LAMP_BOTTOM_OFFSET = BOTTOM_PANEL_OFFSET + LEADERBOARD_HEIGHT + grade_lamp_gap;
 
         private static readonly Colour4 accent_colour = new Colour4(0.86f, 0.93f, 0.32f, 1);
         private static readonly Colour4 focus_colour = new Colour4(0.25f, 0.78f, 0.70f, 1);
@@ -179,12 +186,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                     titleRegion = new Container
                     {
-                        Anchor = Anchor.TopLeft,
-                        Origin = Anchor.TopLeft,
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopRight,
                         RelativeSizeAxes = Axes.X,
                         Width = TITLE_WIDTH,
                         Height = TITLE_HEIGHT,
-                        Position = new Vector2(22, 8),
+                        Position = Vector2.Zero,
                         Children = new Drawable[]
                         {
                             new Box
@@ -234,7 +241,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.X,
                         Width = SCORE_DATA_WIDTH,
                         Height = SCORE_DATA_HEIGHT,
-                        Position = new Vector2(20, -BOTTOM_PANEL_OFFSET),
+                        Position = new Vector2(SCORE_DATA_X, -CONTENT_BOTTOM_OFFSET),
                     },
                     songHeaderPanel = new BmsSongHeaderPanel
                     {
@@ -243,16 +250,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.X,
                         Width = SONG_HEADER_WIDTH,
                         Height = SONG_HEADER_HEIGHT,
-                        Position = new Vector2(-20, 4),
+                        Position = Vector2.Zero,
                     },
                     GradeLampPanel = new BmsGradeLampPanel
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
                         RelativeSizeAxes = Axes.X,
                         Width = GRADE_LAMP_WIDTH,
                         Height = GRADE_LAMP_HEIGHT,
-                        Position = new Vector2(20, -GRADE_LAMP_BOTTOM_OFFSET),
+                        Position = new Vector2(GRADE_LAMP_X, GRADE_LAMP_TOP_Y),
                     },
                     LeaderboardPanel = new BmsScoreLeaderboardPanel
                     {
@@ -265,10 +272,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                     ChartAnalysisPanel = new BmsChartAnalysisPanel
                     {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
                         Size = new Vector2(ANALYSIS_PANEL_WIDTH, ANALYSIS_PANEL_HEIGHT),
-                        Position = new Vector2(RADAR_CENTRE_OFFSET_X, ANALYSIS_PANEL_TOP_Y),
+                        Position = new Vector2(SKILL_AXIS_CENTRE_OFFSET_X, ANALYSIS_CENTRE_OFFSET_Y),
                     },
                     bottomControlBar = new BmsBottomControlBar
                     {
@@ -290,7 +297,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
-                Position = new Vector2(-16, LIST_TOP_Y + 4),
+                Position = new Vector2(0, LIST_TOP_Y + 4),
             };
             AddInternal(filterOverlayPanel);
 
@@ -366,7 +373,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Size = new Vector2(LIST_WIDTH, LIST_HEIGHT),
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
-                Position = new Vector2(-20, LIST_TOP_Y),
+                Position = new Vector2(0, LIST_TOP_Y),
                 Masking = true,
                 Children = new Drawable[]
                 {

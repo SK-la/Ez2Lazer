@@ -212,16 +212,24 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 Game.ScreenStack.Push(dedicatedScreen = new BmsDedicatedSongSelect());
             });
-            AddUntilStep("dedicated song select still loads all 9 dedicated HUD components", () =>
+            AddUntilStep("dedicated song select still loads all 8 default dedicated HUD components", () =>
                 dedicatedScreen.IsLoaded
                 && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
-                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 9);
+                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 8);
         }
 
         [Test]
         public void TestRemovedScoreLeaderboardHudDoesNotStayFixedInShellAndCanBeReAdded()
         {
             openDedicatedSongSelect();
+
+            AddStep("add optional leaderboard to dedicated song select", () =>
+            {
+                dedicatedScreen.SongSelectHudContainer!.Add(new BmsScoreLeaderboardHudComponent());
+            });
+            AddUntilStep("optional leaderboard hosts its panel", () =>
+                dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().SingleOrDefault()
+                    ?.ChildrenOfType<BmsScoreLeaderboardPanel>().Any() == true);
 
             AddStep("remove BmsScoreLeaderboardHudComponent and persist dedicated layout", () =>
             {
@@ -237,11 +245,11 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             AddStep("push BmsDedicatedSongSelect with saved layout missing leaderboard", () =>
                 Game.ScreenStack.Push(dedicatedScreen = new BmsDedicatedSongSelect()));
-            AddUntilStep("dedicated song select loaded with 8 BMS HUD components", () =>
+            AddUntilStep("dedicated song select loaded with 7 BMS HUD components", () =>
                 dedicatedScreen.IsLoaded
                 && dedicatedScreen.IsCurrentScreen()
                 && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
-                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 8);
+                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 7);
             AddWaitStep("wait for HUD region attachment", 3);
 
             AddAssert("removed leaderboard panel does not stay fixed in shell", () =>
@@ -304,12 +312,20 @@ namespace osu.Game.Rulesets.BMS.Tests
             AddUntilStep("returned to main menu", () => Game.ScreenStack.CurrentScreen is MainMenu { IsLoaded: true });
             AddStep("push BmsDedicatedSongSelect", () =>
                 Game.ScreenStack.Push(dedicatedScreen = new BmsDedicatedSongSelect()));
-            AddUntilStep("dedicated song select loaded with 9 BMS HUD components", () =>
+            AddUntilStep("dedicated song select loaded with 8 default BMS HUD components", () =>
                 dedicatedScreen.IsLoaded
                 && dedicatedScreen.IsCurrentScreen()
                 && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
-                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 9);
+                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 8);
             AddWaitStep("wait for HUD regions", 3);
+
+            AddStep("add optional leaderboard to dedicated song select", () =>
+            {
+                dedicatedScreen.SongSelectHudContainer!.Add(new BmsScoreLeaderboardHudComponent());
+            });
+            AddUntilStep("optional leaderboard hosts its panel", () =>
+                dedicatedScreen.SongSelectHudContainer!.Components.OfType<BmsScoreLeaderboardHudComponent>().SingleOrDefault()
+                    ?.ChildrenOfType<BmsScoreLeaderboardPanel>().Any() == true);
 
             // Official SkinEditorOverlay after same-lookup solo -> dedicated switch
             AddStep("open official SkinEditorOverlay on BmsDedicatedSongSelect", () =>
@@ -432,7 +448,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 dedicatedScreen.IsLoaded
                 && dedicatedScreen.IsCurrentScreen()
                 && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
-                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 9);
+                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 8);
             AddWaitStep("wait for HUD regions", 3);
         }
 

@@ -79,6 +79,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             typeof(EzHUDRadarPanel),
             typeof(EzHUDBeatmapTitleWedge),
             typeof(EzHUDChartPreview),
+            typeof(EzHUDNpsProgress),
+            typeof(EzHUDSpritePlus),
             typeof(BmsSkillAxisHudComponent),
             typeof(BmsSongListHudComponent),
             typeof(BmsSongHeaderHudComponent),
@@ -190,12 +192,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     searchRegion = new Container
                     {
                         Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopRight,
+                        Origin = Anchor.TopLeft,
                         RelativeSizeAxes = Axes.X,
-                        // #417 step 4: sit left of the top-right song header instead of covering it.
+                        // Fill the space between the horizontal centre and the top-right song header.
                         Width = BmsSongSelectShell.SEARCH_WIDTH,
                         Height = BmsSongSelectShell.SEARCH_HEIGHT,
-                        Position = new Vector2(BmsSongSelectShell.SEARCH_CENTRE_OFFSET_X, 12),
+                        Position = Vector2.Zero,
                         Masking = true,
                         Child = searchTextBox = new OsuTextBox
                         {
@@ -294,10 +296,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (SongSelectHudContainer == null)
                 return;
 
+            // Background artwork is first so that every interactive panel is drawn above it.
+            // The artwork is an optional user resource; the sprite stays empty when it is not installed.
+            SongSelectHudContainer.Add(new EzHUDSpritePlus
+            {
+                Anchor = Anchor.BottomCentre,
+                Origin = Anchor.BottomCentre,
+                Position = new Vector2(140, 0),
+                Scale = new Vector2(0.5f),
+                ModifyPath = { Value = "Tachie" },
+                SpriteName = { Value = "両島原線_105571232_p0" },
+                Blend = { Value = EzHUDSpritePlus.BlendMode.Mixture },
+            });
+
             foreach (var (componentType, region, _) in allRegions())
             {
-                var component = (ISerialisableDrawable)Activator.CreateInstance(componentType)!;
                 detachRegion(region);
+
+                // The leaderboard is not part of the default layout, but can still be added in the HUD editor.
+                if (componentType == typeof(BmsScoreLeaderboardHudComponent))
+                    continue;
+
+                var component = (ISerialisableDrawable)Activator.CreateInstance(componentType)!;
                 SongSelectHudContainer.Add(component);
             }
 
@@ -309,21 +329,38 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 Size = new Vector2(BmsSongSelectShell.TITLE_WEDGE_WIDTH, BmsSongSelectShell.TITLE_WEDGE_HEIGHT),
             });
 
-            SongSelectHudContainer.Add(new EzHUDChartPreview
+            SongSelectHudContainer.Add(new EzHUDNpsProgress
             {
                 Anchor = Anchor.TopLeft,
                 Origin = Anchor.TopLeft,
-                Position = new Vector2(BmsSongSelectShell.CHART_PREVIEW_X, BmsSongSelectShell.CHART_PREVIEW_TOP_Y),
+                Position = new Vector2(BmsSongSelectShell.TITLE_WEDGE_X, BmsSongSelectShell.NPS_TOP_Y),
+                Size = new Vector2(400, 100),
+                Scale = new Vector2(BmsSongSelectShell.NPS_SCALE),
+                GraphType = { Value = EzNpsGraphType.Bars },
+                UseRelativeSize = { Value = false },
+            });
+
+            SongSelectHudContainer.Add(new EzHUDChartPreview
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Position = new Vector2(BmsSongSelectShell.CHART_PREVIEW_X, -BmsSongSelectShell.CONTENT_BOTTOM_OFFSET),
                 Size = new Vector2(BmsSongSelectShell.CHART_PREVIEW_WIDTH, BmsSongSelectShell.CHART_PREVIEW_HEIGHT),
+                PreviewMode = { Value = EzHudChartPreviewMode.FullMap },
+                Density = { Value = 1f },
+                BackgroundOpacity = { Value = 0.75f },
             });
 
             SongSelectHudContainer.Add(new EzHUDRadarPanel
             {
-                Anchor = Anchor.TopCentre,
-                Origin = Anchor.TopCentre,
-                Position = new Vector2(BmsSongSelectShell.RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.RADAR_TOP_Y),
-                RadarDisplayMode = { Value = EzRadarDisplayMode.SunnySRSkill },
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Position = new Vector2(BmsSongSelectShell.RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.ANALYSIS_CENTRE_OFFSET_Y),
+                Scale = new Vector2(BmsSongSelectShell.RADAR_SCALE),
+                RadarDisplayMode = { Value = EzRadarDisplayMode.KeyPattern },
             });
+
+            ((BmsDedicatedHudLayoutContainer)SongSelectHudContainer).TrackDefaultLayout();
         }
 
         protected override void LoadComplete()
