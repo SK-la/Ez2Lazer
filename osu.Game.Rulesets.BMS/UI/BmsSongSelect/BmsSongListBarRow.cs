@@ -271,6 +271,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                         Colour = new Colour4(0.98f, 0.88f, 0.36f, 1f),
                                         Text = lr2LampScoreText ?? string.Empty,
                                     },
+
                                     new OsuSpriteText
                                     {
                                         Name = "IidxLampAndScore",
@@ -526,4 +527,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
 

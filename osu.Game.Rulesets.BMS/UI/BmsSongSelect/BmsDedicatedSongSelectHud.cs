@@ -276,17 +276,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 
-    /// <summary>HUD component hosting the notes radar of the dedicated BMS song select.</summary>
-    public partial class BmsNotesRadarHudComponent : BmsDedicatedHudRegionComponent
+    /// <summary>HUD component hosting the skill axis and KPS timeline panel of the dedicated BMS song select.</summary>
+    public partial class BmsSkillAxisHudComponent : BmsDedicatedHudRegionComponent
     {
-        protected override string DefaultLabel => "NOTES RADAR";
+        protected override string DefaultLabel => "SKILL AXIS";
 
-        public BmsNotesRadarHudComponent()
+        public BmsSkillAxisHudComponent()
         {
             Anchor = Anchor.TopCentre;
             Origin = Anchor.TopCentre;
-            Size = new Vector2(BmsSongSelectShell.NOTES_RADAR_WIDTH, BmsSongSelectShell.NOTES_RADAR_HEIGHT);
-            Position = new Vector2(BmsSongSelectShell.NOTES_RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.NOTES_RADAR_TOP_Y);
+            Size = new Vector2(BmsSongSelectShell.ANALYSIS_PANEL_WIDTH, BmsSongSelectShell.ANALYSIS_PANEL_HEIGHT);
+            Position = new Vector2(BmsSongSelectShell.RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.ANALYSIS_PANEL_TOP_Y);
         }
     }
 
@@ -364,3 +364,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+

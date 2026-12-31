@@ -158,6 +158,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public EzChartMetricFilter MetricFilter { get; } = new EzChartMetricFilter();
 
+        public BmsMultiDimensionalFilter MultiFilter { get; } = new BmsMultiDimensionalFilter();
+
+        public BmsGroupMode GroupMode { get; set; } = BmsGroupMode.None;
+
+        public string FilterPresetsPath { get; init; } = string.Empty;
+
         public BmsSortPolicy SortPolicy { get; } = new BmsSortPolicy();
 
         public bool ShowInvisibleCharts { get; set; }
@@ -169,3 +175,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
     public readonly record struct BmsSearchEntry(string Query, DateTime AddedAt);
 }
+

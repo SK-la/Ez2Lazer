@@ -1,0 +1,232 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using osu.Framework.Extensions;
+using osu.Game.EzOsuGame.Screens.Select;
+using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
+
+namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
+{
+    /// <summary>
+    /// Adapts a BMS song-select bar or chart summary to the ruleset-agnostic <see cref="IEzSongSelectEntry"/> contract.
+    /// </summary>
+    public sealed class BmsSongSelectEntry : IEzSongSelectEntry
+    {
+        public BmsBar? Bar { get; }
+
+        public BmsChartSummary? Summary { get; }
+
+        public string Title { get; }
+
+        public string Artist { get; }
+
+        public string GroupPath { get; }
+
+        public int PlayLevel { get; }
+
+        public int KeyCount { get; }
+
+        public bool IsOwned { get; }
+
+        public bool HasDownloadSource { get; }
+
+        public bool IsDirectory { get; }
+
+        private BmsSongSelectEntry(
+            BmsBar? bar,
+            BmsChartSummary? summary,
+            string title,
+            string artist,
+            string groupPath,
+            int playLevel,
+            int keyCount,
+            bool isOwned,
+            bool hasDownloadSource,
+            bool isDirectory)
+        {
+            Bar = bar;
+            Summary = summary;
+            Title = title;
+            Artist = artist;
+            GroupPath = groupPath;
+            PlayLevel = playLevel;
+            KeyCount = keyCount;
+            IsOwned = isOwned;
+            HasDownloadSource = hasDownloadSource;
+            IsDirectory = isDirectory;
+        }
+
+        public static BmsSongSelectEntry FromBar(BmsBar bar) => bar switch
+        {
+            BmsSongBar song => FromSummary(song.Summary, song),
+            BmsSongPackBar pack when pack.Difficulties.Count > 0 => new BmsSongSelectEntry(
+                pack,
+                pack.Difficulties[0],
+                pack.Title,
+                pack.Difficulties[0].Artist,
+                pack.FolderPath,
+                pack.Difficulties[0].PlayLevel,
+                pack.Difficulties[0].KeyCount,
+                isOwned: true,
+                hasDownloadSource: false,
+                isDirectory: false),
+            BmsMissingChartBar missing => new BmsSongSelectEntry(
+                missing,
+                null,
+                missing.Title,
+                missing.Entry.Artist,
+                string.Empty,
+                0,
+                0,
+                isOwned: false,
+                hasDownloadSource: missing.Entry.HasDownloadUrl,
+                isDirectory: false),
+            _ => new BmsSongSelectEntry(
+                bar,
+                null,
+                bar.Title,
+                bar.Subtitle,
+                string.Empty,
+                0,
+                0,
+                isOwned: true,
+                hasDownloadSource: false,
+                isDirectory: bar.IsDirectory),
+        };
+
+        public static BmsSongSelectEntry FromSummary(BmsChartSummary summary, BmsBar? bar = null) => new BmsSongSelectEntry(
+            bar,
+            summary,
+            summary.Title,
+            summary.Artist,
+            summary.FolderPath,
+            summary.PlayLevel,
+            summary.KeyCount,
+            isOwned: true,
+            hasDownloadSource: false,
+            isDirectory: false);
+
+        public static BmsSongSelectEntry FromTableEntry(bool isOwned, bool hasDownloadSource, BmsChartSummary? summary = null) => new BmsSongSelectEntry(
+            null,
+            summary,
+            summary?.Title ?? string.Empty,
+            summary?.Artist ?? string.Empty,
+            summary?.FolderPath ?? string.Empty,
+            summary?.PlayLevel ?? 0,
+            summary?.KeyCount ?? 0,
+            isOwned: isOwned,
+            hasDownloadSource: hasDownloadSource,
+            isDirectory: false);
+    }
+
+    /// <summary>
+    /// BMS implementation of the generic <see cref="IEzSongSelectMetricsProvider{TItem}"/> and
+    /// <see cref="IEzSongSelectClearStatusProvider{TItem}"/> extension points.
+    /// </summary>
+    public sealed class BmsSongSelectProviders :
+        IEzSongSelectMetricsProvider<BmsSongSelectEntry>,
+        IEzSongSelectClearStatusProvider<BmsSongSelectEntry>
+    {
+        private readonly BmsBarContext context;
+
+        public BmsSongSelectProviders(BmsBarContext context)
+        {
+            this.context = context;
+        }
+
+        public EzSongSelectMetrics GetMetrics(BmsSongSelectEntry item)
+        {
+            if (item.Summary is not BmsChartSummary summary)
+                return default;
+
+            double? star = null;
+            double? pp = null;
+
+            if (context.Analytics.TryGet(summary.PathKey, out BmsAnalyticsRecord record))
+            {
+                star = record.SunnySR;
+                pp = record.Pp;
+            }
+
+            double? bpm = summary.Bpm > 0 ? summary.Bpm : null;
+            int? notes = summary.TotalNotes > 0 ? summary.TotalNotes : null;
+
+            return new EzSongSelectMetrics(star, pp, bpm, notes);
+        }
+
+        public EzSongSelectClearStatus GetClearStatus(BmsSongSelectEntry item)
+        {
+            BmsClearLamp lamp = ResolveBestLamp(item);
+            return new EzSongSelectClearStatus((int)lamp, lamp.GetDescription(), lamp.IsClear());
+        }
+
+        public BmsClearLamp ResolveBestLamp(BmsSongSelectEntry item)
+        {
+            if (item.Bar is BmsSongPackBar pack)
+            {
+                BmsClearLamp best = BmsClearLamp.NoPlay;
+
+                foreach (var diff in pack.Difficulties)
+                {
+                    BmsClearLamp lamp = context.LampStore.GetLamp(diff.BeatmapId);
+                    if (lamp > best)
+                        best = lamp;
+                }
+
+                return best;
+            }
+
+            return item.Summary != null
+                ? context.LampStore.GetLamp(item.Summary.BeatmapId)
+                : BmsClearLamp.NoPlay;
+        }
+
+        public double ResolveBestStarRating(BmsSongSelectEntry item)
+        {
+            if (item.Bar is BmsSongPackBar pack)
+            {
+                double best = -1;
+
+                foreach (var diff in pack.Difficulties)
+                {
+                    if (context.Analytics.TryGet(diff.PathKey, out BmsAnalyticsRecord rec) && rec.SunnySR is double sr && double.IsFinite(sr) && sr > best)
+                        best = sr;
+                }
+
+                return best;
+            }
+
+            if (item.Summary != null
+                && context.Analytics.TryGet(item.Summary.PathKey, out BmsAnalyticsRecord record)
+                && record.SunnySR is double singleSr
+                && double.IsFinite(singleSr))
+            {
+                return singleSr;
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// Adapts BMS difficulty tables to the generic <see cref="IEzSongSelectCollectionSource{TCollection,TEntry}"/> extension point.
+    /// </summary>
+    public sealed class BmsTableCollectionSource : IEzSongSelectCollectionSource<BmsTableBar, BmsBar>
+    {
+        private readonly IBmsDifficultyTableProvider provider;
+        private readonly BmsBarContext context;
+
+        public BmsTableCollectionSource(IBmsDifficultyTableProvider provider, BmsBarContext context)
+        {
+            this.provider = provider;
+            this.context = context;
+        }
+
+        public IReadOnlyList<BmsTableBar> GetCollections() => provider.GetTables();
+
+        public IReadOnlyList<BmsBar> GetEntries(BmsTableBar collection) => collection.GetChildren(context);
+    }
+}

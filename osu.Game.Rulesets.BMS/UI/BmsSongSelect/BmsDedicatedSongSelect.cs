@@ -17,6 +17,7 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.EzOsuGame.HUD;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Skinning;
 using osu.Game.Graphics.UserInterface;
@@ -74,7 +75,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             typeof(BmsScoreDataHudComponent),
             typeof(BmsGradeLampHudComponent),
             typeof(BmsScoreLeaderboardHudComponent),
-            typeof(BmsNotesRadarHudComponent),
+            typeof(EzHUDRadarPanel),
+            typeof(EzHUDBeatmapTitleWedge),
+            typeof(EzHUDChartPreview),
+            typeof(BmsSkillAxisHudComponent),
             typeof(BmsSongListHudComponent),
             typeof(BmsSongHeaderHudComponent),
             typeof(BmsBottomControlHudComponent),
@@ -286,6 +290,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 detachRegion(region);
                 SongSelectHudContainer.Add(component);
             }
+
+            SongSelectHudContainer.Add(new EzHUDBeatmapTitleWedge
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                Position = new Vector2(BmsSongSelectShell.TITLE_WEDGE_X, BmsSongSelectShell.TITLE_WEDGE_TOP_Y),
+                Size = new Vector2(BmsSongSelectShell.TITLE_WEDGE_WIDTH, BmsSongSelectShell.TITLE_WEDGE_HEIGHT),
+            });
+
+            SongSelectHudContainer.Add(new EzHUDChartPreview
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                Position = new Vector2(BmsSongSelectShell.CHART_PREVIEW_X, BmsSongSelectShell.CHART_PREVIEW_TOP_Y),
+                Size = new Vector2(BmsSongSelectShell.CHART_PREVIEW_WIDTH, BmsSongSelectShell.CHART_PREVIEW_HEIGHT),
+            });
+
+            SongSelectHudContainer.Add(new EzHUDRadarPanel
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Position = new Vector2(BmsSongSelectShell.RADAR_CENTRE_OFFSET_X, BmsSongSelectShell.RADAR_TOP_Y),
+                RadarDisplayMode = { Value = EzRadarDisplayMode.SunnySRSkill },
+            });
         }
 
         protected override void LoadComplete()
@@ -495,6 +523,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void onSelectionChanged()
         {
+            string keyword = barContext.ListFilterText;
+            if (!searchTextBox.HasFocus && searchTextBox.Current.Value != keyword)
+                searchTextBox.Current.Value = keyword;
+
             previewPlayer.StopPreview();
             clearPreviewPlaybackSource();
 
@@ -938,4 +970,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
     }
 }
+
 
