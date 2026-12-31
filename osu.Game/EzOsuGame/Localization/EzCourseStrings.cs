@@ -42,5 +42,41 @@ namespace osu.Game.EzOsuGame.Localization
         public static readonly LocalisableString MISSING_SCORE_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
             "关联的单曲成绩已不存在或无法验证",
             "The linked single-track score is no longer available or could not be verified.");
+
+        public static readonly LocalisableString RETRY_DISABLED_IN_COURSE = new EzLocalizationManager.EzLocalisableString(
+            "组曲与段位考级进行中禁止重试单曲",
+            "Retrying individual tracks is disabled during a Course or Dan run.");
+
+        public static readonly LocalisableString MOD_BLOCKED_IN_COURSE = new EzLocalizationManager.EzLocalisableString(
+            "当前启用了组曲/段位考级不允许的 Mod",
+            "One or more active mods are not allowed for this Course or Dan run.");
+
+        public static readonly LocalisableString MOD_BLOCKED_IN_COURSE_TOOLTIP = new EzLocalizationManager.EzLocalisableString(
+            "影响血量判定、自动游玩或不在允许列表中的 Mod 无法用于组曲/段位考级",
+            "Mods that alter fail/health semantics, automate play, or fall outside the allowed list cannot be used in Course or Dan runs.");
+
+        public static readonly LocalisableString INTERMISSION_WAITING_MANUAL = new EzLocalizationManager.EzLocalisableString(
+            "等待手动继续下一首",
+            "Waiting for manual confirmation to continue to the next track.");
+
+        public static readonly LocalisableString INTERMISSION_COUNTDOWN_ACTIVE = new EzLocalizationManager.EzLocalisableString(
+            "倒计时结束后自动进入下一首",
+            "Automatically advancing to the next track when the countdown finishes.");
+
+        public static readonly LocalisableString PERSISTENCE_ERROR_NOTICE = new EzLocalizationManager.EzLocalisableString(
+            "组曲成绩保存失败，单曲成绩已保留",
+            "Failed to save Course run record; completed single-track scores were preserved.");
+
+        public static readonly LocalisableString DAN_EVALUATION_PASSED = new EzLocalizationManager.EzLocalisableString(
+            "段位考评通过",
+            "Dan evaluation passed");
+
+        public static readonly LocalisableString DAN_EVALUATION_FAILED = new EzLocalizationManager.EzLocalisableString(
+            "段位考评未通过",
+            "Dan evaluation failed");
+
+        public static readonly LocalisableString DAN_EVALUATION_INVALID = new EzLocalizationManager.EzLocalisableString(
+            "段位考评无效（一致性校验未通过）",
+            "Dan evaluation invalid (consistency check failed)");
     }
 }
