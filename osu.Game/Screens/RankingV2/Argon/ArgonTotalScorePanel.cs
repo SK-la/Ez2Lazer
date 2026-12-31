@@ -4,10 +4,12 @@
 using System;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -82,6 +84,9 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         private Bindable<ScoringMode> scoringMode { get; } = new Bindable<ScoringMode>();
 
+        private DrawableSample? popInSample;
+        private DrawableSample? perfectSample;
+
         public ArgonTotalScorePanel()
         {
             // default size specifications must reside in constructor specifically so that users can customise them
@@ -91,7 +96,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         }
 
         [BackgroundDependencyLoader]
-        private void load(OverlayColourProvider colourProvider, TextureStore textures, OsuConfigManager configManager)
+        private void load(OverlayColourProvider colourProvider, OsuConfigManager configManager, AudioManager audio)
         {
             InternalChildren =
             [
@@ -181,6 +186,16 @@ namespace osu.Game.Screens.RankingV2.Argon
                             Blending = BlendingParameters.Additive,
                         },
                     ],
+                },
+                popInSample = new DrawableSample(audio.Samples.Get(@"Results/V2/rank-swoosh-in"))
+                {
+                    Balance = { Value = -OsuGameBase.SFX_STEREO_STRENGTH },
+                    Frequency = { Value = 1.5f },
+                    Volume = { Value = 1.25f },
+                },
+                perfectSample = new DrawableSample(audio.Samples.Get(@"UI/bss-complete"))
+                {
+                    Frequency = { Value = 3f },
                 },
             ];
 
@@ -280,6 +295,8 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 totalScoreText.Current.Value = displayedScore().GetDisplayScore(scoringMode.Value);
                 latestTransformEndTime = totalScoreText.LatestTransformEndTime;
+
+                Schedule(() => popInSample?.Play());
             }
 
             var current = displayedScore();
@@ -297,6 +314,8 @@ namespace osu.Game.Screens.RankingV2.Argon
                     latestTransformEndTime = perfectIndicator.LatestTransformEndTime;
 
                     perfectIndicator.FlashColour(Colour4.White, 1000, Easing.OutSine);
+
+                    Schedule(() => perfectSample?.Play());
                 }
             }
             else
@@ -421,6 +440,19 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             private JumpingSpriteText jumpingText = null!;
 
+            private double sampleLastPlaybackTime;
+            private DrawableSample? tickSample;
+
+            [BackgroundDependencyLoader]
+            private void load(AudioManager audio)
+            {
+                AddInternal(tickSample = new DrawableSample(audio.Samples.Get(@"Results/V2/score-tick"))
+                {
+                    Balance = { Value = -OsuGameBase.SFX_STEREO_STRENGTH },
+                    Volume = { Value = 0.4f },
+                });
+            }
+
             protected override IHasText CreateText()
             {
                 return jumpingText = new JumpingSpriteText
@@ -439,6 +471,20 @@ namespace osu.Game.Screens.RankingV2.Argon
                 // Arbitrary cutoff. Maybe should be grade based? But I think this is fine.
                 // It's nice to have different flair be specific to the stat it's attached to.
                 jumpingText.Jumping = PlayAnimation && Current.Value == DisplayedCount && Current.Value > 800_000;
+            }
+
+            protected override LocalisableString FormatCount(long count) => count.ToLocalisableString(@"N0");
+
+            protected override void UpdateDisplay()
+            {
+                base.UpdateDisplay();
+
+                if (Time.Current - sampleLastPlaybackTime <= 30)
+                    return;
+
+                tickSample?.Play();
+
+                sampleLastPlaybackTime = Time.Current;
             }
 
             public partial class JumpingSpriteText : CompositeDrawable, IHasText
@@ -619,8 +665,6 @@ namespace osu.Game.Screens.RankingV2.Argon
                     protected override char FixedWidthReferenceCharacter => FIXED_WIDTH_REFERENCE;
                 }
             }
-
-            protected override LocalisableString FormatCount(long count) => count.ToLocalisableString(@"N0");
         }
     }
 }
