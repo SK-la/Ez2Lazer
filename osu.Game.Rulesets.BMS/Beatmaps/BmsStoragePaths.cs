@@ -15,6 +15,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public const string STORAGE_ROOT = "EzBMS";
         public const string TABLES_DIRECTORY = "tables";
         public const string INDEX_DATABASE_FILE = "index.sqlite";
+        public const string BACKBEAT_INDEX_DATABASE_FILE = "index-Backbeat.sqlite";
         public const string LAMP_DATABASE_FILE = "lamps.sqlite";
         public const string FILTER_DATABASE_FILE = "filter.sqlite";
         public const string ANALYTICS_DATABASE_FILE = "analytics.sqlite";
@@ -24,6 +25,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static string GetTablesDirectoryPath(Storage storage) => Path.Combine(GetStorageRootPath(storage), TABLES_DIRECTORY);
 
         public static string GetIndexDatabasePath(Storage storage) => Path.Combine(GetStorageRootPath(storage), INDEX_DATABASE_FILE);
+
+        public static string GetBackbeatIndexDatabasePath(Storage storage) => Path.Combine(GetStorageRootPath(storage), BACKBEAT_INDEX_DATABASE_FILE);
 
         public static string GetLampDatabasePath(Storage storage) => Path.Combine(GetStorageRootPath(storage), LAMP_DATABASE_FILE);
 
