@@ -3,10 +3,12 @@
 
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
-using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
@@ -14,9 +16,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     public sealed class BmsBarContext
     {
-        private readonly Lock backbeatHashLock = new Lock();
-        private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionBySha256;
-        private Dictionary<string, BmsBackbeatChartProjection>? backbeatProjectionByMd5;
+        private IBmsLibrarySource? activeSource;
 
         public required BMSBeatmapManager BeatmapManager { get; init; }
 
@@ -33,7 +33,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public required RealmAccess Realm { get; init; }
 
         /// <summary>
-        /// Read-only Backbeat content. <see langword="null"/> hides the Backbeat source from the library.
+        /// Derived SQLite index for Backbeat (<c>EzBMS/index-Backbeat.sqlite</c>).
+        /// Only populated when <see cref="ActiveSource"/> is <see cref="BmsLibrarySource.Backbeat"/>.
+        /// </summary>
+        public BmsBackbeatIndexRepository? BackbeatIndexRepository { get; init; }
+
+        /// <summary>
+        /// Read-only Backbeat content. <see langword="null"/> when Local is active or Backbeat is disabled/unavailable.
         /// </summary>
         public IBackbeatContentSource? BackbeatContentSource { get; init; }
 
@@ -43,15 +49,29 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? BackbeatKeyCountLookup { get; init; }
 
         /// <summary>
-        /// Builds the hash lookup using already-synchronised Realm projections. Call from a background thread.
+        /// The single active library source bound to this context at load time.
+        /// Defaults to <see cref="BmsLocalLibrarySource"/> when not explicitly supplied.
+        /// </summary>
+        public IBmsLibrarySource ActiveSource
+        {
+            get => activeSource ??= new BmsLocalLibrarySource(BeatmapManager, FolderTree, SqlQuery);
+            init => activeSource = value;
+        }
+
+        public BmsLibrarySource LibrarySourceKind => ActiveSource.Kind;
+
+        /// <summary>
+        /// Builds fallback in-memory hash projections from Realm when Backbeat is the active source
+        /// and <see cref="BackbeatIndexRepository"/> is not populated yet. Call from a background thread.
         /// </summary>
         public void BuildBackbeatHashIndex()
         {
-            if (BackbeatContentSource == null)
-            {
-                setBackbeatProjections(Array.Empty<BmsBackbeatChartProjection>());
+            if (ActiveSource is not BmsBackbeatLibrarySource backbeatSource || !backbeatSource.IsAvailable || BackbeatContentSource == null)
                 return;
-            }
+
+            // When index-Backbeat.sqlite is already populated, table lookups read directly from SQLite.
+            if (BackbeatIndexRepository is { BundleCount: > 0 })
+                return;
 
             IReadOnlyList<BackbeatBundleEntry> bundles;
 
@@ -66,7 +86,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
             catch
             {
-                setBackbeatProjections(Array.Empty<BmsBackbeatChartProjection>());
+                backbeatSource.SetFallbackProjectionsForTesting(Array.Empty<BmsBackbeatChartProjection>());
                 return;
             }
 
@@ -96,54 +116,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             IReadOnlyDictionary<string, int> keyCounts = BackbeatKeyCountLookup?.Invoke(projections.Select(projection => projection.Bundle.BundleId).ToArray())
                                                          ?? new Dictionary<string, int>(StringComparer.Ordinal);
 
-            setBackbeatProjections(projections.Select(projection => new BmsBackbeatChartProjection(
+            backbeatSource.SetFallbackProjectionsForTesting(projections.Select(projection => new BmsBackbeatChartProjection(
                 projection.Bundle,
                 projection.Sha256,
                 projection.Md5,
                 keyCounts.TryGetValue(projection.Bundle.BundleId, out int keyCount) ? keyCount : projection.KeyCount)));
         }
 
-        internal bool TryGetBackbeatBundleByContentHash(string hash, out BmsBackbeatChartProjection projection)
-        {
-            projection = default;
-
-            if (string.IsNullOrWhiteSpace(hash))
-                return false;
-
-            lock (backbeatHashLock)
-            {
-                if (BmsContentHash.LooksLikeSha256(hash))
-                    return backbeatProjectionBySha256?.TryGetValue(hash, out projection) == true;
-
-                if (BmsContentHash.LooksLikeMd5(hash))
-                    return backbeatProjectionByMd5?.TryGetValue(hash, out projection) == true;
-            }
-
-            return false;
-        }
-
         internal void SetBackbeatProjectionsForTesting(IEnumerable<BmsBackbeatChartProjection> projections)
-            => setBackbeatProjections(projections);
-
-        private void setBackbeatProjections(IEnumerable<BmsBackbeatChartProjection> projections)
         {
-            var bySha256 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
-            var byMd5 = new Dictionary<string, BmsBackbeatChartProjection>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (BmsBackbeatChartProjection projection in projections.OrderBy(p => p.Bundle.BundleId, StringComparer.Ordinal))
-            {
-                if (BmsContentHash.LooksLikeSha256(projection.Sha256))
-                    bySha256.TryAdd(projection.Sha256, projection);
-
-                if (BmsContentHash.LooksLikeMd5(projection.Md5))
-                    byMd5.TryAdd(projection.Md5, projection);
-            }
-
-            lock (backbeatHashLock)
-            {
-                backbeatProjectionBySha256 = bySha256;
-                backbeatProjectionByMd5 = byMd5;
-            }
+            if (ActiveSource is BmsBackbeatLibrarySource backbeatSource)
+                backbeatSource.SetFallbackProjectionsForTesting(projections);
         }
 
         /// <summary>
@@ -153,26 +136,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsKeyModeFilter KeyModeFilter { get; } = new BmsKeyModeFilter();
 
-        /// <summary>
-        /// Unified chart metric ranges (independent star / performance) applied alongside key-mode and text filters.
-        /// </summary>
+        public BmsSortPolicy SortPolicy { get; } = new BmsSortPolicy();
+
+        public BmsGroupMode GroupMode { get; set; } = BmsGroupMode.None;
+
         public EzChartMetricFilter MetricFilter { get; } = new EzChartMetricFilter();
 
         public BmsMultiDimensionalFilter MultiFilter { get; } = new BmsMultiDimensionalFilter();
 
-        public BmsGroupMode GroupMode { get; set; } = BmsGroupMode.None;
-
         public string FilterPresetsPath { get; init; } = string.Empty;
-
-        public BmsSortPolicy SortPolicy { get; } = new BmsSortPolicy();
 
         public bool ShowInvisibleCharts { get; set; }
 
-        public IReadOnlyList<BmsSearchEntry> SearchHistory { get; internal set; } = Array.Empty<BmsSearchEntry>();
+        public IReadOnlyList<BmsSearchEntry> SearchHistory { get; set; } = Array.Empty<BmsSearchEntry>();
     }
 
-    internal readonly record struct BmsBackbeatChartProjection(BackbeatBundleEntry Bundle, string Sha256, string Md5, int KeyCount);
+    public readonly record struct BmsBackbeatChartProjection(BackbeatBundleEntry Bundle, string Sha256, string Md5, int KeyCount);
 
     public readonly record struct BmsSearchEntry(string Query, DateTime AddedAt);
 }
-

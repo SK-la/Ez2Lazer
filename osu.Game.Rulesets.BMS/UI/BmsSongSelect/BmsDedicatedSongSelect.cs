@@ -26,6 +26,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -89,6 +90,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private RulesetInfo bmsRulesetInfo = null!;
         private BmsDifficultyTableStore tableStore = null!;
         private readonly Bindable<bool> backbeatEnabled = new Bindable<bool>();
+        private readonly Bindable<BmsLibrarySource> activeLibrarySource = new Bindable<BmsLibrarySource>(BmsLibrarySource.Local);
+        private long sourceGeneration;
         private bool capturedMusicControllerState;
         private bool savedAllowTrackControl;
 
@@ -150,6 +153,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 bmsConfig = config;
                 bmsConfig.ApplyResolvedLibraryPaths(beatmapManager = BMSBeatmapManager.GetShared(storage));
                 backbeatEnabled.BindTo(bmsConfig.GetBindable<bool>(BMSRulesetSetting.BackbeatLibraryEnabled));
+                activeLibrarySource.BindTo(bmsConfig.GetBindable<BmsLibrarySource>(BMSRulesetSetting.ActiveLibrarySource));
             }
             else
             {
@@ -205,7 +209,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             createHudContainer();
 
+            navigator.SwitchLibrarySourceRequested += switchLibrarySource;
             shell.RequestPlay += tryStartSelectedChart;
+            shell.RequestSwitchLibrarySource += switchLibrarySource;
             shell.RequestOpenDownload += openSelectedChartDownload;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
@@ -336,20 +342,41 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             tableStore.Invalidate();
             navigator.Reset();
             ensureBackbeatLibrarySynced();
-            backbeatEnabled.BindValueChanged(_ => rebuildNavigator());
+            backbeatEnabled.BindValueChanged(_ => rebuildNavigator(preserveLocation: activeLibrarySource.Value == BmsLibrarySource.Local));
+            activeLibrarySource.BindValueChanged(_ => rebuildNavigator(preserveLocation: false));
         }
 
-        // The settings overlay can be opened on top of this screen, so the Backbeat source has to follow the toggle live.
-        private void rebuildNavigator()
+        private void switchLibrarySource(BmsLibrarySource target)
         {
+            if (activeLibrarySource.Value == target)
+                return;
+
+            activeLibrarySource.Value = target;
+        }
+
+        // Rebuilds the bar context and navigator for the active library source.
+        // Switching sources always resets location, cursors, filters, search history, and discards in-flight work.
+        private void rebuildNavigator(bool preserveLocation)
+        {
+            Interlocked.Increment(ref sourceGeneration);
+            cancelBackgroundWork();
             previewPlayer.StopPreview();
-            var previousLocation = navigator.CaptureLocation();
+            clearPreviewPlaybackSource();
+
+            var previousLocation = preserveLocation ? navigator.CaptureLocation() : null;
             navigator.Changed -= onSelectionChanged;
+            navigator.SwitchLibrarySourceRequested -= switchLibrarySource;
             rebuildBarContext();
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
             navigator.Changed += onSelectionChanged;
+            navigator.SwitchLibrarySourceRequested += switchLibrarySource;
             shell.Rebind(navigator, barContext);
-            navigator.RestoreLocation(previousLocation);
+
+            if (previousLocation != null)
+                navigator.RestoreLocation(previousLocation);
+            else
+                navigator.Reset();
+
             ensureBackbeatLibrarySynced();
         }
 
@@ -592,51 +619,47 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             previewPlayer.StopPreview();
             cancelBackgroundWork();
 
-            if (song.BackbeatBundleId is string bundleId)
+            if (!barContext.ActiveSource.TryResolvePlayback(
+                    song,
+                    realm,
+                    bmsRulesetInfo,
+                    out BeatmapInfo? beatmapInfo,
+                    out string chartPath,
+                    out BMSChartCache? chartCache,
+                    out IBmsChartResourceProvider? resourceProvider))
             {
-                if (BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.INSTANCE,
-                        out BeatmapInfo? beatmapInfo, out string chartPath, out IBmsChartResourceProvider? resourceProvider))
-                {
-                    BmsSongSelectPlayHelper.TryLaunchFromChart(this, chartPath, null, beatmapInfo, audioManager, renderer, musicController, notifications, resourceProvider);
-                }
-                else
-                {
-                    notifications?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_SOURCE_FILE_NOT_FOUND });
-                }
-
+                notifications?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_SOURCE_FILE_NOT_FOUND });
                 return;
             }
 
-            if (beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chart))
-                BmsSongSelectPlayHelper.TryLaunchFromChart(this, chart.FullPath, chart, null, audioManager, renderer, musicController, notifications);
+            BmsSongSelectPlayHelper.TryLaunchFromChart(this, chartPath, chartCache, beatmapInfo, audioManager, renderer, musicController, notifications, resourceProvider);
         }
 
         private BMSWorkingBeatmap? createWorkingBeatmap(BmsSongBar song, out int previewTime)
         {
             previewTime = -1;
 
-            if (song.BackbeatBundleId is string bundleId)
-            {
-                if (!BmsSongSelectPlayHelper.TryResolveBackbeatSource(bundleId, realm, beatmapManager, bmsRulesetInfo, song.Summary.Title, BackbeatContentService.INSTANCE,
-                        out BeatmapInfo? beatmapInfo, out string chartPath, out IBmsChartResourceProvider? resourceProvider))
-                    return null;
-
-                return new BMSWorkingBeatmap(chartPath, audioManager, renderer, null, beatmapInfo, resourceProvider, null);
-            }
-
-            if (!beatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache chart))
+            if (!barContext.ActiveSource.TryResolvePlayback(
+                    song,
+                    realm,
+                    bmsRulesetInfo,
+                    out BeatmapInfo? beatmapInfo,
+                    out string chartPath,
+                    out BMSChartCache? chartCache,
+                    out IBmsChartResourceProvider? resourceProvider))
                 return null;
 
-            previewTime = chart.PreviewTime;
-            return new BMSWorkingBeatmap(chart.FullPath, audioManager, renderer, chart);
+            previewTime = chartCache?.PreviewTime ?? -1;
+            return new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, beatmapInfo, resourceProvider, null);
         }
 
-        private void ensureBackbeatLibrarySynced()
+        private void ensureBackbeatLibrarySynced(bool force = false)
         {
-            if (barContext.BackbeatContentSource == null)
+            if (barContext.LibrarySourceKind != BmsLibrarySource.Backbeat || !barContext.ActiveSource.IsAvailable || barContext.BackbeatContentSource == null)
                 return;
 
             BmsBarContext context = barContext;
+            long generation = Interlocked.Read(ref sourceGeneration);
             _ = Task.Run(async () =>
             {
                 try
@@ -646,14 +669,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         realm,
                         bmsRulesetInfo,
                         BackbeatContentService.INSTANCE,
-                        force: false,
+                        force: force,
                         CancellationToken.None).ConfigureAwait(false);
+
+                    if (generation != Interlocked.Read(ref sourceGeneration))
+                        return;
 
                     context.BuildBackbeatHashIndex();
 
                     Schedule(() =>
                     {
-                        if (!this.IsCurrentScreen() || context != barContext)
+                        if (!this.IsCurrentScreen() || context != barContext || generation != Interlocked.Read(ref sourceGeneration))
                             return;
 
                         navigator.RefreshOpenBackbeatSource();
@@ -669,11 +695,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void refreshLibrary()
         {
+            if (activeLibrarySource.Value == BmsLibrarySource.Backbeat)
+            {
+                ensureBackbeatLibrarySynced(force: true);
+                return;
+            }
+
             syncConfiguredPaths();
-            ensureBackbeatLibrarySynced();
             screenWorkCts?.Cancel();
             screenWorkCts?.Dispose();
             screenWorkCts = new CancellationTokenSource();
+            long generation = Interlocked.Read(ref sourceGeneration);
 
             BmsSongSelectLibraryOperations.RunLibraryRefresh(
                 Scheduler,
@@ -684,15 +716,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 notifications,
                 operationId =>
                 {
-                    if (!this.IsCurrentScreen())
+                    if (!this.IsCurrentScreen() || generation != Interlocked.Read(ref sourceGeneration))
                         return;
 
                     var previousLocation = navigator.CaptureLocation();
                     navigator.Changed -= onSelectionChanged;
+                    navigator.SwitchLibrarySourceRequested -= switchLibrarySource;
                     rebuildBarContext();
                     tableStore.Invalidate();
                     navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
                     navigator.Changed += onSelectionChanged;
+                    navigator.SwitchLibrarySourceRequested += switchLibrarySource;
                     shell.Rebind(navigator, barContext);
                     refreshFilterDatabase();
                     navigator.RestoreLocation(previousLocation);
@@ -908,19 +942,56 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             var folderTree = BmsFolderTree.Build(beatmapManager.RootPaths);
             string filterPath = BmsStoragePaths.GetFilterDatabasePath(storage);
-            bool enabled = bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true;
+            var sqlQuery = new BmsSqlSongQuery(filterPath, beatmapManager);
+            var analytics = analyticsRepository ?? new BmsAnalyticsSqliteRepository(BmsStoragePaths.GetAnalyticsDatabasePath(storage));
 
+            if (activeLibrarySource.Value == BmsLibrarySource.Backbeat)
+            {
+                bool enabled = bmsConfig?.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled) == true;
+                string? unavailableReason = null;
+
+                if (enabled && !BackbeatContentService.INSTANCE.TryGetReader(out _, out string? readerError))
+                    unavailableReason = readerError;
+
+                var backbeatIndex = new BmsBackbeatIndexRepository(BmsStoragePaths.GetBackbeatIndexDatabasePath(storage));
+                var backbeatSource = new BmsBackbeatLibrarySource(
+                    beatmapManager,
+                    backbeatIndex,
+                    enabled ? BackbeatContentService.INSTANCE : null,
+                    enabled,
+                    unavailableReason);
+
+                barContext = new BmsBarContext
+                {
+                    BeatmapManager = beatmapManager,
+                    FolderTree = folderTree,
+                    SqlQuery = sqlQuery,
+                    FilterDatabasePath = filterPath,
+                    Analytics = analytics,
+                    LampStore = lampStore,
+                    Realm = realm,
+                    BackbeatIndexRepository = backbeatSource.IsAvailable ? backbeatIndex : null,
+                    BackbeatContentSource = backbeatSource.IsAvailable ? BackbeatContentService.INSTANCE : null,
+                    BackbeatKeyCountLookup = backbeatSource.IsAvailable ? getBackbeatKeyCounts : null,
+                    ActiveSource = backbeatSource,
+                };
+                return;
+            }
+
+            var localSource = new BmsLocalLibrarySource(beatmapManager, folderTree, sqlQuery);
             barContext = new BmsBarContext
             {
                 BeatmapManager = beatmapManager,
                 FolderTree = folderTree,
-                SqlQuery = new BmsSqlSongQuery(filterPath, beatmapManager),
+                SqlQuery = sqlQuery,
                 FilterDatabasePath = filterPath,
-                Analytics = analyticsRepository ?? new BmsAnalyticsSqliteRepository(BmsStoragePaths.GetAnalyticsDatabasePath(storage)),
+                Analytics = analytics,
                 LampStore = lampStore,
                 Realm = realm,
-                BackbeatContentSource = enabled ? BackbeatContentService.INSTANCE : null,
-                BackbeatKeyCountLookup = enabled ? getBackbeatKeyCounts : null,
+                BackbeatIndexRepository = null,
+                BackbeatContentSource = null,
+                BackbeatKeyCountLookup = null,
+                ActiveSource = localSource,
             };
         }
 

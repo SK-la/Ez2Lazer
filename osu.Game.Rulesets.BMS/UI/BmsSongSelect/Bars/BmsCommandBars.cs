@@ -45,18 +45,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             => GetPage(context, null, 150).Bars;
 
         public override BmsBarPage GetPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
-        {
-            IReadOnlyCollection<int>? keyCounts = showInvisible ? null : context.KeyModeFilter.ToKeyCounts();
-            IReadOnlyList<BmsChartSummary> summaries = context.SqlQuery.ExecutePage(sql, after?.FilterCursor, limit, keyCounts);
-            var bars = summaries.Select(summary => (BmsBar)new BmsSongBar(summary)).ToList();
-            BmsBarPageCursor? next = summaries.Count == limit
-                ? new BmsBarPageCursor(null, summaries[^1].PathKey)
-                : null;
-            return new BmsBarPage(bars, next);
-        }
+            => context.ActiveSource.ExecuteCommand(context, sql, showInvisible, after, limit);
 
         public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
-            => context.SqlQuery.GetRandom(sql, showInvisible ? null : context.KeyModeFilter.ToKeyCounts(), filter);
+            => context.ActiveSource.GetRandomCommand(context, sql, showInvisible, filter);
     }
 
     public sealed class BmsSearchBar : BmsDirectoryBar
@@ -77,35 +69,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
             => GetPage(context, null, 150).Bars;
 
         public override BmsBarPage GetPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
-        {
-            BmsChartSummaryPage page = context.SqlQuery.SearchByText(
-                Query,
-                after?.IndexCursor,
-                limit,
-                context.SortPolicy.IndexSort,
-                context.KeyModeFilter.ToKeyCounts());
-            return new BmsBarPage(
-                page.Items.Select(summary => (BmsBar)new BmsSongBar(summary)).ToList(),
-                page.NextCursor == null ? null : new BmsBarPageCursor(page.NextCursor, null));
-        }
+            => context.ActiveSource.Search(context, Query, after, limit);
 
         public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
-        {
-            if (filter is { Count: > 0 })
-            {
-                const string where = "rtrim(song.title||' '||song.subtitle||' '||song.artist||' '||song.subartist||' '||song.genre) LIKE $search";
-                return context.SqlQuery.GetRandom(
-                    where,
-                    context.KeyModeFilter.ToKeyCounts(),
-                    filter,
-                    new Dictionary<string, object?> { ["$search"] = $"%{Query}%" });
-            }
-
-            return context.BeatmapManager.GetRandomChartSummary(new BmsChartQuery(
-                SearchText: Query,
-                KeyCounts: context.KeyModeFilter.ToKeyCounts(),
-                Sort: context.SortPolicy.IndexSort));
-        }
+            => context.ActiveSource.GetRandomSearch(context, Query, filter);
     }
 
     public sealed class BmsSameFolderBar : BmsDirectoryBar

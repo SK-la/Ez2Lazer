@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using System.Text.Json;
 using osu.Framework.Logging;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -118,6 +119,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                     keyCounts[id] = count;
             }
         }
+
+        public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
+            => string.IsNullOrWhiteSpace(SearchText)
+                ? context.ActiveSource.GetRandomChart(context)
+                : context.ActiveSource.GetRandomSearch(context, SearchText, filter);
 
         private readonly record struct BackbeatPageQuery(BmsSortMode SortMode, string Filter, string KeyMode);
 
