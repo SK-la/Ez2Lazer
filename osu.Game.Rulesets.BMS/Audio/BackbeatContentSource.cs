@@ -66,6 +66,24 @@ namespace osu.Game.Rulesets.BMS.Audio
             }
         }
 
+        /// <summary>
+        /// Returns a stable identifier for the active Backbeat store path so the derived index
+        /// can detect when the user points to a different store and rebuild cleanly.
+        /// </summary>
+        public static string GetCurrentStoreIdentity()
+        {
+            if (TryGetStoreLocation(out BackbeatStoreLocation? location, out _) && location != null)
+                return Path.GetFullPath(location.DatabasePath);
+
+            lock (INSTANCE.gate)
+            {
+                if (!string.IsNullOrWhiteSpace(manualStoreDirectory))
+                    return manualStoreDirectory;
+            }
+
+            return "default";
+        }
+
         public static bool TryGetStoreLocation(out BackbeatStoreLocation? location, out string? error)
         {
             try

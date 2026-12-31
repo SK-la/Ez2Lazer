@@ -19,6 +19,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Framework.Extensions;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring;
@@ -127,6 +128,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly OsuSpriteText statusText;
         private OsuSpriteText listHeadingText = null!;
         private OsuSpriteText chartCountText = null!;
+        private SourceSwitchPill localSourcePill = null!;
+        private SourceSwitchPill backbeatSourcePill = null!;
         private readonly FillFlowContainer listFlow;
         private readonly Container listPanel;
         private readonly Container titleRegion;
@@ -402,6 +405,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                             Colour = accent_colour,
                                             Text = BmsStrings.BMS_SELECT_CHARTS,
                                         },
+                                        new FillFlowContainer
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            AutoSizeAxes = Axes.Both,
+                                            Direction = FillDirection.Horizontal,
+                                            Spacing = new Vector2(4, 0),
+                                            Children = new Drawable[]
+                                            {
+                                                localSourcePill = new SourceSwitchPill(BmsLibrarySource.Local, () => RequestSwitchLibrarySource?.Invoke(BmsLibrarySource.Local)),
+                                                backbeatSourcePill = new SourceSwitchPill(BmsLibrarySource.Backbeat, () => RequestSwitchLibrarySource?.Invoke(BmsLibrarySource.Backbeat)),
+                                            },
+                                        },
                                         chartCountText = new OsuSpriteText
                                         {
                                             Anchor = Anchor.TopRight,
@@ -435,7 +451,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ? $"  ·  PAGE {navigator.ListPageIndex + 1}"
                 : string.Empty;
             string tableProgress = navigator.GetActiveTableProgress() is { } progress ? $"  ·  {progress.FormatCompactBadge()}" : string.Empty;
-            statusText.Text = $"{navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
+            localSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Local);
+            backbeatSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Backbeat);
+            statusText.Text = $"{context.LibrarySourceKind.GetDescription().ToUpperInvariant()}  ·  {navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
 
             bool showingSources = navigator.ListBars.Count == 0 || navigator.FocusPane == BmsSongSelectFocusPane.Source;
             listHeadingText.Text = showingSources ? BmsStrings.BMS_SELECT_LIBRARY : BmsStrings.BMS_SELECT_CHARTS;
@@ -535,6 +553,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public event Action? RequestPlay;
 
         public event Action? RequestOpenDownload;
+
+        public event Action<BmsLibrarySource>? RequestSwitchLibrarySource;
 
         /// <summary>
         /// #417 step 1: refresh the bottom-left SCORE DATA panel from BMS local scores and the lamp store.
@@ -1367,6 +1387,42 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             leaderboardOnlineRequest?.Cancel();
             leaderboardOnlineRequest = null;
+        }
+
+        private sealed partial class SourceSwitchPill : OsuClickableContainer
+        {
+            private readonly Box background;
+            private readonly OsuSpriteText label;
+
+            public SourceSwitchPill(BmsLibrarySource source, Action action)
+            {
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+                CornerRadius = 3;
+                Action = action;
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = new Colour4(0.08f, 0.14f, 0.18f, 0.9f),
+                    },
+                    label = new OsuSpriteText
+                    {
+                        Margin = new MarginPadding { Horizontal = 7, Vertical = 2 },
+                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                        Colour = Colour4.White.Opacity(0.75f),
+                        Text = source.GetDescription().ToUpperInvariant(),
+                    },
+                };
+            }
+
+            public void SetSelected(bool selected)
+            {
+                background.Colour = selected ? accent_colour : new Colour4(0.08f, 0.14f, 0.18f, 0.9f);
+                label.Colour = selected ? Colour4.Black : Colour4.White.Opacity(0.75f);
+            }
         }
 
         protected override void Dispose(bool isDisposing)

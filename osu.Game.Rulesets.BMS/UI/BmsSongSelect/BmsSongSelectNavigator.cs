@@ -2,9 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
-using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
@@ -79,6 +79,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public BmsHashBar? ActiveLevel { get; private set; }
 
         public event Action? Changed;
+
+        public event Action<BmsLibrarySource>? SwitchLibrarySourceRequested;
 
         public BmsSongSelectNavigator(BmsBarContext context, IBmsDifficultyTableProvider tableProvider)
         {
@@ -343,11 +345,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             context.SearchHistory = searchHistory.ToList();
 
-            // A search started from the Backbeat source stays inside Backbeat.
-            if (SourceKind == BmsSongSelectSourceKind.Backbeat || GetSelectedSourceBar() is BmsBackbeatLibraryBar)
-                openDirectory(new BmsBackbeatLibraryBar(query), BmsSongSelectSourceKind.Backbeat);
-            else
-                openDirectory(new BmsSearchBar(query), BmsSongSelectSourceKind.Search);
+            openDirectory(new BmsSearchBar(query), BmsSongSelectSourceKind.Search);
         }
 
         public void MoveToNextListPage()
@@ -385,10 +383,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public void RefreshOpenBackbeatSource()
         {
-            if (currentDirectory is not BmsBackbeatLibraryBar open)
+            if (context.LibrarySourceKind != BmsLibrarySource.Backbeat)
                 return;
 
-            openDirectory(new BmsBackbeatLibraryBar(open.SearchText), BmsSongSelectSourceKind.Backbeat);
+            if (currentDirectory is BmsBackbeatLibraryBar open)
+            {
+                openDirectory(new BmsBackbeatLibraryBar(open.SearchText), BmsSongSelectSourceKind.Backbeat);
+                return;
+            }
+
+            if (currentDirectory is BmsSearchBar search)
+                openDirectory(new BmsSearchBar(search.Query), BmsSongSelectSourceKind.Search);
         }
 
         public void MoveSource(int delta)
@@ -480,6 +485,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 case BmsHashBar level:
                     openLevel(level);
+                    break;
+
+                case BmsSwitchLibrarySourceBar switchSource:
+                    SwitchLibrarySourceRequested?.Invoke(switchSource.TargetSource);
                     break;
 
                 case BmsDirectoryBar dir:
@@ -762,23 +771,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             else
                 bars.AddRange(tables);
 
-            bars.Add(new BmsSectionLabelBar("── 曲库文件夹 ──"));
-            bars.AddRange(context.FolderTree.GetRootBars());
-
-            if (context.BackbeatContentSource != null)
-            {
-                bars.Add(new BmsSectionLabelBar("── Backbeat ──"));
-                bars.Add(new BmsBackbeatLibraryBar());
-            }
-
-            bars.Add(new BmsSectionLabelBar("── 过滤 / 收藏 ──"));
-            bars.AddRange(BmsFolderConfigLoader.BuildRootCommandBars(context));
+            bars.AddRange(context.ActiveSource.BuildRootSourceBars(context));
 
             if (searchHistory.Count > 0)
             {
                 bars.Add(new BmsSectionLabelBar("── 搜索历史 ──"));
 
-                foreach (var search in searchHistory.Take(5))
+                foreach (var search in searchHistory.OrderByDescending(s => s.AddedAt).Take(5))
                     bars.Add(new BmsSearchBar(search.Query));
             }
 
