@@ -2,9 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using System.Collections.Generic;
 using osu.Framework.Extensions;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
@@ -157,30 +157,6 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.That(context.ClassificationFilter.MatchesBar(ten, context), Is.True);
             Assert.That(context.ClassificationFilter.MatchesBar(fourteen, context), Is.True);
             Assert.That(context.KeyModeFilter.ToKeyCounts(), Is.Null);
-        }
-
-        [Test]
-        public void DifficultyTierFilterReadsHeaderAndSelectAll()
-        {
-            var context = createContext();
-            string beginnerPath = writeChart("beginner.bms", 1);
-            string anotherPath = writeChart("another.bms", 4);
-            var unknown = song("plain.bms", "Plain", 7, 3, 110, 4);
-            var beginner = song(beginnerPath, "Beginner", 7, 3, 110, 4);
-            var another = song(anotherPath, "Another", 7, 12, 190, 12);
-
-            context.ClassificationFilter.DeselectAllDifficultyTiers();
-            context.ClassificationFilter.SetDifficultyTierSelected(BmsChartDifficultyTier.Another, true);
-
-            Assert.That(context.ClassificationFilter.MatchesBar(another, context), Is.True);
-            Assert.That(context.ClassificationFilter.MatchesBar(beginner, context), Is.False);
-            Assert.That(context.ClassificationFilter.MatchesBar(unknown, context), Is.False);
-
-            context.ClassificationFilter.SetDifficultyTierSelected(BmsChartDifficultyTier.Undetermined, true);
-            Assert.That(context.ClassificationFilter.MatchesBar(unknown, context), Is.True);
-
-            context.ClassificationFilter.ToggleAllDifficultyTiers();
-            Assert.That(context.ClassificationFilter.AreAllDifficultyTiersSelected, Is.True);
         }
 
         [Test]
@@ -381,13 +357,6 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             public void Dispose()
             {
             }
-        }
-
-        private string writeChart(string fileName, int difficulty)
-        {
-            string path = Path.Combine(root, fileName);
-            File.WriteAllText(path, $"#TITLE {fileName}\n#DIFFICULTY {difficulty}\n#BPM 150\n");
-            return path;
         }
 
         private static BmsSongBar song(string path, string title, int keyCount, int playLevel, double bpm, int unused)

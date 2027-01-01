@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
@@ -23,7 +24,7 @@ using osuTK.Input;
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     /// <summary>
-    /// Dedicated BMS song-select classification popup: source, lamp, key mode, difficulty tier and numeric ranges.
+    /// Dedicated BMS song-select classification popup: source, lamp, key mode and numeric ranges.
     /// </summary>
     internal partial class BmsClassificationFilterPopup : VisibilityContainer
     {
@@ -40,11 +41,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Dictionary<BmsChartSourceKind, FilterChip> sourceChips = new Dictionary<BmsChartSourceKind, FilterChip>();
         private readonly Dictionary<BmsClearLamp, FilterChip> lampChips = new Dictionary<BmsClearLamp, FilterChip>();
         private readonly Dictionary<BmsMode, FilterChip> keyModeChips = new Dictionary<BmsMode, FilterChip>();
-        private readonly Dictionary<BmsChartDifficultyTier, FilterChip> tierChips = new Dictionary<BmsChartDifficultyTier, FilterChip>();
         private SelectAllButton sourceSelectAll = null!;
         private SelectAllButton lampSelectAll = null!;
         private SelectAllButton keyModeSelectAll = null!;
-        private SelectAllButton tierSelectAll = null!;
         private RangeRow levelRange = null!;
         private RangeRow bpmRange = null!;
         private RangeRow npsRange = null!;
@@ -134,13 +133,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 foreach (var pair in keyModeChips)
                     pair.Value.SetSelected(context.KeyModeFilter.SelectedModes.Contains(pair.Key));
 
-                foreach (var pair in tierChips)
-                    pair.Value.SetSelected(context.ClassificationFilter.DifficultyTiers.Contains(pair.Key));
-
                 sourceSelectAll.SetAllSelected(context.ClassificationFilter.AreAllSourcesSelected);
                 lampSelectAll.SetAllSelected(context.ClassificationFilter.AreAllLampsSelected);
                 keyModeSelectAll.SetAllSelected(context.KeyModeFilter.AreAllSupportedModesSelected);
-                tierSelectAll.SetAllSelected(context.ClassificationFilter.AreAllDifficultyTiersSelected);
 
                 levelRange.Sync(context.ClassificationFilter.LevelRangeEnabled, context.ClassificationFilter.MinLevel, context.ClassificationFilter.MaxLevel);
                 bpmRange.Sync(context.ClassificationFilter.BpmRangeEnabled, context.ClassificationFilter.MinBpm, context.ClassificationFilter.MaxBpm);
@@ -200,11 +195,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 context.KeyModeFilter.ToggleAllSupportedModes();
                 applyChanged();
             });
-            tierSelectAll = new SelectAllButton(() =>
-            {
-                context.ClassificationFilter.ToggleAllDifficultyTiers();
-                applyChanged();
-            });
 
             content.Add(createChipSection(sourceSelectAll, BmsChartClassification.ALL_SOURCES.Select(source =>
             {
@@ -259,21 +249,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             // content.Add(new FilterChip("24+2K", BmsStrings.SONG_SELECT_FILTER_KEY_TOOLTIP, null, () => { }));
             // TODO: Enable 48+4K when the BMS ruleset supports that key mode.
             // content.Add(new FilterChip("48+4K", BmsStrings.SONG_SELECT_FILTER_KEY_TOOLTIP, null, () => { }));
-
-            content.Add(createChipSection(tierSelectAll, BmsChartClassification.ALL_DIFFICULTY_TIERS.Select(tier =>
-            {
-                var chip = new FilterChip(
-                    tier.GetDescription(),
-                    BmsStrings.SONG_SELECT_FILTER_TIER_TOOLTIP,
-                    BmsChartClassification.GetDifficultyTierColour(tier),
-                    () =>
-                    {
-                        context.ClassificationFilter.SetDifficultyTierSelected(tier, !context.ClassificationFilter.DifficultyTiers.Contains(tier));
-                        applyChanged();
-                    });
-                tierChips[tier] = chip;
-                return chip;
-            })));
 
             content.Add(levelRange = new RangeRow(
                 BmsStrings.SONG_SELECT_FILTER_LEVEL_RANGE,
@@ -583,12 +558,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 InternalChildren = new Drawable[]
                 {
-                    checkbox = new OsuCheckbox(nubOnRight: false)
+                    new FillFlowContainer
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Width = 220,
-                        LabelText = label,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(10, 0),
+                        Children = new Drawable[]
+                        {
+                            checkbox = new OsuCheckbox(nubOnRight: false)
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                RelativeSizeAxes = Axes.None,
+                                AutoSizeAxes = Axes.None,
+                                Size = new Vector2(Nub.DEFAULT_EXPANDED_SIZE, Nub.HEIGHT),
+                            },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                                Colour = Colour4.White,
+                                Text = label,
+                            },
+                        },
                     },
                     new FillFlowContainer
                     {
@@ -638,8 +633,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private partial class RangeSpinner : CompositeDrawable, IHasTooltip
         {
-            private readonly OsuSpriteText valueText;
+            private readonly RangeValueBox valueBox;
             private readonly bool integer;
+            private bool updatingText;
 
             public double Value { get; private set; }
 
@@ -651,7 +647,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 this.integer = integer;
                 TooltipText = tooltip;
-                Size = new Vector2(118, 32);
+                Size = new Vector2(132, 32);
                 Masking = true;
                 CornerRadius = 2;
 
@@ -662,13 +658,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.Both,
                         Colour = range_box,
                     },
-                    valueText = new OsuSpriteText
+                    valueBox = new RangeValueBox(integer)
                     {
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.CentreLeft,
-                        Margin = new MarginPadding { Left = 8 },
-                        Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
-                        Colour = Colour4.White,
+                        RelativeSizeAxes = Axes.X,
+                        Width = 1,
+                        Padding = new MarginPadding { Right = 36 },
                     },
                     new OsuSpriteText
                     {
@@ -692,14 +686,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         },
                     },
                 };
+
+                valueBox.OnCommit += (_, _) => commitTypedValue();
             }
 
             public void SetValue(double value)
             {
                 Value = integer ? Math.Round(value) : value;
-                valueText.Text = integer
+                updatingText = true;
+                valueBox.Text = integer
                     ? ((int)Value).ToString(CultureInfo.InvariantCulture)
                     : Value.ToString("0.##", CultureInfo.InvariantCulture);
+                updatingText = false;
             }
 
             private void nudge(double delta)
@@ -707,6 +705,41 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 SetValue(Math.Max(0, Value + delta));
                 ValueChanged?.Invoke();
             }
+
+            private void commitTypedValue()
+            {
+                if (updatingText)
+                    return;
+
+                if (!double.TryParse(valueBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) || parsed < 0)
+                {
+                    SetValue(Value);
+                    return;
+                }
+
+                SetValue(parsed);
+                ValueChanged?.Invoke();
+            }
+        }
+
+        private partial class RangeValueBox : OsuTextBox
+        {
+            private readonly bool integer;
+
+            public RangeValueBox(bool integer)
+            {
+                this.integer = integer;
+                Height = 32;
+                LengthLimit = 8;
+                CommitOnFocusLost = true;
+                SelectAllOnFocus = true;
+                InputProperties = new TextInputProperties(integer ? TextInputType.Number : TextInputType.Decimal, false);
+            }
+
+            protected override float LeftRightPadding => 8;
+
+            protected override bool CanAddCharacter(char character)
+                => char.IsDigit(character) || (!integer && character == '.' && !Text.Contains('.'));
         }
 
         private partial class SpinnerButton : CompositeDrawable, IHasTooltip

@@ -18,8 +18,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public HashSet<BmsClearLamp> Lamps { get; } = BmsChartClassification.ALL_LAMPS.ToHashSet();
 
-        public HashSet<BmsChartDifficultyTier> DifficultyTiers { get; } = BmsChartClassification.ALL_DIFFICULTY_TIERS.ToHashSet();
-
         public bool LevelRangeEnabled { get; set; }
 
         public int MinLevel { get; set; } = 15;
@@ -48,12 +46,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool AreAllLampsSelected => isFullSet(Lamps, BmsChartClassification.ALL_LAMPS);
 
-        public bool AreAllDifficultyTiersSelected => isFullSet(DifficultyTiers, BmsChartClassification.ALL_DIFFICULTY_TIERS);
-
         public bool IsActive =>
             !AreAllSourcesSelected
             || !AreAllLampsSelected
-            || !AreAllDifficultyTiersSelected
             || LevelRangeEnabled
             || BpmRangeEnabled
             || NpsRangeEnabled
@@ -87,25 +82,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void SetLampSelected(BmsClearLamp lamp, bool selected) => setSelected(Lamps, lamp, selected);
 
-        public void SelectAllDifficultyTiers() => replace(DifficultyTiers, BmsChartClassification.ALL_DIFFICULTY_TIERS);
-
-        public void DeselectAllDifficultyTiers() => DifficultyTiers.Clear();
-
-        public void ToggleAllDifficultyTiers()
-        {
-            if (AreAllDifficultyTiersSelected)
-                DeselectAllDifficultyTiers();
-            else
-                SelectAllDifficultyTiers();
-        }
-
-        public void SetDifficultyTierSelected(BmsChartDifficultyTier tier, bool selected) => setSelected(DifficultyTiers, tier, selected);
-
         public void Clear()
         {
             SelectAllSources();
             SelectAllLamps();
-            SelectAllDifficultyTiers();
             LevelRangeEnabled = false;
             MinLevel = 15;
             MaxLevel = 20;
@@ -140,7 +120,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             replace(clone.Sources, Sources);
             replace(clone.Lamps, Lamps);
-            replace(clone.DifficultyTiers, DifficultyTiers);
             return clone;
         }
 
@@ -163,9 +142,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (!AreAllLampsSelected && !Lamps.Contains(BmsClearLamp.NoPlay))
                     return false;
 
-                if (!AreAllDifficultyTiersSelected && !DifficultyTiers.Contains(BmsChartDifficultyTier.Undetermined))
-                    return false;
-
                 return !LevelRangeEnabled && !BpmRangeEnabled && !NpsRangeEnabled && !PeakNpsRangeEnabled && context.KeyModeFilter.AreAllSupportedModesSelected;
             }
 
@@ -181,9 +157,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return false;
 
             if (!BmsChartClassification.MatchesKeyMode(summary.KeyCount, context.KeyModeFilter.SelectedModes))
-                return false;
-
-            if (!DifficultyTiers.Contains(BmsChartClassification.ResolveDifficultyTier(summary, context)))
                 return false;
 
             if (LevelRangeEnabled && !isInRange(summary.PlayLevel, MinLevel, MaxLevel))

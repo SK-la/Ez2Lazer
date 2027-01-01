@@ -363,7 +363,7 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE = new BmsLocalisableString("分类设置", "Classification settings");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("按来源、通关灯、键型、难度档和数值范围筛选谱面列表", "Filter the chart list by source, clear lamp, key mode, difficulty tier and numeric ranges");
+        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("按来源、通关灯、键型和数值范围筛选谱面列表", "Filter the chart list by source, clear lamp, key mode and numeric ranges");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_CLOSE_TOOLTIP = new BmsLocalisableString("关闭分类设置", "Close classification settings");
 
@@ -483,8 +483,6 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static LocalisableString SongSelect_FilterOverlaySort(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_SORT, value);
 
         public static LocalisableString SongSelect_FilterOverlayGroup(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_GROUP, value);
-
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_TOOLTIP = new BmsLocalisableString("按该难度档筛选谱面", "Filter charts by this difficulty tier");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_LEVEL_RANGE = new BmsLocalisableString("难度范围", "Difficulty range");
         public static readonly LocalisableString SONG_SELECT_FILTER_BPM_RANGE = new BmsLocalisableString("BPM 范围", "BPM range");

@@ -146,9 +146,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsClassificationFilter ClassificationFilter { get; } = new BmsClassificationFilter();
 
-        /// <summary>Cached <c>#DIFFICULTY</c> tiers keyed by chart path.</summary>
-        public Dictionary<string, BmsChartDifficultyTier> DifficultyTierCache { get; } = new Dictionary<string, BmsChartDifficultyTier>(StringComparer.OrdinalIgnoreCase);
-
         /// <summary>Chart identifiers that belong to a Course collection.</summary>
         public HashSet<string> CourseChartKeys { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
