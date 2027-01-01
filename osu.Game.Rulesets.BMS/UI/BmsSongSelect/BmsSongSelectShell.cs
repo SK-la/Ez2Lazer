@@ -18,7 +18,6 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
-using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Framework.Extensions;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
@@ -65,9 +64,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         // Browsable song/folder list occupies the right third of the screen.
         internal const float LIST_WIDTH = 0.34f;
-        internal const float LIST_HEIGHT = 0.84f;
         internal const float SONG_HEADER_WIDTH = LIST_WIDTH;
-        internal const float SONG_HEADER_HEIGHT = 64;
+        internal const float SONG_HEADER_HEIGHT = 96;
+        internal const float LIST_HEIGHT = 0.80f;
         internal const float LIST_TOP_Y = SONG_HEADER_HEIGHT + HUD_GAP;
 
         // Breadcrumb/title strip and search box meet at the horizontal centre.
@@ -143,7 +142,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsFilterOverlayPanel filterOverlayPanel;
         private readonly BmsBottomControlBar bottomControlBar;
-        private BmsSongFilterCategory activeFilterCategory = BmsSongFilterCategory.SongTitle;
 
         private CancellationTokenSource? analysisLoadCts;
         private int analysisLoadGeneration;
@@ -301,7 +299,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             };
             AddInternal(filterOverlayPanel);
 
-            songHeaderPanel.CategorySelected += selectFilterCategory;
+            songHeaderPanel.OptionSelected += selectListOption;
+            songHeaderPanel.TableRequested += openDifficultyTables;
+            songHeaderPanel.FilterRequested += ToggleFilterPanel;
+            songHeaderPanel.DirectionToggleRequested += toggleSortDirection;
             GradeLampPanel.DifficultyActivated += selectDifficulty;
             navigator.Changed += refresh;
             refresh();
@@ -544,11 +545,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }
             }
 
-            activeFilterCategory = BmsSongHeaderPanel.FromSortMode(context.SortPolicy.Mode, activeFilterCategory);
-            songHeaderPanel.SetActiveCategory(activeFilterCategory);
+            songHeaderPanel.SetActiveMode(context.SortPolicy.Mode);
+            songHeaderPanel.SetDirection(context.SortPolicy.Direction);
             updateScoreData();
             updateGradeLamp();
-            updateSongHeader();
             updateChartAnalysis();
             updateLeaderboard();
             bottomControlBar.UpdateState(
@@ -771,73 +771,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return name;
         }
 
-        /// <summary>
-        /// #417 step 4: refresh the top-right header.
-        /// SONG TITLE is the selected chart title, or the selected folder / list bar title when no chart is selected.
-        /// LEVEL is the selected chart play level; a table chart that is not installed shows its table level.
-        /// VERSION is the chart subtitle stored in the library index, or a dash when the chart has none.
-        /// NOTES RADAR is the current sort of the dedicated screen.
-        /// </summary>
-        private void updateSongHeader()
-        {
-            BmsSortMode sort = context.SortPolicy.Mode;
-            BmsSongBar? song = navigator.GetSelectedSong();
-            BmsBar? listBar = navigator.GetSelectedListBar();
-
-            if (song != null)
-            {
-                string title = string.IsNullOrWhiteSpace(song.Summary.Title) ? song.Summary.FileName : song.Summary.Title;
-                songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
-                    BmsSongHeaderSummary.SortLabel(sort),
-                    BmsSongHeaderSummary.TextOrDash(readChartSubtitle(song)),
-                    BmsSongHeaderSummary.LevelText(song.Summary.PlayLevel),
-                    BmsSongHeaderSummary.TextOrDash(title)));
-                return;
-            }
-
-            if (listBar is BmsMissingChartBar missing)
-            {
-                songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
-                    BmsSongHeaderSummary.SortLabel(sort),
-                    BmsSongHeaderSummary.DASH,
-                    BmsSongHeaderSummary.TableLevelText(missing.TableLevel),
-                    BmsSongHeaderSummary.TextOrDash(missing.Title)));
-                return;
-            }
-
-            BmsBar? bar = listBar ?? navigator.GetDetailBar();
-
-            if (bar == null)
-            {
-                songHeaderPanel.SetSummary(BmsSongHeaderSummary.Empty(sort));
-                return;
-            }
-
-            songHeaderPanel.SetSummary(new BmsSongHeaderSummary(
-                BmsSongHeaderSummary.SortLabel(sort),
-                BmsSongHeaderSummary.DASH,
-                BmsSongHeaderSummary.DASH,
-                BmsSongHeaderSummary.TextOrDash(bar.Title)));
-        }
-
-        private string? readChartSubtitle(BmsSongBar song)
-        {
-            try
-            {
-                if (context.BeatmapManager.TryGetChart(song.BeatmapId, out BMSChartCache byId))
-                    return byId.SubTitle;
-
-                if (!string.IsNullOrEmpty(song.PathKey) && context.BeatmapManager.TryGetChartByPathKey(song.PathKey, out BMSChartCache byPath))
-                    return byPath.SubTitle;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "[BMS] song header subtitle lookup failed");
-            }
-
-            return null;
-        }
-
         private Drawable createRow(BmsBar bar, bool selected, Action onActivate, bool compact = false, Action? doubleActivate = null, bool songListStyle = false)
         {
             if (bar is BmsSectionLabelBar section)
@@ -1020,21 +953,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void cycleSort()
         {
             context.SortPolicy.CycleNext();
-            activeFilterCategory = BmsSongHeaderPanel.FromSortMode(context.SortPolicy.Mode, activeFilterCategory);
+            context.GroupMode = BmsSongSelectListCatalog.ToGroupMode(context.SortPolicy.Mode);
             navigator.ReloadPreservingLocation();
         }
 
-        /// <summary>#417 step 4: selecting a category in the top-right filter bar updates the BMS sort/filter mode.</summary>
+        /// <summary>Opens or closes the existing multi-dimensional filter drawer.</summary>
         internal void ToggleFilterPanel() => filterOverlayPanel.ToggleVisibility();
 
-        private void selectFilterCategory(BmsSongFilterCategory category)
+        private void selectListOption(BmsSortMode mode)
         {
-            activeFilterCategory = category;
-            context.SortPolicy.SetMode(BmsSongHeaderPanel.ToSortMode(category));
+            BmsSongSelectListCatalog.ApplyListOption(context, mode);
             navigator.ReloadPreservingLocation();
+        }
 
-            if (category == BmsSongFilterCategory.Custom)
-                filterOverlayPanel.Show();
+        private void toggleSortDirection()
+        {
+            context.SortPolicy.ToggleDirection();
+            navigator.ReloadPreservingLocation();
+        }
+
+        private void openDifficultyTables()
+        {
+            navigator.ShowTablesRoot();
         }
 
         /// <summary>Same as key 1 on the dedicated screen.</summary>
@@ -1436,7 +1376,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (isDisposing)
             {
-                songHeaderPanel.CategorySelected -= selectFilterCategory;
+                songHeaderPanel.OptionSelected -= selectListOption;
+                songHeaderPanel.TableRequested -= openDifficultyTables;
+                songHeaderPanel.FilterRequested -= ToggleFilterPanel;
+                songHeaderPanel.DirectionToggleRequested -= toggleSortDirection;
                 GradeLampPanel.DifficultyActivated -= selectDifficulty;
                 navigator.Changed -= refresh;
                 cancelChartAnalysisLoad();
@@ -1602,5 +1545,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
-
 

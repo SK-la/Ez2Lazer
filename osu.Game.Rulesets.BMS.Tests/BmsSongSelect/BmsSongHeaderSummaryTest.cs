@@ -10,7 +10,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
     public class BmsSongHeaderSummaryTest
     {
         [TestCase(BmsSortMode.Title, "TITLE")]
-        [TestCase(BmsSortMode.Level, "LEVEL")]
+        [TestCase(BmsSortMode.Level, "DIFFICULTY")]
         [TestCase(BmsSortMode.Artist, "ARTIST")]
         [TestCase(BmsSortMode.Folder, "FOLDER")]
         public void TestNotesRadarShowsCurrentSort(BmsSortMode sort, string expected)

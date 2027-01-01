@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -105,6 +106,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         /// Represents a snapshot of a chart file for change detection.
         /// ChartPath is included for data integrity even though the dictionary key already contains the path.
         /// </summary>
+        [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")]
         public record ChartFileSnapshot(string ChartPath, long FileSize, long LastModifiedTicks, bool HasContentHash, int ParseVersion);
 
         public enum SyncState
@@ -119,6 +121,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             Delete,
         }
 
+        [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")]
         public record IndexedChart(
             BMSChartCache Chart,
             BmsChartIdentity Identity,
@@ -134,6 +137,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             string ChartPath,
             SyncChangeKind Kind);
 
+        [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")]
         public record ScanWriteItem(
             string ChartPath,
             long FileSize,
@@ -348,13 +352,13 @@ LIMIT $limit OFFSET $offset;";
 WITH filtered AS (
     SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
            title, artist, play_level, key_count, bpm, total_notes, preview_time,
-           content_sha256,
+           content_sha256, duration, total_gauge,
            {sortExpression} AS sort_key
     FROM {table_charts}
     {buildWhereClause(where)}
 )
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, sort_key, content_sha256
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256, duration, total_gauge, sort_key
 FROM filtered
 {(after == null ? string.Empty : "WHERE (sort_key > $afterKey COLLATE NOCASE OR (sort_key = $afterKey COLLATE NOCASE AND beatmap_id > $afterId))")}
 ORDER BY sort_key COLLATE NOCASE, beatmap_id
@@ -370,7 +374,7 @@ LIMIT $limit;";
             {
                 Guid beatmapId = Guid.Parse(reader.GetString(0));
                 items.Add(readChartSummary(reader, beatmapId));
-                next = new BmsChartPageCursor(reader.GetString(13), beatmapId);
+                next = new BmsChartPageCursor(reader.GetString(reader.GetOrdinal("sort_key")), beatmapId);
             }
 
             return new BmsChartSummaryPage(items, items.Count == limit ? next : null);
@@ -385,7 +389,7 @@ LIMIT $limit;";
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256, duration, total_gauge
 FROM {table_charts}
 WHERE path_key = $pathKey
 LIMIT 1;";
@@ -414,7 +418,7 @@ LIMIT 1;";
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256, duration, total_gauge
 FROM {table_charts}
 WHERE content_sha256 = $hash OR content_md5 = $hash
 LIMIT 1;";
@@ -477,7 +481,7 @@ LIMIT 1;";
 
             cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256, duration, total_gauge
 FROM {table_charts}
 {buildWhereClause(where)}
 ORDER BY path_key
@@ -626,7 +630,7 @@ WHERE {buildFolderSubtreeCondition(string.Empty)};";
 
                 cmd.CommandText = $@"
 SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
-       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256, duration, total_gauge
 FROM {table_charts}
 {buildWhereClause(where)}
 ORDER BY {getSortExpression(BmsChartSort.Level)} COLLATE NOCASE, beatmap_id;";
@@ -935,7 +939,7 @@ ON CONFLICT(folder_path) DO UPDATE SET
                 using var connection = openConnection();
                 using var transaction = connection.BeginTransaction();
 
-                string? previousFolderKey = null;
+                string? previousFolderKey;
 
                 using (var previous = connection.CreateCommand())
                 {
@@ -1202,7 +1206,9 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 reader.GetDouble(10),
                 reader.GetInt32(11),
                 reader.GetInt32(12),
-                reader.IsDBNull(reader.GetOrdinal("content_sha256")) ? string.Empty : reader.GetString(reader.GetOrdinal("content_sha256")));
+                reader.IsDBNull(reader.GetOrdinal("content_sha256")) ? string.Empty : reader.GetString(reader.GetOrdinal("content_sha256")),
+                tryGetOptionalDouble(reader, "duration"),
+                tryGetOptionalDouble(reader, "total_gauge"));
         }
 
         private static string getSortExpression(BmsChartSort sort)
@@ -1331,6 +1337,22 @@ ON CONFLICT(chart_path) DO UPDATE SET
             }
 
             return reader.IsDBNull(ordinal) ? string.Empty : reader.GetString(ordinal);
+        }
+
+        private static double tryGetOptionalDouble(SqliteDataReader reader, string column)
+        {
+            int ordinal;
+
+            try
+            {
+                ordinal = reader.GetOrdinal(column);
+            }
+            catch (IndexOutOfRangeException)
+            {
+                return 0;
+            }
+
+            return reader.IsDBNull(ordinal) ? 0 : reader.GetDouble(ordinal);
         }
 
         private static BMSSongCache readSong(SqliteDataReader reader)

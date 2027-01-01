@@ -18,13 +18,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public static BmsSongHeaderSummary Empty(BmsSortMode sort) => new BmsSongHeaderSummary(SortLabel(sort), DASH, DASH, DASH);
 
-        public static string SortLabel(BmsSortMode sort) => sort switch
-        {
-            BmsSortMode.Level => "LEVEL",
-            BmsSortMode.Artist => "ARTIST",
-            BmsSortMode.Folder => "FOLDER",
-            _ => "TITLE",
-        };
+        public static string SortLabel(BmsSortMode sort) => BmsSongSelectListCatalog.GetLabel(sort).ToString().ToUpperInvariant();
 
         public static string TextOrDash(string? value)
             => string.IsNullOrWhiteSpace(value) ? DASH : value.Trim();

@@ -272,6 +272,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void cycleSortMode()
         {
             context.SortPolicy.CycleNext();
+            context.GroupMode = BmsSongSelectListCatalog.ToGroupMode(context.SortPolicy.Mode);
             SyncFromContext();
             onFilterChanged();
         }
@@ -311,6 +312,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 return;
             }
+
             presetNameBox.Text = string.Empty;
             rebuildPresets();
         }
@@ -338,6 +340,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     {
                         return;
                     }
+
                     rebuildPresets();
                 }));
             }

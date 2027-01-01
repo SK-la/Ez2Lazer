@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace osu.Game.Rulesets.BMS.Beatmaps
 {
     public enum BmsChartSort
@@ -20,6 +22,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         BmsChartSort Sort = BmsChartSort.Title,
         bool FolderRecursive = false);
 
+    [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")]
     public sealed record BmsChartSummary(
         Guid BeatmapId,
         Guid SetId,
@@ -34,7 +37,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         double Bpm,
         int TotalNotes,
         int PreviewTime,
-        string ContentHash = "");
+        string ContentHash = "",
+        double Duration = 0,
+        double TotalGauge = 0);
 
     public sealed record BmsChartSummaryPage(IReadOnlyList<BmsChartSummary> Items, BmsChartPageCursor? NextCursor);
 

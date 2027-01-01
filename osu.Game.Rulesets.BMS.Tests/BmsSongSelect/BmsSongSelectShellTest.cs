@@ -100,7 +100,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(analysis, Is.Not.Null);
-                float viewportHeight = BmsSongSelectShell.REFERENCE_HEIGHT;
+                const float viewportHeight = BmsSongSelectShell.REFERENCE_HEIGHT;
                 float analysisTop = viewportHeight / 2 + analysis.Y - analysis.Height / 2;
                 float scoreTop = viewportHeight + scoreData.Y - scoreData.Height;
                 Assert.That(gradeLamp.Y + gradeLamp.Height, Is.LessThanOrEqualTo(analysisTop));
@@ -119,17 +119,18 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
             var header = (BmsSongHeaderPanel)type.GetField("songHeaderPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
-            header.SelectCategory(BmsSongFilterCategory.Level);
+            header.SelectOption(BmsSortMode.Level);
             Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Level));
-            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.Level));
+            Assert.That(header.ActiveMode, Is.EqualTo(BmsSortMode.Level));
+            Assert.That(context.GroupMode, Is.EqualTo(BmsGroupMode.Level));
 
-            header.SelectCategory(BmsSongFilterCategory.Custom);
+            header.SelectOption(BmsSortMode.Folder);
             Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Folder));
-            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.Custom));
+            Assert.That(header.ActiveMode, Is.EqualTo(BmsSortMode.Folder));
 
-            header.SelectCategory(BmsSongFilterCategory.SongTitle);
+            header.SelectOption(BmsSortMode.Title);
             Assert.That(context.SortPolicy.Mode, Is.EqualTo(BmsSortMode.Title));
-            Assert.That(header.ActiveCategory, Is.EqualTo(BmsSongFilterCategory.SongTitle));
+            Assert.That(header.ActiveMode, Is.EqualTo(BmsSortMode.Title));
         }
     }
 }

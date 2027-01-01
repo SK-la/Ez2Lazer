@@ -4,86 +4,86 @@
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Overlays;
+using osu.Game.Rulesets.BMS.Localization;
 using osuTK;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
-    public enum BmsSongFilterCategory
-    {
-        Custom,
-        NotesRadar,
-        Version,
-        Level,
-        SongTitle,
-    }
-
     /// <summary>
-    /// #417 step 4: interactive top-right category filter bar above the song list.
-    /// Replicates the five-button IIDX category bar (CUSTOM, NOTES RADAR, VERSION, LEVEL, SONG TITLE)
-    /// using substitute FontAwesome icons, with an active highlight and clickable sort/filter selection.
+    /// Dedicated BMS song select top-right control bar: quick sort/group buttons, dropdown, table/filter actions, and sort direction.
     /// </summary>
     internal partial class BmsSongHeaderPanel : CompositeDrawable
     {
         private static readonly Colour4 panel_colour = new Colour4(0.02f, 0.03f, 0.04f, 0.94f);
-        private static readonly Colour4 hint_bar_colour = new Colour4(0.08f, 0.10f, 0.12f, 0.96f);
         private static readonly Colour4 border_colour = new Colour4(0.28f, 0.42f, 0.48f, 0.85f);
         private static readonly Colour4 active_top = new Colour4(0.98f, 0.72f, 0.14f, 1f);
         private static readonly Colour4 active_bottom = new Colour4(0.86f, 0.40f, 0.04f, 1f);
         private static readonly Colour4 inactive_icon_colour = new Colour4(0.32f, 0.88f, 0.96f, 1f);
-        private static readonly Colour4 muted_colour = new Colour4(0.70f, 0.76f, 0.78f, 1f);
+        private static readonly Colour4 row_colour = new Colour4(0.08f, 0.10f, 0.12f, 0.96f);
 
-        private readonly Dictionary<BmsSongFilterCategory, FilterTile> tiles = new Dictionary<BmsSongFilterCategory, FilterTile>();
-        private readonly TruncatingSpriteText hintText;
+        private readonly QuickSlotButton[] slotButtons = new QuickSlotButton[BmsSongSelectListCatalog.QUICK_SLOT_COUNT];
+        private readonly SortDropdown sortDropdown;
+        private readonly SpriteIcon directionIcon;
+        private readonly BmsSortMode[] quickSlots = (BmsSortMode[])BmsSongSelectListCatalog.DefaultQuickSlots.Clone();
 
-        public BmsSongFilterCategory ActiveCategory { get; private set; } = BmsSongFilterCategory.SongTitle;
+        public BmsSortMode ActiveMode { get; private set; } = BmsSortMode.Title;
 
-        public event Action<BmsSongFilterCategory>? CategorySelected;
+        public SortDirection ActiveDirection { get; private set; } = SortDirection.Ascending;
+
+        public event Action<BmsSortMode>? OptionSelected;
+
+        public event Action? TableRequested;
+
+        public event Action? FilterRequested;
+
+        public event Action? DirectionToggleRequested;
 
         public BmsSongHeaderPanel()
         {
-            Masking = true;
+            Masking = false;
             CornerRadius = 4;
             BorderThickness = 1.5f;
             BorderColour = border_colour;
 
-            var defs = new (BmsSongFilterCategory Category, IconUsage Icon, string Label)[]
-            {
-                (BmsSongFilterCategory.Custom, FontAwesome.Solid.Cogs, "CUSTOM"),
-                (BmsSongFilterCategory.NotesRadar, FontAwesome.Solid.Compass, "NOTES RADAR"),
-                (BmsSongFilterCategory.Version, FontAwesome.Solid.LayerGroup, "VERSION"),
-                (BmsSongFilterCategory.Level, FontAwesome.Solid.TachometerAlt, "LEVEL"),
-                (BmsSongFilterCategory.SongTitle, FontAwesome.Solid.Headphones, "SONG TITLE"),
-            };
+            var slotDrawables = new Drawable[slotButtons.Length];
 
-            var tileDrawables = new Drawable[defs.Length];
-
-            for (int i = 0; i < defs.Length; i++)
+            for (int i = 0; i < slotButtons.Length; i++)
             {
-                var def = defs[i];
-                var tile = new FilterTile(def.Icon, def.Label, () => SelectCategory(def.Category));
-                tiles[def.Category] = tile;
-                tileDrawables[i] = tile;
+                int slot = i;
+                slotButtons[i] = new QuickSlotButton(() => OptionSelected?.Invoke(quickSlots[slot]));
+                slotDrawables[i] = slotButtons[i];
             }
 
             InternalChildren = new Drawable[]
             {
-                new Box
+                new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = panel_colour,
+                    Masking = true,
+                    CornerRadius = 4,
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = panel_colour,
+                    },
                 },
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding(4),
                     RowDimensions = new[]
                     {
                         new Dimension(),
-                        new Dimension(GridSizeMode.Absolute, 18),
+                        new Dimension(GridSizeMode.Absolute, 4),
+                        new Dimension(GridSizeMode.Absolute, 32),
                     },
                     Content = new[]
                     {
@@ -92,48 +92,44 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             new GridContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Padding = new MarginPadding { Horizontal = 4, Vertical = 3 },
-                                Content = new[] { tileDrawables },
+                                Content = new[] { slotDrawables },
                             },
                         },
+                        [Empty()],
                         new Drawable[]
                         {
-                            new Container
+                            new GridContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Children = new Drawable[]
+                                ColumnDimensions = new[]
                                 {
-                                    new Box
+                                    new Dimension(),
+                                    new Dimension(GridSizeMode.Absolute, 4),
+                                    new Dimension(GridSizeMode.Absolute, 88),
+                                    new Dimension(GridSizeMode.Absolute, 4),
+                                    new Dimension(GridSizeMode.Absolute, 72),
+                                    new Dimension(GridSizeMode.Absolute, 4),
+                                    new Dimension(GridSizeMode.Absolute, 36),
+                                },
+                                Content = new[]
+                                {
+                                    new[]
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = hint_bar_colour,
-                                    },
-                                    new FillFlowContainer
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        AutoSizeAxes = Axes.Both,
-                                        Direction = FillDirection.Horizontal,
-                                        Spacing = new Vector2(6, 0),
-                                        Margin = new MarginPadding { Left = 8 },
-                                        Children = new Drawable[]
+                                        sortDropdown = new SortDropdown(mode => OptionSelected?.Invoke(mode)),
+                                        Empty(),
+                                        new HeaderActionButton(FontAwesome.Solid.Table, BmsStrings.SONG_SELECT_TABLE_BUTTON, BmsStrings.SONG_SELECT_TABLE_POPUP_TOOLTIP, () => TableRequested?.Invoke()),
+                                        Empty(),
+                                        new HeaderActionButton(FontAwesome.Solid.Filter, BmsStrings.SONG_SELECT_FILTER_BUTTON, BmsStrings.SONG_SELECT_FILTER_POPUP_TOOLTIP, () => FilterRequested?.Invoke()),
+                                        Empty(),
+                                        new HeaderIconButton(() => DirectionToggleRequested?.Invoke(), BmsStrings.SONG_SELECT_SORT_DIRECTION_TOOLTIP)
                                         {
-                                            new SpriteIcon
+                                            ChildIcon = directionIcon = new SpriteIcon
                                             {
-                                                Anchor = Anchor.CentreLeft,
-                                                Origin = Anchor.CentreLeft,
-                                                Size = new Vector2(10),
-                                                Icon = FontAwesome.Solid.SlidersH,
+                                                Anchor = Anchor.Centre,
+                                                Origin = Anchor.Centre,
+                                                Size = new Vector2(14),
+                                                Icon = FontAwesome.Solid.SortAmountUp,
                                                 Colour = inactive_icon_colour,
-                                            },
-                                            hintText = new TruncatingSpriteText
-                                            {
-                                                Anchor = Anchor.CentreLeft,
-                                                Origin = Anchor.CentreLeft,
-                                                Width = 520,
-                                                Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
-                                                Colour = muted_colour,
-                                                Text = "2  切换排序  ·  点击分类切换筛选",
                                             },
                                         },
                                     },
@@ -144,47 +140,50 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
-            SetActiveCategory(ActiveCategory);
+            refreshSlots();
+            SetActiveMode(ActiveMode);
+            SetDirection(ActiveDirection);
         }
 
-        public void SelectCategory(BmsSongFilterCategory category)
+        public void SetQuickSlots(IReadOnlyList<BmsSortMode> slots)
         {
-            SetActiveCategory(category);
-            CategorySelected?.Invoke(category);
+            for (int i = 0; i < quickSlots.Length; i++)
+                quickSlots[i] = i < slots.Count ? slots[i] : BmsSongSelectListCatalog.DefaultQuickSlots[i];
+
+            refreshSlots();
+            SetActiveMode(ActiveMode);
         }
 
-        public void SetActiveCategory(BmsSongFilterCategory category)
-        {
-            ActiveCategory = category;
+        public IReadOnlyList<BmsSortMode> GetQuickSlots() => quickSlots;
 
-            foreach (var kvp in tiles)
-                kvp.Value.SetActive(kvp.Key == category);
+        public void SelectOption(BmsSortMode mode)
+        {
+            SetActiveMode(mode);
+            OptionSelected?.Invoke(mode);
         }
 
-        public void SetSummary(BmsSongHeaderSummary summary)
+        public void SetActiveMode(BmsSortMode mode)
         {
-            string titlePart = summary.SongTitle == BmsSongHeaderSummary.DASH ? string.Empty : $"  ·  {summary.SongTitle}";
-            hintText.Text = $"SORT: {summary.NotesRadar}{titlePart}  (2 切换)";
+            ActiveMode = mode;
+            sortDropdown.SetMode(mode);
+
+            for (int i = 0; i < slotButtons.Length; i++)
+                slotButtons[i].SetActive(quickSlots[i] == mode);
         }
 
-        public static BmsSortMode ToSortMode(BmsSongFilterCategory category) => category switch
+        public void SetDirection(SortDirection direction)
         {
-            BmsSongFilterCategory.Custom => BmsSortMode.Folder,
-            BmsSongFilterCategory.NotesRadar => BmsSortMode.Level,
-            BmsSongFilterCategory.Version => BmsSortMode.Artist,
-            BmsSongFilterCategory.Level => BmsSortMode.Level,
-            _ => BmsSortMode.Title,
-        };
+            ActiveDirection = direction;
+            directionIcon.Icon = direction == SortDirection.Ascending ? FontAwesome.Solid.SortAmountUp : FontAwesome.Solid.SortAmountDown;
+        }
 
-        public static BmsSongFilterCategory FromSortMode(BmsSortMode sort, BmsSongFilterCategory current) => sort switch
+        private void refreshSlots()
         {
-            BmsSortMode.Folder => BmsSongFilterCategory.Custom,
-            BmsSortMode.Artist => BmsSongFilterCategory.Version,
-            BmsSortMode.Level => current == BmsSongFilterCategory.NotesRadar ? BmsSongFilterCategory.NotesRadar : BmsSongFilterCategory.Level,
-            _ => BmsSongFilterCategory.SongTitle,
-        };
+            for (int i = 0; i < slotButtons.Length; i++)
+                slotButtons[i].SetOption(quickSlots[i]);
+        }
 
-        private sealed partial class FilterTile : CompositeDrawable
+        private sealed partial class QuickSlotButton : CompositeDrawable, IHasTooltip
         {
             private readonly Box background;
             private readonly SpriteIcon iconSprite;
@@ -192,7 +191,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             private readonly Action onClick;
             private bool active;
 
-            public FilterTile(IconUsage icon, string label, Action onClick)
+            public LocalisableString TooltipText { get; private set; }
+
+            public QuickSlotButton(Action onClick)
             {
                 this.onClick = onClick;
                 RelativeSizeAxes = Axes.Both;
@@ -216,29 +217,35 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             Origin = Anchor.Centre,
                             AutoSizeAxes = Axes.Both,
                             Direction = FillDirection.Vertical,
-                            Spacing = new Vector2(0, 3),
+                            Spacing = new Vector2(0, 2),
                             Children = new Drawable[]
                             {
                                 iconSprite = new SpriteIcon
                                 {
                                     Anchor = Anchor.TopCentre,
                                     Origin = Anchor.TopCentre,
-                                    Size = new Vector2(18),
-                                    Icon = icon,
+                                    Size = new Vector2(16),
+                                    Icon = FontAwesome.Solid.Font,
                                     Colour = inactive_icon_colour,
                                 },
                                 labelText = new OsuSpriteText
                                 {
                                     Anchor = Anchor.TopCentre,
                                     Origin = Anchor.TopCentre,
-                                    Font = OsuFont.GetFont(size: 9, weight: FontWeight.Bold),
+                                    Font = OsuFont.GetFont(size: 8, weight: FontWeight.Bold),
                                     Colour = Colour4.White.Opacity(0.92f),
-                                    Text = label,
                                 },
                             },
                         },
                     },
                 };
+            }
+
+            public void SetOption(BmsSortMode option)
+            {
+                iconSprite.Icon = BmsSongSelectListCatalog.GetIcon(option);
+                labelText.Text = BmsSongSelectListCatalog.GetLabel(option);
+                TooltipText = BmsSongSelectListCatalog.GetLabel(option);
             }
 
             public void SetActive(bool isActive)
@@ -281,6 +288,316 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return true;
             }
         }
+
+        private sealed partial class SortDropdown : CompositeDrawable, IHasTooltip
+        {
+            private readonly SpriteIcon iconSprite;
+            private readonly OsuSpriteText labelText;
+            private readonly FillFlowContainer menu;
+            private readonly Action<BmsSortMode> onSelect;
+            private bool menuOpen;
+
+            public override bool AcceptsFocus => true;
+
+            public LocalisableString TooltipText => BmsStrings.SONG_SELECT_SORT_DROPDOWN_TOOLTIP;
+
+            public SortDropdown(Action<BmsSortMode> onSelect)
+            {
+                this.onSelect = onSelect;
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChildren = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 3,
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = row_colour,
+                            },
+                            iconSprite = new SpriteIcon
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Position = new Vector2(8, 0),
+                                Size = new Vector2(12),
+                                Icon = FontAwesome.Solid.Font,
+                                Colour = inactive_icon_colour,
+                            },
+                            labelText = new TruncatingSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Position = new Vector2(26, 0),
+                                RelativeSizeAxes = Axes.X,
+                                Width = 0.72f,
+                                Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+                                Colour = Colour4.White,
+                            },
+                            new SpriteIcon
+                            {
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                Position = new Vector2(-8, 0),
+                                Size = new Vector2(10),
+                                Icon = FontAwesome.Solid.ChevronDown,
+                                Colour = inactive_icon_colour,
+                            },
+                        },
+                    },
+                    menu = new FillFlowContainer
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.TopLeft,
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Vertical,
+                        Depth = -1,
+                        Alpha = 0,
+                    },
+                };
+
+                foreach (BmsSortMode mode in BmsSongSelectListCatalog.DropdownOrder)
+                    menu.Add(new DropdownItem(mode, () => select(mode)));
+            }
+
+            public void SetMode(BmsSortMode mode)
+            {
+                iconSprite.Icon = BmsSongSelectListCatalog.GetIcon(mode);
+                labelText.Text = BmsSongSelectListCatalog.GetLabel(mode);
+            }
+
+            private void select(BmsSortMode mode)
+            {
+                closeMenu();
+                onSelect(mode);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                GetContainingFocusManager()?.ChangeFocus(this);
+                toggleMenu();
+                return true;
+            }
+
+            protected override void OnFocusLost(FocusLostEvent e)
+            {
+                closeMenu();
+                base.OnFocusLost(e);
+            }
+
+            private void toggleMenu()
+            {
+                if (menuOpen)
+                    closeMenu();
+                else
+                    openMenu();
+            }
+
+            private void openMenu()
+            {
+                menuOpen = true;
+                menu.FadeIn(80);
+            }
+
+            private void closeMenu()
+            {
+                menuOpen = false;
+                menu.FadeOut(80);
+            }
+
+            private sealed partial class DropdownItem : CompositeDrawable, IHasTooltip
+            {
+                private readonly Box background;
+                private readonly Action onClick;
+
+                public LocalisableString TooltipText { get; }
+
+                public DropdownItem(BmsSortMode mode, Action onClick)
+                {
+                    this.onClick = onClick;
+                    TooltipText = BmsSongSelectListCatalog.GetLabel(mode);
+                    RelativeSizeAxes = Axes.X;
+                    Height = 24;
+
+                    InternalChildren = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = new Colour4(0.06f, 0.08f, 0.10f, 0.98f),
+                        },
+                        new SpriteIcon
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Position = new Vector2(8, 0),
+                            Size = new Vector2(11),
+                            Icon = BmsSongSelectListCatalog.GetIcon(mode),
+                            Colour = inactive_icon_colour,
+                        },
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Position = new Vector2(26, 0),
+                            Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+                            Colour = Colour4.White,
+                            Text = BmsSongSelectListCatalog.GetLabel(mode),
+                        },
+                    };
+                }
+
+                protected override bool OnHover(HoverEvent e)
+                {
+                    background.FadeColour(new Colour4(0.14f, 0.24f, 0.28f, 1f), 80);
+                    return true;
+                }
+
+                protected override void OnHoverLost(HoverLostEvent e)
+                {
+                    background.FadeColour(new Colour4(0.06f, 0.08f, 0.10f, 0.98f), 80);
+                    base.OnHoverLost(e);
+                }
+
+                protected override bool OnClick(ClickEvent e)
+                {
+                    onClick();
+                    return true;
+                }
+            }
+        }
+
+        private sealed partial class HeaderActionButton : CompositeDrawable, IHasTooltip
+        {
+            private readonly Box background;
+            private readonly Action onClick;
+
+            public LocalisableString TooltipText { get; }
+
+            public HeaderActionButton(IconUsage icon, LocalisableString label, LocalisableString tooltip, Action onClick)
+            {
+                this.onClick = onClick;
+                TooltipText = tooltip;
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChild = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 3,
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = row_colour,
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(4, 0),
+                            Children = new Drawable[]
+                            {
+                                new SpriteIcon
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(11),
+                                    Icon = icon,
+                                    Colour = inactive_icon_colour,
+                                },
+                                new TruncatingSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    MaxWidth = 64,
+                                    Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                                    Colour = Colour4.White,
+                                    Text = label,
+                                },
+                            },
+                        },
+                    },
+                };
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                background.FadeColour(new Colour4(0.14f, 0.24f, 0.28f, 1f), 80);
+                return true;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                background.FadeColour(row_colour, 80);
+                base.OnHoverLost(e);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                onClick();
+                return true;
+            }
+        }
+
+        private sealed partial class HeaderIconButton : CompositeDrawable, IHasTooltip
+        {
+            private readonly Box background;
+            private readonly Container content;
+            private readonly Action onClick;
+
+            public LocalisableString TooltipText { get; }
+
+            public SpriteIcon ChildIcon
+            {
+                set => content.Add(value);
+            }
+
+            public HeaderIconButton(Action onClick, LocalisableString tooltip)
+            {
+                this.onClick = onClick;
+                TooltipText = tooltip;
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChild = content = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 3,
+                    Child = background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = row_colour,
+                    },
+                };
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                background.FadeColour(new Colour4(0.14f, 0.24f, 0.28f, 1f), 80);
+                return true;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                background.FadeColour(row_colour, 80);
+                base.OnHoverLost(e);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                onClick();
+                return true;
+            }
+        }
     }
 }
-
