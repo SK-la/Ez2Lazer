@@ -100,6 +100,25 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             MaxPeakNps = 100;
         }
 
+        /// <summary>Copies every criterion from <paramref name="other"/>, so a rebuilt context keeps the chosen filter.</summary>
+        public void CopyFrom(BmsClassificationFilter other)
+        {
+            LevelRangeEnabled = other.LevelRangeEnabled;
+            MinLevel = other.MinLevel;
+            MaxLevel = other.MaxLevel;
+            BpmRangeEnabled = other.BpmRangeEnabled;
+            MinBpm = other.MinBpm;
+            MaxBpm = other.MaxBpm;
+            NpsRangeEnabled = other.NpsRangeEnabled;
+            MinNps = other.MinNps;
+            MaxNps = other.MaxNps;
+            PeakNpsRangeEnabled = other.PeakNpsRangeEnabled;
+            MinPeakNps = other.MinPeakNps;
+            MaxPeakNps = other.MaxPeakNps;
+            replace(Sources, other.Sources);
+            replace(Lamps, other.Lamps);
+        }
+
         public BmsClassificationFilter Clone()
         {
             var clone = new BmsClassificationFilter

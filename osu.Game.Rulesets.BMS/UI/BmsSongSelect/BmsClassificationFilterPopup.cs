@@ -44,6 +44,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private BmsBarContext context;
         private Action onFilterChanged;
+
+        /// <summary>Raised after the source selection changes, so the screen can follow it with the active library pool.</summary>
+        public Action? SourceSelectionChanged { get; init; }
         private readonly FillFlowContainer content;
         private readonly Dictionary<BmsChartSourceKind, FilterChip> sourceChips = new Dictionary<BmsChartSourceKind, FilterChip>();
         private readonly Dictionary<BmsClearLamp, FilterChip> lampChips = new Dictionary<BmsClearLamp, FilterChip>();
@@ -216,6 +219,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 context.ClassificationFilter.ToggleAllSources();
                 applyChanged();
+                SourceSelectionChanged?.Invoke();
             });
             lampSelectAll = new SelectAllButton(() =>
             {
@@ -234,6 +238,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     context.ClassificationFilter.SetSourceSelected(source, !context.ClassificationFilter.Sources.Contains(source));
                     applyChanged();
+                    SourceSelectionChanged?.Invoke();
                 });
                 sourceChips[source] = chip;
                 return chip;

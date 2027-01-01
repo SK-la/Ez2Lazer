@@ -152,6 +152,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         internal bool TryCountCharts(BmsBarContext context, bool applyKeyModeFilter, out int count)
         {
             count = 0;
+            bool lookupFailed = false;
 
             if (!IsAvailable)
                 return true;
@@ -172,7 +173,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             // Without the index, key counts come from the projected beatmaps, as the chart list itself does.
             IReadOnlyDictionary<string, int>? projected = IndexRepository is { BundleCount: > 0 }
                 ? null
-                : projectedKeyCounts(context, bundles);
+                : projectedKeyCounts(context, bundles, out lookupFailed);
+
+            // A failed key-count lookup would count these bundles with the fallback key count.
+            if (lookupFailed)
+                return false;
 
             count = bundles.Count(bundle =>
             {
@@ -186,8 +191,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly HashSet<string> projectedKeyCountsLookedUp = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>Projected key counts for bundles that are not in the index, looked up once per bundle.</summary>
-        private IReadOnlyDictionary<string, int>? projectedKeyCounts(BmsBarContext context, IReadOnlyList<BmsBackbeatIndexedBundle> bundles)
+        private IReadOnlyDictionary<string, int>? projectedKeyCounts(BmsBarContext context, IReadOnlyList<BmsBackbeatIndexedBundle> bundles, out bool lookupFailed)
         {
+            lookupFailed = false;
+
             if (context.BackbeatKeyCountLookup == null)
                 return null;
 
@@ -205,6 +212,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     Logger.Log($"[BMS] Backbeat key count lookup failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
                     found = null;
+                    lookupFailed = true;
                 }
 
                 if (found != null)

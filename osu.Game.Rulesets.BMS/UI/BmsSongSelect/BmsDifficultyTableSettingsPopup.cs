@@ -10,6 +10,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -48,6 +50,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private BmsDifficultyTable? selectedTable;
         private ISystemFileSelector? fileSelector;
         private bool suppressing;
+        private readonly Box classicBackground;
+        private readonly EzMaterialPanelBackground materialBackground;
 
         [Resolved]
         private GameHost host { get; set; } = null!;
@@ -73,10 +77,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     RelativeSizeAxes = Axes.Both,
                     Size = new Vector2(0.78f, 0.86f),
                     Masking = true,
-                    CornerRadius = 2,
+                    CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
                     Children = new Drawable[]
                     {
-                        new Box
+                        materialBackground = new EzMaterialPanelBackground(EzUIStyleV1.PanelVeil)
+                        {
+                            MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
+                        },
+                        classicBackground = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
                             Colour = panel_colour,
@@ -222,13 +230,33 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             refreshContents();
         }
 
+        [BackgroundDependencyLoader]
+        private void load(Ez2ConfigManager ezConfig)
+        {
+            EzMaterialOverlayAlpha.BindExclusive(classicBackground, materialBackground, ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode));
+        }
+
         protected override void PopIn()
         {
             refreshContents();
+            materialBackground.MaterialCaptureVisible = true;
             this.FadeIn(120, Easing.OutQuint);
         }
 
-        protected override void PopOut() => this.FadeOut(100, Easing.OutQuint);
+        protected override void PopOut()
+        {
+            materialBackground.MaterialCaptureVisible = false;
+            this.FadeOut(100, Easing.OutQuint);
+        }
+
+        /// <summary>Closes the URL prompt if it is open, otherwise closes this popup.</summary>
+        internal void HidePromptOrSelf()
+        {
+            if (urlPrompt.IsVisible)
+                urlPrompt.Hide();
+            else
+                Hide();
+        }
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
@@ -258,11 +286,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     new TitleLabel(),
                     headerToggle,
-                    new CloseButton(Hide)
+                    new IconButton
                     {
                         Anchor = Anchor.CentreRight,
                         Origin = Anchor.CentreRight,
-                        Margin = new MarginPadding { Right = 12 },
+                        Icon = FontAwesome.Solid.Times,
+                        Scale = new Vector2(0.8f),
+                        Margin = new MarginPadding { Right = 10 },
+                        Action = Hide,
+                        TooltipText = BmsStrings.SONG_SELECT_TABLE_CLOSE_TOOLTIP,
                     },
                 },
             };
@@ -595,31 +627,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Colour = Colour4.White,
                     Text = BmsStrings.SONG_SELECT_TABLE_POPUP_TITLE,
                 };
-            }
-        }
-
-        private partial class CloseButton : CompositeDrawable, IHasTooltip
-        {
-            private readonly Action onClose;
-
-            public LocalisableString TooltipText => BmsStrings.SONG_SELECT_TABLE_CLOSE_TOOLTIP;
-
-            public CloseButton(Action onClose)
-            {
-                this.onClose = onClose;
-                AutoSizeAxes = Axes.Both;
-                InternalChild = new OsuSpriteText
-                {
-                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
-                    Colour = Colour4.White,
-                    Text = "ESC ×",
-                };
-            }
-
-            protected override bool OnClick(ClickEvent e)
-            {
-                onClose();
-                return true;
             }
         }
 

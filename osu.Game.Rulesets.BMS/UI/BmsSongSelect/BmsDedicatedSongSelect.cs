@@ -217,7 +217,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             navigator.SwitchLibrarySourceRequested += switchLibrarySource;
             shell.RequestPlay += tryStartSelectedChart;
-            shell.RequestSwitchLibrarySource += switchLibrarySource;
+            shell.FilterSourceSelectionChanged += followFilterSourceSelection;
             shell.RequestOpenDownload += openSelectedChartDownload;
             navigator.Changed += onSelectionChanged;
             searchTextBox.Current.ValueChanged += e => navigator.SetListFilter(e.NewValue);
@@ -250,14 +250,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             hostFilterPopupAboveHud();
         }
 
-        // HUD regions are drawn after the shell, so the popup must live on the screen root.
+        // HUD regions are drawn after the shell, so the popups must live on the screen root.
         private void hostFilterPopupAboveHud()
         {
             if (InternalChild is not Container root)
                 return;
 
-            Drawable popup = shell.FilterPopup;
+            hostPopupAboveHud(root, shell.FilterPopup, shell.DetachFilterPopup);
+            hostPopupAboveHud(root, shell.TablePopup, shell.DetachTablePopup);
+        }
 
+        private static void hostPopupAboveHud(Container root, Drawable popup, Action detachFromShell)
+        {
             if (ReferenceEquals(popup.Parent, root))
             {
                 if (ReferenceEquals(root.Children.LastOrDefault(), popup))
@@ -268,7 +272,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
             }
 
-            shell.DetachFilterPopup();
+            detachFromShell();
             root.Add(popup);
         }
 
@@ -426,6 +430,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             activeLibrarySource.Value = target;
         }
 
+        // The filter popup's source selection also chooses the library pool:
+        // Backbeat alone shows the Backbeat pool, and local sources (BMS, BMSON, Course) without Backbeat show the local pool.
+        // A mixed selection, or no source at all, keeps the current pool.
+        private void followFilterSourceSelection()
+        {
+            var sources = barContext.ClassificationFilter.Sources;
+            bool backbeat = sources.Contains(BmsChartSourceKind.Backbeat);
+            bool local = sources.Contains(BmsChartSourceKind.Bms)
+                         || sources.Contains(BmsChartSourceKind.Bmson)
+                         || sources.Contains(BmsChartSourceKind.Course);
+
+            BmsLibrarySource? target = backbeat && !local
+                ? BmsLibrarySource.Backbeat
+                : local && !backbeat
+                    ? BmsLibrarySource.Local
+                    : null;
+
+            if (target == null || activeLibrarySource.Value == target.Value)
+                return;
+
+            classificationFilterToRestore = barContext.ClassificationFilter.Clone();
+            switchLibrarySource(target.Value);
+        }
+
+        private BmsClassificationFilter? classificationFilterToRestore;
+
         // Rebuilds the bar context and navigator for the active library source.
         // Switching sources always resets location, cursors, filters, search history, and discards in-flight work.
         private void rebuildNavigator(bool preserveLocation)
@@ -439,6 +469,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.Changed -= onSelectionChanged;
             navigator.SwitchLibrarySourceRequested -= switchLibrarySource;
             rebuildBarContext();
+
+            if (classificationFilterToRestore != null)
+            {
+                barContext.ClassificationFilter.CopyFrom(classificationFilterToRestore);
+                classificationFilterToRestore = null;
+            }
+
             navigator = new BmsSongSelectNavigator(barContext, new BmsDifficultyTableRegistry(tableStore));
             navigator.Changed += onSelectionChanged;
             navigator.SwitchLibrarySourceRequested += switchLibrarySource;
@@ -535,6 +572,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (e.Key == Key.Escape && shell.FilterPopupVisible)
             {
                 shell.HideFilterPanel();
+                return true;
+            }
+
+            if (e.Key == Key.Escape && shell.TablePopupVisible)
+            {
+                shell.HideTablePanelOrPrompt();
                 return true;
             }
 

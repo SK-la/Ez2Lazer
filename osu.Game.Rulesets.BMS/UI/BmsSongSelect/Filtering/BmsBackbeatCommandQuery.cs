@@ -94,95 +94,106 @@ ORDER BY custom.sha256;";
             connection?.Dispose();
             connection = null;
             builtRevision = null;
-            connection = new SqliteConnection("Data Source=:memory:");
-            connection.Open();
-            bundlesByKey.Clear();
-
-            execute(BmsFilterSchema.CREATE_SONG);
-            execute(BmsFilterSchema.CREATE_SCORE);
-            execute(BmsFilterSchema.CREATE_SCORELOG);
-            execute(BmsFilterSchema.CREATE_INFORMATION);
-
-            using var transaction = connection.BeginTransaction();
-
-            using var songCmd = connection.CreateCommand();
-            songCmd.Transaction = transaction;
-            songCmd.CommandText = @"
-INSERT OR REPLACE INTO song (md5, sha256, title, subtitle, genre, artist, subartist, path, folder, parent, level, difficulty, mode, notes, favorite, maxbpm, minbpm, length, date, adddate)
-VALUES ($md5, $sha256, $title, '', '', $artist, '', $path, '', '', $level, 0, $mode, $notes, 0, $bpm, $bpm, $length, 0, $adddate);";
-
-            using var scoreCmd = connection.CreateCommand();
-            scoreCmd.Transaction = transaction;
-            scoreCmd.CommandText = @"
-INSERT OR REPLACE INTO score (sha256, mode, clear, playcount, clearcount, epg, lpg, egr, lgr, egd, lgd, ebd, lbd, epr, lpr, ems, lms, notes, combo, minbp, avgjudge, date)
-VALUES ($sha256, $mode, $clear, $playcount, $clearcount, $pg, $pg, $gr, $gr, 0, 0, 0, 0, 0, 0, 0, 0, $notes, 0, $minbp, 2147483647, 0);";
-
-            using var infoCmd = connection.CreateCommand();
-            infoCmd.Transaction = transaction;
-            infoCmd.CommandText = @"
-INSERT OR REPLACE INTO information (sha256, n, ln, s, ls, total, density, peakdensity, enddensity, mainbpm)
-VALUES ($sha256, $notes, 0, 0, 0, 0, $density, $peakdensity, $enddensity, $bpm);";
-
-            foreach (BmsBackbeatIndexedBundle bundle in bundles)
+            try
             {
-                string key = contentKey(bundle);
+                connection = new SqliteConnection("Data Source=:memory:");
+                connection.Open();
+                bundlesByKey.Clear();
 
-                if (!bundlesByKey.TryAdd(key, bundle))
-                    continue;
+                execute(BmsFilterSchema.CREATE_SONG);
+                execute(BmsFilterSchema.CREATE_SCORE);
+                execute(BmsFilterSchema.CREATE_SCORELOG);
+                execute(BmsFilterSchema.CREATE_INFORMATION);
 
-                BmsChartSummary summary = bundle.ToChartSummary();
-                bool hasLamp = context.LampStore.TryGetRecord(summary.BeatmapId, out BmsLampRecord lamp);
-                int notes = hasLamp && lamp.TotalNotes > 0 ? lamp.TotalNotes : 1;
+                using var transaction = connection.BeginTransaction();
 
-                songCmd.Parameters.Clear();
-                songCmd.Parameters.AddWithValue("$md5", bundle.Md5);
-                songCmd.Parameters.AddWithValue("$sha256", key);
-                songCmd.Parameters.AddWithValue("$title", bundle.Title);
-                songCmd.Parameters.AddWithValue("$artist", bundle.Artist);
-                songCmd.Parameters.AddWithValue("$path", summary.FileName);
-                songCmd.Parameters.AddWithValue("$level", bundle.PlayLevel);
-                songCmd.Parameters.AddWithValue("$mode", bundle.KeyCount);
-                songCmd.Parameters.AddWithValue("$notes", notes);
-                songCmd.Parameters.AddWithValue("$bpm", (int)Math.Round(summary.Bpm));
-                songCmd.Parameters.AddWithValue("$length", (int)Math.Round(summary.Duration));
-                songCmd.Parameters.AddWithValue("$adddate", bundle.UpdatedUtcTicks <= 0 ? 0 : new DateTimeOffset(bundle.UpdatedUtcTicks, TimeSpan.Zero).ToUnixTimeSeconds());
-                songCmd.ExecuteNonQuery();
+                using var songCmd = connection.CreateCommand();
+                songCmd.Transaction = transaction;
+                songCmd.CommandText = @"
+    INSERT OR REPLACE INTO song (md5, sha256, title, subtitle, genre, artist, subartist, path, folder, parent, level, difficulty, mode, notes, favorite, maxbpm, minbpm, length, date, adddate)
+    VALUES ($md5, $sha256, $title, '', '', $artist, '', $path, '', '', $level, 0, $mode, $notes, 0, $bpm, $bpm, $length, 0, $adddate);";
 
-                scoreCmd.Parameters.Clear();
-                scoreCmd.Parameters.AddWithValue("$sha256", key);
-                scoreCmd.Parameters.AddWithValue("$mode", bundle.KeyCount);
-                scoreCmd.Parameters.AddWithValue("$clear", hasLamp ? (int)lamp.Lamp : (int)BmsClearLamp.NoPlay);
-                scoreCmd.Parameters.AddWithValue("$playcount", hasLamp ? 1 : 0);
-                scoreCmd.Parameters.AddWithValue("$clearcount", hasLamp && lamp.Lamp >= BmsClearLamp.Normal ? 1 : 0);
-                scoreCmd.Parameters.AddWithValue("$pg", hasLamp ? lamp.PerfectGreatCount : 0);
-                scoreCmd.Parameters.AddWithValue("$gr", hasLamp ? lamp.GreatCount : 0);
-                scoreCmd.Parameters.AddWithValue("$notes", notes);
-                scoreCmd.Parameters.AddWithValue("$minbp", hasLamp ? (lamp.MinBp >= 0 ? lamp.MinBp : lamp.MissCount + lamp.BadCount) : 0);
-                scoreCmd.ExecuteNonQuery();
+                using var scoreCmd = connection.CreateCommand();
+                scoreCmd.Transaction = transaction;
+                scoreCmd.CommandText = @"
+    INSERT OR REPLACE INTO score (sha256, mode, clear, playcount, clearcount, epg, lpg, egr, lgr, egd, lgd, ebd, lbd, epr, lpr, ems, lms, notes, combo, minbp, avgjudge, date)
+    VALUES ($sha256, $mode, $clear, $playcount, $clearcount, $pg, $pg, $gr, $gr, 0, 0, 0, 0, 0, 0, 0, 0, $notes, 0, $minbp, 2147483647, 0);";
 
-                double density = 0;
-                double peakDensity = 0;
-                double endDensity = 0;
+                using var infoCmd = connection.CreateCommand();
+                infoCmd.Transaction = transaction;
+                infoCmd.CommandText = @"
+    INSERT OR REPLACE INTO information (sha256, n, ln, s, ls, total, density, peakdensity, enddensity, mainbpm)
+    VALUES ($sha256, $notes, 0, 0, 0, 0, $density, $peakdensity, $enddensity, $bpm);";
 
-                if (context.Analytics.TryGet(summary.PathKey, out var analytics))
+                foreach (BmsBackbeatIndexedBundle bundle in bundles)
                 {
-                    density = analytics.AvgKps ?? 0;
-                    peakDensity = analytics.MaxKps ?? 0;
-                    endDensity = analytics.SunnySR ?? 0;
+                    string key = contentKey(bundle);
+
+                    if (!bundlesByKey.TryAdd(key, bundle))
+                        continue;
+
+                    BmsChartSummary summary = bundle.ToChartSummary();
+                    bool hasLamp = context.LampStore.TryGetRecord(summary.BeatmapId, out BmsLampRecord lamp);
+                    int notes = hasLamp && lamp.TotalNotes > 0 ? lamp.TotalNotes : 1;
+
+                    songCmd.Parameters.Clear();
+                    songCmd.Parameters.AddWithValue("$md5", bundle.Md5);
+                    songCmd.Parameters.AddWithValue("$sha256", key);
+                    songCmd.Parameters.AddWithValue("$title", bundle.Title);
+                    songCmd.Parameters.AddWithValue("$artist", bundle.Artist);
+                    songCmd.Parameters.AddWithValue("$path", summary.FileName);
+                    songCmd.Parameters.AddWithValue("$level", bundle.PlayLevel);
+                    songCmd.Parameters.AddWithValue("$mode", bundle.KeyCount);
+                    songCmd.Parameters.AddWithValue("$notes", notes);
+                    songCmd.Parameters.AddWithValue("$bpm", (int)Math.Round(summary.Bpm));
+                    songCmd.Parameters.AddWithValue("$length", (int)Math.Round(summary.Duration));
+                    songCmd.Parameters.AddWithValue("$adddate", bundle.UpdatedUtcTicks <= 0 ? 0 : new DateTimeOffset(bundle.UpdatedUtcTicks, TimeSpan.Zero).ToUnixTimeSeconds());
+                    songCmd.ExecuteNonQuery();
+
+                    scoreCmd.Parameters.Clear();
+                    scoreCmd.Parameters.AddWithValue("$sha256", key);
+                    scoreCmd.Parameters.AddWithValue("$mode", bundle.KeyCount);
+                    scoreCmd.Parameters.AddWithValue("$clear", hasLamp ? (int)lamp.Lamp : (int)BmsClearLamp.NoPlay);
+                    scoreCmd.Parameters.AddWithValue("$playcount", hasLamp ? 1 : 0);
+                    scoreCmd.Parameters.AddWithValue("$clearcount", hasLamp && lamp.Lamp >= BmsClearLamp.Normal ? 1 : 0);
+                    scoreCmd.Parameters.AddWithValue("$pg", hasLamp ? lamp.PerfectGreatCount : 0);
+                    scoreCmd.Parameters.AddWithValue("$gr", hasLamp ? lamp.GreatCount : 0);
+                    scoreCmd.Parameters.AddWithValue("$notes", notes);
+                    scoreCmd.Parameters.AddWithValue("$minbp", hasLamp ? (lamp.MinBp >= 0 ? lamp.MinBp : lamp.MissCount + lamp.BadCount) : 0);
+                    scoreCmd.ExecuteNonQuery();
+
+                    double density = 0;
+                    double peakDensity = 0;
+                    double endDensity = 0;
+
+                    if (context.Analytics.TryGet(summary.PathKey, out var analytics))
+                    {
+                        density = analytics.AvgKps ?? 0;
+                        peakDensity = analytics.MaxKps ?? 0;
+                        endDensity = analytics.SunnySR ?? 0;
+                    }
+
+                    infoCmd.Parameters.Clear();
+                    infoCmd.Parameters.AddWithValue("$sha256", key);
+                    infoCmd.Parameters.AddWithValue("$notes", notes);
+                    infoCmd.Parameters.AddWithValue("$density", density);
+                    infoCmd.Parameters.AddWithValue("$peakdensity", peakDensity);
+                    infoCmd.Parameters.AddWithValue("$enddensity", endDensity);
+                    infoCmd.Parameters.AddWithValue("$bpm", summary.Bpm);
+                    infoCmd.ExecuteNonQuery();
                 }
 
-                infoCmd.Parameters.Clear();
-                infoCmd.Parameters.AddWithValue("$sha256", key);
-                infoCmd.Parameters.AddWithValue("$notes", notes);
-                infoCmd.Parameters.AddWithValue("$density", density);
-                infoCmd.Parameters.AddWithValue("$peakdensity", peakDensity);
-                infoCmd.Parameters.AddWithValue("$enddensity", endDensity);
-                infoCmd.Parameters.AddWithValue("$bpm", summary.Bpm);
-                infoCmd.ExecuteNonQuery();
+                transaction.Commit();
+                builtRevision = revision;
             }
-
-            transaction.Commit();
-            builtRevision = revision;
+            catch
+            {
+                // Drop the incomplete projection so a failed rebuild does not keep a half-built database alive.
+                connection?.Dispose();
+                connection = null;
+                bundlesByKey.Clear();
+                throw;
+            }
         }
 
         private static string contentKey(BmsBackbeatIndexedBundle bundle)
