@@ -321,19 +321,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         protected override string DefaultLabel => "FILTER";
 
         [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_1), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
-        public Bindable<BmsSortMode> QuickSlot1 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DefaultQuickSlots[0]);
+        public Bindable<BmsSortMode> QuickSlot1 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[0]);
 
         [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_2), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
-        public Bindable<BmsSortMode> QuickSlot2 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DefaultQuickSlots[1]);
+        public Bindable<BmsSortMode> QuickSlot2 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[1]);
 
         [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_3), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
-        public Bindable<BmsSortMode> QuickSlot3 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DefaultQuickSlots[2]);
+        public Bindable<BmsSortMode> QuickSlot3 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[2]);
 
         [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_4), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
-        public Bindable<BmsSortMode> QuickSlot4 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DefaultQuickSlots[3]);
+        public Bindable<BmsSortMode> QuickSlot4 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[3]);
 
         [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_5), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
-        public Bindable<BmsSortMode> QuickSlot5 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DefaultQuickSlots[4]);
+        public Bindable<BmsSortMode> QuickSlot5 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[4]);
 
         public BmsSongHeaderHudComponent()
         {

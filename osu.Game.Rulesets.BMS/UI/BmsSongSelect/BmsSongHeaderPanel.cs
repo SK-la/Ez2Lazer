@@ -32,7 +32,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly QuickSlotButton[] slotButtons = new QuickSlotButton[BmsSongSelectListCatalog.QUICK_SLOT_COUNT];
         private readonly SortDropdown sortDropdown;
         private readonly SpriteIcon directionIcon;
-        private readonly BmsSortMode[] quickSlots = (BmsSortMode[])BmsSongSelectListCatalog.DefaultQuickSlots.Clone();
+        private readonly BmsSortMode[] quickSlots = (BmsSortMode[])BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS.Clone();
 
         public BmsSortMode ActiveMode { get; private set; } = BmsSortMode.Title;
 
@@ -48,10 +48,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsSongHeaderPanel()
         {
+            // Keep the outer panel unmasked so the sort menu can draw below the bar.
+            // Border and corner clipping live on the background child; masking must stay off here.
             Masking = false;
-            CornerRadius = 4;
-            BorderThickness = 1.5f;
-            BorderColour = border_colour;
 
             var slotDrawables = new Drawable[slotButtons.Length];
 
@@ -69,6 +68,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     RelativeSizeAxes = Axes.Both,
                     Masking = true,
                     CornerRadius = 4,
+                    BorderThickness = 1.5f,
+                    BorderColour = border_colour,
                     Child = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
@@ -148,7 +149,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void SetQuickSlots(IReadOnlyList<BmsSortMode> slots)
         {
             for (int i = 0; i < quickSlots.Length; i++)
-                quickSlots[i] = i < slots.Count ? slots[i] : BmsSongSelectListCatalog.DefaultQuickSlots[i];
+                quickSlots[i] = i < slots.Count ? slots[i] : BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[i];
 
             refreshSlots();
             SetActiveMode(ActiveMode);
@@ -362,7 +363,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                 };
 
-                foreach (BmsSortMode mode in BmsSongSelectListCatalog.DropdownOrder)
+                foreach (BmsSortMode mode in BmsSongSelectListCatalog.DROPDOWN_ORDER)
                     menu.Add(new DropdownItem(mode, () => select(mode)));
             }
 

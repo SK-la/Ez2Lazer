@@ -100,9 +100,9 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(analysis, Is.Not.Null);
-                const float viewportHeight = BmsSongSelectShell.REFERENCE_HEIGHT;
-                float analysisTop = viewportHeight / 2 + analysis.Y - analysis.Height / 2;
-                float scoreTop = viewportHeight + scoreData.Y - scoreData.Height;
+                const float viewport_height = BmsSongSelectShell.REFERENCE_HEIGHT;
+                float analysisTop = viewport_height / 2 + analysis.Y - analysis.Height / 2;
+                float scoreTop = viewport_height + scoreData.Y - scoreData.Height;
                 Assert.That(gradeLamp.Y + gradeLamp.Height, Is.LessThanOrEqualTo(analysisTop));
                 Assert.That(analysisTop + analysis.Height, Is.LessThanOrEqualTo(scoreTop));
                 Assert.That(gradeLamp.Margin, Is.EqualTo(new MarginPadding()));

@@ -14,7 +14,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
         public const int QUICK_SLOT_COUNT = 5;
 
-        public static readonly BmsSortMode[] DropdownOrder =
+        public static readonly BmsSortMode[] DROPDOWN_ORDER =
         {
             BmsSortMode.Title,
             BmsSortMode.Artist,
@@ -32,7 +32,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsSortMode.StarRating,
         };
 
-        public static readonly BmsSortMode[] DefaultQuickSlots =
+        public static readonly BmsSortMode[] DEFAULT_QUICK_SLOTS =
         {
             BmsSortMode.Title,
             BmsSortMode.Artist,
@@ -97,9 +97,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public static BmsSortMode CycleNext(BmsSortMode current)
         {
-            int index = Array.IndexOf(DropdownOrder, current);
-            int next = index < 0 ? 0 : (index + 1) % DropdownOrder.Length;
-            return DropdownOrder[next];
+            int index = Array.IndexOf(DROPDOWN_ORDER, current);
+            int next = index < 0 ? 0 : (index + 1) % DROPDOWN_ORDER.Length;
+            return DROPDOWN_ORDER[next];
         }
 
         public static void ApplyListOption(BmsBarContext context, BmsSortMode mode)

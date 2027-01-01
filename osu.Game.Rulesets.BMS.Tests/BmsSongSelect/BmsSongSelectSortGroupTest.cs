@@ -22,10 +22,10 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         [Test]
         public void CatalogMapsEveryDropdownOptionToLabelAndIcon()
         {
-            foreach (BmsSortMode mode in BmsSongSelectListCatalog.DropdownOrder)
+            foreach (BmsSortMode mode in BmsSongSelectListCatalog.DROPDOWN_ORDER)
             {
                 Assert.That(BmsSongSelectListCatalog.GetLabel(mode).ToString(), Is.Not.Empty, mode.ToString());
-                Assert.That(BmsSongSelectListCatalog.GetIcon(mode).Icon, Is.Not.EqualTo(default(char)), mode.ToString());
+                Assert.That(BmsSongSelectListCatalog.GetIcon(mode).Icon, Is.Not.EqualTo('\0'), mode.ToString());
                 Assert.That(BmsSongSelectListCatalog.ToGroupMode(mode), Is.Not.EqualTo(BmsGroupMode.None), mode.ToString());
             }
         }
@@ -35,7 +35,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         {
             var hud = new BmsSongHeaderHudComponent();
 
-            Assert.That(hud.GetQuickSlots(), Is.EqualTo(BmsSongSelectListCatalog.DefaultQuickSlots));
+            Assert.That(hud.GetQuickSlots(), Is.EqualTo(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS));
 
             hud.QuickSlot1.Value = BmsSortMode.Bpm;
             hud.QuickSlot5.Value = BmsSortMode.NoteCount;
@@ -43,6 +43,16 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.That(hud.GetQuickSlots()[0], Is.EqualTo(BmsSortMode.Bpm));
             Assert.That(hud.GetQuickSlots()[4], Is.EqualTo(BmsSortMode.NoteCount));
             Assert.That(hud.GetQuickSlots(), Has.Count.EqualTo(BmsSongSelectListCatalog.QUICK_SLOT_COUNT));
+        }
+
+        [Test]
+        public void HeaderPanelKeepsBorderOnMaskedBackgroundChild()
+        {
+            var panel = new BmsSongHeaderPanel();
+
+            Assert.That(panel.Masking, Is.False);
+            Assert.That(panel.BorderThickness, Is.EqualTo(0));
+            Assert.That(panel.CornerRadius, Is.EqualTo(0));
         }
 
         [Test]
