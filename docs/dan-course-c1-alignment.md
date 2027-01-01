@@ -76,3 +76,14 @@ PR #353 触及的公共层文件均可通过“默认空值 / 默认关闭”保
 | **C5** | #411 | 正式界面实现与视觉交互打磨：大厅 `CourseSelectScreen`、编组器 `CourseBuilderScreen`、舞台/中间界面 `CourseStageScreen`、单曲结算/总成绩/历史界面（消费真实 `ScoreInfo`、支持回放并还原起始血量与冻结环境）、Dan 等级/勋章基础展示、完整 Ez 本地化与可视化测试场景。 | 正式入口、常规排行榜 Dan 成绩条样式。 | C2 (#408)–C4 (#410) |
 | **C6** | #412 | `OsuGameBase` / `OsuGame` 依赖注册与界面导航全链路接线；临时入口严格使用 `#if DEBUG` 包裹（Release 构建不可见、不可达）；确认普通选歌/游玩/结算/回放不受影响。 | 正式入口设计、移除 `#if DEBUG` 门控。 | C5 (#411) |
 | **C7** | #413 | 对照 `docs/dan-course-system-spec.md` 逐节 QA 审查、普通游玩与数据一致性全量回归、Release 构建入口屏蔽核验、缺陷修复与测试补齐。 | 移除 `#if DEBUG` 门控与开放正式入口（另行决策）。 | C6 (#412) |
+
+---
+
+## C5–C7 落地与 QA 回归核对清单
+
+| 检查项 | 结果 | 说明 |
+| --- | --- | --- |
+| Realm 零升版 | 通过 | `EZ_REALM_SCHEMA_VERSION` 保持 `12`，`ScoreInfo` 未新增持久化列；段位关联完全由 `ez-local-profile.sqlite` 承载。 |
+| 界面全套实现（C5 / #411） | 通过 | 已实现 `CourseSelectScreen`、`CourseBuilderScreen`、`CourseStageScreen`、`CourseDeleteConfirmDialog` 与 `CourseReplayPlayer`，支持任意曲目数、双策略中间界面、真实 `ScoreInfo` 结算与回放还原起始血量及冻结环境，并补齐中英双语本地化与 Tooltip。 |
+| 主流程接线与严格 `#if DEBUG` 门控（C6 / #412） | 通过 | `OsuGameBase` 注册 `EzCourseDanStore` 与 `DanEvaluationService`；`ButtonSystem` / `MainMenu` 临时入口严格包裹在 `#if DEBUG ... #endif`，Release 构建零可见/可达入口。 |
+| 普通游玩与数据一致性回归（C7 / #413） | 通过 | 退出/中止/通关均重置跨曲余血并恢复选曲状态；删谱、删成绩、删定义均有明确回退状态；分析型 Dan 与考级型 Dan 数据完全隔离。 |

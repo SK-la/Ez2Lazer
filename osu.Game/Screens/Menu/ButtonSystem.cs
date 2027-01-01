@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -24,6 +24,9 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input;
 using osu.Game.Input.Bindings;
+#if DEBUG
+using osu.Game.EzOsuGame.Localization;
+#endif
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.Rooms;
@@ -52,6 +55,9 @@ namespace osu.Game.Screens.Menu
         public Action? OnRankedPlay;
         public Action? OnPlaylists;
         public Action<Room>? OnDailyChallenge;
+#if DEBUG
+        public Action? OnCourse;
+#endif
 
         private readonly IBindable<bool> isIdle = new BindableBool();
 
@@ -157,6 +163,9 @@ namespace osu.Game.Screens.Menu
             buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), (_, _) => State = ButtonSystemState.Multi, Key.M));
             buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Playlists, @"button-default-select", OsuIcon.Tournament, new Color4(94, 63, 186, 255), onPlaylists, Key.L));
             buttonsPlay.Add(new DailyChallengeButton(@"button-daily-select", new Color4(94, 63, 186, 255), onDailyChallenge, Key.D));
+#if DEBUG
+            buttonsPlay.Add(new MainMenuButton(EzCourseStrings.MENU_COURSE_DEBUG, @"button-default-select", OsuIcon.Tournament, new Color4(94, 63, 186, 255), (_, _) => OnCourse?.Invoke(), Key.C));
+#endif
             buttonsPlay.ForEach(b => b.VisibleState = ButtonSystemState.Play);
 
             buttonsMulti.Add(new MainMenuButton(ButtonSystemStrings.Lounge, @"button-default-select", FontAwesome.Solid.Couch, new Color4(94, 63, 186, 255), onMultiplayer, Key.L, Key.M)

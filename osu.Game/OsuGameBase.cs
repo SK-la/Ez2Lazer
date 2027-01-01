@@ -55,6 +55,8 @@ using osu.Game.EzOsuGame.ExternalRulesets;
 using osu.Game.EzOsuGame.Fonts;
 using osu.Game.EzOsuGame.Input;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.Courses.Evaluation;
+using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Mods;
 using osu.Game.EzOsuGame.Online;
@@ -495,6 +497,8 @@ namespace osu.Game
 
             var localProfileDatabase = new EzLocalProfileDatabase(Storage);
             var localProfileStore = new EzLocalProfileStore(localProfileDatabase);
+            dependencies.Cache(new EzCourseDanStore(localProfileDatabase));
+            dependencies.Cache(new DanEvaluationService());
             chartSkillStore = new EzChartSkillStore(realm);
             var playerSkillStore = new EzPlayerSkillStore(localProfileDatabase);
             EzPlayerSkillStore.Configure(playerSkillStore);
