@@ -505,15 +505,24 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     if (failed || reloaded == null)
                     {
                         notifications?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_TABLE_REFRESH_FAILED });
-                        selectedTable = current;
-                        persistAndNotify();
                         return;
                     }
 
-                    selectedTable = reloaded;
+                    selectedTable = ResolveSelectedTableAfterRefresh(selectedTable, current, reloaded);
                     persistAndNotify();
                 });
             });
+        }
+
+        internal static BmsDifficultyTable? ResolveSelectedTableAfterRefresh(
+            BmsDifficultyTable? selectedTable,
+            BmsDifficultyTable refreshTarget,
+            BmsDifficultyTable? reloaded)
+        {
+            if (!ReferenceEquals(selectedTable, refreshTarget))
+                return selectedTable;
+
+            return reloaded ?? selectedTable;
         }
 
         private void deleteSelectedTable()

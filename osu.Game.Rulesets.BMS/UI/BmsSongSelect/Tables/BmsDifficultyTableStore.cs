@@ -82,7 +82,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
         public async Task<BmsDifficultyTable?> ReloadTableAsync(BmsDifficultyTable table, CancellationToken cancellationToken = default)
         {
             if (!string.IsNullOrWhiteSpace(table.Url))
-                return await ImportFromUrlAsync(table.Url, cancellationToken).ConfigureAwait(false);
+            {
+                string url = table.Url.Trim();
+                string destPath = resolveReloadDestination(table, url);
+
+                try
+                {
+                    using var http = createHttpClient(TimeSpan.FromSeconds(60));
+                    var imported = await importFromUrlAsync(http, url, skipIfCached: false, cancellationToken, destPath).ConfigureAwait(false);
+
+                    if (imported == null)
+                        return null;
+
+                    removeStaleReloadCopies(table, imported, url);
+                    return BmsDifficultyTableParser.TryLoadFile(imported.SourcePath) ?? imported;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"[BMS] Difficulty table reload failed ({url}): {ex.Message}", LoggingTarget.Network, LogLevel.Important);
+                    return null;
+                }
+            }
 
             Invalidate();
 
@@ -122,7 +142,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             try
             {
                 using var http = createHttpClient(TimeSpan.FromSeconds(60));
-                return await importFromUrlAsync(http, url, skipIfCached: false, cancellationToken).ConfigureAwait(false);
+                return await importFromUrlAsync(http, url, skipIfCached: false, cancellationToken, destinationPath: null).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -168,7 +188,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
 
                 try
                 {
-                    var imported = await importFromUrlAsync(http, entry.Url.Trim(), skipIfCached: false, cancellationToken).ConfigureAwait(false);
+                    var imported = await importFromUrlAsync(http, entry.Url.Trim(), skipIfCached: false, cancellationToken, destinationPath: null).ConfigureAwait(false);
 
                     if (imported != null)
                         succeeded++;
@@ -190,9 +210,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             return new BmsBuiltinTableSyncResult(succeeded, failed, skipped);
         }
 
-        private async Task<BmsDifficultyTable?> importFromUrlAsync(HttpClient http, string url, bool skipIfCached, CancellationToken cancellationToken)
+        private async Task<BmsDifficultyTable?> importFromUrlAsync(HttpClient http, string url, bool skipIfCached, CancellationToken cancellationToken, string? destinationPath)
         {
-            string destPath = Path.Combine(TablesDirectory, fileNameForUrl(url) + BmsFileExtensions.BMT);
+            string destPath = string.IsNullOrWhiteSpace(destinationPath)
+                ? Path.Combine(TablesDirectory, fileNameForUrl(url) + BmsFileExtensions.BMT)
+                : destinationPath;
 
             if (skipIfCached && File.Exists(destPath))
             {
@@ -226,7 +248,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                 if (direct == null)
                     return null;
 
-                BmsDifficultyTableParser.WriteBmt(destPath, headerJson);
+                writeTableCache(destPath, headerJson);
                 Invalidate();
                 return BmsDifficultyTableParser.TryLoadFile(destPath);
             }
@@ -261,7 +283,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                             header.Symbol ?? string.Empty,
                             elementsOnly,
                             levels);
-                        BmsDifficultyTableParser.WriteBmt(destPath, built);
+                        writeTableCache(destPath, built);
                         Invalidate();
                         return BmsDifficultyTableParser.TryLoadFile(destPath);
                     }
@@ -297,9 +319,76 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                 elements,
                 levelOrder);
 
-            BmsDifficultyTableParser.WriteBmt(destPath, tableJson);
+            writeTableCache(destPath, tableJson);
             Invalidate();
             return BmsDifficultyTableParser.TryLoadFile(destPath);
+        }
+
+        private string resolveReloadDestination(BmsDifficultyTable table, string url)
+        {
+            if (!string.IsNullOrWhiteSpace(table.SourcePath) && isPathInsideTablesDirectory(table.SourcePath) && File.Exists(table.SourcePath))
+                return Path.GetFullPath(table.SourcePath);
+
+            return Path.Combine(TablesDirectory, fileNameForUrl(url) + BmsFileExtensions.BMT);
+        }
+
+        private void removeStaleReloadCopies(BmsDifficultyTable original, BmsDifficultyTable imported, string url)
+        {
+            string hashedPath = Path.Combine(TablesDirectory, fileNameForUrl(url) + BmsFileExtensions.BMT);
+            deleteIfDifferentPath(hashedPath, imported.SourcePath);
+
+            if (!string.IsNullOrWhiteSpace(original.SourcePath) && isPathInsideTablesDirectory(original.SourcePath))
+                deleteIfDifferentPath(original.SourcePath, imported.SourcePath);
+
+            Invalidate();
+        }
+
+        private static void deleteIfDifferentPath(string candidatePath, string keepPath)
+        {
+            if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(keepPath) || !File.Exists(candidatePath))
+                return;
+
+            if (string.Equals(Path.GetFullPath(candidatePath), Path.GetFullPath(keepPath), StringComparison.OrdinalIgnoreCase))
+                return;
+
+            try
+            {
+                File.Delete(candidatePath);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[BMS] Failed to remove stale difficulty table '{candidatePath}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+            }
+        }
+
+        private bool isPathInsideTablesDirectory(string path)
+        {
+            try
+            {
+                string tablesRoot = Path.GetFullPath(TablesDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                string fullPath = Path.GetFullPath(path);
+                return fullPath.StartsWith(tablesRoot, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static void writeTableCache(string destPath, string tableDataJson)
+        {
+            if (destPath.EndsWith(BmsFileExtensions.BMT, StringComparison.OrdinalIgnoreCase))
+            {
+                BmsDifficultyTableParser.WriteBmt(destPath, tableDataJson);
+                return;
+            }
+
+            string? directory = Path.GetDirectoryName(destPath);
+
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            File.WriteAllText(destPath, tableDataJson);
         }
 
         private static HttpClient createHttpClient(TimeSpan timeout)

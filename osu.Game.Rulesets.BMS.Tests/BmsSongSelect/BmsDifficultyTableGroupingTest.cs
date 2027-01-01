@@ -156,6 +156,20 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void RefreshCompletionKeepsNewerOrClearedSelection()
+        {
+            var original = sampleTable("4UE Difficulty Table", "4UE", "4UE1");
+            var other = sampleTable("Satellite", "sl", "0");
+            var reloaded = sampleTable("4UE Difficulty Table Reloaded", "4UE", "4UE1");
+
+            Assert.That(BmsDifficultyTableSettingsPopup.ResolveSelectedTableAfterRefresh(original, original, reloaded), Is.SameAs(reloaded));
+            Assert.That(BmsDifficultyTableSettingsPopup.ResolveSelectedTableAfterRefresh(original, original, null), Is.SameAs(original));
+            Assert.That(BmsDifficultyTableSettingsPopup.ResolveSelectedTableAfterRefresh(other, original, reloaded), Is.SameAs(other));
+            Assert.That(BmsDifficultyTableSettingsPopup.ResolveSelectedTableAfterRefresh(null, original, reloaded), Is.Null);
+            Assert.That(BmsDifficultyTableSettingsPopup.ResolveSelectedTableAfterRefresh(other, original, null), Is.SameAs(other));
+        }
+
+        [Test]
         public void GroupingStateRoundTripsThroughJson()
         {
             var table = sampleTable("4UE Difficulty Table", "4UE", "4UE1", "4UE2");
