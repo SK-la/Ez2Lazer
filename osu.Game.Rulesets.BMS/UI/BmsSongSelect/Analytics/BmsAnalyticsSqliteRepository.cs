@@ -79,8 +79,22 @@ ON CONFLICT(path_key) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$scanned_at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 cmd.ExecuteNonQuery();
 
+                // Cache the persisted row, not the inbound argument. Legacy databases may omit
+                // sunny_sr and keep exposing the mapped column, so TryGet must match storage.
+                using var refreshCmd = connection.CreateCommand();
+                string sunnySrExpression = getSunnySrExpression(connection);
+                refreshCmd.CommandText = $@"
+SELECT path_key, pp, {sunnySrExpression}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
+FROM chart_analytics
+WHERE path_key = $path_key
+LIMIT 1;";
+                refreshCmd.Parameters.AddWithValue("$path_key", record.PathKey);
+
+                using var refreshReader = refreshCmd.ExecuteReader();
+                BmsAnalyticsRecord? persisted = refreshReader.Read() ? readRecord(refreshReader) : null;
+
                 lock (lookupCacheLock)
-                    lookupCache[record.PathKey] = record;
+                    lookupCache[record.PathKey] = persisted;
             }
         }
 
