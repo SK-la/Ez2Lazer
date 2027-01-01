@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -228,11 +229,18 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             context.ClassificationFilter.SetSourceSelected(BmsChartSourceKind.Bmson, false);
             navigator.RefreshFilters();
 
+            Assert.That(navigator.SourceBars.Any(bar => bar is BmsCommandBar or BmsContainerBar), Is.False, "empty filter groups stay hidden");
+
+            context.LampStore.ReportPlay(
+                new BeatmapInfo { ID = BackbeatVirtualLibrary.CreateBeatmapId(bundleId(1)) },
+                new BmsLampContext(true, BmsGaugeType.Normal, 1, 100, 0, 0, 900, 1000));
+            navigator.RefreshFilters();
+
             Assert.Multiple(() =>
             {
                 Assert.That(context.IsFilterOrMiscGroupingActive, Is.True);
                 Assert.That(navigator.SourceBars.OfType<BmsSectionLabelBar>().Select(bar => bar.Title), Has.Some.Contain("过滤").Or.Some.Contain("Filters"));
-                Assert.That(navigator.SourceBars.Any(bar => bar is BmsCommandBar or BmsContainerBar), Is.True, "filter/favourite groups stay available on the Backbeat pool");
+                Assert.That(navigator.SourceBars.Any(bar => bar is BmsCommandBar or BmsContainerBar), Is.True, "filter groups with matching Backbeat charts stay visible");
             });
         }
 
