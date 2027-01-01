@@ -144,6 +144,64 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsMultiDimensionalFilter MultiFilter { get; } = new BmsMultiDimensionalFilter();
 
+        public BmsClassificationFilter ClassificationFilter { get; } = new BmsClassificationFilter();
+
+        /// <summary>Chart identifiers that belong to a Course collection.</summary>
+        public HashSet<string> CourseChartKeys { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private bool courseChartKeysLoaded;
+
+        /// <summary>Whether any classification, lamp, key-mode or range criterion is restricting the list.</summary>
+        public bool IsClassificationFilterActive =>
+            ClassificationFilter.IsActive
+            || KeyModeFilter.IsRestrictive
+            || MultiFilter.IsActive
+            || MetricFilter.IsActive;
+
+        /// <summary>
+        /// Whether filter criteria or a non-default grouping is active.
+        /// Later song-select surfaces can hide or restyle groups from this flag.
+        /// </summary>
+        public bool IsFilterOrMiscGroupingActive =>
+            IsClassificationFilterActive
+            || GroupMode != BmsGroupMode.None
+            || !string.IsNullOrWhiteSpace(ListFilterText);
+
+        /// <summary>Loads Course chart identifiers from the active Backbeat store when available.</summary>
+        public void EnsureCourseChartKeys()
+        {
+            if (courseChartKeysLoaded)
+                return;
+
+            if (BackbeatContentSource is not BackbeatContentService service)
+                return;
+
+            if (!service.TryGetReader(out IBackbeatStoreReader? reader, out _) || reader == null)
+                return;
+
+            courseChartKeysLoaded = true;
+
+            try
+            {
+                foreach (BackbeatCollectionSummary course in reader.ListCourses())
+                {
+                    BackbeatCourse? loaded = reader.GetCourse(course.Url);
+                    if (loaded == null)
+                        continue;
+
+                    foreach (BackbeatChartEntry chart in loaded.Charts)
+                    {
+                        if (!string.IsNullOrEmpty(chart.ChartId))
+                            CourseChartKeys.Add(chart.ChartId);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Course metadata is optional; classification continues with path heuristics.
+            }
+        }
+
         public string FilterPresetsPath { get; init; } = string.Empty;
 
         public bool ShowInvisibleCharts { get; set; }

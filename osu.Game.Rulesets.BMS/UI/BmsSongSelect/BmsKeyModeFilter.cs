@@ -1,6 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Extensions;
+using osu.Framework.Localisation;
+using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Localization;
+
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     public enum BmsKeyMode
@@ -23,40 +28,153 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsKeyMode.Keys14,
         };
 
+        private readonly HashSet<BmsMode> selectedModes = BmsChartClassification.SUPPORTED_KEY_MODES.ToHashSet();
+
         public BmsKeyMode Current { get; private set; } = BmsKeyMode.Any;
 
-        public void SetMode(BmsKeyMode mode) => Current = mode;
+        public IReadOnlySet<BmsMode> SelectedModes => selectedModes;
+
+        public bool AreAllSupportedModesSelected =>
+            selectedModes.Count == BmsChartClassification.SUPPORTED_KEY_MODES.Length
+            && BmsChartClassification.SUPPORTED_KEY_MODES.All(selectedModes.Contains);
+
+        public bool IsRestrictive => !AreAllSupportedModesSelected;
+
+        /// <summary>HUD label derived from the current multi-select, never reporting unrestricted unless every supported mode is selected.</summary>
+        public LocalisableString HudLabel
+        {
+            get
+            {
+                if (AreAllSupportedModesSelected)
+                    return nameof(BmsKeyMode.Any);
+
+                if (selectedModes.Count == 0)
+                    return BmsStrings.SONG_SELECT_KEY_MODE_NONE;
+
+                if (selectedModes.Count == 1)
+                    return selectedModes.Single().GetDescription();
+
+                return BmsStrings.SONG_SELECT_KEY_MODE_MIXED;
+            }
+        }
+
+        public void SetMode(BmsKeyMode mode)
+        {
+            Current = mode;
+            selectedModes.Clear();
+
+            if (mode == BmsKeyMode.Any)
+            {
+                selectedModes.UnionWith(BmsChartClassification.SUPPORTED_KEY_MODES);
+                return;
+            }
+
+            BmsMode? mapped = mode switch
+            {
+                BmsKeyMode.Keys5 => BmsMode.Beat5K,
+                BmsKeyMode.Keys7 => BmsMode.SP,
+                BmsKeyMode.Keys10 => BmsMode.Beat10K,
+                BmsKeyMode.Keys14 => BmsMode.DP,
+                _ => null,
+            };
+
+            if (mapped is BmsMode resolved)
+                selectedModes.Add(resolved);
+        }
 
         public void CycleNext()
         {
+            if (!AreAllSupportedModesSelected && !isSingleCycleMode())
+            {
+                SetMode(BmsKeyMode.Any);
+                return;
+            }
+
             int index = Array.IndexOf(cycle, Current);
-            Current = cycle[(index + 1) % cycle.Length];
+            SetMode(cycle[(index + 1) % cycle.Length]);
         }
 
-        public bool Matches(int keyCount)
+        public void SelectAllSupportedModes()
         {
-            return Current switch
-            {
-                BmsKeyMode.Any => true,
-                BmsKeyMode.Keys5 => keyCount == 5 || keyCount == 8,
-                BmsKeyMode.Keys7 => keyCount == 7 || keyCount == 9,
-                BmsKeyMode.Keys10 => keyCount == 10,
-                BmsKeyMode.Keys14 => keyCount == 14,
-                _ => true,
-            };
+            selectedModes.Clear();
+            selectedModes.UnionWith(BmsChartClassification.SUPPORTED_KEY_MODES);
+            Current = BmsKeyMode.Any;
         }
+
+        public void DeselectAllSupportedModes()
+        {
+            selectedModes.Clear();
+            syncCurrent();
+        }
+
+        public void ToggleAllSupportedModes()
+        {
+            if (AreAllSupportedModesSelected)
+                DeselectAllSupportedModes();
+            else
+                SelectAllSupportedModes();
+        }
+
+        public void SetModeSelected(BmsMode mode, bool selected)
+        {
+            if (selected)
+                selectedModes.Add(mode);
+            else
+                selectedModes.Remove(mode);
+
+            syncCurrent();
+        }
+
+        public bool Matches(int keyCount) => BmsChartClassification.MatchesKeyMode(keyCount, selectedModes);
 
         public IReadOnlyCollection<int>? ToKeyCounts()
         {
-            return Current switch
-            {
-                BmsKeyMode.Keys5 => new[] { 5, 8 },
-                BmsKeyMode.Keys7 => new[] { 7, 9 },
-                BmsKeyMode.Keys10 => new[] { 10 },
-                BmsKeyMode.Keys14 => new[] { 14 },
-                _ => null,
-            };
+            if (AreAllSupportedModesSelected)
+                return null;
+
+            if (selectedModes.Count == 0)
+                return Array.Empty<int>();
+
+            return selectedModes.SelectMany(mode => mode.GetCompatibleKeyCounts()).Distinct().ToArray();
         }
+
+        private void syncCurrent()
+        {
+            if (AreAllSupportedModesSelected)
+            {
+                Current = BmsKeyMode.Any;
+                return;
+            }
+
+            if (selectedModes.Count == 1)
+            {
+                BmsKeyMode mapped = toKeyMode(selectedModes.Single());
+
+                if (mapped != BmsKeyMode.Any)
+                {
+                    Current = mapped;
+                    return;
+                }
+            }
+
+            // Empty, mixed, or PMS-only selections are restrictive; do not keep reporting Any.
+            if (Current == BmsKeyMode.Any)
+                Current = BmsKeyMode.Keys5;
+        }
+
+        private bool isSingleCycleMode()
+            => selectedModes.Count == 1
+               && Current != BmsKeyMode.Any
+               && toKeyMode(selectedModes.Single()) == Current
+               && Array.IndexOf(cycle, Current) >= 0;
+
+        private static BmsKeyMode toKeyMode(BmsMode mode) => mode switch
+        {
+            BmsMode.Beat5K => BmsKeyMode.Keys5,
+            BmsMode.SP => BmsKeyMode.Keys7,
+            BmsMode.Beat10K => BmsKeyMode.Keys10,
+            BmsMode.DP => BmsKeyMode.Keys14,
+            _ => BmsKeyMode.Any,
+        };
     }
 }
-

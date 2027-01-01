@@ -19,6 +19,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
 using osu.Framework.Extensions;
+using osu.Framework.Localisation;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring;
@@ -140,8 +141,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container listPanel;
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
-        private readonly BmsFilterOverlayPanel filterOverlayPanel;
+        private readonly BmsClassificationFilterPopup filterPopup;
         private readonly BmsBottomControlBar bottomControlBar;
+
+        // Dedicated song select reparents this popup above the HUD layer.
+        internal Drawable FilterPopup => filterPopup;
+
+        internal void DetachFilterPopup()
+        {
+            if (filterPopup.Parent == this)
+                RemoveInternal(filterPopup, false);
+        }
 
         private CancellationTokenSource? analysisLoadCts;
         private int analysisLoadGeneration;
@@ -288,16 +298,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
-            string presetsPath = string.IsNullOrWhiteSpace(context.FilterPresetsPath)
-                ? Path.Combine(Path.GetDirectoryName(context.FilterDatabasePath) ?? Path.GetTempPath(), "bms-filter-presets.json")
-                : context.FilterPresetsPath;
-            filterOverlayPanel = new BmsFilterOverlayPanel(context, new BmsFilterPresetStore(presetsPath), navigator.RefreshFilters)
-            {
-                Anchor = Anchor.TopRight,
-                Origin = Anchor.TopRight,
-                Position = new Vector2(0, LIST_TOP_Y + 4),
-            };
-            AddInternal(filterOverlayPanel);
+            filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters);
+            AddInternal(filterPopup);
 
             songHeaderPanel.OptionSelected += selectListOption;
             songHeaderPanel.TableRequested += openDifficultyTables;
@@ -330,14 +332,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         internal IReadOnlyList<(Type ComponentType, Drawable Region, string Label)> HudRegions => new (Type, Drawable, string)[]
         {
-            (typeof(BmsSongSelectTitleHudComponent), titleRegion, "TITLE"),
-            (typeof(BmsSongListHudComponent), listPanel, "SONG LIST"),
-            (typeof(BmsSongHeaderHudComponent), songHeaderPanel, "FILTER"),
-            (typeof(BmsGradeLampHudComponent), GradeLampPanel, "GRADE / LAMP"),
-            (typeof(BmsScoreDataHudComponent), ScoreDataPanel, "SCORE DATA"),
-            (typeof(BmsScoreLeaderboardHudComponent), LeaderboardPanel, "LEADERBOARD"),
-            (typeof(BmsSkillAxisHudComponent), ChartAnalysisPanel, "SKILL AXIS"),
-            (typeof(BmsBottomControlHudComponent), bottomControlBar, "BOTTOM BAR"),
+            (typeof(BmsSongSelectTitleHudComponent), titleRegion, BmsStrings.SONG_SELECT_HUD_TITLE.ToString()),
+            (typeof(BmsSongListHudComponent), listPanel, BmsStrings.SONG_SELECT_HUD_SONG_LIST.ToString()),
+            (typeof(BmsSongHeaderHudComponent), songHeaderPanel, BmsStrings.SONG_SELECT_HUD_FILTER.ToString()),
+            (typeof(BmsGradeLampHudComponent), GradeLampPanel, BmsStrings.SONG_SELECT_HUD_GRADE_LAMP.ToString()),
+            (typeof(BmsScoreDataHudComponent), ScoreDataPanel, BmsStrings.SONG_SELECT_HUD_SCORE_DATA.ToString()),
+            (typeof(BmsScoreLeaderboardHudComponent), LeaderboardPanel, BmsStrings.SONG_SELECT_HUD_LEADERBOARD.ToString()),
+            (typeof(BmsSkillAxisHudComponent), ChartAnalysisPanel, BmsStrings.SONG_SELECT_HUD_SKILL_AXIS.ToString()),
+            (typeof(BmsBottomControlHudComponent), bottomControlBar, BmsStrings.SONG_SELECT_HUD_BOTTOM_BAR.ToString()),
         };
 
         internal BmsScoreDataPanel ScoreDataPanel { get; }
@@ -354,7 +356,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator = newNavigator;
             context = newContext;
             navigator.Changed += refresh;
-            filterOverlayPanel.Rebind(newContext, newNavigator.RefreshFilters);
+            filterPopup.Rebind(newContext, newNavigator.RefreshFilters);
             refresh();
         }
 
@@ -455,13 +457,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void refresh()
         {
             breadcrumbText.Text = navigator.Breadcrumb;
-            string pageStatus = navigator.HasPreviousListPage || navigator.HasNextListPage
-                ? $"  ·  PAGE {navigator.ListPageIndex + 1}"
-                : string.Empty;
-            string tableProgress = navigator.GetActiveTableProgress() is { } progress ? $"  ·  {progress.FormatCompactBadge()}" : string.Empty;
             localSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Local);
             backbeatSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Backbeat);
-            statusText.Text = $"{context.LibrarySourceKind.GetDescription().ToUpperInvariant()}  ·  {navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
+            LocalisableString status = BmsStrings.SongSelect_ShellStatus(
+                context.LibrarySourceKind.GetDescription(),
+                navigator.SourceKind.GetLocalisableDescription(),
+                context.KeyModeFilter.HudLabel,
+                context.SortPolicy.Mode.GetLocalisableDescription());
+
+            if (navigator.HasPreviousListPage || navigator.HasNextListPage)
+                status = BmsStrings.SongSelect_ShellStatusWithPage(status, navigator.ListPageIndex + 1);
+
+            if (navigator.GetActiveTableProgress() is { } progress)
+                status = BmsStrings.SongSelect_ShellStatusWithProgress(status, progress.FormatCompactBadge());
+
+            statusText.Text = status;
 
             bool showingSources = navigator.ListBars.Count == 0 || navigator.FocusPane == BmsSongSelectFocusPane.Source;
             listHeadingText.Text = showingSources ? BmsStrings.BMS_SELECT_LIBRARY : BmsStrings.BMS_SELECT_CHARTS;
@@ -469,12 +479,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (showingSources)
             {
                 int sourceItemCount = navigator.SourceBars.Count(bar => bar is not BmsSectionLabelBar);
-                chartCountText.Text = $"{sourceItemCount} ITEMS";
+                chartCountText.Text = BmsStrings.SongSelect_ItemCount(sourceItemCount);
             }
             else
             {
                 int chartCount = navigator.ListBars.Count(bar => bar is BmsSongBar or BmsMissingChartBar or BmsSongPackBar);
-                chartCountText.Text = $"{chartCount} CHARTS";
+                chartCountText.Text = BmsStrings.SongSelect_ChartCount(chartCount);
             }
 
             bool listPaneFocused = navigator.FocusPane is BmsSongSelectFocusPane.Source or BmsSongSelectFocusPane.List;
@@ -552,8 +562,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateChartAnalysis();
             updateLeaderboard();
             bottomControlBar.UpdateState(
-                context.SortPolicy.Mode.ToString().ToUpperInvariant(),
-                context.KeyModeFilter.Current.ToString().ToUpperInvariant(),
+                context.SortPolicy.Mode.GetLocalisableDescription(),
+                context.KeyModeFilter.HudLabel,
                 navigator.DifficultyBars.Count > 1);
         }
 
@@ -810,7 +820,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 textColour = Colour4.Gray;
                 level = missing.TableLevel;
-                artist = "未导入";
+                artist = BmsStrings.SONG_SELECT_MISSING_CHART.ToString();
                 title = missing.Title;
                 lamp = "×";
                 lampColour = new Colour4(0.96f, 0.54f, 0.40f, 1);
@@ -916,8 +926,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static string formatLampScore(BmsPlayMode mode, BmsLampRecord? record)
         {
             BmsClearLamp lamp = record?.Lamp ?? BmsClearLamp.NoPlay;
-            string ex = record is { BestExScore: > 0 } stored ? $" EX {stored.BestExScore}" : string.Empty;
-            return $"{mode} {BmsGradeLampSummary.GetLampDisplayName(lamp)}{ex}";
+            string lampName = lamp.GetDescription();
+            return record is { BestExScore: > 0 } stored
+                ? BmsStrings.SongSelect_LampScoreEx(mode, lampName, stored.BestExScore).ToString()
+                : BmsStrings.SongSelect_LampScore(mode, lampName).ToString();
         }
 
         private static string lampGlyph(BmsClearLamp clearLamp) => clearLamp switch
@@ -957,8 +969,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.ReloadPreservingLocation();
         }
 
-        /// <summary>Opens or closes the existing multi-dimensional filter drawer.</summary>
-        internal void ToggleFilterPanel() => filterOverlayPanel.ToggleVisibility();
+        /// <summary>Opens or closes the classification filter popup.</summary>
+        internal void ToggleFilterPanel() => filterPopup.ToggleVisibility();
+
+        internal bool FilterPopupVisible => filterPopup.State.Value == Visibility.Visible;
+
+        internal void HideFilterPanel() => filterPopup.Hide();
 
         private void selectListOption(BmsSortMode mode)
         {
@@ -1043,6 +1059,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (GetContainingInputManager()?.FocusedDrawable is TextBox)
                 return false;
+
+            if (e.Key == Key.Escape && FilterPopupVisible)
+            {
+                HideFilterPanel();
+                return true;
+            }
 
             switch (e.Key)
             {
@@ -1360,7 +1382,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Margin = new MarginPadding { Horizontal = 7, Vertical = 2 },
                         Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                         Colour = Colour4.White.Opacity(0.75f),
-                        Text = source.GetDescription().ToUpperInvariant(),
+                        Text = source.GetDescription(),
                     },
                 };
             }

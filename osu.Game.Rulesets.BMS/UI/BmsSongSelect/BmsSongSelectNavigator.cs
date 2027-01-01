@@ -1,9 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Localisation;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.EzOsuGame.Analysis;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -17,14 +19,31 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
     public enum BmsSongSelectSourceKind
     {
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_TABLES_ROOT))]
         TablesRoot,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_TABLE))]
         Table,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_TABLE_LEVEL))]
         TableLevel,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_FOLDER_ROOT))]
         FolderRoot,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_FOLDER))]
         Folder,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_FILTER_ROOT))]
         FilterRoot,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_FILTER))]
         Filter,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_SEARCH))]
         Search,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SOURCE_BACKBEAT))]
         Backbeat,
     }
 
@@ -729,7 +748,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
 
-            if (context.MultiFilter.IsActive || context.MetricFilter.IsActive)
+            if (context.IsClassificationFilterActive)
                 filtered = filtered.Where(bar => context.MultiFilter.MatchesBar(bar, context));
 
             var list = filtered.Where(b => b is BmsSongBar or BmsMissingChartBar or BmsDirectoryBar or BmsSongPackBar).ToList();

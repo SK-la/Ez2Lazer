@@ -247,6 +247,29 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             cachedHudRegions.Container = SongSelectHudContainer;
             SongSelectHudContainer.OnComponentsLoaded += _ => applyHudComponents();
             root.Add(SongSelectHudContainer);
+            hostFilterPopupAboveHud();
+        }
+
+        // HUD regions are drawn after the shell, so the popup must live on the screen root.
+        private void hostFilterPopupAboveHud()
+        {
+            if (InternalChild is not Container root)
+                return;
+
+            Drawable popup = shell.FilterPopup;
+
+            if (ReferenceEquals(popup.Parent, root))
+            {
+                if (ReferenceEquals(root.Children.LastOrDefault(), popup))
+                    return;
+
+                root.Remove(popup, false);
+                root.Add(popup);
+                return;
+            }
+
+            shell.DetachFilterPopup();
+            root.Add(popup);
         }
 
         private bool applyingHudComponents;
@@ -268,6 +291,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 // from the shell so they do not stay fixed on screen outside HUD editing.
                 foreach (var (_, region, _) in allRegions())
                     detachRegion(region);
+
+                hostFilterPopupAboveHud();
             }
             finally
             {
@@ -504,6 +529,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (e.Key == Key.F5 && e.ControlPressed)
             {
                 refreshLibrary();
+                return true;
+            }
+
+            if (e.Key == Key.Escape && shell.FilterPopupVisible)
+            {
+                shell.HideFilterPanel();
                 return true;
             }
 

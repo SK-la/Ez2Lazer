@@ -112,6 +112,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool MatchesBar(BmsBar bar, BmsBarContext context)
         {
+            if (!context.ClassificationFilter.MatchesBar(bar, context))
+                return false;
+
             if (!IsActive && !context.MetricFilter.IsActive)
                 return true;
 
@@ -123,11 +126,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (Ownership == BmsOwnershipFilter.UnownedOnly)
                     return false;
 
-                return pack.Difficulties.Any(diff => EzSongSelectQueryPipeline.Matches(
-                    BmsSongSelectEntry.FromSummary(diff),
-                    state,
-                    providers,
-                    providers));
+                return pack.Difficulties.Any(diff =>
+                    context.ClassificationFilter.MatchesSummary(diff, null, context)
+                    && EzSongSelectQueryPipeline.Matches(
+                        BmsSongSelectEntry.FromSummary(diff),
+                        state,
+                        providers,
+                        providers));
             }
 
             return EzSongSelectQueryPipeline.Matches(BmsSongSelectEntry.FromBar(bar), state, providers, providers);
