@@ -66,6 +66,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly string? iidxLampScoreText;
         private readonly Action onActivate;
         private readonly Action? doubleActivate;
+        private readonly string? groupCountText;
 
         private Box fill = null!;
         private Sprite? thumbnail;
@@ -96,7 +97,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Action? doubleActivate,
             string? lr2LampScoreText = null,
             string? iidxLampScoreText = null,
-            BmsClearLamp lampState = BmsClearLamp.NoPlay)
+            BmsClearLamp lampState = BmsClearLamp.NoPlay,
+            string? groupCountText = null)
         {
             this.kind = kind;
             this.selected = selected;
@@ -112,6 +114,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             this.iidxLampScoreText = iidxLampScoreText;
             this.onActivate = onActivate;
             this.doubleActivate = doubleActivate;
+            this.groupCountText = groupCountText;
 
             RelativeSizeAxes = Axes.X;
         }
@@ -172,6 +175,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 Text = title,
                             },
                         },
+                    },
+                    new OsuSpriteText
+                    {
+                        Name = "GroupCount",
+                        Anchor = Anchor.CentreRight,
+                        Origin = Anchor.CentreRight,
+                        X = -12,
+                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                        Colour = Colour4.White.Opacity(0.85f),
+                        Text = groupCountText ?? string.Empty,
                     },
                 },
             };

@@ -918,8 +918,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ? new Colour4(0.22f, 0.28f, 0.30f, 0.90f)
                 : BmsLampPalette.GetDefaultColour(lampState);
 
+            int? groupCount = kind == BmsSongListBarKind.Folder ? BmsSongSelectGroupCount.TryCount(bar, context) : null;
+
             return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate, lr2LampScoreText,
-                iidxLampScoreText, lampState)
+                iidxLampScoreText, lampState, groupCount?.ToString(System.Globalization.CultureInfo.InvariantCulture))
             {
                 Height = song_list_bar_height,
             };

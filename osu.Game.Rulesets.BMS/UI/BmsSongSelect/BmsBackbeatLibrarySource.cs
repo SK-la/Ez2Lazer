@@ -6,6 +6,7 @@ using System.Text.Json;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Framework.Logging;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Configuration;
@@ -23,6 +24,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     public sealed class BmsBackbeatLibrarySource : IBmsLibrarySource
     {
         private readonly IBackbeatContentSource? contentSource;
+        private readonly Filtering.BmsBackbeatCommandQuery commandQuery = new Filtering.BmsBackbeatCommandQuery();
         private readonly BMSBeatmapManager beatmapManager;
         private readonly Lock projectionLock = new Lock();
         private Dictionary<string, BmsBackbeatChartProjection>? fallbackProjectionBySha256;
@@ -116,10 +118,142 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
 
         public BmsBarPage ExecuteCommand(BmsBarContext context, string sql, bool showInvisible, BmsBarPageCursor? after, int limit)
-            => new BmsBarPage(Array.Empty<BmsBar>(), null);
+        {
+            IReadOnlyList<BmsBackbeatIndexedBundle> matched = queryCommands(context, sql, showInvisible);
+            int offset = after is { FilterCursor: string cursorText } && int.TryParse(cursorText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) && parsed >= 0
+                ? parsed
+                : 0;
+            offset = Math.Clamp(offset, 0, matched.Count);
+            int end = Math.Min(matched.Count, offset + Math.Max(1, limit));
+
+            var bars = new List<BmsBar>(end - offset);
+
+            for (int i = offset; i < end; i++)
+                bars.Add(new BmsSongBar(matched[i].ToChartSummary(), matched[i].BundleId));
+
+            return new BmsBarPage(bars, end < matched.Count ? new BmsBarPageCursor(null, end.ToString(CultureInfo.InvariantCulture)) : null);
+        }
 
         public BmsChartSummary? GetRandomCommand(BmsBarContext context, string sql, bool showInvisible, IReadOnlyDictionary<string, JsonElement>? filter)
-            => null;
+        {
+            IReadOnlyList<BmsBackbeatIndexedBundle> matched = queryCommands(context, sql, showInvisible);
+            return matched.Count == 0 ? null : matched[Random.Shared.Next(matched.Count)].ToChartSummary();
+        }
+
+        /// <summary>Number of Backbeat charts matching a filter/favourite command.</summary>
+        public int CountCommandMatches(BmsBarContext context, string sql, bool showInvisible)
+            => queryCommands(context, sql, showInvisible).Count;
+
+        /// <summary>Number of Backbeat charts in the active pool, honouring the key-mode filter.</summary>
+        public int CountCharts(BmsBarContext context, bool applyKeyModeFilter = true)
+        {
+            if (!IsAvailable)
+                return 0;
+
+            IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = listBundles();
+
+            if (bundles == null)
+                return 1;
+
+            IReadOnlyCollection<int>? keyCounts = applyKeyModeFilter ? context.KeyModeFilter.ToKeyCounts() : null;
+
+            if (keyCounts == null)
+                return bundles.Count;
+
+            // Without the index, key counts come from the projected beatmaps, as the chart list itself does.
+            IReadOnlyDictionary<string, int>? projected = IndexRepository is { BundleCount: > 0 }
+                ? null
+                : projectedKeyCounts(context, bundles);
+
+            return bundles.Count(bundle =>
+            {
+                int keyCount = projected != null && projected.TryGetValue(bundle.BundleId, out int found) ? found : bundle.KeyCount;
+                return keyCounts.Contains(keyCount);
+            });
+        }
+
+        private readonly Dictionary<string, int> projectedKeyCountCache = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly HashSet<string> projectedKeyCountsLookedUp = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>Projected key counts for bundles that are not in the index, looked up once per bundle.</summary>
+        private IReadOnlyDictionary<string, int>? projectedKeyCounts(BmsBarContext context, IReadOnlyList<BmsBackbeatIndexedBundle> bundles)
+        {
+            if (context.BackbeatKeyCountLookup == null)
+                return null;
+
+            string[] missing = bundles.Select(bundle => bundle.BundleId).Where(id => !projectedKeyCountsLookedUp.Contains(id)).Distinct(StringComparer.Ordinal).ToArray();
+
+            if (missing.Length > 0)
+            {
+                IReadOnlyDictionary<string, int>? found;
+
+                try
+                {
+                    found = context.BackbeatKeyCountLookup(missing);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log($"[BMS] Backbeat key count lookup failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                    found = null;
+                }
+
+                foreach (string id in missing)
+                {
+                    projectedKeyCountsLookedUp.Add(id);
+
+                    if (found != null && found.TryGetValue(id, out int count))
+                        projectedKeyCountCache[id] = count;
+                }
+            }
+
+            return projectedKeyCountCache;
+        }
+
+        private IReadOnlyList<BmsBackbeatIndexedBundle> queryCommands(BmsBarContext context, string sql, bool showInvisible)
+        {
+            if (!IsAvailable)
+                return Array.Empty<BmsBackbeatIndexedBundle>();
+
+            IReadOnlyCollection<int>? keyCounts = showInvisible ? null : context.KeyModeFilter.ToKeyCounts();
+            IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = listBundles();
+            return bundles == null ? Array.Empty<BmsBackbeatIndexedBundle>() : commandQuery.Execute(bundles, sql, keyCounts, context);
+        }
+
+        private IReadOnlyList<BmsBackbeatIndexedBundle>? listBundles()
+        {
+            if (IndexRepository is { BundleCount: > 0 })
+                return IndexRepository.GetAll();
+
+            if (contentSource == null)
+                return Array.Empty<BmsBackbeatIndexedBundle>();
+
+            try
+            {
+                return contentSource.EnumerateBmsBundles()
+                                    .Where(bundle => !string.IsNullOrWhiteSpace(bundle.BundleId))
+                                    .GroupBy(bundle => bundle.BundleId, StringComparer.Ordinal)
+                                    .Select(group => group.Last())
+                                    .Select(bundle => new BmsBackbeatIndexedBundle(
+                                        bundle.BundleId,
+                                        string.Empty,
+                                        bundle.Description,
+                                        string.Empty,
+                                        bundle.Description,
+                                        bundle.Extension,
+                                        BmsChartKeyCounter.FALLBACK_KEY_COUNT,
+                                        0,
+                                        string.Empty,
+                                        string.Empty,
+                                        string.Empty,
+                                        0))
+                                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[BMS] Backbeat library enumeration failed: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
+                return null;
+            }
+        }
 
         public bool TryResolveDifficultyTableEntry(BmsTableEntry entry, out BmsSongBar? songBar)
         {

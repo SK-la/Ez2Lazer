@@ -208,6 +208,50 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void TestBackbeatRootKeepsTheFolderSectionAndFilterGroups()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            source.Bundles.Add(bundle(2, "Beta"));
+            BmsBarContext context = createContext(source);
+            BmsSongSelectNavigator navigator = navigate(context);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(navigator.SourceBars.OfType<BmsSectionLabelBar>().Select(bar => bar.Title), Has.Some.Contain("曲库文件夹").Or.Some.Contain("Library folders"));
+                Assert.That(navigator.SourceBars.OfType<BmsSectionLabelBar>().Any(bar => bar.Title.Contains("Backbeat")), Is.False);
+                Assert.That(navigator.SourceBars.OfType<BmsBackbeatLibraryBar>().ToList(), Has.Count.EqualTo(1));
+            });
+
+            context.ClassificationFilter.SetSourceSelected(BmsChartSourceKind.Bmson, false);
+            navigator.RefreshFilters();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(context.IsFilterOrMiscGroupingActive, Is.True);
+                Assert.That(navigator.SourceBars.OfType<BmsSectionLabelBar>().Select(bar => bar.Title), Has.Some.Contain("过滤").Or.Some.Contain("Filters"));
+                Assert.That(navigator.SourceBars.Any(bar => bar is BmsCommandBar or BmsContainerBar), Is.True, "filter/favourite groups stay available on the Backbeat pool");
+            });
+        }
+
+        [Test]
+        public void TestBackbeatFilterCommandsMatchTheBackbeatCharts()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            source.Bundles.Add(bundle(2, "Beta"));
+            BmsBarContext context = createContext(source);
+            var backbeat = (BmsBackbeatLibrarySource)context.ActiveSource;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(backbeat.ExecuteCommand(context, "level >= 0", false, null, 150).Bars.OfType<BmsSongBar>().Select(song => song.BackbeatBundleId), Is.EquivalentTo(new[] { bundleId(1), bundleId(2) }));
+                Assert.That(backbeat.ExecuteCommand(context, "score.clear >= 8", false, null, 150).Bars, Is.Empty, "unplayed charts are not Full Combo");
+                Assert.That(backbeat.CountCommandMatches(context, "level >= 0", false), Is.EqualTo(2));
+            });
+        }
+
+        [Test]
         public void TestLocalFolderKeepsItsSingleWindowBehaviour()
         {
             string library = Path.Combine(root, "library");

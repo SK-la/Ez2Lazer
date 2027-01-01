@@ -105,6 +105,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         public void RootListShowsLocalFoldersBeforeDifficultyTables()
         {
             var context = createContext();
+            addChartToLibrary(context);
             var table = sampleTable("Satellite", "sl", "0");
             var navigator = createNavigator(context, table);
 
@@ -194,6 +195,28 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.That(loaded.Enabled, Is.False);
             Assert.That(loaded.IsLevelSelected(table, "4UE1"), Is.True);
             Assert.That(loaded.IsLevelSelected(table, "4UE2"), Is.False);
+        }
+
+        [Test]
+        public void LibraryFolderRootWithoutChartsStaysHidden()
+        {
+            var context = createContext();
+            var navigator = createNavigator(context, sampleTable("Satellite", "sl", "0"));
+
+            Assert.That(navigator.SourceBars.OfType<BmsFolderBar>(), Is.Empty);
+            Assert.That(navigator.SourceBars.OfType<BmsSectionLabelBar>().Any(bar => bar.Title.Contains("曲库文件夹") || bar.Title.Contains("Library folders")), Is.False);
+
+            addChartToLibrary(context);
+            navigator.ReloadPreservingLocation();
+            Assert.That(navigator.SourceBars.OfType<BmsFolderBar>().ToList(), Has.Count.EqualTo(1));
+        }
+
+        private void addChartToLibrary(BmsBarContext context)
+        {
+            string songFolder = Path.Combine(library, "Song");
+            Directory.CreateDirectory(songFolder);
+            File.WriteAllText(Path.Combine(songFolder, "chart.bms"), "#TITLE Song\n#ARTIST Artist\n#BPM 130\n#PLAYLEVEL 3\n#RANK 2\n#00111:0101\n");
+            context.BeatmapManager.ScanLibraryAsync(library).GetAwaiter().GetResult();
         }
 
         private BmsSongSelectNavigator createNavigator(BmsBarContext context, BmsDifficultyTable table)

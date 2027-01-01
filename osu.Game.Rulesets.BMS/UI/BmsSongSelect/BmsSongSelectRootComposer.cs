@@ -57,9 +57,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static IReadOnlyList<BmsBar> buildLibraryGroups(BmsBarContext context)
         {
             if (context.LibrarySourceKind == BmsLibrarySource.Backbeat)
-                return context.ActiveSource.BuildRootSourceBars(context);
+                return buildBackbeatLibraryGroups(context);
 
-            var folders = context.FolderTree.GetRootBars();
+            // Only library roots that actually contain charts are listed.
+            var folders = context.FolderTree.GetRootBars()
+                                 .Where(folder => BmsSongSelectGroupCount.Count(folder, context) > 0)
+                                 .ToList();
 
             if (folders.Count == 0)
                 return Array.Empty<BmsBar>();
@@ -69,6 +72,30 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 new BmsSectionLabelBar(BmsStrings.SONG_SELECT_ROOT_FOLDERS.ToString()),
             };
             bars.AddRange(folders);
+            return bars;
+        }
+
+        /// <summary>
+        /// The Backbeat pool has no folder hierarchy, so its charts are listed through the pool's chart list,
+        /// kept under the same library-folder section as the local pool. An unavailable pool keeps its hint
+        /// and the explicit switch back to the local library.
+        /// </summary>
+        private static IReadOnlyList<BmsBar> buildBackbeatLibraryGroups(BmsBarContext context)
+        {
+            IReadOnlyList<BmsBar> sourceBars = context.ActiveSource.BuildRootSourceBars(context);
+            var entries = sourceBars.Where(bar => bar is not BmsSectionLabelBar).ToList();
+
+            if (context.ActiveSource.IsAvailable)
+                entries = entries.Where(bar => bar is not BmsBackbeatLibraryBar || context.ActiveSource is not BmsBackbeatLibrarySource backbeat || backbeat.CountCharts(context, applyKeyModeFilter: false) > 0).ToList();
+
+            if (entries.Count == 0)
+                return Array.Empty<BmsBar>();
+
+            var bars = new List<BmsBar>
+            {
+                new BmsSectionLabelBar(BmsStrings.SONG_SELECT_ROOT_FOLDERS.ToString()),
+            };
+            bars.AddRange(entries);
             return bars;
         }
 
@@ -89,7 +116,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private static IReadOnlyList<BmsBar> buildMiscGroups(BmsBarContext context)
         {
-            if (!context.IsFilterOrMiscGroupingActive || context.LibrarySourceKind != BmsLibrarySource.Local)
+            // Filter/favourite groups follow the active pool; each pool evaluates the commands against its own charts.
+            if (!context.IsFilterOrMiscGroupingActive)
                 return Array.Empty<BmsBar>();
 
             var misc = BmsFolderConfigLoader.BuildRootCommandBars(context)
