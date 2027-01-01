@@ -49,7 +49,38 @@ namespace osu.Game.Skinning
         public void RemoveNullEntries()
         {
             foreach (string key in DrawableInfo.Keys.ToArray())
-                DrawableInfo[key] = DrawableInfo[key].ToArray();
+                DrawableInfo[key] = withoutNullEntries(DrawableInfo[key]);
+        }
+
+        private static SerialisedDrawableInfo[] withoutNullEntries(SerialisedDrawableInfo[] items)
+        {
+            // Json.NET may insert nulls when a component type cannot be resolved, despite the
+            // array element type being annotated non-nullable.
+            int count = 0;
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                if (items[i] is not null)
+                    count++;
+            }
+
+            if (count == items.Length)
+                return items;
+
+            var cleaned = new SerialisedDrawableInfo[count];
+            int write = 0;
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                SerialisedDrawableInfo item = items[i];
+
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                if (item is not null)
+                    cleaned[write++] = item;
+            }
+
+            return cleaned;
         }
 
         public bool TryGetDrawableInfo(RulesetInfo? ruleset, [NotNullWhen(true)] out SerialisedDrawableInfo[]? components) =>

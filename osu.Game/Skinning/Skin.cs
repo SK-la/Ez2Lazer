@@ -367,12 +367,15 @@ namespace osu.Game.Skinning
 
             layout.Version = SkinLayoutInfo.LATEST_VERSION;
 
+            // Drop entries that failed type resolution before validating the rest.
+            layout.RemoveNullEntries();
+
             foreach (var kvp in layout.DrawableInfo.ToArray())
             {
                 foreach (var di in kvp.Value)
                 {
                     if (!isValidDrawable(di))
-                        layout.DrawableInfo[kvp.Key] = kvp.Value.Where(i => i.Type != di.Type).ToArray();
+                        layout.DrawableInfo[kvp.Key] = layout.DrawableInfo[kvp.Key].Where(i => i.Type != di.Type).ToArray();
                 }
             }
 
