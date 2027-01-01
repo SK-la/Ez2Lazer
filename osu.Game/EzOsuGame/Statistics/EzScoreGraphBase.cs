@@ -100,10 +100,10 @@ namespace osu.Game.EzOsuGame.Statistics
         private double timeRange;
 
         // 用于绘制主图表的容器（位于左侧统计宽度 LeftMarginConst 的右侧）。
-        private Container graphContainer = null!;
+        private Container graphContainer = new Container();
 
         // 边界线和标签的专用容器（整个生命周期保持不变，offset 拖动时不受影响）。
-        private Container boundaryContainer = null!;
+        private Container boundaryContainer = new Container();
 
         // 左侧预留用于判定区间标签的容器。派生类可在 X = LeftMarginConst - labelAreaWidth 处创建并赋值给它以预留标签区域。
         protected Container? LeftLabelContainer;
