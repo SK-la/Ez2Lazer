@@ -8,6 +8,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Screens.Select;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
@@ -164,11 +165,13 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var bars = new BmsBar[] { new BmsSongBar(song1), new BmsSongBar(song2) };
 
             context.SortPolicy.SetMode(BmsSortMode.StarRating);
+            context.SortPolicy.SetDirection(SortDirection.Descending);
             Assert.That(context.SortPolicy.Sort(bars, context).First().Title, Is.EqualTo("Fast High"));
 
             context.SortPolicy.SetMode(BmsSortMode.ClearLamp);
             Assert.That(context.SortPolicy.Sort(bars, context).First().Title, Is.EqualTo("Fast High"));
 
+            context.SortPolicy.SetDirection(SortDirection.Ascending);
             context.SortPolicy.SetMode(BmsSortMode.Bpm);
             Assert.That(context.SortPolicy.Sort(bars, context).First().Title, Is.EqualTo("Slow Low"));
 

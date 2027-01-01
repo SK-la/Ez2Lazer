@@ -367,6 +367,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.LoadComplete();
 
+            // 与 BmsSoloSongSelect 一样，在 LoadComplete（更新线程）切换全局规则集，避免加载线程修改全局 Bindable。
+            // 此时尚未监听规则集变化，切到 BMS 不会触发退出。
+            ensureBmsRuleset();
+
             Ruleset.BindValueChanged(onRulesetChanged);
 
             if (beatmapManager.NeedsRealmSynchronization && beatmapManager.HasIndexedCharts)
@@ -426,15 +430,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
+            ensureBmsRuleset();
             stopGlobalMusic();
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            // 游玩期间本屏处于挂起状态，期间的规则集变化不会让本屏退出；恢复前先回到 BMS，
+            // 否则 HUD 会在非 BMS 规则集下继续工作。工具栏在加载器和游玩界面中禁止切换规则集，
+            // 所以这里不会撤销用户主动切走规则集的操作。
+            ensureBmsRuleset();
             base.OnResuming(e);
             clearPreviewPlaybackSource();
             stopGlobalMusic();
             onSelectionChanged();
+        }
+
+        /// <summary>
+        /// 专用选歌只在全局规则集为 BMS 时工作；从设置等入口进入时全局规则集可能仍是其他规则集。
+        /// 已经是 BMS（含原生 BMS）时不做修改。
+        /// </summary>
+        private void ensureBmsRuleset()
+        {
+            if (string.Equals(Ruleset.Value.ShortName, BMSRuleset.SHORT_NAME, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            Ruleset.Value = bmsRulesetInfo;
         }
 
         private void onRulesetChanged(ValueChangedEvent<RulesetInfo> e)

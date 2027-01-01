@@ -178,7 +178,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             source.Bundles.Add(bundle(3, "No level here"));
 
             var context = contextFor(source);
-            context.SortPolicy.CycleNext();
+            context.SortPolicy.SetMode(BmsSortMode.Level);
 
             Assert.That(new BmsBackbeatLibraryBar().GetChildren(context).Cast<BmsSongBar>().Select(song => song.BackbeatBundleId),
                 Is.EqualTo(new[] { bundleId(3), bundleId(2), bundleId(1) }));

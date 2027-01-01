@@ -1,8 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.ComponentModel;
+using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Screens.Select;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 
@@ -10,29 +11,65 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     public enum BmsOwnershipFilter
     {
-        [Description("All")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_OWNERSHIP_ALL))]
         All = EzSongSelectOwnershipFilter.All,
 
-        [Description("Owned")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_OWNERSHIP_OWNED))]
         OwnedOnly = EzSongSelectOwnershipFilter.OwnedOnly,
 
-        [Description("Unowned")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_OWNERSHIP_UNOWNED))]
         UnownedOnly = EzSongSelectOwnershipFilter.UnownedOnly,
     }
 
     public enum BmsGroupMode
     {
-        [Description("None")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_GROUP_NONE))]
         None,
 
-        [Description("Clear Lamp")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_CLEAR_LAMP))]
         ClearLamp,
 
-        [Description("Key Mode")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_GROUP_KEY_MODE))]
         KeyCount,
 
-        [Description("Level")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_DIFFICULTY))]
         Level,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_TITLE))]
+        Title,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_ARTIST))]
+        Artist,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_FOLDER))]
+        Folder,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_PLAY_COUNT))]
+        PlayCount,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_LAST_PLAYED))]
+        LastPlayed,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_TIME))]
+        Length,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_NPS_AVG))]
+        NpsAvg,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_NPS_PEAK))]
+        NpsPeak,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_HP_TOTAL))]
+        HpTotal,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_NOTE))]
+        NoteCount,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_BPM))]
+        Bpm,
+
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_SORT_STAR_RATING))]
+        StarRating,
     }
 
     /// <summary>

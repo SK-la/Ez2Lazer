@@ -24,6 +24,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
         private const int schema_version = 2;
         private readonly string databasePath;
         private readonly Lock writeLock = new Lock();
+        private readonly Dictionary<string, BmsAnalyticsRecord?> lookupCache = new Dictionary<string, BmsAnalyticsRecord?>(StringComparer.OrdinalIgnoreCase);
+        private readonly Lock lookupCacheLock = new Lock();
 
         public BmsAnalyticsSqliteRepository(string databasePath)
         {
@@ -76,30 +78,76 @@ ON CONFLICT(path_key) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$last_modified_ticks", record.LastModifiedTicks);
                 cmd.Parameters.AddWithValue("$scanned_at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 cmd.ExecuteNonQuery();
+
+                lock (lookupCacheLock)
+                    lookupCache[record.PathKey] = record;
             }
         }
 
         public bool TryGet(string pathKey, out BmsAnalyticsRecord record)
         {
             record = null!;
-            ensureInitialized();
 
-            using var connection = openConnection();
-            using var cmd = connection.CreateCommand();
-            string sunnySrExpression = getSunnySrExpression(connection);
-            cmd.CommandText = $@"
+            if (string.IsNullOrEmpty(pathKey))
+                return false;
+
+            if (tryGetCached(pathKey, out var cached))
+            {
+                if (cached == null)
+                    return false;
+
+                record = cached;
+                return true;
+            }
+
+            // Keep the database read and cache fill atomic with respect to Upsert,
+            // so a cache miss cannot overwrite a newer record.
+            lock (writeLock)
+            {
+                if (tryGetCached(pathKey, out cached))
+                {
+                    if (cached == null)
+                        return false;
+
+                    record = cached;
+                    return true;
+                }
+
+                ensureInitialized();
+
+                using var connection = openConnection();
+                using var cmd = connection.CreateCommand();
+                string sunnySrExpression = getSunnySrExpression(connection);
+                cmd.CommandText = $@"
 SELECT path_key, pp, {sunnySrExpression}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
 FROM chart_analytics
 WHERE path_key = $path_key
 LIMIT 1;";
-            cmd.Parameters.AddWithValue("$path_key", pathKey);
+                cmd.Parameters.AddWithValue("$path_key", pathKey);
 
-            using var reader = cmd.ExecuteReader();
-            if (!reader.Read())
-                return false;
+                using var reader = cmd.ExecuteReader();
 
-            record = readRecord(reader);
-            return true;
+                if (!reader.Read())
+                {
+                    lock (lookupCacheLock)
+                        lookupCache[pathKey] = null;
+
+                    return false;
+                }
+
+                record = readRecord(reader);
+
+                lock (lookupCacheLock)
+                    lookupCache[pathKey] = record;
+
+                return true;
+            }
+        }
+
+        private bool tryGetCached(string pathKey, out BmsAnalyticsRecord? cached)
+        {
+            lock (lookupCacheLock)
+                return lookupCache.TryGetValue(pathKey, out cached);
         }
 
         public bool IsUpToDate(string pathKey, long fileSize, long lastModifiedTicks)

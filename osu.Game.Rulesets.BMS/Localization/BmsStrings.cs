@@ -19,6 +19,7 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_OPEN_DEDICATED_SONG_SELECT =
             new BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
+
         public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT = new BmsLocalisableString("标准 BMS 选歌（Carousel）", "Standard BMS song select (Carousel)");
         public static readonly LocalisableString SETTINGS_SELECT_BACKBEAT_STORE = new BmsLocalisableString("选择 Backbeat 曲库", "Select Backbeat store");
 
@@ -117,6 +118,7 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SETTINGS_BACKBEAT_ENABLE_FIRST = new BmsLocalisableString("请先启动 Backbeat 曲库", "Start the Backbeat library before refreshing");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY = new BmsLocalisableString("Backbeat 曲库：", "Backbeat library:");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND = new BmsLocalisableString("未发现可用数据库", "No database found");
+
         public static readonly LocalisableString SETTINGS_BACKBEAT_DATABASE_INVALID =
             new BmsLocalisableString("所选文件不是有效的 backbeat.db", "The selected file is not a valid backbeat.db");
 
@@ -328,6 +330,52 @@ namespace osu.Game.Rulesets.BMS.Localization
         #endregion
 
         #region Dedicated BMS song select
+
+        public static readonly LocalisableString SONG_SELECT_SORT_TITLE = new BmsLocalisableString("标题", "Title");
+        public static readonly LocalisableString SONG_SELECT_SORT_ARTIST = new BmsLocalisableString("艺术家", "Artist");
+        public static readonly LocalisableString SONG_SELECT_SORT_FOLDER = new BmsLocalisableString("文件夹", "Folder");
+        public static readonly LocalisableString SONG_SELECT_SORT_PLAY_COUNT = new BmsLocalisableString("游玩次数", "Play Count");
+        public static readonly LocalisableString SONG_SELECT_SORT_LAST_PLAYED = new BmsLocalisableString("上次游玩", "Last Played");
+        public static readonly LocalisableString SONG_SELECT_SORT_TIME = new BmsLocalisableString("时长", "Time");
+        public static readonly LocalisableString SONG_SELECT_SORT_DIFFICULTY = new BmsLocalisableString("难度", "Difficulty");
+        public static readonly LocalisableString SONG_SELECT_SORT_NPS_AVG = new BmsLocalisableString("平均 NPS", "NPS Avg.");
+        public static readonly LocalisableString SONG_SELECT_SORT_NPS_PEAK = new BmsLocalisableString("峰值 NPS", "NPS Peak");
+        public static readonly LocalisableString SONG_SELECT_SORT_HP_TOTAL = new BmsLocalisableString("HP 总量", "HP Total");
+        public static readonly LocalisableString SONG_SELECT_SORT_NOTE = new BmsLocalisableString("音符数", "Note");
+        public static readonly LocalisableString SONG_SELECT_SORT_BPM = new BmsLocalisableString("BPM", "BPM");
+        public static readonly LocalisableString SONG_SELECT_SORT_CLEAR_LAMP = new BmsLocalisableString("通关灯", "Clear Lamp");
+        public static readonly LocalisableString SONG_SELECT_SORT_STAR_RATING = new BmsLocalisableString("星级", "Star Rating");
+
+        public static readonly LocalisableString SONG_SELECT_GROUP_NONE = new BmsLocalisableString("不分组", "None");
+        public static readonly LocalisableString SONG_SELECT_GROUP_KEY_MODE = new BmsLocalisableString("键数", "Key Mode");
+
+        public static readonly LocalisableString SONG_SELECT_OWNERSHIP_ALL = new BmsLocalisableString("全部", "All");
+        public static readonly LocalisableString SONG_SELECT_OWNERSHIP_OWNED = new BmsLocalisableString("已拥有", "Owned");
+        public static readonly LocalisableString SONG_SELECT_OWNERSHIP_UNOWNED = new BmsLocalisableString("未拥有", "Unowned");
+
+        public static readonly LocalisableString SONG_SELECT_SORT_DROPDOWN_TOOLTIP =
+            new BmsLocalisableString("选择谱面列表的排序与分组方式", "Choose how the chart list is sorted and grouped");
+
+        public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TOOLTIP =
+            new BmsLocalisableString("打开难度表列表。独立难度表弹窗将在后续更新中提供。", "Open the difficulty table list. A dedicated table popup will follow in a later update.");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TOOLTIP =
+            new BmsLocalisableString("打开筛选面板。独立筛选弹窗将在后续更新中提供。", "Open the filter panel. A dedicated filter popup will follow in a later update.");
+
+        public static readonly LocalisableString SONG_SELECT_SORT_DIRECTION_TOOLTIP =
+            new BmsLocalisableString("切换正序或倒序", "Toggle ascending or descending order");
+
+        public static readonly LocalisableString SONG_SELECT_TABLE_BUTTON = new BmsLocalisableString("难度表", "Difficulty Table");
+        public static readonly LocalisableString SONG_SELECT_FILTER_BUTTON = new BmsLocalisableString("筛选", "Filter");
+
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_1 = new BmsLocalisableString("快捷按钮 1", "Quick button 1");
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_2 = new BmsLocalisableString("快捷按钮 2", "Quick button 2");
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_3 = new BmsLocalisableString("快捷按钮 3", "Quick button 3");
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_4 = new BmsLocalisableString("快捷按钮 4", "Quick button 4");
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_5 = new BmsLocalisableString("快捷按钮 5", "Quick button 5");
+
+        public static readonly LocalisableString SONG_SELECT_HUD_SLOT_TOOLTIP =
+            new BmsLocalisableString("选择该快捷按钮对应的排序与分组方式", "Choose the sort and group option bound to this quick button");
 
         public static readonly LocalisableString BMS_SELECT_TITLE = new BmsLocalisableString("BMS 选曲", "BMS SELECT");
 

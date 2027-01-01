@@ -203,6 +203,26 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Changed?.Invoke();
         }
 
+        /// <summary>Returns the dedicated screen to the difficulty-table source list.</summary>
+        public void ShowTablesRoot()
+        {
+            directoryHistory.Clear();
+            currentDirectory = null;
+            ActiveTable = null;
+            ActiveLevel = null;
+            clearListPaging();
+            SourceKind = BmsSongSelectSourceKind.TablesRoot;
+            rebuildSourceRoot();
+            ListBars = Array.Empty<BmsBar>();
+            ListIndex = 0;
+            DifficultyBars = Array.Empty<BmsSongBar>();
+            DifficultyIndex = 0;
+            FocusPane = BmsSongSelectFocusPane.Source;
+            SourceIndex = findNearestSelectable(SourceBars, 0);
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
         /// <summary>
         /// Rebuilds the current source, folder or table level in place after a sort, key-mode or library change.
         /// Unlike <see cref="Reset"/>, the open group, the selection and the focus pane are kept, so the list does not
@@ -982,5 +1002,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override string Title { get; }
     }
 }
-
 

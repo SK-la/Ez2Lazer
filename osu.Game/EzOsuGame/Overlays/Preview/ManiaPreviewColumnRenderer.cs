@@ -22,7 +22,12 @@ namespace osu.Game.EzOsuGame.Overlays.Preview
             float laneLineThickness = Math.Max(0.5f, layout.ColumnWidth * 0.004f);
             float beatLineThickness = Math.Max(0.5f, layout.RowStep * 0.08f);
 
-            for (int col = 0; col < layout.ColumnCount; col++)
+            const int max_drawn_columns = 2048;
+            int columnStep = layout.ColumnCount > max_drawn_columns
+                ? (layout.ColumnCount + max_drawn_columns - 1) / max_drawn_columns
+                : 1;
+
+            for (int col = 0; col < layout.ColumnCount; col += columnStep)
             {
                 float panelX = col * (layout.ColumnWidth + ManiaPreviewColumnLayout.COLUMN_SPACING);
                 int rowStart = col * layout.RowsPerColumn;
@@ -34,7 +39,17 @@ namespace osu.Game.EzOsuGame.Overlays.Preview
 
                 ManiaPreviewDrawHelper.AddLaneLines(quads, data, panelX, layout.ColumnWidth, panelHeight, laneLineThickness);
 
-                for (int row = rowStart + ManiaPreviewFixedLayout.ROWS_PER_BEAT; row <= rowEnd; row += ManiaPreviewFixedLayout.ROWS_PER_BEAT)
+                int beatStep = ManiaPreviewFixedLayout.ROWS_PER_BEAT;
+                int rowSpan = Math.Max(0, rowEnd - rowStart);
+                const int max_beat_lines_per_column = 512;
+
+                if (beatStep > 0 && rowSpan / beatStep > max_beat_lines_per_column)
+                {
+                    int factor = (int)Math.Ceiling(rowSpan / (double)beatStep / max_beat_lines_per_column);
+                    beatStep *= Math.Max(1, factor);
+                }
+
+                for (int row = rowStart + beatStep; row <= rowEnd; row += beatStep)
                 {
                     int localRow = row - rowStart;
                     float y = ManiaPreviewDrawHelper.GetSlotBottomY(localRow, layout.RowStep, panelHeight) - beatLineThickness * 0.5f;

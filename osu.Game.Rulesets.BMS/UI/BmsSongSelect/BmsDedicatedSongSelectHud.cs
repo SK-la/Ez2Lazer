@@ -2,15 +2,18 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Skinning;
 using osuTK;
 
@@ -185,6 +188,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (!ReferenceEquals(region.Parent, this))
                 AddInternal(region);
+
+            OnHostedRegionAttached();
+        }
+
+        protected virtual void OnHostedRegionAttached()
+        {
         }
 
         internal void DetachHostedForLayoutReload()
@@ -311,6 +320,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
         protected override string DefaultLabel => "FILTER";
 
+        [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_1), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
+        public Bindable<BmsSortMode> QuickSlot1 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[0]);
+
+        [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_2), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
+        public Bindable<BmsSortMode> QuickSlot2 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[1]);
+
+        [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_3), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
+        public Bindable<BmsSortMode> QuickSlot3 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[2]);
+
+        [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_4), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
+        public Bindable<BmsSortMode> QuickSlot4 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[3]);
+
+        [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_5), nameof(BmsStrings.SONG_SELECT_HUD_SLOT_TOOLTIP))]
+        public Bindable<BmsSortMode> QuickSlot5 { get; } = new Bindable<BmsSortMode>(BmsSongSelectListCatalog.DEFAULT_QUICK_SLOTS[4]);
+
         public BmsSongHeaderHudComponent()
         {
             Anchor = Anchor.TopRight;
@@ -318,6 +342,32 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(BmsSongSelectShell.SONG_HEADER_WIDTH, BmsSongSelectShell.SONG_HEADER_HEIGHT);
             Position = Vector2.Zero;
+
+            QuickSlot1.BindValueChanged(_ => applyQuickSlots());
+            QuickSlot2.BindValueChanged(_ => applyQuickSlots());
+            QuickSlot3.BindValueChanged(_ => applyQuickSlots());
+            QuickSlot4.BindValueChanged(_ => applyQuickSlots());
+            QuickSlot5.BindValueChanged(_ => applyQuickSlots());
+        }
+
+        public IReadOnlyList<BmsSortMode> GetQuickSlots() => new[]
+        {
+            QuickSlot1.Value,
+            QuickSlot2.Value,
+            QuickSlot3.Value,
+            QuickSlot4.Value,
+            QuickSlot5.Value,
+        };
+
+        protected override void OnHostedRegionAttached()
+        {
+            applyQuickSlots();
+        }
+
+        private void applyQuickSlots()
+        {
+            if (InternalChildren.OfType<BmsSongHeaderPanel>().FirstOrDefault() is BmsSongHeaderPanel panel)
+                panel.SetQuickSlots(GetQuickSlots());
         }
     }
 

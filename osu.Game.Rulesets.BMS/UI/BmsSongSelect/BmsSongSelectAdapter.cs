@@ -4,6 +4,7 @@
 using osu.Framework.Extensions;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
@@ -29,6 +30,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public int KeyCount { get; }
 
+        public double Duration { get; }
+
+        public double TotalGauge { get; }
+
         public bool IsOwned { get; }
 
         public bool HasDownloadSource { get; }
@@ -45,7 +50,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             int keyCount,
             bool isOwned,
             bool hasDownloadSource,
-            bool isDirectory)
+            bool isDirectory,
+            double duration = 0,
+            double totalGauge = 0)
         {
             Bar = bar;
             Summary = summary;
@@ -57,6 +64,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             IsOwned = isOwned;
             HasDownloadSource = hasDownloadSource;
             IsDirectory = isDirectory;
+            Duration = duration;
+            TotalGauge = totalGauge;
+        }
+
+        /// <summary>
+        /// Folder grouping and folder sorting use the folder that contains the chart's own folder (the chart pool),
+        /// because each chart normally lives in its own song folder.
+        /// </summary>
+        private static string chartPoolPath(string? folderPath)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath))
+                return string.Empty;
+
+            string normalised = BmsFolderKeys.NormaliseFolderPath(folderPath);
+            string parent = BmsFolderKeys.GetParentPath(normalised);
+            return string.IsNullOrEmpty(parent) ? normalised : parent;
         }
 
         public static BmsSongSelectEntry FromBar(BmsBar bar) => bar switch
@@ -67,12 +90,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 pack.Difficulties[0],
                 pack.Title,
                 pack.Difficulties[0].Artist,
-                pack.FolderPath,
+                chartPoolPath(pack.FolderPath),
                 pack.Difficulties[0].PlayLevel,
                 pack.Difficulties[0].KeyCount,
                 isOwned: true,
                 hasDownloadSource: false,
-                isDirectory: false),
+                isDirectory: false,
+                pack.Difficulties[0].Duration,
+                pack.Difficulties[0].TotalGauge),
             BmsMissingChartBar missing => new BmsSongSelectEntry(
                 missing,
                 null,
@@ -102,24 +127,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             summary,
             summary.Title,
             summary.Artist,
-            summary.FolderPath,
+            chartPoolPath(summary.FolderPath),
             summary.PlayLevel,
             summary.KeyCount,
             isOwned: true,
             hasDownloadSource: false,
-            isDirectory: false);
+            isDirectory: false,
+            summary.Duration,
+            summary.TotalGauge);
 
         public static BmsSongSelectEntry FromTableEntry(bool isOwned, bool hasDownloadSource, BmsChartSummary? summary = null) => new BmsSongSelectEntry(
             null,
             summary,
             summary?.Title ?? string.Empty,
             summary?.Artist ?? string.Empty,
-            summary?.FolderPath ?? string.Empty,
+            chartPoolPath(summary?.FolderPath),
             summary?.PlayLevel ?? 0,
             summary?.KeyCount ?? 0,
             isOwned: isOwned,
             hasDownloadSource: hasDownloadSource,
-            isDirectory: false);
+            isDirectory: false,
+            summary?.Duration ?? 0,
+            summary?.TotalGauge ?? 0);
     }
 
     /// <summary>
@@ -131,10 +160,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         IEzSongSelectClearStatusProvider<BmsSongSelectEntry>
     {
         private readonly BmsBarContext context;
+        private readonly BmsPlayStatsSnapshot playStats;
 
-        public BmsSongSelectProviders(BmsBarContext context)
+        public BmsSongSelectProviders(BmsBarContext context, BmsPlayStatsSnapshot? playStats = null)
         {
             this.context = context;
+            this.playStats = playStats ?? BmsPlayStatsSnapshot.Load(context.Realm);
         }
 
         public EzSongSelectMetrics GetMetrics(BmsSongSelectEntry item)
@@ -208,6 +239,79 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
 
             return -1;
+        }
+
+        public int ResolvePlayCount(BmsSongSelectEntry item) => playStats.GetPlayCount(item);
+
+        public long ResolveLastPlayedUnixMs(BmsSongSelectEntry item)
+        {
+            long lastPlayed = playStats.GetLastPlayedUnixMs(item);
+
+            if (lastPlayed > 0)
+                return lastPlayed;
+
+            if (item.Bar is BmsSongPackBar pack)
+            {
+                long latest = 0;
+
+                foreach (var diff in pack.Difficulties)
+                {
+                    if (context.LampStore.TryGetRecord(diff.BeatmapId, out var record))
+                        latest = Math.Max(latest, record.UpdatedAtUnixMs);
+                }
+
+                return latest;
+            }
+
+            return item.Summary != null && context.LampStore.TryGetRecord(item.Summary.BeatmapId, out var lamp)
+                ? lamp.UpdatedAtUnixMs
+                : 0;
+        }
+
+        public double ResolveDuration(BmsSongSelectEntry item)
+        {
+            if (item.Bar is BmsSongPackBar pack)
+                return pack.Difficulties.Count > 0 ? pack.Difficulties.Max(static d => d.Duration) : 0;
+
+            return item.Duration;
+        }
+
+        public double ResolveHpTotal(BmsSongSelectEntry item)
+        {
+            if (item.Bar is BmsSongPackBar pack)
+                return pack.Difficulties.Count > 0 ? pack.Difficulties.Max(static d => d.TotalGauge) : 0;
+
+            return item.TotalGauge;
+        }
+
+        public double ResolveNpsAvg(BmsSongSelectEntry item) => resolveAnalytics(item, static record => record.AvgKps);
+
+        public double ResolveNpsPeak(BmsSongSelectEntry item) => resolveAnalytics(item, static record => record.MaxKps);
+
+        private double resolveAnalytics(BmsSongSelectEntry item, Func<BmsAnalyticsRecord, double?> selector)
+        {
+            if (item.Bar is BmsSongPackBar pack)
+            {
+                double best = 0;
+
+                foreach (var diff in pack.Difficulties)
+                {
+                    if (context.Analytics.TryGet(diff.PathKey, out BmsAnalyticsRecord rec) && selector(rec) is double value && double.IsFinite(value) && value > best)
+                        best = value;
+                }
+
+                return best;
+            }
+
+            if (item.Summary != null
+                && context.Analytics.TryGet(item.Summary.PathKey, out BmsAnalyticsRecord record)
+                && selector(record) is double single
+                && double.IsFinite(single))
+            {
+                return single;
+            }
+
+            return 0;
         }
     }
 
