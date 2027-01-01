@@ -14,11 +14,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// </summary>
     public sealed class BmsClassificationFilter
     {
-        public HashSet<BmsChartSourceKind> Sources { get; } = BmsChartClassification.AllSources.ToHashSet();
+        public HashSet<BmsChartSourceKind> Sources { get; } = BmsChartClassification.ALL_SOURCES.ToHashSet();
 
-        public HashSet<BmsClearLamp> Lamps { get; } = BmsChartClassification.AllLamps.ToHashSet();
+        public HashSet<BmsClearLamp> Lamps { get; } = BmsChartClassification.ALL_LAMPS.ToHashSet();
 
-        public HashSet<BmsChartDifficultyTier> DifficultyTiers { get; } = BmsChartClassification.AllDifficultyTiers.ToHashSet();
+        public HashSet<BmsChartDifficultyTier> DifficultyTiers { get; } = BmsChartClassification.ALL_DIFFICULTY_TIERS.ToHashSet();
 
         public bool LevelRangeEnabled { get; set; }
 
@@ -44,11 +44,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public double MaxPeakNps { get; set; } = 100;
 
-        public bool AreAllSourcesSelected => isFullSet(Sources, BmsChartClassification.AllSources);
+        public bool AreAllSourcesSelected => isFullSet(Sources, BmsChartClassification.ALL_SOURCES);
 
-        public bool AreAllLampsSelected => isFullSet(Lamps, BmsChartClassification.AllLamps);
+        public bool AreAllLampsSelected => isFullSet(Lamps, BmsChartClassification.ALL_LAMPS);
 
-        public bool AreAllDifficultyTiersSelected => isFullSet(DifficultyTiers, BmsChartClassification.AllDifficultyTiers);
+        public bool AreAllDifficultyTiersSelected => isFullSet(DifficultyTiers, BmsChartClassification.ALL_DIFFICULTY_TIERS);
 
         public bool IsActive =>
             !AreAllSourcesSelected
@@ -59,7 +59,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             || NpsRangeEnabled
             || PeakNpsRangeEnabled;
 
-        public void SelectAllSources() => replace(Sources, BmsChartClassification.AllSources);
+        public void SelectAllSources() => replace(Sources, BmsChartClassification.ALL_SOURCES);
 
         public void DeselectAllSources() => Sources.Clear();
 
@@ -73,7 +73,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void SetSourceSelected(BmsChartSourceKind source, bool selected) => setSelected(Sources, source, selected);
 
-        public void SelectAllLamps() => replace(Lamps, BmsChartClassification.AllLamps);
+        public void SelectAllLamps() => replace(Lamps, BmsChartClassification.ALL_LAMPS);
 
         public void DeselectAllLamps() => Lamps.Clear();
 
@@ -87,7 +87,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void SetLampSelected(BmsClearLamp lamp, bool selected) => setSelected(Lamps, lamp, selected);
 
-        public void SelectAllDifficultyTiers() => replace(DifficultyTiers, BmsChartClassification.AllDifficultyTiers);
+        public void SelectAllDifficultyTiers() => replace(DifficultyTiers, BmsChartClassification.ALL_DIFFICULTY_TIERS);
 
         public void DeselectAllDifficultyTiers() => DifficultyTiers.Clear();
 

@@ -53,15 +53,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>Resolves source, format, lamp, key-mode and difficulty-tier metadata for classification filtering.</summary>
     public static class BmsChartClassification
     {
-        public const string bmson_extension = ".bmson";
+        public const string BMSON_EXTENSION = ".bmson";
 
-        public static readonly BmsChartSourceKind[] AllSources = Enum.GetValues<BmsChartSourceKind>();
+        public static readonly BmsChartSourceKind[] ALL_SOURCES = Enum.GetValues<BmsChartSourceKind>();
 
-        public static readonly BmsClearLamp[] AllLamps = Enum.GetValues<BmsClearLamp>();
+        public static readonly BmsClearLamp[] ALL_LAMPS = Enum.GetValues<BmsClearLamp>();
 
-        public static readonly BmsChartDifficultyTier[] AllDifficultyTiers = Enum.GetValues<BmsChartDifficultyTier>();
+        public static readonly BmsChartDifficultyTier[] ALL_DIFFICULTY_TIERS = Enum.GetValues<BmsChartDifficultyTier>();
 
-        public static readonly BmsMode[] SupportedKeyModes =
+        public static readonly BmsMode[] SUPPORTED_KEY_MODES =
         {
             BmsMode.Beat5K,
             BmsMode.SP,
@@ -137,7 +137,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 sources.Add(BmsChartSourceKind.Course);
             else if (!string.IsNullOrEmpty(backbeatBundleId) || context.LibrarySourceKind == BmsLibrarySource.Backbeat)
                 sources.Add(BmsChartSourceKind.Backbeat);
-            else if (firstNonEmpty(summary.FileName, summary.ChartPath, summary.PathKey).EndsWith(bmson_extension, StringComparison.OrdinalIgnoreCase))
+            else if (firstNonEmpty(summary.FileName, summary.ChartPath, summary.PathKey).EndsWith(BMSON_EXTENSION, StringComparison.OrdinalIgnoreCase))
                 sources.Add(BmsChartSourceKind.Bmson);
             else
                 sources.Add(BmsChartSourceKind.Bms);
@@ -167,7 +167,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (selectedModes.Count == 0)
                 return false;
 
-            if (selectedModes.Count == SupportedKeyModes.Length && SupportedKeyModes.All(selectedModes.Contains))
+            if (selectedModes.Count == SUPPORTED_KEY_MODES.Length && SUPPORTED_KEY_MODES.All(selectedModes.Contains))
                 return true;
 
             BmsMode? mode = BmsModeExtensions.FromKeyCount(keyCount);
@@ -179,7 +179,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (selectedSources.Count == 0)
                 return false;
 
-            if (selectedSources.Count == AllSources.Length && AllSources.All(selectedSources.Contains))
+            if (selectedSources.Count == ALL_SOURCES.Length && ALL_SOURCES.All(selectedSources.Contains))
                 return true;
 
             return chartSources.Any(selectedSources.Contains);

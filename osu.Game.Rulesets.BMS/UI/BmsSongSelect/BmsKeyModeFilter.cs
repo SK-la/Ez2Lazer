@@ -25,15 +25,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsKeyMode.Keys14,
         };
 
-        private readonly HashSet<BmsMode> selectedModes = BmsChartClassification.SupportedKeyModes.ToHashSet();
+        private readonly HashSet<BmsMode> selectedModes = BmsChartClassification.SUPPORTED_KEY_MODES.ToHashSet();
 
         public BmsKeyMode Current { get; private set; } = BmsKeyMode.Any;
 
         public IReadOnlySet<BmsMode> SelectedModes => selectedModes;
 
         public bool AreAllSupportedModesSelected =>
-            selectedModes.Count == BmsChartClassification.SupportedKeyModes.Length
-            && BmsChartClassification.SupportedKeyModes.All(selectedModes.Contains);
+            selectedModes.Count == BmsChartClassification.SUPPORTED_KEY_MODES.Length
+            && BmsChartClassification.SUPPORTED_KEY_MODES.All(selectedModes.Contains);
 
         public bool IsRestrictive => !AreAllSupportedModesSelected;
 
@@ -44,7 +44,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (mode == BmsKeyMode.Any)
             {
-                selectedModes.UnionWith(BmsChartClassification.SupportedKeyModes);
+                selectedModes.UnionWith(BmsChartClassification.SUPPORTED_KEY_MODES);
                 return;
             }
 
@@ -70,7 +70,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void SelectAllSupportedModes()
         {
             selectedModes.Clear();
-            selectedModes.UnionWith(BmsChartClassification.SupportedKeyModes);
+            selectedModes.UnionWith(BmsChartClassification.SUPPORTED_KEY_MODES);
             Current = BmsKeyMode.Any;
         }
 

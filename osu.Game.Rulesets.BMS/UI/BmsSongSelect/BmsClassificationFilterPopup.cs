@@ -205,7 +205,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 applyChanged();
             });
 
-            content.Add(createChipSection(sourceSelectAll, BmsChartClassification.AllSources.Select(source =>
+            content.Add(createChipSection(sourceSelectAll, BmsChartClassification.ALL_SOURCES.Select(source =>
             {
                 var chip = new FilterChip(sourceLabel(source), sourceTooltip(source), null, () =>
                 {
@@ -216,7 +216,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return chip;
             })));
 
-            content.Add(createChipSection(lampSelectAll, BmsChartClassification.AllLamps.Select(lamp =>
+            content.Add(createChipSection(lampSelectAll, BmsChartClassification.ALL_LAMPS.Select(lamp =>
             {
                 var chip = new FilterChip(
                     BmsChartClassification.GetLampLabel(lamp),
@@ -231,7 +231,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return chip;
             })));
 
-            content.Add(createChipSection(keyModeSelectAll, BmsChartClassification.SupportedKeyModes.Select(mode =>
+            content.Add(createChipSection(keyModeSelectAll, BmsChartClassification.SUPPORTED_KEY_MODES.Select(mode =>
             {
                 var chip = new FilterChip(
                     BmsChartClassification.GetKeyModeLabel(mode),
@@ -259,7 +259,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             // TODO: Enable 48+4K when the BMS ruleset supports that key mode.
             // content.Add(new FilterChip("48+4K", BmsStrings.SONG_SELECT_FILTER_KEY_TOOLTIP, null, () => { }));
 
-            content.Add(createChipSection(tierSelectAll, BmsChartClassification.AllDifficultyTiers.Select(tier =>
+            content.Add(createChipSection(tierSelectAll, BmsChartClassification.ALL_DIFFICULTY_TIERS.Select(tier =>
             {
                 var chip = new FilterChip(
                     tierLabel(tier),
