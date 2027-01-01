@@ -144,6 +144,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly BmsClassificationFilterPopup filterPopup;
         private readonly BmsBottomControlBar bottomControlBar;
 
+        // Dedicated song select reparents this popup above the HUD layer.
+        internal Drawable FilterPopup => filterPopup;
+
+        internal void DetachFilterPopup()
+        {
+            if (filterPopup.Parent == this)
+                RemoveInternal(filterPopup, false);
+        }
+
         private CancellationTokenSource? analysisLoadCts;
         private int analysisLoadGeneration;
         private string? analysisChartPath;
