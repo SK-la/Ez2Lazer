@@ -145,9 +145,11 @@ def load_groups():
 
 
 def build():
-    for target in load_groups():
+    targets = [DESKTOP]
+    targets.extend(target for target in load_groups() if target != DESKTOP)
+    for target in targets:
         run(["dotnet", "restore", target])
-        run(["dotnet", "build", target, "-c", "Debug", "--no-restore", "--verbosity", "minimal"])
+        run(["dotnet", "build", target, "-c", "Debug", "--no-restore", "-warnaserror", "--verbosity", "minimal"])
 
 
 def batches(files, limit=30000):
