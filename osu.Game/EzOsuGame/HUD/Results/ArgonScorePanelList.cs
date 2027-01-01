@@ -97,13 +97,11 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private readonly HashSet<IScoreInfo> previewScores = new HashSet<IScoreInfo>();
 
-        private bool previewEntriesAdded;
-
         public IReadOnlyList<IScoreInfo> DisplayedScores => displayedScores;
 
         public bool EmptyStateVisible => emptyState.Alpha > 0;
 
-        public bool PreviewEntriesAdded => previewEntriesAdded;
+        public bool PreviewEntriesAdded { get; private set; }
 
         public IScoreInfo? SelectedScore => score?.Value;
 
@@ -247,7 +245,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
         private void refreshScores()
         {
             var collected = new List<IScoreInfo>();
-            previewEntriesAdded = false;
+            PreviewEntriesAdded = false;
             previewScores.Clear();
 
             if (v1Scores != null)
@@ -270,7 +268,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                         previewScores.Add(preview);
                 }
 
-                previewEntriesAdded = previewScores.Count > 0;
+                PreviewEntriesAdded = previewScores.Count > 0;
             }
 
             displayedScores.Clear();

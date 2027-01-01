@@ -8,14 +8,12 @@ namespace osu.Game.EzOsuGame.HUD.Results
     /// </summary>
     public sealed class EzResultsLoadGate
     {
-        private int generation;
+        public int Current { get; private set; }
 
-        public int Current => generation;
+        public int Begin() => ++Current;
 
-        public int Begin() => ++generation;
+        public bool IsCurrent(int token) => token == Current;
 
-        public bool IsCurrent(int token) => token == generation;
-
-        public void Invalidate() => ++generation;
+        public void Invalidate() => ++Current;
     }
 }

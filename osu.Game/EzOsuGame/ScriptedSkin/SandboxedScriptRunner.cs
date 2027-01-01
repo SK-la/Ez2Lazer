@@ -381,36 +381,34 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
     /// </summary>
     internal sealed class SkinScriptedSkinAdapter : IScriptedSkin
     {
-        private readonly Skin skin;
-
-        internal Skin UnderlyingSkin => skin;
+        internal Skin UnderlyingSkin { get; }
 
         public SkinScriptedSkinAdapter(Skin skin)
         {
-            this.skin = skin;
+            this.UnderlyingSkin = skin;
         }
 
         public void Initialize(ISkinSource baseSkin, IStorageResourceProvider resources)
         {
         }
 
-        public Drawable? GetDrawableComponent(ISkinComponentLookup lookup) => skin.GetDrawableComponent(lookup);
+        public Drawable? GetDrawableComponent(ISkinComponentLookup lookup) => UnderlyingSkin.GetDrawableComponent(lookup);
 
-        public Texture? GetTexture(string componentName, WrapMode wrapModeS = default, WrapMode wrapModeT = default) => skin.GetTexture(componentName, wrapModeS, wrapModeT);
+        public Texture? GetTexture(string componentName, WrapMode wrapModeS = default, WrapMode wrapModeT = default) => UnderlyingSkin.GetTexture(componentName, wrapModeS, wrapModeT);
 
-        public ISample? GetSample(ISampleInfo sampleInfo) => skin.GetSample(sampleInfo);
+        public ISample? GetSample(ISampleInfo sampleInfo) => UnderlyingSkin.GetSample(sampleInfo);
 
         public IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)
             where TLookup : notnull
             where TValue : notnull
-            => skin.GetConfig<TLookup, TValue>(lookup);
+            => UnderlyingSkin.GetConfig<TLookup, TValue>(lookup);
 
-        public string Name => skin.Name;
+        public string Name => UnderlyingSkin.Name;
 
-        public string Author => skin.SkinInfo.Value.Creator;
+        public string Author => UnderlyingSkin.SkinInfo.Value.Creator;
 
-        public Version Version => skin.GetType().GetProperty("Version", BindingFlags.Public | BindingFlags.Instance)?.GetValue(skin) as Version ?? new Version(1, 0, 0);
+        public Version Version => UnderlyingSkin.GetType().GetProperty("Version", BindingFlags.Public | BindingFlags.Instance)?.GetValue(UnderlyingSkin) as Version ?? new Version(1, 0, 0);
 
-        public void Dispose() => skin.Dispose();
+        public void Dispose() => UnderlyingSkin.Dispose();
     }
 }

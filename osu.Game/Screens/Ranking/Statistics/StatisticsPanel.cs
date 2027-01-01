@@ -67,8 +67,6 @@ namespace osu.Game.Screens.Ranking.Statistics
         private readonly Container content;
         private readonly LoadingSpinner spinner;
         private readonly FillFlowContainer pageNavigation;
-        private readonly IconButton previousPageButton;
-        private readonly IconButton nextPageButton;
         private readonly OsuSpriteText pageLabel;
 
         private List<StatisticsPageContainer> pages = new List<StatisticsPageContainer>();
@@ -82,9 +80,9 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         public int PageCount => pages.Count;
 
-        public IconButton PreviousPageButton => previousPageButton;
+        public IconButton PreviousPageButton { get; }
 
-        public IconButton NextPageButton => nextPageButton;
+        public IconButton NextPageButton { get; }
 
         private bool wasOpened;
         private Sample? popInSample;
@@ -93,14 +91,14 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         public StatisticsPanel()
         {
-            previousPageButton = new IconButton
+            PreviousPageButton = new IconButton
             {
                 Icon = OsuIcon.Prev,
                 TooltipText = new EzLocalizationManager.EzLocalisableString("上一页", "Previous page"),
                 Action = () => changePage(-1),
             };
 
-            nextPageButton = new IconButton
+            NextPageButton = new IconButton
             {
                 Icon = OsuIcon.Next,
                 TooltipText = new EzLocalizationManager.EzLocalisableString("下一页", "Next page"),
@@ -121,9 +119,9 @@ namespace osu.Game.Screens.Ranking.Statistics
                 Spacing = new Vector2(8, 0),
                 Children = new Drawable[]
                 {
-                    previousPageButton,
+                    PreviousPageButton,
                     pageLabel,
-                    nextPageButton,
+                    NextPageButton,
                 },
             };
 
@@ -242,7 +240,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                         return;
 
                     content.Add(d);
-                    pageAwaitingPagination = (StatisticsPageContainer)d;
+                    pageAwaitingPagination = d;
                     itemsAwaitingPagination = itemContainers;
                     scoreAwaitingPagination = newScore;
                     replayPromptAwaitingPagination = anyRequiredHitEvents;
@@ -375,8 +373,8 @@ namespace osu.Game.Screens.Ranking.Statistics
             bool hasMultiplePages = pages.Count > 1;
             pageNavigation.Alpha = hasMultiplePages ? 1 : 0;
             pageLabel.Text = pages.Count == 0 ? string.Empty : $"{currentPage + 1} / {pages.Count}";
-            previousPageButton.Enabled.Value = hasMultiplePages && currentPage > 0;
-            nextPageButton.Enabled.Value = hasMultiplePages && currentPage < pages.Count - 1;
+            PreviousPageButton.Enabled.Value = hasMultiplePages && currentPage > 0;
+            NextPageButton.Enabled.Value = hasMultiplePages && currentPage < pages.Count - 1;
 
             for (int i = 0; i < pages.Count; i++)
             {

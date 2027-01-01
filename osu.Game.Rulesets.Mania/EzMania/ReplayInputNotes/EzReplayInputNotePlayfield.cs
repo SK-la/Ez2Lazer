@@ -20,13 +20,12 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayInputNotes
     public partial class EzReplayInputNotePlayfield : ScrollingPlayfield
     {
         private readonly EzReplayInputNoteModel model;
-        private readonly int column;
         private readonly List<HitObject> added = new List<HitObject>();
 
         public EzReplayInputNotePlayfield(EzReplayInputNoteModel model, int column)
         {
             this.model = model;
-            this.column = column;
+            Column = column;
 
             RelativeSizeAxes = Axes.Both;
             Alpha = 0.75f;
@@ -100,6 +99,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.ReplayInputNotes
             }
         }
 
-        public int Column => column;
+        public int Column { get; }
     }
 }

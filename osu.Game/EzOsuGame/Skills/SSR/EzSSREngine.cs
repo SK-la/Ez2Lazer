@@ -245,7 +245,6 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             public double[]? BurstBar;
             public double[]? LongNoteUsageBar;
             public double[]? AnchoredBurstBar;
-            public EzSSRTuning Tuning;
         }
 
         /// <summary>
@@ -349,8 +348,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
                 CArr = cArr,
                 KsArr = ksArr,
                 Gaps = gaps,
-                EffectiveWeights = effectiveWeights,
-                Tuning = tuning,
+                EffectiveWeights = effectiveWeights
             };
 
             if (!needPatternBars)

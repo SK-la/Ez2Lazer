@@ -96,19 +96,17 @@ namespace osu.Game.Graphics.Containers
 
         public partial class ScalingDrawSizePreservingFillContainer : DrawSizePreservingFillContainer
         {
-            private readonly bool applyUIScale;
-
             private Bindable<float>? uiScale;
 
             protected internal float CurrentScale { get; private set; } = 1;
 
-            internal bool AppliesUIScale => applyUIScale;
+            internal bool AppliesUIScale { get; }
 
             public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => true;
 
             public ScalingDrawSizePreservingFillContainer(bool applyUIScale)
             {
-                this.applyUIScale = applyUIScale;
+                AppliesUIScale = applyUIScale;
             }
 
             [Resolved(canBeNull: true)]
@@ -117,7 +115,7 @@ namespace osu.Game.Graphics.Containers
             [BackgroundDependencyLoader]
             private void load(OsuConfigManager osuConfig)
             {
-                if (applyUIScale)
+                if (AppliesUIScale)
                     uiScale = osuConfig.GetBindable<float>(OsuSetting.UIScale);
             }
 

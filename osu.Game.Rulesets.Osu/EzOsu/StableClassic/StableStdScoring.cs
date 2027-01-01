@@ -38,60 +38,50 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
 
         private readonly List<UndoState> undoStates = new List<UndoState>();
 
-        private int combo;
-        private int maxCombo;
         private int accuracyScore;
         private int comboScore;
         private int bonusScore;
 
-        private int count300;
-        private int count100;
-        private int count50;
-        private int countMiss;
-
-        private double peppyStars = 1;
-        private double modMultiplier = 1;
-
         /// <summary>stable 语义下的当前连击（含滑条 tick / repeat / tail）。</summary>
-        public int Combo => combo;
+        public int Combo { get; private set; }
 
-        public int MaxCombo => maxCombo;
+        public int MaxCombo { get; private set; }
 
-        public int Count300 => count300;
+        public int Count300 { get; private set; }
 
-        public int Count100 => count100;
+        public int Count100 { get; private set; }
 
-        public int Count50 => count50;
+        public int Count50 { get; private set; }
 
-        public int CountMiss => countMiss;
+        public int CountMiss { get; private set; }
 
-        public double PeppyStars => peppyStars;
+        public double PeppyStars { get; private set; } = 1;
 
-        public double ModMultiplier => modMultiplier;
+        public double ModMultiplier { get; private set; } = 1;
 
         /// <summary>已计分的总判定数（圆圈 / 滑条 / 转盘主体），即 stable 准确率的分母基数。</summary>
-        public int JudgedCount => count300 + count100 + count50 + countMiss;
+        public int JudgedCount => Count300 + Count100 + Count50 + CountMiss;
 
         /// <summary>准确率分子（300 / 100 / 50 加权），用于外部同步 classic 准确率显示。</summary>
-        public int AccuracyPoints => count300 * 300 + count100 * 100 + count50 * 50;
+        public int AccuracyPoints => Count300 * 300 + Count100 * 100 + Count50 * 50;
 
         /// <summary>stable 的 TotalScore：基础分 + combo 乘区 + 转盘 bonus，不再走 combo/acc 曲线。</summary>
         public long TotalScore => accuracyScore + (long)comboScore + bonusScore;
 
         public void Reset(double peppyStars, double modMultiplier)
         {
-            this.peppyStars = peppyStars;
-            this.modMultiplier = modMultiplier;
+            PeppyStars = peppyStars;
+            ModMultiplier = modMultiplier;
 
-            combo = 0;
-            maxCombo = 0;
+            Combo = 0;
+            MaxCombo = 0;
             accuracyScore = 0;
             comboScore = 0;
             bonusScore = 0;
-            count300 = 0;
-            count100 = 0;
-            count50 = 0;
-            countMiss = 0;
+            Count300 = 0;
+            Count100 = 0;
+            Count50 = 0;
+            CountMiss = 0;
             undoStates.Clear();
         }
 
@@ -103,13 +93,13 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
         {
             undoStates.Clear();
 
-            combo = restoredCombo;
-            maxCombo = Math.Max(restoredMaxCombo, restoredCombo);
+            Combo = restoredCombo;
+            MaxCombo = Math.Max(restoredMaxCombo, restoredCombo);
 
-            count300 = getCount(statistics, HitResult.Great) + getCount(statistics, HitResult.Perfect);
-            count100 = getCount(statistics, HitResult.Ok);
-            count50 = getCount(statistics, HitResult.Meh);
-            countMiss = getCount(statistics, HitResult.Miss);
+            Count300 = getCount(statistics, HitResult.Great) + getCount(statistics, HitResult.Perfect);
+            Count100 = getCount(statistics, HitResult.Ok);
+            Count50 = getCount(statistics, HitResult.Meh);
+            CountMiss = getCount(statistics, HitResult.Miss);
 
             accuracyScore = AccuracyPoints;
             bonusScore = getCount(statistics, HitResult.SmallBonus) * value_spinner_tick
@@ -131,21 +121,21 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
         /// </remarks>
         public void Apply(HitObject hitObject, HitResult result)
         {
-            undoStates.Add(new UndoState(combo, maxCombo, accuracyScore, comboScore, bonusScore, count300, count100, count50, countMiss));
+            undoStates.Add(new UndoState(Combo, MaxCombo, accuracyScore, comboScore, bonusScore, Count300, Count100, Count50, CountMiss));
 
             if (!tryResolve(hitObject, result, out var score))
                 return;
 
             if (score.ApplyComboMultiplier && score.BaseValue > 0)
-                comboScore += (int)(Math.Max(0, combo - 1) * (score.BaseValue / 25) * peppyStars * modMultiplier);
+                comboScore += (int)(Math.Max(0, Combo - 1) * (score.BaseValue / 25.0) * PeppyStars * ModMultiplier);
 
             if (score.IncreaseCombo)
-                combo++;
+                Combo++;
             else if (score.AffectsCombo)
-                combo = 0;
+                Combo = 0;
 
-            if (combo > maxCombo)
-                maxCombo = combo;
+            if (Combo > MaxCombo)
+                MaxCombo = Combo;
 
             if (score.IsBonus)
                 bonusScore += score.BaseValue;
@@ -162,15 +152,15 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
             UndoState state = undoStates[^1];
             undoStates.RemoveAt(undoStates.Count - 1);
 
-            combo = state.Combo;
-            maxCombo = state.MaxCombo;
+            Combo = state.Combo;
+            MaxCombo = state.MaxCombo;
             accuracyScore = state.AccuracyScore;
             comboScore = state.ComboScore;
             bonusScore = state.BonusScore;
-            count300 = state.Count300;
-            count100 = state.Count100;
-            count50 = state.Count50;
-            countMiss = state.CountMiss;
+            Count300 = state.Count300;
+            Count100 = state.Count100;
+            Count50 = state.Count50;
+            CountMiss = state.CountMiss;
         }
 
         /// <summary>classic 准确率：geki 系不入账，分母为总判定 × 300。</summary>
@@ -231,20 +221,20 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
             {
                 case HitResult.Great:
                 case HitResult.Perfect:
-                    count300++;
+                    Count300++;
                     break;
 
                 case HitResult.Ok:
                 case HitResult.Good:
-                    count100++;
+                    Count100++;
                     break;
 
                 case HitResult.Meh:
-                    count50++;
+                    Count50++;
                     break;
 
                 case HitResult.Miss:
-                    countMiss++;
+                    CountMiss++;
                     break;
             }
         }

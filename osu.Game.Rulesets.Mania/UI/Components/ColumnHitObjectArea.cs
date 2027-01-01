@@ -16,15 +16,13 @@ namespace osu.Game.Rulesets.Mania.UI.Components
 
         private readonly Drawable hitTarget;
 
-        protected override Container<Drawable> Content => content;
-
-        private readonly Container content;
+        protected override Container<Drawable> Content => BeatSnapGridTarget;
 
         /// <summary>
         /// Hit-position padded scroll area hosting each column's scrolling hit objects.
         /// Beat snap lines must be parented here so their scroll space matches notes.
         /// </summary>
-        internal Container BeatSnapGridTarget => content;
+        internal Container BeatSnapGridTarget { get; }
 
         public ColumnHitObjectArea()
         {
@@ -38,7 +36,7 @@ namespace osu.Game.Rulesets.Mania.UI.Components
                 {
                     RelativeSizeAxes = Axes.X,
                 },
-                content = new Container
+                BeatSnapGridTarget = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                 },

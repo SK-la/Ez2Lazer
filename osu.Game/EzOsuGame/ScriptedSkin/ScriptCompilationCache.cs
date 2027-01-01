@@ -82,7 +82,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 oldEntry.Skin.Dispose();
             }
 
-            cache[cacheKey] = new CachedEntry(skin, lastWriteTime, scriptPath);
+            cache[cacheKey] = new CachedEntry(skin, lastWriteTime);
             Logger.Log($"Cached compiled script: {Path.GetFileName(scriptPath)} (Total: {cache.Count})", LoggingTarget.Information);
         }
 
@@ -160,6 +160,6 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         /// <summary>
         /// 缓存条目，包含编译后的皮肤实例和元数据。
         /// </summary>
-        private record CachedEntry(IScriptedSkin Skin, DateTime LastModified, string SourcePath);
+        private record CachedEntry(IScriptedSkin Skin, DateTime LastModified);
     }
 }

@@ -22,7 +22,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
     {
         private readonly object sync = new object();
 
-        private EzResultsScoreDataLoader? loader;
         private ScoreInfo? currentScore;
         private EzResultsScoreSnapshot? snapshot;
         private Task<EzResultsScoreSnapshot>? inflight;
@@ -48,7 +47,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             }
         }
 
-        internal EzResultsScoreDataLoader? Loader => loader;
+        internal EzResultsScoreDataLoader? Loader { get; private set; }
 
         public void Attach(BeatmapManager beatmapManager, ScoreManager? scoreManager, IEzReplaySession? replaySession)
             => Attach(new EzResultsScoreDataLoader(beatmapManager, scoreManager, replaySession));
@@ -58,7 +57,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             lock (sync)
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
-                this.loader = loader;
+                Loader = loader;
             }
         }
 
@@ -70,7 +69,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
 
-                if (loader == null)
+                if (Loader == null)
                     throw new InvalidOperationException($"{nameof(EzResultsScoreDataCache)} has not been attached.");
 
                 if (snapshot != null && ReferenceEquals(currentScore, score) && snapshotMatchesScore(score, snapshot))
@@ -143,7 +142,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
         private async Task<EzResultsScoreSnapshot> loadAndStoreAsync(ScoreInfo score, int loadGeneration, CancellationToken cancellationToken)
         {
-            var loaded = await loader!.LoadAsync(score, true, cancellationToken).ConfigureAwait(false);
+            var loaded = await Loader!.LoadAsync(score, true, cancellationToken).ConfigureAwait(false);
 
             lock (sync)
             {
