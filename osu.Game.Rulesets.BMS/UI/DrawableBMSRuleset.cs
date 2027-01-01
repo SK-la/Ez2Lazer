@@ -306,7 +306,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 return false;
 
             double offset = inputTime - note.HitObject.StartTime;
-            return BmsArcadeJudgeWindowProvider.IsInCandidateWindow(offset, windows.TotalMultiplier);
+            return BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(windows.LaneKind, offset, windows.TotalMultiplier);
         }
 
         private static double distanceToNonBadWindow(DrawableBMSNote note, double inputTime)

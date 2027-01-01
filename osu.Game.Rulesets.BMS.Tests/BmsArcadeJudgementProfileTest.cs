@@ -148,6 +148,24 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BmsArcadeJudgeWindowProvider.IsInCandidateWindow(250.0), Is.True);
             Assert.That(BmsArcadeJudgeWindowProvider.IsInCandidateWindow(250.01), Is.False);
 
+            // Scratch lanes keep their wider late BAD boundary inside the lane candidate window.
+            float spScratchLateBad = BmsArcadeJudgeWindowProvider.GetThresholdsMs(BmsJudgeLaneKind.SinglePlayScratch)[8];
+            float dpScratchLateBad = BmsArcadeJudgeWindowProvider.GetThresholdsMs(BmsJudgeLaneKind.DoublePlayScratch)[8];
+            Assert.That(spScratchLateBad, Is.GreaterThan(250f));
+            Assert.That(dpScratchLateBad, Is.GreaterThan(spScratchLateBad));
+
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.Key, 250.0), Is.True);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.Key, 270.0), Is.False);
+
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.SinglePlayScratch, 270.0), Is.True);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.SinglePlayScratch, spScratchLateBad), Is.True);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.SinglePlayScratch, spScratchLateBad + 0.01), Is.False);
+
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.DoublePlayScratch, 300.0), Is.True);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.DoublePlayScratch, dpScratchLateBad), Is.True);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.DoublePlayScratch, dpScratchLateBad + 0.01), Is.False);
+            Assert.That(BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(BmsJudgeLaneKind.DoublePlayScratch, -350.0), Is.False);
+
             // Early empty POOR fires only inside (-350, -249.75] for standard keys.
             Assert.That(BmsArcadeJudgeWindowProvider.IsEarlyEmptyPoor(BmsJudgeLaneKind.Key, -350.0), Is.False);
             Assert.That(BmsArcadeJudgeWindowProvider.IsEarlyEmptyPoor(BmsJudgeLaneKind.Key, -349.99), Is.True);

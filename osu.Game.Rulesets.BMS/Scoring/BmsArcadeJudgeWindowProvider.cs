@@ -212,7 +212,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         private static float[] buildThresholdsMs(int[] frameThresholds, float divisor)
         {
-            var result = new float[frameThresholds.Length];
+            float[] result = new float[frameThresholds.Length];
 
             for (int i = 0; i < frameThresholds.Length; i++)
                 result[i] = FrameToThresholdMs(frameThresholds[i], divisor);
