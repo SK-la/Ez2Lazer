@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Audio;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
@@ -70,7 +71,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Backbeat));
-                Assert.That(navigator.Breadcrumb, Is.EqualTo("全部谱面"));
+                Assert.That(navigator.Breadcrumb, Is.EqualTo(BmsStrings.SONG_SELECT_BACKBEAT_LIBRARY_FOLDER.ToString()));
                 Assert.That(navigator.ListBars, Has.Count.EqualTo(150));
                 Assert.That(navigator.ListBars.Cast<BmsSongBar>().All(song => song.BackbeatBundleId != null), Is.True);
                 Assert.That(navigator.HasNextListPage, Is.True);
