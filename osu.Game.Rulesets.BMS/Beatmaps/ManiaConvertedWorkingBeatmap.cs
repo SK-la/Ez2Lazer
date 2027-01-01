@@ -135,6 +135,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 var samples = hitObject.Samples.ToList();
 
                 int judgePercent = sourceBmsBeatmap?.Lr2JudgePercent ?? hitObject.Lr2JudgePercent;
+                bool isDoublePlay = sourceBmsBeatmap != null
+                    ? sourceBmsBeatmap.Mode == BmsMode.DP || sourceBmsBeatmap.IsDoublePlay
+                    : hitObject.IsDoublePlay;
 
                 ManiaHitObject maniaHitObject = hitObject switch
                 {
@@ -146,6 +149,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeySoundSamples = samples,
                         IsScratch = holdNote.IsScratch,
+                        IsDoublePlay = isDoublePlay,
                         Lr2JudgePercent = judgePercent,
                         LongNoteMode = BmsLongNoteModeState.ResolveEffectiveMode(holdNote.ExplicitLnMode, BmsPlayModeState.Current),
                     },
@@ -156,6 +160,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         Samples = samples,
                         KeySoundSamples = samples,
                         IsScratch = hitObject.IsScratch,
+                        IsDoublePlay = isDoublePlay,
                         Lr2JudgePercent = judgePercent,
                     }
                 };

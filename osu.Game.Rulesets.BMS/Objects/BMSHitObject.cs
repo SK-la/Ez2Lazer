@@ -33,6 +33,11 @@ namespace osu.Game.Rulesets.BMS.Objects
         public bool IsScratch { get; set; }
 
         /// <summary>
+        /// Whether this hit object belongs to a double-play chart.
+        /// </summary>
+        public bool IsDoublePlay { get; set; }
+
+        /// <summary>
         /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
         /// Copied from the source <see cref="Beatmaps.BMSBeatmap"/> by the converter, since the converted beatmap is not a BMSBeatmap.
         /// </summary>
@@ -40,6 +45,6 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         /// <inheritdoc />
         /// <remarks>Borrows osu mania Ez hit-mode / window tables (<see cref="ManiaHitWindows"/>) via <c>ManiaWindowBaker</c> at binding time; no bespoke BMS skin timing. 转换期不读全局 JudgeMode（会被烘焙覆盖）。</remarks>
-        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: this is BMSHoldNoteTail);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: this is BMSHoldNoteTail, isScratch: IsScratch, isDoublePlay: IsDoublePlay);
     }
 }

@@ -27,42 +27,50 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public bool IsLongNoteEnd { get; }
 
-        /// <param name="judgePercent">Resolved LR2 judge percentage of the chart (EASY = 100).</param>
+        public bool IsScratch { get; }
+
+        public bool IsDoublePlay { get; }
+
+        public BmsJudgeLaneKind LaneKind => BmsArcadeJudgeWindowProvider.ResolveLaneKind(IsScratch, IsDoublePlay);
+
+        /// <param name="judgePercent">Resolved chart judge percentage (EASY = 100).</param>
         /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
         public BmsHitWindows(int judgePercent, bool longNoteEnd)
+            : this(judgePercent, longNoteEnd, isScratch: false, isDoublePlay: false)
+        {
+        }
+
+        /// <param name="judgePercent">Resolved chart judge percentage (EASY = 100).</param>
+        /// <param name="longNoteEnd">Whether these windows are for a long note end.</param>
+        /// <param name="isScratch">Whether this object belongs to a scratch lane.</param>
+        /// <param name="isDoublePlay">Whether this object belongs to a double-play chart.</param>
+        public BmsHitWindows(int judgePercent, bool longNoteEnd, bool isScratch, bool isDoublePlay = false)
             : base(EzEnumJudgeMode.LR2_HD)
         {
             JudgePercent = judgePercent;
             IsLongNoteEnd = longNoteEnd;
+            IsScratch = isScratch;
+            IsDoublePlay = isDoublePlay;
         }
 
-        /// <summary>The LR2 judge percentage actually used: the chart percentage, or the fixed LR2 override while BMS Mode is LR2.</summary>
-        public int EffectiveJudgePercent => usesIidx
+        /// <summary>The chart judge percentage actually used in rank-based mode.</summary>
+        public int EffectiveJudgePercent => usesArcadeTiming
             ? JudgePercent
             : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
-        public BmsJudgeWindows Windows => usesIidx
-            ? iidx_windows
+        public BmsJudgeWindows Windows => usesArcadeTiming
+            ? BmsArcadeJudgeWindowProvider.ForLane(LaneKind)
             : IsLongNoteEnd
                 ? BmsLr2JudgeWindowProvider.ForLongNoteEnd(EffectiveJudgePercent, BmsJudgeWindowRateState.Current)
                 : BmsLr2JudgeWindowProvider.ForNote(EffectiveJudgePercent, BmsJudgeWindowRateState.Current);
 
         /// <summary>
-        /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through
+        /// Windows are real-time milliseconds; rate mods keep windows independent of playback rate through
         /// <see cref="ManiaHitWindows.TotalMultiplier"/>, so the same compensation is applied here.
         /// </summary>
         private double rateCompensation => TotalMultiplier;
 
-        private bool usesIidx => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
-
-        // Existing mania IIDX table (JudgeModeHelper hit_range_bms row 0). Not scaled by #RANK.
-        private static readonly BmsJudgeWindows iidx_windows = new BmsJudgeWindows(
-            BmsJudgeWindow.Symmetric(16.67),
-            BmsJudgeWindow.Symmetric(33.33),
-            BmsJudgeWindow.Symmetric(116.67),
-            BmsJudgeWindow.Symmetric(250),
-            BmsJudgeWindow.Symmetric(250),
-            new BmsJudgeWindow(500, 150));
+        private bool usesArcadeTiming => ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD;
 
         public override double WindowFor(HitResult result) => WindowForDirection(result, true);
 
@@ -103,6 +111,9 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override HitResult ResultFor(double timeOffset)
         {
+            if (usesArcadeTiming)
+                return BmsArcadeJudgeWindowProvider.EvaluateHitResult(LaneKind, timeOffset, rateCompensation);
+
             bool isEarly = timeOffset < 0;
             double offset = Math.Abs(timeOffset);
 

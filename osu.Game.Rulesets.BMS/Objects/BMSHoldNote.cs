@@ -48,6 +48,8 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = StartTime,
                 Column = Column,
+                IsScratch = IsScratch,
+                IsDoublePlay = IsDoublePlay,
                 Samples = Samples,
                 Lr2JudgePercent = Lr2JudgePercent,
             });
@@ -56,6 +58,8 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = StartTime,
                 Column = Column,
+                IsScratch = IsScratch,
+                IsDoublePlay = IsDoublePlay,
                 Duration = Duration,
             });
 
@@ -63,6 +67,8 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = EndTime,
                 Column = Column,
+                IsScratch = IsScratch,
+                IsDoublePlay = IsDoublePlay,
                 Lr2JudgePercent = Lr2JudgePercent,
             });
         }

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects;
 using osu.Game.Rulesets.Judgements;
@@ -45,13 +46,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (result == HitResult.Meh && headTimeOffset < 0)
                 return new BmsLr2LongNoteHeadOutcome(StartsHold: true, HeadResult: HitResult.Meh, IsEmptyPoor: false);
 
-            // Early press outside BAD but inside empty-POOR recognition window emits KPOOR without consuming the LN.
-            if (headTimeOffset < 0)
-            {
-                double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
-                if (Math.Abs(headTimeOffset) < emptyPoorEarly)
-                    return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
-            }
+            // Early press outside BAD but inside empty-POOR recognition window emits empty POOR without consuming the LN.
+            if (isEarlyEmptyPoor(headWindows, headTimeOffset))
+                return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
 
             return new BmsLr2LongNoteHeadOutcome(StartsHold: false, HeadResult: HitResult.None, IsEmptyPoor: false);
         }
@@ -100,12 +97,8 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.None, IsEmptyPoor: false);
             }
 
-            if (headTimeOffset < 0)
-            {
-                double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
-                if (Math.Abs(headTimeOffset) < emptyPoorEarly)
-                    return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
-            }
+            if (isEarlyEmptyPoor(headWindows, headTimeOffset))
+                return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.Poor, IsEmptyPoor: true);
 
             return new BmsChargeHeadOutcome(ConsumesHead: false, StartsHold: false, HeadResult: HitResult.None, IsEmptyPoor: false);
         }
@@ -146,6 +139,18 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         public static bool CountsAsBp(HitResult result) => result is HitResult.Meh or HitResult.Miss or HitResult.Poor;
 
+        private static bool isEarlyEmptyPoor(BmsHitWindows headWindows, double headTimeOffset)
+        {
+            if (headTimeOffset >= 0)
+                return false;
+
+            if (headWindows.ActiveJudgeMode == EzEnumJudgeMode.IIDX_HD)
+                return BmsArcadeJudgeWindowProvider.IsEarlyEmptyPoor(headWindows.LaneKind, headTimeOffset, headWindows.TotalMultiplier);
+
+            double emptyPoorEarly = headWindows.WindowFor(HitResult.Poor, isEarly: true);
+            return Math.Abs(headTimeOffset) < emptyPoorEarly;
+        }
+
         private static HitResult normaliseHeadResult(HitResult headResult)
             => headResult is HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Meh
                 ? headResult
@@ -157,7 +162,6 @@ namespace osu.Game.Rulesets.BMS.Scoring
             HitResult.Great => 1,
             HitResult.Good or HitResult.Ok => 2,
             HitResult.Meh => 3,
-            HitResult.Miss => 4,
             _ => 4,
         };
     }
