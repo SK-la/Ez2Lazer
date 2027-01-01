@@ -3,6 +3,8 @@
 
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -126,6 +128,99 @@ VALUES ('legacy-chart', 5.67, 42, 100);";
                     hasSunnySrColumn |= string.Equals(reader.GetString(1), "sunny_sr", StringComparison.OrdinalIgnoreCase);
 
                 Assert.That(hasSunnySrColumn, Is.False);
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); }
+                catch
+                {
+                    /* ignore */
+                }
+            }
+        }
+
+        [Test]
+        public void TestLookupCachesFoundAndMissingRecords()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-analytics-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string dbPath = Path.Combine(tempDir, BmsStoragePaths.ANALYTICS_DATABASE_FILE);
+                var writer = new BmsAnalyticsSqliteRepository(dbPath);
+                writer.Upsert(new BmsAnalyticsRecord { PathKey = "existing", SunnySR = 3 });
+
+                var reader = new BmsAnalyticsSqliteRepository(dbPath);
+
+                Assert.That(reader.TryGet("existing", out var existing), Is.True);
+                Assert.That(existing.SunnySR, Is.EqualTo(3));
+                Assert.That(reader.TryGet("missing", out _), Is.False);
+
+                writer.Upsert(new BmsAnalyticsRecord { PathKey = "existing", SunnySR = 4 });
+                writer.Upsert(new BmsAnalyticsRecord { PathKey = "missing", SunnySR = 5 });
+
+                Assert.That(reader.TryGet("existing", out var cached), Is.True);
+                Assert.That(cached.SunnySR, Is.EqualTo(3));
+                Assert.That(reader.TryGet("missing", out _), Is.False);
+
+                reader.Upsert(new BmsAnalyticsRecord { PathKey = "missing", SunnySR = 6 });
+
+                Assert.That(reader.TryGet("MISSING", out var updated), Is.True);
+                Assert.That(updated.SunnySR, Is.EqualTo(6));
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); }
+                catch
+                {
+                    /* ignore */
+                }
+            }
+        }
+
+        [Test]
+        public void TestConcurrentLookupsAndUpsertsRetainLatestRecords()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-analytics-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                const int count = 30;
+                string dbPath = Path.Combine(tempDir, BmsStoragePaths.ANALYTICS_DATABASE_FILE);
+                var seed = new BmsAnalyticsSqliteRepository(dbPath);
+
+                for (int i = 0; i < count; i += 2)
+                    seed.Upsert(new BmsAnalyticsRecord { PathKey = $"chart-{i}", SunnySR = 1 });
+
+                var repository = new BmsAnalyticsSqliteRepository(dbPath);
+                var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                var readers = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+                {
+                    await start.Task.ConfigureAwait(false);
+
+                    for (int i = 0; i < count; i++)
+                        repository.TryGet($"chart-{i}", out BmsAnalyticsRecord? _);
+                })).ToArray();
+
+                var writer = Task.Run(async () =>
+                {
+                    await start.Task.ConfigureAwait(false);
+
+                    for (int i = 0; i < count; i++)
+                        repository.Upsert(new BmsAnalyticsRecord { PathKey = $"chart-{i}", SunnySR = 10 + i });
+                });
+
+                start.SetResult();
+                Assert.That(Task.WaitAll(readers.Append(writer).ToArray(), TimeSpan.FromSeconds(60)), Is.True);
+
+                for (int i = 0; i < count; i++)
+                {
+                    Assert.That(repository.TryGet($"chart-{i}", out var record), Is.True);
+                    Assert.That(record.SunnySR, Is.EqualTo(10 + i));
+                }
             }
             finally
             {

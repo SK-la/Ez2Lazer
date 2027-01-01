@@ -91,9 +91,20 @@ ON CONFLICT(path_key) DO UPDATE SET
             if (string.IsNullOrEmpty(pathKey))
                 return false;
 
-            lock (lookupCacheLock)
+            if (tryGetCached(pathKey, out var cached))
             {
-                if (lookupCache.TryGetValue(pathKey, out BmsAnalyticsRecord? cached))
+                if (cached == null)
+                    return false;
+
+                record = cached;
+                return true;
+            }
+
+            // Keep the database read and cache fill atomic with respect to Upsert,
+            // so a cache miss cannot overwrite a newer record.
+            lock (writeLock)
+            {
+                if (tryGetCached(pathKey, out cached))
                 {
                     if (cached == null)
                         return false;
@@ -101,36 +112,42 @@ ON CONFLICT(path_key) DO UPDATE SET
                     record = cached;
                     return true;
                 }
-            }
 
-            ensureInitialized();
+                ensureInitialized();
 
-            using var connection = openConnection();
-            using var cmd = connection.CreateCommand();
-            string sunnySrExpression = getSunnySrExpression(connection);
-            cmd.CommandText = $@"
+                using var connection = openConnection();
+                using var cmd = connection.CreateCommand();
+                string sunnySrExpression = getSunnySrExpression(connection);
+                cmd.CommandText = $@"
 SELECT path_key, pp, {sunnySrExpression}, avg_kps, max_kps, star_rating, column_counts_json, kps_list_json, file_size, last_modified_ticks
 FROM chart_analytics
 WHERE path_key = $path_key
 LIMIT 1;";
-            cmd.Parameters.AddWithValue("$path_key", pathKey);
+                cmd.Parameters.AddWithValue("$path_key", pathKey);
 
-            using var reader = cmd.ExecuteReader();
+                using var reader = cmd.ExecuteReader();
 
-            if (!reader.Read())
-            {
+                if (!reader.Read())
+                {
+                    lock (lookupCacheLock)
+                        lookupCache[pathKey] = null;
+
+                    return false;
+                }
+
+                record = readRecord(reader);
+
                 lock (lookupCacheLock)
-                    lookupCache[pathKey] = null;
+                    lookupCache[pathKey] = record;
 
-                return false;
+                return true;
             }
+        }
 
-            record = readRecord(reader);
-
+        private bool tryGetCached(string pathKey, out BmsAnalyticsRecord? cached)
+        {
             lock (lookupCacheLock)
-                lookupCache[pathKey] = record;
-
-            return true;
+                return lookupCache.TryGetValue(pathKey, out cached);
         }
 
         public bool IsUpToDate(string pathKey, long fileSize, long lastModifiedTicks)
