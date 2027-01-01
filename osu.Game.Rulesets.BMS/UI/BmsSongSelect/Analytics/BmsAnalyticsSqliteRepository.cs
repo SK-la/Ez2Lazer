@@ -24,6 +24,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
         private const int schema_version = 2;
         private readonly string databasePath;
         private readonly Lock writeLock = new Lock();
+        private readonly Dictionary<string, BmsAnalyticsRecord?> lookupCache = new Dictionary<string, BmsAnalyticsRecord?>(StringComparer.OrdinalIgnoreCase);
+        private readonly Lock lookupCacheLock = new Lock();
 
         public BmsAnalyticsSqliteRepository(string databasePath)
         {
@@ -76,12 +78,31 @@ ON CONFLICT(path_key) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$last_modified_ticks", record.LastModifiedTicks);
                 cmd.Parameters.AddWithValue("$scanned_at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 cmd.ExecuteNonQuery();
+
+                lock (lookupCacheLock)
+                    lookupCache[record.PathKey] = record;
             }
         }
 
         public bool TryGet(string pathKey, out BmsAnalyticsRecord record)
         {
             record = null!;
+
+            if (string.IsNullOrEmpty(pathKey))
+                return false;
+
+            lock (lookupCacheLock)
+            {
+                if (lookupCache.TryGetValue(pathKey, out BmsAnalyticsRecord? cached))
+                {
+                    if (cached == null)
+                        return false;
+
+                    record = cached;
+                    return true;
+                }
+            }
+
             ensureInitialized();
 
             using var connection = openConnection();
@@ -95,10 +116,20 @@ LIMIT 1;";
             cmd.Parameters.AddWithValue("$path_key", pathKey);
 
             using var reader = cmd.ExecuteReader();
+
             if (!reader.Read())
+            {
+                lock (lookupCacheLock)
+                    lookupCache[pathKey] = null;
+
                 return false;
+            }
 
             record = readRecord(reader);
+
+            lock (lookupCacheLock)
+                lookupCache[pathKey] = record;
+
             return true;
         }
 
