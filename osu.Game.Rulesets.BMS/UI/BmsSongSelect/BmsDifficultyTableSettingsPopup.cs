@@ -330,19 +330,36 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         RelativeSizeAxes = Axes.Both,
                         Colour = Colour4.FromHex("080A0E").Opacity(0.22f),
                     },
-                    new FillFlowContainer
+                    new GridContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(8, 0),
                         Padding = new MarginPadding { Horizontal = 8 },
-                        Children = new Drawable[]
+                        ColumnDimensions = new[]
                         {
-                            toolbarDropdown,
-                            new ToolbarIconButton(FontAwesome.Solid.Link, BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP, () => urlPrompt.Show()),
-                            new ToolbarIconButton(FontAwesome.Solid.FolderOpen, BmsStrings.SONG_SELECT_TABLE_ADD_FILE_TOOLTIP, addFileTable),
-                            new ToolbarIconButton(FontAwesome.Solid.Sync, BmsStrings.SONG_SELECT_TABLE_REFRESH_TOOLTIP, refreshSelectedTable),
-                            new ToolbarIconButton(FontAwesome.Solid.Trash, BmsStrings.SONG_SELECT_TABLE_DELETE_TOOLTIP, deleteSelectedTable, destructive: true),
+                            new Dimension(),
+                            new Dimension(GridSizeMode.Absolute, 8),
+                            new Dimension(GridSizeMode.Absolute, 80),
+                            new Dimension(GridSizeMode.Absolute, 8),
+                            new Dimension(GridSizeMode.Absolute, 80),
+                            new Dimension(GridSizeMode.Absolute, 8),
+                            new Dimension(GridSizeMode.Absolute, 80),
+                            new Dimension(GridSizeMode.Absolute, 8),
+                            new Dimension(GridSizeMode.Absolute, 80),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                toolbarDropdown,
+                                Spacer(),
+                                new ToolbarIconButton(FontAwesome.Solid.Link, BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP, () => urlPrompt.Show()),
+                                Spacer(),
+                                new ToolbarIconButton(FontAwesome.Solid.FolderOpen, BmsStrings.SONG_SELECT_TABLE_ADD_FILE_TOOLTIP, addFileTable),
+                                Spacer(),
+                                new ToolbarIconButton(FontAwesome.Solid.Sync, BmsStrings.SONG_SELECT_TABLE_REFRESH_TOOLTIP, refreshSelectedTable),
+                                Spacer(),
+                                new ToolbarIconButton(FontAwesome.Solid.Trash, BmsStrings.SONG_SELECT_TABLE_DELETE_TOOLTIP, deleteSelectedTable, destructive: true),
+                            },
                         },
                     },
                 },
@@ -997,7 +1014,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 this.onSelected = onSelected;
                 Anchor = Anchor.CentreLeft;
                 Origin = Anchor.CentreLeft;
-                Size = new Vector2(280, 36);
+                RelativeSizeAxes = Axes.X;
+                Height = 36;
                 Masking = false;
 
                 InternalChildren = new Drawable[]
