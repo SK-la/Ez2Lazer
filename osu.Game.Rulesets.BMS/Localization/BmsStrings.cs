@@ -356,8 +356,44 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_SORT_DROPDOWN_TOOLTIP =
             new BmsLocalisableString("选择谱面列表的排序与分组方式", "Choose how the chart list is sorted and grouped");
 
-        public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TOOLTIP =
-            new BmsLocalisableString("打开难度表列表。独立难度表弹窗将在后续更新中提供。", "Open the difficulty table list. A dedicated table popup will follow in a later update.");
+        public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TOOLTIP = new BmsLocalisableString("打开难度表设置", "Open difficulty table settings");
+
+        public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TITLE = new BmsLocalisableString("难度表设置", "Difficulty Table Settings");
+        public static readonly LocalisableString SONG_SELECT_TABLE_LEVELS_HEADER = new BmsLocalisableString("等级", "Levels");
+        public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("管理难度表分组、导入与等级勾选", "Manage difficulty table grouping, import, and level selection");
+        public static readonly LocalisableString SONG_SELECT_TABLE_CLOSE_TOOLTIP = new BmsLocalisableString("关闭难度表设置", "Close difficulty table settings");
+        public static readonly LocalisableString SONG_SELECT_TABLE_GROUPING_TOGGLE_TOOLTIP = new BmsLocalisableString("是否启用表分组：开启后，已勾选的难度表会显示在专用选歌列表中", "Enable table grouping: when on, selected difficulty tables appear in the dedicated song-select list");
+        public static readonly LocalisableString SONG_SELECT_TABLE_ADD_URL_TOOLTIP = new BmsLocalisableString("从 URL 添加难度表", "Add a difficulty table from a URL");
+        public static readonly LocalisableString SONG_SELECT_TABLE_ADD_FILE_TOOLTIP = new BmsLocalisableString("从本地文件添加难度表", "Add a difficulty table from a local file");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DROPDOWN_TOOLTIP = new BmsLocalisableString("选择要查看和勾选等级的难度表", "Choose the difficulty table whose levels are shown");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DROPDOWN_EMPTY = new BmsLocalisableString("没有难度表", "No difficulty tables");
+        public static readonly LocalisableString SONG_SELECT_TABLE_REFRESH_TOOLTIP = new BmsLocalisableString("重新加载当前难度表", "Reload the current difficulty table");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DELETE_TOOLTIP = new BmsLocalisableString("删除当前难度表", "Delete the current difficulty table");
+        public static readonly LocalisableString SONG_SELECT_TABLE_SELECT_ALL = new BmsLocalisableString("全选", "Select all");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DESELECT_ALL = new BmsLocalisableString("取消全选", "Deselect all");
+        public static readonly LocalisableString SONG_SELECT_TABLE_SELECT_ALL_TOOLTIP = new BmsLocalisableString("勾选当前难度表的全部等级", "Select every level of the current difficulty table");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DESELECT_ALL_TOOLTIP = new BmsLocalisableString("取消勾选当前难度表的全部等级", "Deselect every level of the current difficulty table");
+        public static readonly LocalisableString SONG_SELECT_TABLE_LEVEL_TOOLTIP = new BmsLocalisableString("勾选后，该等级会载入专用选歌列表", "When checked, this level is loaded into the dedicated song-select list");
+        public static readonly LocalisableString SONG_SELECT_TABLE_ITEM_TOOLTIP = new BmsLocalisableString("打开该难度表的等级列表", "Open this difficulty table's level list");
+        public static readonly LocalisableString SONG_SELECT_TABLE_KEY_GROUP_TOOLTIP = new BmsLocalisableString("按键型分组的难度表", "Difficulty tables grouped by key mode");
+        public static readonly LocalisableString SONG_SELECT_TABLE_KEY_OTHER = new BmsLocalisableString("其他", "Other");
+        public static readonly LocalisableString SONG_SELECT_TABLE_URL_PROMPT = new BmsLocalisableString("输入难度表 URL", "Enter a difficulty table URL");
+        public static readonly LocalisableString SONG_SELECT_TABLE_URL_PLACEHOLDER = new BmsLocalisableString("https://", "https://");
+        public static readonly LocalisableString SONG_SELECT_TABLE_URL_CONFIRM = new BmsLocalisableString("导入", "Import");
+        public static readonly LocalisableString SONG_SELECT_TABLE_URL_CONFIRM_TOOLTIP = new BmsLocalisableString("从该 URL 导入难度表", "Import a difficulty table from this URL");
+        public static readonly LocalisableString SONG_SELECT_TABLE_FILE_SELECTOR_UNAVAILABLE = new BmsLocalisableString("当前环境无法打开文件选择器。", "A file selector is not available in this environment.");
+        public static readonly LocalisableString SONG_SELECT_TABLE_REFRESHING = new BmsLocalisableString("正在刷新难度表…", "Refreshing difficulty table…");
+        public static readonly LocalisableString SONG_SELECT_TABLE_REFRESH_FAILED = new BmsLocalisableString("难度表刷新失败。", "Difficulty table refresh failed.");
+        public static readonly LocalisableString SONG_SELECT_TABLE_DELETE_FAILED = new BmsLocalisableString("无法删除该难度表。", "Could not delete this difficulty table.");
+        public static readonly LocalisableString SONG_SELECT_ROOT_FOLDERS = new BmsLocalisableString("── 曲库文件夹 ──", "── Library folders ──");
+        public static readonly LocalisableString SONG_SELECT_BACKBEAT_LIBRARY_FOLDER = new BmsLocalisableString("全部谱面", "All charts");
+        public static readonly LocalisableString SONG_SELECT_ROOT_TABLES = new BmsLocalisableString("── 难度表 ──", "── Difficulty tables ──");
+        public static readonly LocalisableString SONG_SELECT_ROOT_MISC = new BmsLocalisableString("── 过滤 / 收藏 ──", "── Filters / favourites ──");
+        public static readonly LocalisableString SONG_SELECT_ROOT_SEARCH_HISTORY = new BmsLocalisableString("── 搜索历史 ──", "── Search history ──");
+
+        public static string SongSelect_TableDeleted(string name) => song_select_table_deleted_template.Format(name);
+
+        private static readonly BmsLocalisableString song_select_table_deleted_template = new BmsLocalisableString("已删除难度表：{0}", "Deleted difficulty table: {0}");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TOOLTIP = new BmsLocalisableString("打开分类筛选弹窗", "Open the classification filter popup");
 
@@ -366,6 +402,10 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("按来源、通关灯、键型和数值范围筛选谱面列表", "Filter the chart list by source, clear lamp, key mode and numeric ranges");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_CLOSE_TOOLTIP = new BmsLocalisableString("关闭分类设置", "Close classification settings");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_GROUP = new BmsLocalisableString("来源", "Source");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_MODE_GROUP = new BmsLocalisableString("键型", "Key Mode");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_SELECT_ALL = new BmsLocalisableString("全选", "Select all");
 

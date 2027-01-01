@@ -82,7 +82,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(listFlow.RelativeSizeAxes, Is.EqualTo(Axes.X));
                 Assert.That(listFlow.AutoSizeAxes, Is.EqualTo(Axes.Y));
                 Assert.That(listFlow.Count, Is.EqualTo(navigator.SourceBars.Count));
-                Assert.That(listFlow.Children.OfType<BmsSongListBarRow>().Any(), Is.True);
+                Assert.That(listFlow.Children.OfType<BmsSongListBarRow>().Count(), Is.EqualTo(navigator.SourceBars.Count));
             });
         }
 

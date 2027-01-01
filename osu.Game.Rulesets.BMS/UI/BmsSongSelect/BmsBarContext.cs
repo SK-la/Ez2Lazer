@@ -11,6 +11,7 @@ using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
@@ -145,6 +146,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public BmsMultiDimensionalFilter MultiFilter { get; } = new BmsMultiDimensionalFilter();
 
         public BmsClassificationFilter ClassificationFilter { get; } = new BmsClassificationFilter();
+
+        public BmsDifficultyTableGroupingState TableGrouping { get; } = new BmsDifficultyTableGroupingState();
+
+        public BmsDifficultyTableStore? TableStore { get; init; }
+
+        public string TableGroupingPath { get; init; } = string.Empty;
 
         /// <summary>Chart identifiers that belong to a Course collection.</summary>
         public HashSet<string> CourseChartKeys { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

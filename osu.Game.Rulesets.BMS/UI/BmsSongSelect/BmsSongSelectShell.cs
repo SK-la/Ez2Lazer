@@ -135,13 +135,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly OsuSpriteText statusText;
         private OsuSpriteText listHeadingText = null!;
         private OsuSpriteText chartCountText = null!;
-        private SourceSwitchPill localSourcePill = null!;
-        private SourceSwitchPill backbeatSourcePill = null!;
         private readonly FillFlowContainer listFlow;
         private readonly Container listPanel;
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsClassificationFilterPopup filterPopup;
+        private readonly BmsDifficultyTableSettingsPopup tablePopup;
+        private IBmsDifficultyTableProvider tableProvider;
         private readonly BmsBottomControlBar bottomControlBar;
 
         // Dedicated song select reparents this popup above the HUD layer.
@@ -151,6 +151,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (filterPopup.Parent == this)
                 RemoveInternal(filterPopup, false);
+        }
+
+        // Dedicated song select reparents this popup above the HUD layer, like the filter popup.
+        internal Drawable TablePopup => tablePopup;
+
+        internal void DetachTablePopup()
+        {
+            if (tablePopup.Parent == this)
+                RemoveInternal(tablePopup, false);
         }
 
         private CancellationTokenSource? analysisLoadCts;
@@ -298,11 +307,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
-            filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters);
+            filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters)
+            {
+                SourceSelectionChanged = source => FilterSourceSelectionChanged?.Invoke(source),
+            };
             AddInternal(filterPopup);
 
+            tableProvider = context.TableStore != null
+                ? new BmsDifficultyTableRegistry(context.TableStore)
+                : new BmsEmptyDifficultyTableProvider();
+            tablePopup = new BmsDifficultyTableSettingsPopup(context, tableProvider, navigator.ReloadPreservingLocation);
+            AddInternal(tablePopup);
+
             songHeaderPanel.OptionSelected += selectListOption;
-            songHeaderPanel.TableRequested += openDifficultyTables;
+            songHeaderPanel.TableRequested += ToggleTablePanel;
             songHeaderPanel.FilterRequested += ToggleFilterPanel;
             songHeaderPanel.DirectionToggleRequested += toggleSortDirection;
             GradeLampPanel.DifficultyActivated += selectDifficulty;
@@ -357,6 +375,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             context = newContext;
             navigator.Changed += refresh;
             filterPopup.Rebind(newContext, newNavigator.RefreshFilters);
+            tableProvider = newContext.TableStore != null
+                ? new BmsDifficultyTableRegistry(newContext.TableStore)
+                : new BmsEmptyDifficultyTableProvider();
+            tablePopup.Rebind(newContext, tableProvider, newNavigator.ReloadPreservingLocation);
             refresh();
         }
 
@@ -415,19 +437,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                             Colour = accent_colour,
                                             Text = BmsStrings.BMS_SELECT_CHARTS,
                                         },
-                                        new FillFlowContainer
-                                        {
-                                            Anchor = Anchor.TopCentre,
-                                            Origin = Anchor.TopCentre,
-                                            AutoSizeAxes = Axes.Both,
-                                            Direction = FillDirection.Horizontal,
-                                            Spacing = new Vector2(4, 0),
-                                            Children = new Drawable[]
-                                            {
-                                                localSourcePill = new SourceSwitchPill(BmsLibrarySource.Local, () => RequestSwitchLibrarySource?.Invoke(BmsLibrarySource.Local)),
-                                                backbeatSourcePill = new SourceSwitchPill(BmsLibrarySource.Backbeat, () => RequestSwitchLibrarySource?.Invoke(BmsLibrarySource.Backbeat)),
-                                            },
-                                        },
                                         chartCountText = new OsuSpriteText
                                         {
                                             Anchor = Anchor.TopRight,
@@ -457,8 +466,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void refresh()
         {
             breadcrumbText.Text = navigator.Breadcrumb;
-            localSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Local);
-            backbeatSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Backbeat);
             LocalisableString status = BmsStrings.SongSelect_ShellStatus(
                 context.LibrarySourceKind.GetDescription(),
                 navigator.SourceKind.GetLocalisableDescription(),
@@ -571,7 +578,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public event Action? RequestOpenDownload;
 
-        public event Action<BmsLibrarySource>? RequestSwitchLibrarySource;
+        /// <summary>Raised after the filter popup's source selection changes.</summary>
+        public event Action<BmsChartSourceKind?>? FilterSourceSelectionChanged;
 
         /// <summary>
         /// #417 step 1: refresh the bottom-left SCORE DATA panel from BMS local scores and the lamp store.
@@ -906,8 +914,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ? new Colour4(0.22f, 0.28f, 0.30f, 0.90f)
                 : BmsLampPalette.GetDefaultColour(lampState);
 
+            int? groupCount = kind == BmsSongListBarKind.Folder ? BmsSongSelectGroupCount.TryCount(bar, context) : null;
+
             return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate, lr2LampScoreText,
-                iidxLampScoreText, lampState)
+                iidxLampScoreText, lampState, groupCount?.ToString(System.Globalization.CultureInfo.InvariantCulture))
             {
                 Height = song_list_bar_height,
             };
@@ -976,6 +986,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         internal void HideFilterPanel() => filterPopup.Hide();
 
+        /// <summary>Opens or closes the difficulty table settings popup.</summary>
+        internal void ToggleTablePanel() => tablePopup.ToggleVisibility();
+
+        internal bool TablePopupVisible => tablePopup.State.Value == Visibility.Visible;
+
+        /// <summary>Closes the URL prompt if it is open, otherwise closes the difficulty table popup.</summary>
+        internal void HideTablePanelOrPrompt() => tablePopup.HidePromptOrSelf();
+
         private void selectListOption(BmsSortMode mode)
         {
             BmsSongSelectListCatalog.ApplyListOption(context, mode);
@@ -986,11 +1004,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             context.SortPolicy.ToggleDirection();
             navigator.ReloadPreservingLocation();
-        }
-
-        private void openDifficultyTables()
-        {
-            navigator.ShowTablesRoot();
         }
 
         /// <summary>Same as key 1 on the dedicated screen.</summary>
@@ -1063,6 +1076,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (e.Key == Key.Escape && FilterPopupVisible)
             {
                 HideFilterPanel();
+                return true;
+            }
+
+            if (e.Key == Key.Escape && TablePopupVisible)
+            {
+                HideTablePanelOrPrompt();
                 return true;
             }
 
@@ -1358,48 +1377,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             leaderboardOnlineRequest = null;
         }
 
-        private sealed partial class SourceSwitchPill : OsuClickableContainer
-        {
-            private readonly Box background;
-            private readonly OsuSpriteText label;
-
-            public SourceSwitchPill(BmsLibrarySource source, Action action)
-            {
-                AutoSizeAxes = Axes.Both;
-                Masking = true;
-                CornerRadius = 3;
-                Action = action;
-
-                Children = new Drawable[]
-                {
-                    background = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = new Colour4(0.08f, 0.14f, 0.18f, 0.9f),
-                    },
-                    label = new OsuSpriteText
-                    {
-                        Margin = new MarginPadding { Horizontal = 7, Vertical = 2 },
-                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
-                        Colour = Colour4.White.Opacity(0.75f),
-                        Text = source.GetDescription(),
-                    },
-                };
-            }
-
-            public void SetSelected(bool selected)
-            {
-                background.Colour = selected ? accent_colour : new Colour4(0.08f, 0.14f, 0.18f, 0.9f);
-                label.Colour = selected ? Colour4.Black : Colour4.White.Opacity(0.75f);
-            }
-        }
-
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
             {
                 songHeaderPanel.OptionSelected -= selectListOption;
-                songHeaderPanel.TableRequested -= openDifficultyTables;
+                songHeaderPanel.TableRequested -= ToggleTablePanel;
                 songHeaderPanel.FilterRequested -= ToggleFilterPanel;
                 songHeaderPanel.DirectionToggleRequested -= toggleSortDirection;
                 GradeLampPanel.DifficultyActivated -= selectDifficulty;

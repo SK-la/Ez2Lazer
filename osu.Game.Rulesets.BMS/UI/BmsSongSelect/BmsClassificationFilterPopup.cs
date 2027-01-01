@@ -35,6 +35,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static readonly Colour4 overlay_colour = new Colour4(0f, 0f, 0f, 0.55f);
         private static readonly Colour4 panel_colour = new Colour4(0.173f, 0.208f, 0.196f, 0.96f);
         private static readonly Colour4 section_colour = new Colour4(0.118f, 0.141f, 0.133f, 0.96f);
+        private static readonly Colour4 header_fill = Colour4.FromHex("080A0E").Opacity(0.46f);
+        private static readonly Colour4 title_row_fill = Colour4.FromHex("080A0E").Opacity(0.55f);
+
+        /// <summary>Panel width as a fraction of the window. Sized so the lamp row stays on one line at typical window sizes.</summary>
+        private const float panel_width_fraction = 0.54f;
         private static readonly Colour4 chip_selected = new Colour4(0.93f, 0.78f, 0.12f, 1f);
         private static readonly Colour4 chip_idle = new Colour4(0.200f, 0.255f, 0.235f, 1f);
         private static readonly Colour4 range_box = new Colour4(0.118f, 0.141f, 0.133f, 1f);
@@ -44,6 +49,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private BmsBarContext context;
         private Action onFilterChanged;
+
+        /// <summary>Raised after the source selection changes, so the screen can follow it with the active library pool.</summary>
+        public Action<BmsChartSourceKind?>? SourceSelectionChanged { get; init; }
+
         private readonly FillFlowContainer content;
         private readonly Dictionary<BmsChartSourceKind, FilterChip> sourceChips = new Dictionary<BmsChartSourceKind, FilterChip>();
         private readonly Dictionary<BmsClearLamp, FilterChip> lampChips = new Dictionary<BmsClearLamp, FilterChip>();
@@ -71,8 +80,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    RelativeSizeAxes = Axes.Both,
-                    Size = new Vector2(0.72f, 0.86f),
+                    RelativeSizeAxes = Axes.X,
+                    Width = panel_width_fraction,
+                    AutoSizeAxes = Axes.Y,
                     Masking = true,
                     CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
                     Children = new Drawable[]
@@ -86,31 +96,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             RelativeSizeAxes = Axes.Both,
                             Colour = panel_colour,
                         },
-                        new GridContainer
+                        new FillFlowContainer
                         {
-                            RelativeSizeAxes = Axes.Both,
-                            RowDimensions = new[]
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Children = new Drawable[]
                             {
-                                new Dimension(GridSizeMode.Absolute, 42),
-                                new Dimension(),
-                            },
-                            Content = new[]
-                            {
-                                new[] { createHeader() },
-                                new Drawable[]
+                                createHeader(),
+                                content = new FillFlowContainer
                                 {
-                                    new BasicScrollContainer
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Child = content = new FillFlowContainer
-                                        {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Direction = FillDirection.Vertical,
-                                            Padding = new MarginPadding { Horizontal = 18, Vertical = 10 },
-                                            Spacing = new Vector2(0, 10),
-                                        },
-                                    },
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Padding = new MarginPadding { Horizontal = 18, Vertical = 10 },
+                                    Spacing = new Vector2(0, 10),
                                 },
                             },
                         },
@@ -193,9 +193,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private Drawable createHeader() => new Container
         {
-            RelativeSizeAxes = Axes.Both,
+            RelativeSizeAxes = Axes.X,
+            Height = 42,
             Children = new Drawable[]
             {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = header_fill,
+                },
                 new TitleLabel(),
                 new IconButton
                 {
@@ -216,6 +222,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 context.ClassificationFilter.ToggleAllSources();
                 applyChanged();
+                SourceSelectionChanged?.Invoke(null);
             });
             lampSelectAll = new SelectAllButton(() =>
             {
@@ -228,18 +235,19 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 applyChanged();
             });
 
-            content.Add(createChipSection(sourceSelectAll, BmsChartClassification.ALL_SOURCES.Select(source =>
+            content.Add(createChipSection(BmsStrings.SONG_SELECT_FILTER_SOURCE_GROUP, sourceSelectAll, BmsChartClassification.ALL_SOURCES.Select(source =>
             {
                 var chip = new FilterChip(source.GetDescription(), sourceTooltip(source), null, () =>
                 {
                     context.ClassificationFilter.SetSourceSelected(source, !context.ClassificationFilter.Sources.Contains(source));
                     applyChanged();
+                    SourceSelectionChanged?.Invoke(source);
                 });
                 sourceChips[source] = chip;
                 return chip;
             })));
 
-            content.Add(createChipSection(lampSelectAll, BmsChartClassification.ALL_LAMPS.Select(lamp =>
+            content.Add(createChipSection(BmsStrings.SONG_SELECT_SORT_CLEAR_LAMP, lampSelectAll, BmsChartClassification.ALL_LAMPS.Select(lamp =>
             {
                 var chip = new FilterChip(
                     BmsChartClassification.GetLampLabel(lamp),
@@ -254,7 +262,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return chip;
             })));
 
-            content.Add(createChipSection(keyModeSelectAll, BmsChartClassification.SUPPORTED_KEY_MODES.Select(mode =>
+            content.Add(createChipSection(BmsStrings.SONG_SELECT_FILTER_KEY_MODE_GROUP, keyModeSelectAll, BmsChartClassification.SUPPORTED_KEY_MODES.Select(mode =>
             {
                 var chip = new FilterChip(
                     BmsChartClassification.GetKeyModeLabel(mode),
@@ -339,7 +347,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 }));
         }
 
-        private static Container createChipSection(SelectAllButton selectAll, IEnumerable<FilterChip> chips)
+        private static Container createChipSection(LocalisableString title, SelectAllButton selectAll, IEnumerable<FilterChip> chips)
         {
             var flow = new FillFlowContainer
             {
@@ -373,12 +381,49 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            selectAll,
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                Height = 30,
+                                Children = new Drawable[]
+                                {
+                                    new Box
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Colour = title_row_fill,
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Margin = new MarginPadding { Left = 12 },
+                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                        Colour = Colour4.White,
+                                        Text = title,
+                                    },
+                                    selectAll,
+                                },
+                            },
                             flow,
                         },
                     },
                 },
             };
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            float labelWidth = Math.Max(
+                Math.Max(levelRange.LabelWidth, bpmRange.LabelWidth),
+                Math.Max(npsRange.LabelWidth, peakNpsRange.LabelWidth));
+
+            float inputX = labelWidth + 16;
+            levelRange.SetInputOffset(inputX);
+            bpmRange.SetInputOffset(inputX);
+            npsRange.SetInputOffset(inputX);
+            peakNpsRange.SetInputOffset(inputX);
         }
 
         private void applyChanged()
@@ -458,12 +503,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             public SelectAllButton(Action onToggle)
             {
                 this.onToggle = onToggle;
-                RelativeSizeAxes = Axes.X;
-                Height = 28;
+                Anchor = Anchor.CentreRight;
+                Origin = Anchor.CentreRight;
+                AutoSizeAxes = Axes.X;
+                RelativeSizeAxes = Axes.Y;
                 InternalChild = label = new OsuSpriteText
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
+                    Margin = new MarginPadding { Horizontal = 12 },
                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                     Colour = Colour4.White.Opacity(0.9f),
                 };
@@ -551,6 +599,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             private readonly OsuCheckbox checkbox;
             private readonly RangeSpinner minSpinner;
             private readonly RangeSpinner maxSpinner;
+            private readonly FillFlowContainer labelGroup;
+            private readonly FillFlowContainer inputGroup;
+
+            public float LabelWidth => labelGroup.DrawWidth;
+
+            public void SetInputOffset(float x) => inputGroup.X = x;
             private readonly Action<bool, double, double> onChanged;
             private bool suppressing;
 
@@ -565,7 +619,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 InternalChildren = new Drawable[]
                 {
-                    new FillFlowContainer
+                    labelGroup = new FillFlowContainer
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
@@ -592,10 +646,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             },
                         },
                     },
-                    new FillFlowContainer
+                    inputGroup = new FillFlowContainer
                     {
-                        Anchor = Anchor.CentreRight,
-                        Origin = Anchor.CentreRight,
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
                         AutoSizeAxes = Axes.Both,
                         Direction = FillDirection.Horizontal,
                         Spacing = new Vector2(8, 0),
