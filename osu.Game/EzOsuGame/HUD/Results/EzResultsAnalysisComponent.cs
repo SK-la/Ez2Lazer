@@ -156,7 +156,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
 
             Task.Run(() => currentCache != null
                     ? currentCache.EnsureAsync(scoreInfo, cancellationToken)
-                    : currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken))
+                    : currentLoader.LoadAsync(scoreInfo, requireBeatmap, cancellationToken), cancellationToken)
                 .ContinueWith(task => Schedule(() =>
                 {
                     if (!loadGate.IsCurrent(generation) || cancellationToken.IsCancellationRequested)

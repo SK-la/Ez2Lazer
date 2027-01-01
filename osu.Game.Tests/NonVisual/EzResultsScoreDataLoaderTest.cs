@@ -40,7 +40,7 @@ namespace osu.Game.Tests.NonVisual
             await waitUntil(() => EzResultsScoreDataLoader.InflightWaiterCount == 2);
             Assert.That(EzResultsScoreDataLoader.InflightLoadCount, Is.EqualTo(1));
 
-            first.Cancel();
+            await first.CancelAsync();
 
             try
             {
@@ -53,7 +53,7 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(loader.ObservedToken.IsCancellationRequested, Is.False);
 
-            second.Cancel();
+            await second.CancelAsync();
 
             try
             {
@@ -128,7 +128,7 @@ namespace osu.Game.Tests.NonVisual
             await loader.Started.Task.WaitAsync(CancellationToken.None);
             Assert.That(loader.PlayableBeatmapLoads, Is.EqualTo(1));
 
-            firstCancellation.Cancel();
+            await firstCancellation.CancelAsync();
 
             try
             {

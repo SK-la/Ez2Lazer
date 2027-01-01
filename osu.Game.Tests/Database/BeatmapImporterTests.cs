@@ -1059,7 +1059,7 @@ namespace osu.Game.Tests.Database
                     if (File.Exists(temp))
                         File.Delete(temp);
 
-                    using (var archive = System.IO.Compression.ZipFile.Open(temp, System.IO.Compression.ZipArchiveMode.Create))
+                    using (var archive = await System.IO.Compression.ZipFile.OpenAsync(temp, System.IO.Compression.ZipArchiveMode.Create))
                     {
                         void addFile(string source, string entryName)
                         {

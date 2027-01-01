@@ -230,7 +230,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             {
                 probe?.Expire();
                 probe = new ProbeCache();
-                LoadComponentAsync(probe, Add);
+                LoadComponentAsync(probe, Add, cts.Token);
             });
 
             AddUntilStep("probe loaded", () => probe!.IsLoaded);

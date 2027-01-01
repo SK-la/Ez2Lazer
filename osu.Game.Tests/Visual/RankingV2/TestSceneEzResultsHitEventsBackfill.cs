@@ -146,7 +146,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 var difficulty = new BeatmapDifficulty();
 
                 foreach (var hitEvent in hitEvents)
-                    hitEvent.HitObject.ApplyDefaults(controlPoints, difficulty);
+                    hitEvent.HitObject.ApplyDefaults(controlPoints, difficulty, cancellationToken);
 
                 return Task.FromResult<List<HitEvent>?>(hitEvents);
             }
