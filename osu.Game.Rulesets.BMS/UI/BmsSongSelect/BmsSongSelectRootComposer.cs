@@ -126,10 +126,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private static IReadOnlyList<BmsBar> buildMiscGroups(BmsBarContext context)
         {
             // Filter/favourite groups follow the active pool; each pool evaluates the commands against its own charts.
-            if (!context.IsFilterOrMiscGroupingActive)
-                return Array.Empty<BmsBar>();
-
-            var misc = BmsFolderConfigLoader.BuildRootCommandBars(context)
+            // Groups with no charts stay hidden. Level, BPM, average NPS and peak NPS groups are added only
+            // while the matching range switch in the filter popup is on.
+            var misc = BmsFolderConfigLoader.BuildBars(selectMiscDefinitions(context), context)
                                             .Where(bar => HasContent(bar, context))
                                             .ToList();
 
@@ -143,5 +142,65 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             bars.AddRange(misc);
             return bars;
         }
+
+        private static IReadOnlyList<BmsFolderDefinition> selectMiscDefinitions(BmsBarContext context)
+        {
+            var selected = new List<BmsFolderDefinition>();
+
+            foreach (BmsFolderDefinition definition in BmsFolderConfigLoader.LoadFolderDefinitions())
+            {
+                if (string.Equals(definition.Name, "LEVEL", StringComparison.Ordinal))
+                {
+                    if (context.ClassificationFilter.LevelRangeEnabled)
+                        selected.Add(definition);
+                    continue;
+                }
+
+                if (string.Equals(definition.Name, "DENSITY", StringComparison.Ordinal))
+                {
+                    var densityGroups = new List<BmsFolderDefinition>();
+
+                    foreach (BmsFolderDefinition child in definition.Folder ?? new List<BmsFolderDefinition>())
+                    {
+                        if (string.Equals(child.Name, "AVERAGE", StringComparison.Ordinal) && context.ClassificationFilter.NpsRangeEnabled)
+                            densityGroups.Add(child);
+                        else if (string.Equals(child.Name, "PEAK", StringComparison.Ordinal) && context.ClassificationFilter.PeakNpsRangeEnabled)
+                            densityGroups.Add(child);
+                    }
+
+                    if (densityGroups.Count == 1)
+                        selected.Add(densityGroups[0]);
+                    else if (densityGroups.Count > 1)
+                    {
+                        selected.Add(new BmsFolderDefinition
+                        {
+                            Name = definition.Name,
+                            Folder = densityGroups,
+                        });
+                    }
+
+                    continue;
+                }
+
+                selected.Add(definition);
+            }
+
+            if (context.ClassificationFilter.BpmRangeEnabled)
+                selected.Add(createBpmDefinition());
+
+            return selected;
+        }
+
+        private static BmsFolderDefinition createBpmDefinition() => new BmsFolderDefinition
+        {
+            Name = "BPM",
+            Folder = new List<BmsFolderDefinition>
+            {
+                new BmsFolderDefinition { Name = "BPM < 120", Sql = "mainbpm > 0 AND mainbpm < 120" },
+                new BmsFolderDefinition { Name = "BPM 120-159", Sql = "mainbpm >= 120 AND mainbpm < 160" },
+                new BmsFolderDefinition { Name = "BPM 160-199", Sql = "mainbpm >= 160 AND mainbpm < 200" },
+                new BmsFolderDefinition { Name = "BPM 200+", Sql = "mainbpm >= 200" },
+            },
+        };
     }
 }

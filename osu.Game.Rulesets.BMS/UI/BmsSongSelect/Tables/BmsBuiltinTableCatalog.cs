@@ -22,6 +22,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
     {
         private const string resource_name = "osu.Game.Rulesets.BMS.Resources.Tables.builtin-catalog.json";
 
+        private static IReadOnlyList<BmsBuiltinTableCatalogEntry>? cached;
+
         private static readonly JsonSerializerOptions json_options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -31,13 +33,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
 
         public static IReadOnlyList<BmsBuiltinTableCatalogEntry> Load()
         {
+            if (cached != null)
+                return cached;
+
             var assembly = typeof(BmsBuiltinTableCatalog).Assembly;
             using var stream = assembly.GetManifestResourceStream(resource_name)
                                ?? throw new InvalidOperationException($"Missing embedded resource: {resource_name}");
             using var reader = new StreamReader(stream);
             string json = reader.ReadToEnd();
-            return JsonSerializer.Deserialize<List<BmsBuiltinTableCatalogEntry>>(json, json_options)
-                   ?? new List<BmsBuiltinTableCatalogEntry>();
+            cached = JsonSerializer.Deserialize<List<BmsBuiltinTableCatalogEntry>>(json, json_options)
+                     ?? new List<BmsBuiltinTableCatalogEntry>();
+            return cached;
         }
     }
 

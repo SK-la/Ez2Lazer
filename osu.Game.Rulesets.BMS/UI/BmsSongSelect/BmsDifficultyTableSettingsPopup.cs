@@ -309,6 +309,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 RelativeSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
                 Spacing = new Vector2(8, 0),
+                // The open table menu extends below this row. Later grid rows draw on top unless this row is in front.
+                Depth = -1,
                 Children = new Drawable[]
                 {
                     new ToolbarIconButton(FontAwesome.Solid.Link, BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP, () => urlPrompt.Show()),
@@ -350,11 +352,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             selectedTable ??= tables.FirstOrDefault();
 
+            var groupedByMode = tables.GroupBy(table => BmsDifficultyTableKeyModeResolver.Infer(table, context))
+                                      .ToDictionary(group => group.Key, group => group.ToList());
+
             foreach (BmsDifficultyTableKeyMode mode in BmsDifficultyTableKeyModeResolver.DISPLAY_ORDER)
             {
-                var grouped = tables.Where(table => BmsDifficultyTableKeyModeResolver.Infer(table, context) == mode).ToList();
-
-                if (grouped.Count == 0)
+                if (!groupedByMode.TryGetValue(mode, out List<BmsDifficultyTable>? grouped) || grouped.Count == 0)
                     continue;
 
                 tableColumn.Add(new KeyModeHeader(mode));
@@ -405,7 +408,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return;
 
             context.TableGrouping.SetEnabled(!context.TableGrouping.Enabled);
-            persistAndNotify();
+
+            if (!string.IsNullOrWhiteSpace(context.TableGroupingPath))
+                context.TableGrouping.Save(context.TableGroupingPath);
+
+            groupingToggle.SetEnabled(context.TableGrouping.Enabled);
+            onGroupingChanged();
         }
 
         private void toggleSelectAll()
