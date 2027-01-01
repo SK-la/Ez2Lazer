@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -170,7 +171,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void refresh()
         {
             breadcrumbText.Text = manager.Breadcrumb;
-            statusText.Text = $"KEY: {context.KeyModeFilter.HudLabel} | 排序: {context.SortPolicy.Mode} | {manager.CurrentBars.Count} 项";
+            statusText.Text = BmsStrings.SongSelect_BarRendererStatus(
+                context.KeyModeFilter.HudLabel,
+                context.SortPolicy.Mode.GetLocalisableDescription(),
+                manager.CurrentBars.Count);
             listFlow.Clear();
 
             if (manager.CurrentBars.Count == 0)

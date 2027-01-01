@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Extensions;
+using osu.Framework.Localisation;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Localization;
 
@@ -39,7 +41,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public bool IsRestrictive => !AreAllSupportedModesSelected;
 
         /// <summary>HUD label derived from the current multi-select, never reporting unrestricted unless every supported mode is selected.</summary>
-        public string HudLabel
+        public LocalisableString HudLabel
         {
             get
             {
@@ -47,12 +49,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return nameof(BmsKeyMode.Any);
 
                 if (selectedModes.Count == 0)
-                    return BmsStrings.SONG_SELECT_KEY_MODE_NONE.ToString();
+                    return BmsStrings.SONG_SELECT_KEY_MODE_NONE;
 
                 if (selectedModes.Count == 1)
-                    return hudLabelFor(selectedModes.Single());
+                    return selectedModes.Single().GetDescription();
 
-                return BmsStrings.SONG_SELECT_KEY_MODE_MIXED.ToString();
+                return BmsStrings.SONG_SELECT_KEY_MODE_MIXED;
             }
         }
 
@@ -165,16 +167,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                && Current != BmsKeyMode.Any
                && toKeyMode(selectedModes.Single()) == Current
                && Array.IndexOf(cycle, Current) >= 0;
-
-        private static string hudLabelFor(BmsMode mode) => mode switch
-        {
-            BmsMode.Beat5K => nameof(BmsKeyMode.Keys5),
-            BmsMode.SP => nameof(BmsKeyMode.Keys7),
-            BmsMode.PMS => BmsStrings.SONG_SELECT_KEY_MODE_KEYS9.ToString(),
-            BmsMode.Beat10K => nameof(BmsKeyMode.Keys10),
-            BmsMode.DP => nameof(BmsKeyMode.Keys14),
-            _ => mode.ToString(),
-        };
 
         private static BmsKeyMode toKeyMode(BmsMode mode) => mode switch
         {

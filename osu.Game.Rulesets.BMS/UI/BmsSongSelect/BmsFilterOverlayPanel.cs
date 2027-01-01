@@ -6,10 +6,12 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Localisation;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osuTK;
 
@@ -60,25 +62,25 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BorderThickness = 1.5f;
             BorderColour = border_colour;
 
-            minStarBox = createNumberBox("Min SR", onMetricInputChanged);
-            maxStarBox = createNumberBox("Max SR", onMetricInputChanged);
-            minBpmBox = createNumberBox("Min BPM", onMetricInputChanged);
-            maxBpmBox = createNumberBox("Max BPM", onMetricInputChanged);
-            minNotesBox = createNumberBox("Min Notes", onMetricInputChanged);
-            maxNotesBox = createNumberBox("Max Notes", onMetricInputChanged);
+            minStarBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MIN_SR, onMetricInputChanged);
+            maxStarBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MAX_SR, onMetricInputChanged);
+            minBpmBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MIN_BPM, onMetricInputChanged);
+            maxBpmBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MAX_BPM, onMetricInputChanged);
+            minNotesBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MIN_NOTES, onMetricInputChanged);
+            maxNotesBox = createNumberBox(BmsStrings.SONG_SELECT_FILTER_OVERLAY_MAX_NOTES, onMetricInputChanged);
             presetNameBox = new OsuTextBox
             {
                 RelativeSizeAxes = Axes.X,
                 Width = 0.54f,
                 Height = 26,
-                PlaceholderText = "Preset name...",
+                PlaceholderText = BmsStrings.SONG_SELECT_FILTER_OVERLAY_PRESET_NAME,
             };
 
-            ownershipChip = new EzSongSelectFilterChip("OWN: All", cycleOwnership);
-            lampChip = new EzSongSelectFilterChip("LAMP: Any", cycleMinLamp);
-            keyModeChip = new EzSongSelectFilterChip("KEY: All", cycleKeyMode);
-            sortChip = new EzSongSelectFilterChip("SORT: Title", cycleSortMode);
-            groupChip = new EzSongSelectFilterChip("GROUP: None", cycleGroupMode);
+            ownershipChip = new EzSongSelectFilterChip(BmsStrings.SongSelect_FilterOverlayOwn(BmsOwnershipFilter.All.GetLocalisableDescription()).ToString(), cycleOwnership);
+            lampChip = new EzSongSelectFilterChip(BmsStrings.SongSelect_FilterOverlayLamp(BmsStrings.SONG_SELECT_FILTER_OVERLAY_ANY).ToString(), cycleMinLamp);
+            keyModeChip = new EzSongSelectFilterChip(BmsStrings.SongSelect_FilterOverlayKey(nameof(BmsKeyMode.Any)).ToString(), cycleKeyMode);
+            sortChip = new EzSongSelectFilterChip(BmsStrings.SongSelect_FilterOverlaySort(BmsSortMode.Title.GetLocalisableDescription()).ToString(), cycleSortMode);
+            groupChip = new EzSongSelectFilterChip(BmsStrings.SongSelect_FilterOverlayGroup(BmsGroupMode.None.GetLocalisableDescription()).ToString(), cycleGroupMode);
 
             presetFlow = new FillFlowContainer
             {
@@ -115,24 +117,24 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                     Origin = Anchor.CentreLeft,
                                     Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
                                     Colour = title_colour,
-                                    Text = "MULTI-DIMENSIONAL FILTER",
+                                    Text = BmsStrings.SONG_SELECT_FILTER_OVERLAY_TITLE,
                                 },
-                                new EzSongSelectFilterChip("RESET", resetAll)
+                                new EzSongSelectFilterChip(BmsStrings.SONG_SELECT_FILTER_OVERLAY_RESET.ToString(), resetAll)
                                 {
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
                                     X = -46,
                                 },
-                                new EzSongSelectFilterChip("CLOSE", Hide)
+                                new EzSongSelectFilterChip(BmsStrings.SONG_SELECT_FILTER_OVERLAY_CLOSE.ToString(), Hide)
                                 {
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
                                 },
                             },
                         },
-                        createRangeRow("STAR", minStarBox, maxStarBox),
-                        createRangeRow("BPM", minBpmBox, maxBpmBox),
-                        createRangeRow("NOTES", minNotesBox, maxNotesBox),
+                        createRangeRow(BmsStrings.SONG_SELECT_FILTER_OVERLAY_STAR, minStarBox, maxStarBox),
+                        createRangeRow(BmsStrings.SONG_SELECT_FILTER_OVERLAY_BPM, minBpmBox, maxBpmBox),
+                        createRangeRow(BmsStrings.SONG_SELECT_FILTER_OVERLAY_NOTES, minNotesBox, maxNotesBox),
                         new FillFlowContainer
                         {
                             RelativeSizeAxes = Axes.X,
@@ -155,7 +157,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             Children = new Drawable[]
                             {
                                 presetNameBox,
-                                new EzSongSelectFilterChip("SAVE PRESET", savePreset)
+                                new EzSongSelectFilterChip(BmsStrings.SONG_SELECT_FILTER_OVERLAY_SAVE_PRESET.ToString(), savePreset)
                                 {
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
@@ -202,11 +204,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 suppressingInput = false;
             }
 
-            ownershipChip.SetLabel($"OWN: {context.MultiFilter.Ownership.GetDescription()}");
-            lampChip.SetLabel($"LAMP: {(context.MultiFilter.MinClearLamp?.GetDescription() ?? "Any")}");
-            keyModeChip.SetLabel($"KEY: {context.KeyModeFilter.HudLabel}");
-            sortChip.SetLabel($"SORT: {context.SortPolicy.Mode.GetDescription()}");
-            groupChip.SetLabel($"GROUP: {context.GroupMode.GetDescription()}");
+            ownershipChip.SetLabel(BmsStrings.SongSelect_FilterOverlayOwn(context.MultiFilter.Ownership.GetLocalisableDescription()).ToString());
+            lampChip.SetLabel(BmsStrings.SongSelect_FilterOverlayLamp(context.MultiFilter.MinClearLamp?.GetDescription() ?? BmsStrings.SONG_SELECT_FILTER_OVERLAY_ANY.ToString()).ToString());
+            keyModeChip.SetLabel(BmsStrings.SongSelect_FilterOverlayKey(context.KeyModeFilter.HudLabel).ToString());
+            sortChip.SetLabel(BmsStrings.SongSelect_FilterOverlaySort(context.SortPolicy.Mode.GetLocalisableDescription()).ToString());
+            groupChip.SetLabel(BmsStrings.SongSelect_FilterOverlayGroup(context.GroupMode.GetLocalisableDescription()).ToString());
             rebuildPresets();
         }
 
@@ -346,7 +348,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
-        private static Container createRangeRow(string label, OsuTextBox minBox, OsuTextBox maxBox) => new Container
+        private static Container createRangeRow(LocalisableString label, OsuTextBox minBox, OsuTextBox maxBox) => new Container
         {
             RelativeSizeAxes = Axes.X,
             Height = 26,
@@ -391,7 +393,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             },
         };
 
-        private static OsuTextBox createNumberBox(string placeholder, Action onChanged)
+        private static OsuTextBox createNumberBox(LocalisableString placeholder, Action onChanged)
         {
             var box = new OsuTextBox
             {

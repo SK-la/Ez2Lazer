@@ -1,12 +1,12 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.ComponentModel;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Localisation;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
-using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osuTK.Graphics;
 
@@ -15,38 +15,38 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>Chart source or file format used by the dedicated BMS song-select classification filter.</summary>
     public enum BmsChartSourceKind
     {
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_SOURCE_BMS))]
+        [Description("BMS")]
         Bms,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_SOURCE_BMSON))]
+        [Description("BMSON")]
         Bmson,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_SOURCE_COURSE))]
+        [Description("Course")]
         Course,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_SOURCE_BACKBEAT))]
+        [Description("Backbeat")]
         Backbeat,
     }
 
     /// <summary>BMS <c>#DIFFICULTY</c> tier used by the dedicated song-select classification filter.</summary>
     public enum BmsChartDifficultyTier
     {
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_UNDETERMINED))]
+        [Description("Undetermined")]
         Undetermined = 0,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_BEGINNER))]
+        [Description("Beginner")]
         Beginner = 1,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_NORMAL))]
+        [Description("Normal")]
         Normal = 2,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_HYPER))]
+        [Description("Hyper")]
         Hyper = 3,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_ANOTHER))]
+        [Description("Another")]
         Another = 4,
 
-        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SONG_SELECT_FILTER_TIER_INSANE))]
+        [Description("Insane")]
         Insane = 5,
     }
 
@@ -83,31 +83,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         // TODO: Enable 48+4K when the BMS ruleset supports that key mode.
         // public const string unsupported_key_mode_48k = "48+4K";
 
-        public static LocalisableString GetKeyModeLabel(BmsMode mode) => mode switch
-        {
-            BmsMode.Beat5K => BmsStrings.SONG_SELECT_FILTER_KEY_5_1,
-            BmsMode.SP => BmsStrings.SONG_SELECT_FILTER_KEY_7_1,
-            BmsMode.PMS => BmsStrings.SONG_SELECT_FILTER_KEY_9,
-            BmsMode.Beat10K => BmsStrings.SONG_SELECT_FILTER_KEY_10_2,
-            BmsMode.DP => BmsStrings.SONG_SELECT_FILTER_KEY_14_2,
-            _ => mode.GetDescription(),
-        };
+        public static LocalisableString GetKeyModeLabel(BmsMode mode) => mode.GetDescription();
 
-        public static LocalisableString GetLampLabel(BmsClearLamp lamp) => lamp switch
-        {
-            BmsClearLamp.NoPlay => BmsStrings.SONG_SELECT_FILTER_LAMP_NO_PLAY,
-            BmsClearLamp.Failed => BmsStrings.SONG_SELECT_FILTER_LAMP_FAILED,
-            BmsClearLamp.AssistEasy => BmsStrings.SONG_SELECT_FILTER_LAMP_ASSIST,
-            BmsClearLamp.LightAssistEasy => BmsStrings.SONG_SELECT_FILTER_LAMP_LIGHT_ASSIST,
-            BmsClearLamp.Easy => BmsStrings.SONG_SELECT_FILTER_LAMP_EASY,
-            BmsClearLamp.Normal => BmsStrings.SONG_SELECT_FILTER_LAMP_NORMAL,
-            BmsClearLamp.Hard => BmsStrings.SONG_SELECT_FILTER_LAMP_HARD,
-            BmsClearLamp.ExHard => BmsStrings.SONG_SELECT_FILTER_LAMP_EX_HARD,
-            BmsClearLamp.FullCombo => BmsStrings.SONG_SELECT_FILTER_LAMP_FULL_COMBO,
-            BmsClearLamp.Perfect => BmsStrings.SONG_SELECT_FILTER_LAMP_PERFECT,
-            BmsClearLamp.Max => BmsStrings.SONG_SELECT_FILTER_LAMP_MAX,
-            _ => lamp.GetDisplayName(),
-        };
+        public static LocalisableString GetLampLabel(BmsClearLamp lamp) => lamp.GetDescription();
 
         public static Color4 GetDifficultyTierColour(BmsChartDifficultyTier tier) => tier switch
         {

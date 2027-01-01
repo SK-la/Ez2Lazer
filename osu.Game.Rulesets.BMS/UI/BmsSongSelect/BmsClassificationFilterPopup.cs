@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -207,7 +208,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             content.Add(createChipSection(sourceSelectAll, BmsChartClassification.ALL_SOURCES.Select(source =>
             {
-                var chip = new FilterChip(sourceLabel(source), sourceTooltip(source), null, () =>
+                var chip = new FilterChip(source.GetDescription(), sourceTooltip(source), null, () =>
                 {
                     context.ClassificationFilter.SetSourceSelected(source, !context.ClassificationFilter.Sources.Contains(source));
                     applyChanged();
@@ -262,7 +263,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             content.Add(createChipSection(tierSelectAll, BmsChartClassification.ALL_DIFFICULTY_TIERS.Select(tier =>
             {
                 var chip = new FilterChip(
-                    tierLabel(tier),
+                    tier.GetDescription(),
                     BmsStrings.SONG_SELECT_FILTER_TIER_TOOLTIP,
                     BmsChartClassification.GetDifficultyTierColour(tier),
                     () =>
@@ -382,30 +383,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             onFilterChanged();
         }
 
-        private static LocalisableString sourceLabel(BmsChartSourceKind source) => source switch
-        {
-            BmsChartSourceKind.Bmson => BmsStrings.SONG_SELECT_FILTER_SOURCE_BMSON,
-            BmsChartSourceKind.Course => BmsStrings.SONG_SELECT_FILTER_SOURCE_COURSE,
-            BmsChartSourceKind.Backbeat => BmsStrings.SONG_SELECT_FILTER_SOURCE_BACKBEAT,
-            _ => BmsStrings.SONG_SELECT_FILTER_SOURCE_BMS,
-        };
-
         private static LocalisableString sourceTooltip(BmsChartSourceKind source) => source switch
         {
             BmsChartSourceKind.Bmson => BmsStrings.SONG_SELECT_FILTER_SOURCE_BMSON_TOOLTIP,
             BmsChartSourceKind.Course => BmsStrings.SONG_SELECT_FILTER_SOURCE_COURSE_TOOLTIP,
             BmsChartSourceKind.Backbeat => BmsStrings.SONG_SELECT_FILTER_SOURCE_BACKBEAT_TOOLTIP,
             _ => BmsStrings.SONG_SELECT_FILTER_SOURCE_BMS_TOOLTIP,
-        };
-
-        private static LocalisableString tierLabel(BmsChartDifficultyTier tier) => tier switch
-        {
-            BmsChartDifficultyTier.Beginner => BmsStrings.SONG_SELECT_FILTER_TIER_BEGINNER,
-            BmsChartDifficultyTier.Normal => BmsStrings.SONG_SELECT_FILTER_TIER_NORMAL,
-            BmsChartDifficultyTier.Hyper => BmsStrings.SONG_SELECT_FILTER_TIER_HYPER,
-            BmsChartDifficultyTier.Another => BmsStrings.SONG_SELECT_FILTER_TIER_ANOTHER,
-            BmsChartDifficultyTier.Insane => BmsStrings.SONG_SELECT_FILTER_TIER_INSANE,
-            _ => BmsStrings.SONG_SELECT_FILTER_TIER_UNDETERMINED,
         };
 
         private partial class PanelBlocker : Container

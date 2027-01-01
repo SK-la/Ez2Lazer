@@ -118,7 +118,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// <summary>Hide the game options button when no settings overlay is available, so it never does nothing.</summary>
         public void SetGameOptionsAvailable(bool available) => gameOptionsButton.Alpha = available ? 1 : 0;
 
-        public void UpdateState(string sortMode, string keyMode, bool canChangeDifficulty)
+        public void UpdateState(LocalisableString sortMode, LocalisableString keyMode, bool canChangeDifficulty)
         {
             sortValue.Text = sortMode;
             keyModeValue.Text = keyMode;

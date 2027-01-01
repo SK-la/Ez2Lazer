@@ -375,10 +375,6 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SONG_SELECT_FILTER_DESELECT_ALL_TOOLTIP = new BmsLocalisableString("取消本组全部选项", "Clear every option in this group");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMS = new BmsLocalisableString("BMS", "BMS");
-        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMSON = new BmsLocalisableString("BMSON", "BMSON");
-        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_COURSE = new BmsLocalisableString("Course", "Course");
-        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BACKBEAT = new BmsLocalisableString("Backbeat", "Backbeat");
         public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMS_TOOLTIP = new BmsLocalisableString("显示 BMS / BME / BML / PMS 谱面", "Show BMS / BME / BML / PMS charts");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMSON_TOOLTIP = new BmsLocalisableString("显示 BMSON 谱面", "Show BMSON charts");
@@ -387,38 +383,107 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BACKBEAT_TOOLTIP = new BmsLocalisableString("显示 Backbeat 曲库谱面", "Show Backbeat library charts");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_NO_PLAY = new BmsLocalisableString("未游玩", "Not played");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_FAILED = new BmsLocalisableString("失败", "Failed");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_ASSIST = new BmsLocalisableString("辅助通关", "Assist Clear");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_LIGHT_ASSIST = new BmsLocalisableString("轻度辅助", "Light Assist");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_EASY = new BmsLocalisableString("Easy 通关", "Easy Clear");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_NORMAL = new BmsLocalisableString("Normal 通关", "Normal Clear");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_HARD = new BmsLocalisableString("Hard 通关", "Hard Clear");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_EX_HARD = new BmsLocalisableString("Ex-Hard 通关", "Ex-Hard Clear");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_FULL_COMBO = new BmsLocalisableString("Full Combo", "Full Combo");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_PERFECT = new BmsLocalisableString("Perfect", "Perfect");
-        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_MAX = new BmsLocalisableString("Max", "Max");
         public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_TOOLTIP = new BmsLocalisableString("按该通关灯筛选谱面", "Filter charts by this clear lamp");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_5_1 = new BmsLocalisableString("5+1K", "5+1K");
-        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_7_1 = new BmsLocalisableString("7+1K", "7+1K");
-        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_9 = new BmsLocalisableString("9K", "9K");
-        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_10_2 = new BmsLocalisableString("10+2K", "10+2K");
-        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_14_2 = new BmsLocalisableString("14+2K", "14+2K");
         public static readonly LocalisableString SONG_SELECT_FILTER_KEY_TOOLTIP = new BmsLocalisableString("按该键型筛选谱面", "Filter charts by this key mode");
 
         public static readonly LocalisableString SONG_SELECT_KEY_MODE_NONE = new BmsLocalisableString("无", "None");
 
         public static readonly LocalisableString SONG_SELECT_KEY_MODE_MIXED = new BmsLocalisableString("混合", "Mixed");
 
-        public static readonly LocalisableString SONG_SELECT_KEY_MODE_KEYS9 = new BmsLocalisableString("Keys9", "Keys9");
+        public static readonly BmsLocalisableString SONG_SELECT_BAR_RENDERER_STATUS =
+            new BmsLocalisableString("KEY: {0} | 排序: {1} | {2} 项", "KEY: {0} | Sort: {1} | {2} items");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_UNDETERMINED = new BmsLocalisableString("未定", "Undetermined");
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_BEGINNER = new BmsLocalisableString("Beginner", "Beginner");
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_NORMAL = new BmsLocalisableString("Normal", "Normal");
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_HYPER = new BmsLocalisableString("Hyper", "Hyper");
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_ANOTHER = new BmsLocalisableString("Another", "Another");
-        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_INSANE = new BmsLocalisableString("Insane", "Insane");
+        public static LocalisableString SongSelect_BarRendererStatus(LocalisableString keyMode, LocalisableString sortMode, int count)
+            => LocalisableString.Format(SONG_SELECT_BAR_RENDERER_STATUS, keyMode, sortMode, count);
+
+        public static readonly BmsLocalisableString SONG_SELECT_SHELL_STATUS =
+            new BmsLocalisableString("{0}  ·  {1}  ·  KEY {2}  ·  {3}", "{0}  ·  {1}  ·  KEY {2}  ·  {3}");
+
+        public static LocalisableString SongSelect_ShellStatus(LocalisableString library, LocalisableString source, LocalisableString keyMode, LocalisableString sortMode)
+            => LocalisableString.Format(SONG_SELECT_SHELL_STATUS, library, source, keyMode, sortMode);
+
+        public static readonly BmsLocalisableString SONG_SELECT_SHELL_STATUS_PAGE =
+            new BmsLocalisableString("{0}  ·  第 {1} 页", "{0}  ·  Page {1}");
+
+        public static LocalisableString SongSelect_ShellStatusWithPage(LocalisableString status, int page)
+            => LocalisableString.Format(SONG_SELECT_SHELL_STATUS_PAGE, status, page);
+
+        public static readonly BmsLocalisableString SONG_SELECT_SHELL_STATUS_PROGRESS =
+            new BmsLocalisableString("{0}  ·  {1}", "{0}  ·  {1}");
+
+        public static LocalisableString SongSelect_ShellStatusWithProgress(LocalisableString status, string progress)
+            => LocalisableString.Format(SONG_SELECT_SHELL_STATUS_PROGRESS, status, progress);
+
+        public static readonly BmsLocalisableString SONG_SELECT_ITEM_COUNT = new BmsLocalisableString("{0} 项", "{0} items");
+
+        public static LocalisableString SongSelect_ItemCount(int count) => LocalisableString.Format(SONG_SELECT_ITEM_COUNT, count);
+
+        public static readonly BmsLocalisableString SONG_SELECT_CHART_COUNT = new BmsLocalisableString("{0} 张谱面", "{0} charts");
+
+        public static LocalisableString SongSelect_ChartCount(int count) => LocalisableString.Format(SONG_SELECT_CHART_COUNT, count);
+
+        public static readonly LocalisableString SONG_SELECT_MISSING_CHART = new BmsLocalisableString("未导入", "Not imported");
+
+        public static readonly BmsLocalisableString SONG_SELECT_LAMP_SCORE = new BmsLocalisableString("{0} {1}", "{0} {1}");
+
+        public static LocalisableString SongSelect_LampScore(object mode, string lamp) => LocalisableString.Format(SONG_SELECT_LAMP_SCORE, mode, lamp);
+
+        public static readonly BmsLocalisableString SONG_SELECT_LAMP_SCORE_EX = new BmsLocalisableString("{0} {1} EX {2}", "{0} {1} EX {2}");
+
+        public static LocalisableString SongSelect_LampScoreEx(object mode, string lamp, int exScore)
+            => LocalisableString.Format(SONG_SELECT_LAMP_SCORE_EX, mode, lamp, exScore);
+
+        public static readonly LocalisableString SONG_SELECT_SOURCE_TABLES_ROOT = new BmsLocalisableString("难度表", "Tables");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_TABLE = new BmsLocalisableString("难度表", "Table");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_TABLE_LEVEL = new BmsLocalisableString("表等级", "Table level");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_FOLDER_ROOT = new BmsLocalisableString("文件夹", "Folders");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_FOLDER = new BmsLocalisableString("文件夹", "Folder");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_FILTER_ROOT = new BmsLocalisableString("筛选", "Filters");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_FILTER = new BmsLocalisableString("筛选", "Filter");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_SEARCH = new BmsLocalisableString("搜索", "Search");
+        public static readonly LocalisableString SONG_SELECT_SOURCE_BACKBEAT = new BmsLocalisableString("Backbeat", "Backbeat");
+
+        public static readonly LocalisableString SONG_SELECT_HUD_TITLE = new BmsLocalisableString("标题", "Title");
+        public static readonly LocalisableString SONG_SELECT_HUD_SONG_LIST = new BmsLocalisableString("曲目列表", "Song list");
+        public static readonly LocalisableString SONG_SELECT_HUD_FILTER = new BmsLocalisableString("筛选", "Filter");
+        public static readonly LocalisableString SONG_SELECT_HUD_GRADE_LAMP = new BmsLocalisableString("段位 / 通关灯", "Grade / Lamp");
+        public static readonly LocalisableString SONG_SELECT_HUD_SCORE_DATA = new BmsLocalisableString("成绩数据", "Score data");
+        public static readonly LocalisableString SONG_SELECT_HUD_LEADERBOARD = new BmsLocalisableString("排行榜", "Leaderboard");
+        public static readonly LocalisableString SONG_SELECT_HUD_SKILL_AXIS = new BmsLocalisableString("技能轴", "Skill axis");
+        public static readonly LocalisableString SONG_SELECT_HUD_BOTTOM_BAR = new BmsLocalisableString("底部栏", "Bottom bar");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_TITLE = new BmsLocalisableString("多维筛选", "Multi-dimensional filter");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_RESET = new BmsLocalisableString("重置", "Reset");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_CLOSE = new BmsLocalisableString("关闭", "Close");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_SAVE_PRESET = new BmsLocalisableString("保存预设", "Save preset");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_PRESET_NAME = new BmsLocalisableString("预设名称…", "Preset name...");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MIN_SR = new BmsLocalisableString("最低 SR", "Min SR");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MAX_SR = new BmsLocalisableString("最高 SR", "Max SR");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MIN_BPM = new BmsLocalisableString("最低 BPM", "Min BPM");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MAX_BPM = new BmsLocalisableString("最高 BPM", "Max BPM");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MIN_NOTES = new BmsLocalisableString("最低音符数", "Min notes");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_MAX_NOTES = new BmsLocalisableString("最高音符数", "Max notes");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_STAR = new BmsLocalisableString("星级", "Star");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_BPM = new BmsLocalisableString("BPM", "BPM");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_NOTES = new BmsLocalisableString("音符", "Notes");
+        public static readonly LocalisableString SONG_SELECT_FILTER_OVERLAY_ANY = new BmsLocalisableString("不限", "Any");
+        public static readonly BmsLocalisableString SONG_SELECT_FILTER_OVERLAY_OWN = new BmsLocalisableString("拥有: {0}", "OWN: {0}");
+        public static readonly BmsLocalisableString SONG_SELECT_FILTER_OVERLAY_LAMP = new BmsLocalisableString("通关灯: {0}", "LAMP: {0}");
+        public static readonly BmsLocalisableString SONG_SELECT_FILTER_OVERLAY_KEY = new BmsLocalisableString("键位: {0}", "KEY: {0}");
+        public static readonly BmsLocalisableString SONG_SELECT_FILTER_OVERLAY_SORT = new BmsLocalisableString("排序: {0}", "SORT: {0}");
+        public static readonly BmsLocalisableString SONG_SELECT_FILTER_OVERLAY_GROUP = new BmsLocalisableString("分组: {0}", "GROUP: {0}");
+
+        public static LocalisableString SongSelect_FilterOverlayOwn(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_OWN, value);
+
+        public static LocalisableString SongSelect_FilterOverlayLamp(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_LAMP, value);
+
+        public static LocalisableString SongSelect_FilterOverlayKey(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_KEY, value);
+
+        public static LocalisableString SongSelect_FilterOverlaySort(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_SORT, value);
+
+        public static LocalisableString SongSelect_FilterOverlayGroup(LocalisableString value) => LocalisableString.Format(SONG_SELECT_FILTER_OVERLAY_GROUP, value);
+
         public static readonly LocalisableString SONG_SELECT_FILTER_TIER_TOOLTIP = new BmsLocalisableString("按该难度档筛选谱面", "Filter charts by this difficulty tier");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_LEVEL_RANGE = new BmsLocalisableString("难度范围", "Difficulty range");
