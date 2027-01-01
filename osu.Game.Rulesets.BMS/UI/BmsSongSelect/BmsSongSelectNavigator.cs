@@ -729,7 +729,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
 
-            if (context.MultiFilter.IsActive || context.MetricFilter.IsActive)
+            if (context.IsClassificationFilterActive)
                 filtered = filtered.Where(bar => context.MultiFilter.MatchesBar(bar, context));
 
             var list = filtered.Where(b => b is BmsSongBar or BmsMissingChartBar or BmsDirectoryBar or BmsSongPackBar).ToList();

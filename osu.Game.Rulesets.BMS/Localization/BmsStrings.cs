@@ -359,8 +359,85 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TOOLTIP =
             new BmsLocalisableString("打开难度表列表。独立难度表弹窗将在后续更新中提供。", "Open the difficulty table list. A dedicated table popup will follow in a later update.");
 
-        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TOOLTIP =
-            new BmsLocalisableString("打开筛选面板。独立筛选弹窗将在后续更新中提供。", "Open the filter panel. A dedicated filter popup will follow in a later update.");
+        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TOOLTIP = new BmsLocalisableString("打开分类筛选弹窗", "Open the classification filter popup");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE = new BmsLocalisableString("分类设置", "Classification settings");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("按来源、通关灯、键型、难度档和数值范围筛选谱面列表", "Filter the chart list by source, clear lamp, key mode, difficulty tier and numeric ranges");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_CLOSE_TOOLTIP = new BmsLocalisableString("关闭分类设置", "Close classification settings");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SELECT_ALL = new BmsLocalisableString("全选", "Select all");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_DESELECT_ALL = new BmsLocalisableString("取消全选", "Deselect all");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SELECT_ALL_TOOLTIP = new BmsLocalisableString("选中本组全部选项", "Select every option in this group");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_DESELECT_ALL_TOOLTIP = new BmsLocalisableString("取消本组全部选项", "Clear every option in this group");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMS = new BmsLocalisableString("BMS", "BMS");
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMSON = new BmsLocalisableString("BMSON", "BMSON");
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_COURSE = new BmsLocalisableString("Course", "Course");
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BACKBEAT = new BmsLocalisableString("Backbeat", "Backbeat");
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMS_TOOLTIP = new BmsLocalisableString("显示 BMS / BME / BML / PMS 谱面", "Show BMS / BME / BML / PMS charts");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BMSON_TOOLTIP = new BmsLocalisableString("显示 BMSON 谱面", "Show BMSON charts");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_COURSE_TOOLTIP = new BmsLocalisableString("显示 Course 谱面", "Show Course charts");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_BACKBEAT_TOOLTIP = new BmsLocalisableString("显示 Backbeat 曲库谱面", "Show Backbeat library charts");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_NO_PLAY = new BmsLocalisableString("未游玩", "Not played");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_FAILED = new BmsLocalisableString("失败", "Failed");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_ASSIST = new BmsLocalisableString("辅助通关", "Assist Clear");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_LIGHT_ASSIST = new BmsLocalisableString("轻度辅助", "Light Assist");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_EASY = new BmsLocalisableString("Easy 通关", "Easy Clear");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_NORMAL = new BmsLocalisableString("Normal 通关", "Normal Clear");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_HARD = new BmsLocalisableString("Hard 通关", "Hard Clear");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_EX_HARD = new BmsLocalisableString("Ex-Hard 通关", "Ex-Hard Clear");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_FULL_COMBO = new BmsLocalisableString("Full Combo", "Full Combo");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_PERFECT = new BmsLocalisableString("Perfect", "Perfect");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_MAX = new BmsLocalisableString("Max", "Max");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LAMP_TOOLTIP = new BmsLocalisableString("按该通关灯筛选谱面", "Filter charts by this clear lamp");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_5_1 = new BmsLocalisableString("5+1K", "5+1K");
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_7_1 = new BmsLocalisableString("7+1K", "7+1K");
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_9 = new BmsLocalisableString("9K", "9K");
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_10_2 = new BmsLocalisableString("10+2K", "10+2K");
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_14_2 = new BmsLocalisableString("14+2K", "14+2K");
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_TOOLTIP = new BmsLocalisableString("按该键型筛选谱面", "Filter charts by this key mode");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_UNDETERMINED = new BmsLocalisableString("未定", "Undetermined");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_BEGINNER = new BmsLocalisableString("Beginner", "Beginner");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_NORMAL = new BmsLocalisableString("Normal", "Normal");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_HYPER = new BmsLocalisableString("Hyper", "Hyper");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_ANOTHER = new BmsLocalisableString("Another", "Another");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_INSANE = new BmsLocalisableString("Insane", "Insane");
+        public static readonly LocalisableString SONG_SELECT_FILTER_TIER_TOOLTIP = new BmsLocalisableString("按该难度档筛选谱面", "Filter charts by this difficulty tier");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_LEVEL_RANGE = new BmsLocalisableString("难度范围", "Difficulty range");
+        public static readonly LocalisableString SONG_SELECT_FILTER_BPM_RANGE = new BmsLocalisableString("BPM 范围", "BPM range");
+        public static readonly LocalisableString SONG_SELECT_FILTER_NPS_RANGE = new BmsLocalisableString("NPS 范围", "NPS range");
+        public static readonly LocalisableString SONG_SELECT_FILTER_PEAK_NPS_RANGE = new BmsLocalisableString("峰值 NPS 范围", "Peak NPS range");
+        public static readonly LocalisableString SONG_SELECT_FILTER_LEVEL_RANGE_TOOLTIP = new BmsLocalisableString("启用后按谱面等级筛选", "When enabled, filter charts by play level");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_BPM_RANGE_TOOLTIP = new BmsLocalisableString("启用后按 BPM 筛选", "When enabled, filter charts by BPM");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_NPS_RANGE_TOOLTIP = new BmsLocalisableString("启用后按平均 NPS 筛选", "When enabled, filter charts by average NPS");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_PEAK_NPS_RANGE_TOOLTIP = new BmsLocalisableString("启用后按峰值 NPS 筛选", "When enabled, filter charts by peak NPS");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_RANGE_MIN_TOOLTIP = new BmsLocalisableString("范围下限", "Lower bound of the range");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_RANGE_MAX_TOOLTIP = new BmsLocalisableString("范围上限", "Upper bound of the range");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_RANGE_INCREMENT_TOOLTIP = new BmsLocalisableString("增大数值", "Increase the value");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_RANGE_DECREMENT_TOOLTIP = new BmsLocalisableString("减小数值", "Decrease the value");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_LEVEL_UNIT = new BmsLocalisableString("LV", "LV");
+        public static readonly LocalisableString SONG_SELECT_FILTER_BPM_UNIT = new BmsLocalisableString("BPM", "BPM");
+        public static readonly LocalisableString SONG_SELECT_FILTER_NPS_UNIT = new BmsLocalisableString("/s", "/s");
 
         public static readonly LocalisableString SONG_SELECT_SORT_DIRECTION_TOOLTIP =
             new BmsLocalisableString("切换正序或倒序", "Toggle ascending or descending order");

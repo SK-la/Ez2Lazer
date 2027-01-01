@@ -140,7 +140,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container listPanel;
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
-        private readonly BmsFilterOverlayPanel filterOverlayPanel;
+        private readonly BmsClassificationFilterPopup filterPopup;
         private readonly BmsBottomControlBar bottomControlBar;
 
         private CancellationTokenSource? analysisLoadCts;
@@ -288,16 +288,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 },
             };
 
-            string presetsPath = string.IsNullOrWhiteSpace(context.FilterPresetsPath)
-                ? Path.Combine(Path.GetDirectoryName(context.FilterDatabasePath) ?? Path.GetTempPath(), "bms-filter-presets.json")
-                : context.FilterPresetsPath;
-            filterOverlayPanel = new BmsFilterOverlayPanel(context, new BmsFilterPresetStore(presetsPath), navigator.RefreshFilters)
-            {
-                Anchor = Anchor.TopRight,
-                Origin = Anchor.TopRight,
-                Position = new Vector2(0, LIST_TOP_Y + 4),
-            };
-            AddInternal(filterOverlayPanel);
+            filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters);
+            AddInternal(filterPopup);
 
             songHeaderPanel.OptionSelected += selectListOption;
             songHeaderPanel.TableRequested += openDifficultyTables;
@@ -354,7 +346,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator = newNavigator;
             context = newContext;
             navigator.Changed += refresh;
-            filterOverlayPanel.Rebind(newContext, newNavigator.RefreshFilters);
+            filterPopup.Rebind(newContext, newNavigator.RefreshFilters);
             refresh();
         }
 
@@ -957,8 +949,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             navigator.ReloadPreservingLocation();
         }
 
-        /// <summary>Opens or closes the existing multi-dimensional filter drawer.</summary>
-        internal void ToggleFilterPanel() => filterOverlayPanel.ToggleVisibility();
+        /// <summary>Opens or closes the classification filter popup.</summary>
+        internal void ToggleFilterPanel() => filterPopup.ToggleVisibility();
 
         private void selectListOption(BmsSortMode mode)
         {
