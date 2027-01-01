@@ -18,6 +18,8 @@ namespace osu.Game.Rulesets.BMS.Objects
     {
         public bool IsScratch { get; init; }
 
+        public bool IsDoublePlay { get; init; }
+
         /// <summary>
         /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
         /// </summary>
@@ -54,6 +56,8 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = StartTime,
                 Column = Column,
+                IsScratch = IsScratch,
+                IsDoublePlay = IsDoublePlay,
                 Samples = GetNodeSamples(0),
                 Lr2JudgePercent = Lr2JudgePercent,
                 LongNoteMode = LongNoteMode,
@@ -63,6 +67,8 @@ namespace osu.Game.Rulesets.BMS.Objects
             {
                 StartTime = EndTime,
                 Column = Column,
+                IsScratch = IsScratch,
+                IsDoublePlay = IsDoublePlay,
                 Samples = GetNodeSamples(NodeSamples.Count - 1),
                 Lr2JudgePercent = Lr2JudgePercent,
                 LongNoteMode = LongNoteMode,
@@ -89,23 +95,31 @@ namespace osu.Game.Rulesets.BMS.Objects
 
     public class BmsManiaHeadNote : HeadNote
     {
+        public bool IsScratch { get; init; }
+
+        public bool IsDoublePlay { get; init; }
+
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
         public BmsLongNoteMode LongNoteMode { get; set; } = BmsLongNoteMode.LongNote;
 
-        // LR2 LNTYPE_LONGNOTE scores the long note once, at the end. The head only records the press.
+        // Classic long note scores once at the end; the head only records the press.
         public override Judgement CreateJudgement() => LongNoteMode == BmsLongNoteMode.LongNote ? new IgnoreJudgement() : new ManiaJudgement();
 
-        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false, isScratch: IsScratch, isDoublePlay: IsDoublePlay);
     }
 
     public class BmsManiaTailNote : TailNote
     {
+        public bool IsScratch { get; init; }
+
+        public bool IsDoublePlay { get; init; }
+
         public int Lr2JudgePercent { get; set; } = BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
         public BmsLongNoteMode LongNoteMode { get; set; } = BmsLongNoteMode.LongNote;
 
-        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: true);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: true, isScratch: IsScratch, isDoublePlay: IsDoublePlay);
 
         public override double MaximumJudgementOffset => HitWindows.WindowFor(HitResult.Miss);
     }

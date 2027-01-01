@@ -74,6 +74,7 @@ namespace osu.Game.Rulesets.BMS.UI
     internal partial class BmsLr2ManiaColumn : Column, IKeyBindingHandler<ManiaAction>
     {
         private BmsLr2DrawableManiaHoldNote? activeHold;
+        private double lastAcceptedPressTime = double.NaN;
 
         public BmsLr2ManiaColumn(int index, bool isSpecial)
             : base(index, isSpecial)
@@ -107,8 +108,15 @@ namespace osu.Game.Rulesets.BMS.UI
                 return true;
 
             double now = Time.Current;
-            LaneCandidateSnapshot snapshot = collectLaneCandidates(now);
-            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate(snapshot, now);
+            BmsPlayMode playMode = BmsPlayModeState.Current;
+
+            if (playMode == BmsPlayMode.IIDX && BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(now, lastAcceptedPressTime, BmsTimingProfileState.Current))
+                return true;
+
+            lastAcceptedPressTime = now;
+
+            LaneCandidateSnapshot snapshot = collectLaneCandidates(now, playMode);
+            BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate(snapshot, now, playMode);
 
             bool handled;
 
@@ -117,7 +125,9 @@ namespace osu.Game.Rulesets.BMS.UI
             else
                 handled = hold.TryBeginLr2Hold(now);
 
-            applyIncidentalMultiBads(snapshot, now);
+            if (playMode == BmsPlayMode.LR2)
+                applyIncidentalMultiBads(snapshot, now, playMode);
+
             return handled;
         }
 
@@ -148,7 +158,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 activeHold = null;
         }
 
-        private LaneCandidateSnapshot collectLaneCandidates(double now)
+        private LaneCandidateSnapshot collectLaneCandidates(double now, BmsPlayMode playMode)
         {
             var snapshot = new LaneCandidateSnapshot();
 
@@ -168,15 +178,27 @@ namespace osu.Game.Rulesets.BMS.UI
                     ? holdDrawable.Head.HitObject.HitWindows
                     : drawable.HitObject.HitWindows;
 
-                double goodEarly = hw?.WindowFor(HitResult.Good) ?? 100;
-                double goodLate = goodEarly;
-                double badEarly = hw?.WindowFor(HitResult.Meh) ?? 200;
-                double badLate = hw?.WindowFor(HitResult.Miss) ?? 200;
-                double searchEarly = hw is BmsHitWindows bmsHw ? bmsHw.WindowFor(HitResult.Poor, isEarly: true) : (hw?.WindowFor(HitResult.Poor) ?? 1000);
+                double goodEarly = hw is BmsHitWindows bmsGoodEarly ? bmsGoodEarly.WindowFor(HitResult.Good, isEarly: true) : (hw?.WindowFor(HitResult.Good) ?? 100);
+                double goodLate = hw is BmsHitWindows bmsGoodLate ? bmsGoodLate.WindowFor(HitResult.Good, isEarly: false) : goodEarly;
+                double badEarly = hw is BmsHitWindows bmsBadEarly ? bmsBadEarly.WindowFor(HitResult.Meh, isEarly: true) : (hw?.WindowFor(HitResult.Meh) ?? 200);
+                double badLate = hw is BmsHitWindows bmsBadLate ? bmsBadLate.WindowFor(HitResult.Miss, isEarly: false) : (hw?.WindowFor(HitResult.Miss) ?? 200);
 
                 double offset = now - drawable.HitObject.StartTime;
-                if (offset < -searchEarly || offset > badLate)
-                    continue;
+
+                if (playMode == BmsPlayMode.IIDX)
+                {
+                    BmsJudgeLaneKind laneKind = hw is BmsHitWindows bmsLane ? bmsLane.LaneKind : BmsJudgeLaneKind.Key;
+                    double rateCompensation = hw is BmsHitWindows bmsRate ? bmsRate.TotalMultiplier : 1.0;
+
+                    if (!BmsArcadeJudgeWindowProvider.IsInLaneCandidateWindow(laneKind, offset, rateCompensation))
+                        continue;
+                }
+                else
+                {
+                    double searchEarly = hw is BmsHitWindows bmsHw ? bmsHw.WindowFor(HitResult.Poor, isEarly: true) : (hw?.WindowFor(HitResult.Poor) ?? 1000);
+                    if (offset < -searchEarly || offset > badLate)
+                        continue;
+                }
 
                 int id = snapshot.Candidates.Count;
                 snapshot.ById[id] = drawable;
@@ -193,9 +215,9 @@ namespace osu.Game.Rulesets.BMS.UI
             return snapshot;
         }
 
-        private static BmsLr2DrawableManiaHoldNote? findLongNoteCandidate(LaneCandidateSnapshot snapshot, double now)
+        private static BmsLr2DrawableManiaHoldNote? findLongNoteCandidate(LaneCandidateSnapshot snapshot, double now, BmsPlayMode playMode)
         {
-            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now, playMode);
 
             if (selected == null || !snapshot.ById.TryGetValue(selected.Value.Id, out DrawableHitObject? target))
                 return null;
@@ -203,22 +225,23 @@ namespace osu.Game.Rulesets.BMS.UI
             return target as BmsLr2DrawableManiaHoldNote;
         }
 
-        private static BmsLaneCandidate? selectPrimary(LaneCandidateSnapshot snapshot, double now)
+        private static BmsLaneCandidate? selectPrimary(LaneCandidateSnapshot snapshot, double now, BmsPlayMode playMode)
         {
-            EzEnumJudgePrecedence precedence = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+            EzEnumJudgePrecedence configured = GlobalConfigStore.EzConfig.Get<EzEnumJudgePrecedence>(Ez2Setting.JudgePrecedence);
+            EzEnumJudgePrecedence precedence = BmsLaneCandidateSelector.ResolvePrecedence(playMode, configured);
             return BmsLaneCandidateSelector.SelectPrimary(snapshot.Candidates, now, precedence);
         }
 
         /// <summary>
-        /// Applies lr2oraja <c>JudgeManager.MultiBadCollector</c>: when a press judged a primary note, other same-lane
+        /// Applies incidental multi-BAD collection in rank-based mode: when a press judged a primary note, other same-lane
         /// notes that sit in the BAD zone are judged BAD on the same press.
         /// </summary>
-        private void applyIncidentalMultiBads(LaneCandidateSnapshot snapshot, double now)
+        private void applyIncidentalMultiBads(LaneCandidateSnapshot snapshot, double now, BmsPlayMode playMode)
         {
             if (snapshot.Candidates.Count < 2)
                 return;
 
-            BmsLaneCandidate? selected = selectPrimary(snapshot, now);
+            BmsLaneCandidate? selected = selectPrimary(snapshot, now, playMode);
 
             // The note route may pick a different primary than the selector, so when the selected candidate was not
             // judged by this press, the primary is the candidate the press actually judged.

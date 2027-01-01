@@ -15,6 +15,8 @@ namespace osu.Game.Rulesets.BMS.Objects
     {
         public bool IsScratch { get; init; }
 
+        public bool IsDoublePlay { get; init; }
+
         /// <summary>
         /// LR2-compatible judge percentage resolved from the chart's <c>#RANK</c> / <c>#DEFEXRANK</c> (EASY = 100).
         /// </summary>
@@ -33,7 +35,7 @@ namespace osu.Game.Rulesets.BMS.Objects
 
         public override IList<HitSampleInfo> AuxiliarySamples => KeySoundSamples;
 
-        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false);
+        protected override HitWindows CreateHitWindows() => new BmsHitWindows(Lr2JudgePercent, longNoteEnd: false, isScratch: IsScratch, isDoublePlay: IsDoublePlay);
 
         public override BmsManiaNote Clone()
         {

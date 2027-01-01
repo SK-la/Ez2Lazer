@@ -144,7 +144,7 @@ namespace osu.Game.Rulesets.BMS.UI
             gameplayEnvironment = gameplayEnvironment with
             {
                 JudgeMode = JudgeModeFor(ActiveBmsMode),
-                JudgePrecedence = EzEnumJudgePrecedence.Combo,
+                JudgePrecedence = BmsLaneCandidateSelector.ResolvePrecedence(ActiveBmsMode, EzEnumJudgePrecedence.Combo),
             };
             JudgementRound = ManiaJudgementRound.Create(gameplayEnvironment, Beatmap);
             if (healthProcessor is BMSNoFailHealthProcessor bmsHealth)
@@ -305,14 +305,8 @@ namespace osu.Game.Rulesets.BMS.UI
             if (note.HitObject.HitWindows is not BmsHitWindows windows)
                 return false;
 
-            double early = windows.WindowFor(HitResult.Miss, true);
-            double late = windows.WindowFor(HitResult.Miss, false);
-            double badLate = windows.WindowFor(HitResult.Meh, false);
-            double kPoorEarly = windows.WindowFor(HitResult.Poor, true);
-            double kPoorLate = windows.WindowFor(HitResult.Poor, false);
-            early = Math.Max(early, kPoorEarly);
-            late = Math.Max(late, Math.Max(kPoorLate, badLate + kPoorEarly));
-            return inputTime >= note.HitObject.StartTime - early && inputTime <= note.HitObject.StartTime + late;
+            double offset = inputTime - note.HitObject.StartTime;
+            return BmsArcadeJudgeWindowProvider.IsInCandidateWindow(offset, windows.TotalMultiplier);
         }
 
         private static double distanceToNonBadWindow(DrawableBMSNote note, double inputTime)
@@ -336,18 +330,27 @@ namespace osu.Game.Rulesets.BMS.UI
 
         internal bool TryApplyEmptyPoor(double time, int column)
         {
-            bool hasLr2EarlyCandidate = EmptyPoorEnabled
-                                        && ActiveBmsMode == BmsPlayMode.LR2
-                                        && hasUnjudgedNoteInLr2EarlyEmptyPoorWindow(time, column);
+            if (ActiveBmsMode == BmsPlayMode.IIDX)
+            {
+                bool hasEarlyCandidate = EmptyPoorEnabled && hasUnjudgedNoteInEarlyEmptyPoorWindow(time, column);
 
-            if (!BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(JudgeModeFor(ActiveBmsMode), EmptyPoorEnabled, hasLr2EarlyCandidate))
+                if (!BmsArcadeJudgeWindowProvider.CanEmitEmptyPoor(EmptyPoorEnabled, hasEarlyCandidate))
+                    return false;
+
+                ApplyPoorHitResult(time, 0);
+                return true;
+            }
+
+            bool hasRankModeEarlyCandidate = EmptyPoorEnabled && hasUnjudgedNoteInEarlyEmptyPoorWindow(time, column);
+
+            if (!BmsJudgeModeJudgement.CanEmitEmptyPoorFallback(JudgeModeFor(ActiveBmsMode), EmptyPoorEnabled, hasRankModeEarlyCandidate))
                 return false;
 
             ApplyPoorHitResult(time, 0);
             return true;
         }
 
-        private bool hasUnjudgedNoteInLr2EarlyEmptyPoorWindow(double inputTime, int column)
+        private bool hasUnjudgedNoteInEarlyEmptyPoorWindow(double inputTime, int column)
         {
             foreach (var hitObject in Beatmap.HitObjects.OfType<BMSHitObject>())
             {
@@ -357,12 +360,19 @@ namespace osu.Game.Rulesets.BMS.UI
                 if (isChartNoteJudged(hitObject))
                     continue;
 
-                var windows = new BmsHitWindows(hitObject.Lr2JudgePercent, longNoteEnd: false);
+                var windows = new BmsHitWindows(hitObject.Lr2JudgePercent, longNoteEnd: false, isScratch: hitObject.IsScratch, isDoublePlay: hitObject.IsDoublePlay);
                 windows.SetJudgeMode(JudgeModeFor(ActiveBmsMode));
                 double offset = inputTime - hitObject.StartTime;
 
-                if (BmsJudgeModeJudgement.IsEarlyEmptyPoorCandidate(windows, offset))
+                if (ActiveBmsMode == BmsPlayMode.IIDX)
+                {
+                    if (BmsArcadeJudgeWindowProvider.IsEarlyEmptyPoor(windows.LaneKind, offset, windows.TotalMultiplier))
+                        return true;
+                }
+                else if (BmsJudgeModeJudgement.IsEarlyEmptyPoorCandidate(windows, offset))
+                {
                     return true;
+                }
             }
 
             return false;

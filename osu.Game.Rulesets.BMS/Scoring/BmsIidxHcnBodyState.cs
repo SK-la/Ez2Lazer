@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Rulesets.BMS.Configuration;
+
 namespace osu.Game.Rulesets.BMS.Scoring
 {
     public enum BmsIidxHcnState
@@ -20,6 +22,18 @@ namespace osu.Game.Rulesets.BMS.Scoring
     {
         public const int GLOBAL_FRAME_PERIOD = 8;
 
+        public int FramePeriod { get; }
+
+        public BmsIidxHcnBodyState()
+            : this(BmsTimingProfile.Arcade60Hz)
+        {
+        }
+
+        public BmsIidxHcnBodyState(BmsTimingProfile timingProfile)
+        {
+            FramePeriod = timingProfile.GetHcnTickPeriodFrames();
+        }
+
         public BmsIidxHcnState State { get; private set; } = BmsIidxHcnState.Inactive;
 
         public void Begin(bool startedHolding)
@@ -33,7 +47,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
             if (State == BmsIidxHcnState.Inactive)
                 return BmsHcnTickKind.None;
 
-            bool isPeriodFrame = globalFrameIndex >= 0 && globalFrameIndex % GLOBAL_FRAME_PERIOD == 0;
+            bool isPeriodFrame = globalFrameIndex >= 0 && globalFrameIndex % FramePeriod == 0;
             BmsHcnTickKind tick = BmsHcnTickKind.None;
 
             if (State == BmsIidxHcnState.Holding)

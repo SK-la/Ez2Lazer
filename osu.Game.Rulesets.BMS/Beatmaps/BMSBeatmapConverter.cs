@@ -43,8 +43,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ? bmsBeatmap.Lr2JudgePercent
                 : Scoring.BmsJudgeRankProfile.Lr2Compatible.NormalPercent;
 
+            bool isDoublePlay = original is BMSBeatmap dpBeatmap && (dpBeatmap.Mode == BmsMode.DP || dpBeatmap.IsDoublePlay);
+
             foreach (var hitObject in converted.HitObjects)
+            {
                 hitObject.Lr2JudgePercent = judgePercent;
+                hitObject.IsDoublePlay = isDoublePlay;
+            }
 
             if (original is BMSBeatmap source && converted is BmsNativeBeatmap native)
             {
@@ -85,6 +90,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             clone.StartTime = source.StartTime;
             clone.Column = source.Column;
             clone.IsScratch = source.IsScratch;
+            clone.IsDoublePlay = source.IsDoublePlay;
             clone.Lr2JudgePercent = source.Lr2JudgePercent;
             clone.Samples = source.Samples.ToList();
             return clone;

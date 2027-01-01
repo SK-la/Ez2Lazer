@@ -234,6 +234,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                     // The mania ResultFor overload must use the chart rank, not that fixed table.
                     Assert.That(windows.ResultFor(12.0), Is.EqualTo(HitResult.Great));
                 }
+
                 Assert.That(windows.ResultFor(250.0), Is.EqualTo(HitResult.None));
             }
         }
@@ -244,12 +245,16 @@ namespace osu.Game.Rulesets.BMS.Tests
             var windows = new BmsHitWindows(25, longNoteEnd: false);
             windows.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);
 
-            Assert.That(windows.WindowFor(HitResult.Perfect), Is.EqualTo(16.67).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Great), Is.EqualTo(33.33).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Good), Is.EqualTo(116.67).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Meh), Is.EqualTo(250).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(500).Within(0.001));
-            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(150).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Perfect, true), Is.EqualTo(1000f / 60f - 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Perfect, false), Is.EqualTo(1000f / 60f + 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Great, true), Is.EqualTo(2000f / 60f - 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Great, false), Is.EqualTo(2000f / 60f + 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Good, true), Is.EqualTo(7000f / 60f - 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Good, false), Is.EqualTo(7000f / 60f + 0.25f).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Meh, true), Is.EqualTo(249.75).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Meh, false), Is.EqualTo(250.25).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, true), Is.EqualTo(350).Within(0.001));
+            Assert.That(windows.WindowFor(HitResult.Poor, false), Is.EqualTo(250).Within(0.001));
 
             var normal = new BmsHitWindows(75, longNoteEnd: false);
             normal.SetJudgeMode(EzEnumJudgeMode.IIDX_HD);

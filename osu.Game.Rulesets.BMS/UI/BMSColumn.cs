@@ -9,7 +9,9 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Game.Extensions;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Objects.Drawables;
+using osu.Game.Rulesets.BMS.Scoring;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.UI;
@@ -45,6 +47,9 @@ namespace osu.Game.Rulesets.BMS.UI
         private bool transientPoorHandled;
         private KeyBindingPressEvent<BMSAction>? repeatedNoteRouteEvent;
         private bool repeatedNoteRouteResult;
+        private KeyBindingPressEvent<BMSAction>? rapidInputCheckedEvent;
+        private bool rapidInputSuppressed;
+        private double lastAcceptedPressTime = double.NaN;
 
         [Resolved]
         private BMSStageLayout stageLayout { get; set; } = null!;
@@ -126,6 +131,7 @@ namespace osu.Game.Rulesets.BMS.UI
             base.Update();
             transientPoorHandled = false;
             repeatedNoteRouteEvent = null;
+            rapidInputCheckedEvent = null;
         }
 
         private void onOrderedHitNewResult(DrawableHitObject judgedObject, JudgementResult result)
@@ -153,8 +159,37 @@ namespace osu.Game.Rulesets.BMS.UI
             return true;
         }
 
+        internal bool TrySuppressRapidInput(KeyBindingPressEvent<BMSAction> e)
+        {
+            if (ReferenceEquals(e, rapidInputCheckedEvent))
+                return rapidInputSuppressed;
+
+            rapidInputCheckedEvent = e;
+
+            if (drawableRuleset.ActiveBmsMode != BmsPlayMode.IIDX)
+            {
+                rapidInputSuppressed = false;
+                return false;
+            }
+
+            double now = Time.Current;
+
+            if (BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(now, lastAcceptedPressTime, BmsTimingProfileState.Current))
+            {
+                rapidInputSuppressed = true;
+                return true;
+            }
+
+            lastAcceptedPressTime = now;
+            rapidInputSuppressed = false;
+            return false;
+        }
+
         internal bool TryRouteRepeatedNoteKPoor(KeyBindingPressEvent<BMSAction> e)
         {
+            if (TrySuppressRapidInput(e))
+                return true;
+
             if (ReferenceEquals(e, repeatedNoteRouteEvent))
                 return repeatedNoteRouteResult;
 
@@ -205,6 +240,9 @@ namespace osu.Game.Rulesets.BMS.UI
         {
             if (e.Action != stageLayout.ActionForColumn(ColumnIndex))
                 return false;
+
+            if (TrySuppressRapidInput(e))
+                return true;
 
             if (ConsumeTransientPoor())
                 return true;

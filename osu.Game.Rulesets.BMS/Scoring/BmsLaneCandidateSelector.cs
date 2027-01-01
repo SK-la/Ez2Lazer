@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.Rulesets.BMS.Configuration;
 
 namespace osu.Game.Rulesets.BMS.Scoring
 {
@@ -23,6 +24,13 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </summary>
     public static class BmsLaneCandidateSelector
     {
+        /// <summary>
+        /// Resolves the effective candidate selection precedence for the active play mode.
+        /// Fixed arcade timing always selects the nearest candidate by absolute timing offset.
+        /// </summary>
+        public static EzEnumJudgePrecedence ResolvePrecedence(BmsPlayMode playMode, EzEnumJudgePrecedence configuredPrecedence)
+            => playMode == BmsPlayMode.IIDX ? EzEnumJudgePrecedence.Duration : configuredPrecedence;
+
         /// <summary>
         /// Selects the primary candidate from time-ordered same-lane unjudged candidates using
         /// <see cref="EzEnumJudgePrecedence"/> (matching lr2oraja Combo / Duration / Lowest).
