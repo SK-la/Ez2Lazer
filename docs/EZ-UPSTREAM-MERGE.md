@@ -11,7 +11,7 @@
 | 纯 Ez 字段/控件（如 `EzKeyModeSelector`、`SortModeDropdown` xxySR） | **保持 Ez** |
 | 解冲突后出现「声明未用 / 双路径并存」 | 当漏合信号，清到只剩一条真源 |
 
-新功能优先放 `osu.Game/EzOsuGame/**` 或 `*.Ez.cs` partial，避免继续扩大上游文件 patch 面。
+新功能优先放 `osu.Game/EzOsuGame/**` 或 `*.Ez.cs` partial，避免继续扩大上游文件 patch 面；涉及核心机制、管线或数据层优化时优先从源头干净重构，避免在 Ez 侧堆积旁路封装，并在本文登记热点与合并契约。
 
 ## 合并步骤
 
@@ -23,7 +23,7 @@
 6. `dotnet build osu.Desktop`（**不要**擅自 `dotnet run` / 打开用户 `client.realm`）
 7. 领域 checklist：Realm sidecar 跨版本、Select 过滤/排序冒烟、Mania 见 [scoring/mania.md](scoring/mania.md)、BMS 见 wiki
 
-Push / PR 只走 `SK-la` fork，禁止推 `ppy` / `upstream`。
+合并上游 tag 默认在本地直接合并，**不开 PR**；遇到上游改动与 Ez 改动需要取舍时，先询问维护者确认。Push / PR 只走 `SK-la` fork，禁止推 `ppy` / `upstream`。
 
 ## 审计怎么读
 
