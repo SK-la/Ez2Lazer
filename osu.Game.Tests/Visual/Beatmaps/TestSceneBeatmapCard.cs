@@ -379,6 +379,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
 
             // order is reversed due to the cards being inside a reverse child-id fill flow.
             BeatmapCardNormal firstCard() => this.ChildrenOfType<BeatmapCardNormal>().ElementAt(1);
+
             BeatmapCardNormal secondCard() => this.ChildrenOfType<BeatmapCardNormal>().ElementAt(0);
         }
     }

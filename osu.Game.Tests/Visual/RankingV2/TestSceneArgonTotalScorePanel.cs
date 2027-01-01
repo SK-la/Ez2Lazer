@@ -174,7 +174,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                                                       && s.Font.Weight == FontWeight.Light.ToString()
                                                       && s.Font.FixedWidth);
             });
-            AddAssert("digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddAssert("digits and commas do not overlap", scoreGlyphsDoNotOverlap);
         }
 
         [Test]
@@ -192,7 +192,7 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             AddStep("set 1,234", () => jumpingText()!.Text = "1,234");
             AddUntilStep("1,234 laid out", () => scoreTextIsLaidOut("1,234"));
-            AddAssert("1,234 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddAssert("1,234 digits and commas do not overlap", scoreGlyphsDoNotOverlap);
             AddStep("record 1,234 positions", () => firstPositions = numericScoreSprites().Select(s => s.X).ToArray());
 
             AddStep("set 12,34", () => jumpingText()!.Text = "12,34");
@@ -208,7 +208,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                        && sprites[1].Text.ToString() == "2"
                        && sprites[2].Text.ToString() == ",";
             });
-            AddAssert("12,34 digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddAssert("12,34 digits and commas do not overlap", scoreGlyphsDoNotOverlap);
         }
 
         private ArgonTotalScorePanel.TotalScoreCounter.JumpingSpriteText? jumpingText() =>

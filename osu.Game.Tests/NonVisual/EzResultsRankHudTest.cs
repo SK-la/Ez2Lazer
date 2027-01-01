@@ -89,7 +89,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(EzResultsRankHud.RankLetterColour(ScoreRank.X), Is.EqualTo(EzResultsRankHud.RankLetterColour(ScoreRank.XH)));
         }
 
-        private static ScoreInfo createScore(ScoreRank rank, params Game.Rulesets.Mods.Mod[] mods) => new()
+        private static ScoreInfo createScore(ScoreRank rank, params Game.Rulesets.Mods.Mod[] mods) => new ScoreInfo
         {
             Ruleset = new OsuRuleset().RulesetInfo,
             Rank = rank,

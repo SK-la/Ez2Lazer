@@ -4,7 +4,6 @@
 using NUnit.Framework;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
-using osu.Game.Tests.Visual;
 
 namespace osu.Game.Tests.Visual.Gameplay
 {

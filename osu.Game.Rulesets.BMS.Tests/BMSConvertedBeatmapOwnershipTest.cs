@@ -87,7 +87,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             ManiaBeatmap product = ManiaConvertedWorkingBeatmap.ConvertToManiaBeatmap(source);
             product.HitObjects[0].Samples.Clear();
-            ((ManiaHitObject)product.HitObjects[0]).Column = 99;
+            product.HitObjects[0].Column = 99;
 
             Assert.That(source.HitObjects[0].Samples, Is.EqualTo(sourceSamples), "产物清空 Samples 穿透到了源");
             Assert.That(((BMSHitObject)source.HitObjects[0]).Column, Is.Not.EqualTo(99), "产物改写 Column 穿透到了源");

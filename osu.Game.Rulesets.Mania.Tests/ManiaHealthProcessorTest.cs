@@ -70,9 +70,9 @@ namespace osu.Game.Rulesets.Mania.Tests
             var bomb = new ManiaModBombDrop.BombNote
             {
                 HighZoneDamage = highDamage,
-                LowZoneDamage = lowDamage
+                LowZoneDamage = lowDamage,
+                WasTriggered = true
             };
-            bomb.WasTriggered = true;
 
             Assert.That(processor.GetHealthChange(bomb, HitResult.Perfect), Is.EqualTo(expectedChange).Within(1e-9));
         }
@@ -95,9 +95,9 @@ namespace osu.Game.Rulesets.Mania.Tests
             {
                 HighZoneDamage = 0.15,
                 LowZoneDamage = 0.05,
-                ShouldMissOnPress = true
+                ShouldMissOnPress = true,
+                WasTriggered = true
             };
-            bomb.WasTriggered = true;
 
             Assert.That(processor.GetHealthChange(bomb, HitResult.Miss), Is.EqualTo(-0.15).Within(1e-9));
         }
@@ -144,16 +144,6 @@ namespace osu.Game.Rulesets.Mania.Tests
             healthProcessor.ApplyResult(result);
 
             Assert.That(healthProcessor.HasFailed, Is.False);
-        }
-
-        private sealed partial class TestManiaHealthProcessor : ManiaHealthProcessor
-        {
-            public TestManiaHealthProcessor(double drainStartTime)
-                : base(drainStartTime)
-            {
-            }
-
-            public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
         }
 
         private sealed partial class TestBombDropHealthProcessor : ManiaModBombDrop.BombDropHealthProcessor

@@ -82,6 +82,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddStep("set up action", () =>
             {
                 activationCount = 0;
+
                 void action() => activationCount++;
 
                 switch (keys.First())

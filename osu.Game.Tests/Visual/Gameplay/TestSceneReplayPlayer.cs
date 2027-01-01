@@ -235,6 +235,7 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddAssert("focus not on the settings slider", () => settingsSlider().Bar.HasFocus, () => Is.False);
 
             ReplaySettingsOverlay settingsOverlay() => Player.ChildrenOfType<ReplaySettingsOverlay>().Single();
+
             PlayerSliderBar<double> settingsSlider() => settingsOverlay().ChildrenOfType<PlaybackSettings>().Single().ChildrenOfType<PlayerSliderBar<double>>().Single();
         }
 

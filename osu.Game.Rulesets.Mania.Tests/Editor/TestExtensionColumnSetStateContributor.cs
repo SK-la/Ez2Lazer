@@ -30,7 +30,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             original.AddNote(original.Columns[0], 1000);
             original.AddNote(original.Columns[2], 2000, 500);
 
-            var state = write(original);
+            byte[] state = write(original);
 
             var restored = new ExtensionColumnSet();
             new ExtensionColumnSetStateContributor(restored).Restore(state, state);
@@ -51,7 +51,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             source.Append();
             source.AddNote(source.Columns[0], 4000);
 
-            var state = write(source);
+            byte[] state = write(source);
 
             // The target starts from a different shape, so restoring has to drop columns and notes rather than append.
             var target = new ExtensionColumnSet();
@@ -76,7 +76,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             note.Samples.Add(new ConvertHitObjectParser.FileHitSampleInfo("sample.wav", 65));
             note.Samples.Add(new HitSampleInfo(HitSampleInfo.HIT_FINISH, HitSampleInfo.BANK_DRUM, volume: 80));
 
-            var state = write(original);
+            byte[] state = write(original);
             var restored = new ExtensionColumnSet();
             new ExtensionColumnSetStateContributor(restored).Restore(state, state);
 

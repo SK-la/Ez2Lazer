@@ -22,10 +22,6 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         [Cached(typeof(IGameplayLeaderboardProvider))]
         private readonly EmptyGameplayLeaderboardProvider leaderboardProvider = new EmptyGameplayLeaderboardProvider();
 
-        public TestSceneEzHUDScoreCompareBars()
-        {
-        }
-
         [BackgroundDependencyLoader]
         private void load()
         {

@@ -28,7 +28,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 int times = seedRng.Next(0, columns + 1);
                 int seed = seedRng.Next();
 
-                List<int> expected = ManiaModYuModHelper.SelectRandom(Enumerable.Range(0, columns), new Random(seed), times).ToList();
+                List<int> expected = Enumerable.Range(0, columns).SelectRandom(new Random(seed), times).ToList();
 
                 var destination = new List<int> { -1, -1 }; // 调用前的内容必须被清掉
                 var rng = new Random(seed);
@@ -39,7 +39,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 // 随机数流位置也必须一致。
                 var expectedRng = new Random(seed);
 
-                ManiaModYuModHelper.SelectRandom(Enumerable.Range(0, columns), expectedRng, times).ToList();
+                _ = Enumerable.Range(0, columns).SelectRandom(expectedRng, times).ToList();
 
                 Assert.That(rng.Next(), Is.EqualTo(expectedRng.Next()), $"columns={columns} times={times} seed={seed}：随机数流位置不同");
             }
@@ -67,7 +67,10 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
         {
             // 原实现在池子抽空后会 rng.Next(0) 抛异常，新实现必须同样抛出而不是静默少给几个列号。
             Assert.Throws<ArgumentOutOfRangeException>(() => ManiaModYuModHelper.SelectRandomColumns(new Random(1), 3, 4, new List<int>()));
-            Assert.Throws<ArgumentOutOfRangeException>(() => ManiaModYuModHelper.SelectRandom(Enumerable.Range(0, 3), new Random(1), 4).ToList());
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                _ = Enumerable.Range(0, 3).SelectRandom(new Random(1), 4).ToList();
+            });
         }
 
         [Test]
@@ -82,7 +85,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 int times = seedRng.Next(0, columns + 1);
                 int seed = seedRng.Next();
 
-                List<int> expected = ManiaModYuModHelper.SelectRandom(Enumerable.Range(0, columns), new Random(seed), times).ToList();
+                List<int> expected = Enumerable.Range(0, columns).SelectRandom(new Random(seed), times).ToList();
 
                 var destination = new List<int>();
                 ManiaModYuModHelper.SelectRandomColumns(new Random(seed), columns, times, destination);

@@ -3,7 +3,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.Threading;using NUnit.Framework;
+using System.Threading;
+using NUnit.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;

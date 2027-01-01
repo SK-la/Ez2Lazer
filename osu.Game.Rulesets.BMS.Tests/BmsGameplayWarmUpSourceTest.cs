@@ -10,7 +10,6 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.WarmUp;
-using osu.Game.Rulesets.BMS;
 using osu.Game.Rulesets.Mania.EzMania.WarmUp;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Skinning;

@@ -45,7 +45,7 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Conversion
             Assert.That(WorkingBeatmap.IsSharedPlayableInstance(mutable), Is.False);
             Assert.That(mutable, Is.Not.SameAs(shared));
 
-            foreach (HitObject original in source.HitObjects)
+            foreach (OsuHitObject original in source.HitObjects)
             {
                 Assert.That(shared.HitObjects.Any(h => ReferenceEquals(h, original)), Is.False);
                 Assert.That(mutable.HitObjects.Any(h => ReferenceEquals(h, original)), Is.False);

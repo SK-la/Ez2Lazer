@@ -105,7 +105,8 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.ReplayJudge
 
         private static string formatUnresolved(Score session, IBeatmap playable)
         {
-            var judged = new HashSet<osu.Game.Rulesets.Objects.HitObject>(session.ScoreInfo.HitEvents.Select(e => e.HitObject));            var list = new List<string>();
+            var judged = new HashSet<osu.Game.Rulesets.Objects.HitObject>(session.ScoreInfo.HitEvents.Select(e => e.HitObject));
+            var list = new List<string>();
             int index = 0;
 
             foreach (var top in playable.HitObjects)

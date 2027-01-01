@@ -361,8 +361,8 @@ namespace osu.Game.Tests.Visual.UserInterface
                     MinValue = 0,
                     MaxValue = 1,
                     Precision = 0.01,
+                    Disabled = true,
                 };
-                bindable.Disabled = true;
 
                 Child = new FormSliderBar<double>
                 {

@@ -33,23 +33,32 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestRankThresholdsMustBeStrictlyDescendingAndKeysUnique()
         {
-            Assert.Throws<System.ArgumentException>(() => new ScoreRankScheme(new[]
+            Assert.Throws<System.ArgumentException>(() =>
             {
-                new ScoreRankGrade("S", 0.8),
-                new ScoreRankGrade("A", 0.8),
-            }));
+                _ = new ScoreRankScheme(new[]
+                {
+                    new ScoreRankGrade("S", 0.8),
+                    new ScoreRankGrade("A", 0.8),
+                });
+            });
 
-            Assert.Throws<System.ArgumentException>(() => new ScoreRankScheme(new[]
+            Assert.Throws<System.ArgumentException>(() =>
             {
-                new ScoreRankGrade("A", 0.8),
-                new ScoreRankGrade("a", 0.5),
-            }));
+                _ = new ScoreRankScheme(new[]
+                {
+                    new ScoreRankGrade("A", 0.8),
+                    new ScoreRankGrade("a", 0.5),
+                });
+            });
         }
 
         [Test]
         public void TestNullGradesThrowForGradesParameter()
         {
-            var exception = Assert.Throws<System.ArgumentNullException>(() => new ScoreRankScheme(null!));
+            var exception = Assert.Throws<System.ArgumentNullException>(() =>
+            {
+                _ = new ScoreRankScheme(null!);
+            });
 
             Assert.That(exception!.ParamName, Is.EqualTo("grades"));
         }

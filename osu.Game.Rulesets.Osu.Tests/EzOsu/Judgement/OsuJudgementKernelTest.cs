@@ -111,7 +111,7 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.Judgement
             var kernel = new OsuJudgementKernel(beatmap, new OsuJudgementKernelSettings(), samples);
             var events = new List<OsuJudgementEvent>();
 
-            kernel.Judged += e => events.Add(e);
+            kernel.Judged += events.Add;
 
             var times = advances.Concat(inputs.Select(i => i.Time)).Distinct().OrderBy(t => t).ToList();
 

@@ -139,7 +139,7 @@ namespace osu.Game.Tests.EzOsuGame.LocalProfile
                 CreditedDan = dan,
                 Accuracy = 0.96,
                 ScoredAt = DateTimeOffset.UtcNow,
-                    AlgorithmVersion = EzDanEngine.VERSION,
+                AlgorithmVersion = EzDanEngine.VERSION,
             };
 
         private static EzAxisPlayEvidenceRow createAxisPlay(string username, string skillId, double value)

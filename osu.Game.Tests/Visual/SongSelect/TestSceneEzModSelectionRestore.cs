@@ -19,17 +19,22 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             LoadSongSelect();
 
-            var doubleTime = new OsuModDoubleTime();
-            doubleTime.SpeedChange.Value = 1.2;
+            var doubleTime = new OsuModDoubleTime
+            {
+                SpeedChange =
+                {
+                    Value = 1.2,
+                },
+            };
 
             AddStep("select DT", () => SelectedMods.Value = new[] { doubleTime });
-            AddAssert("mod selected", () => SelectedMods.Value.Single(), () => Is.TypeOf<OsuModDoubleTime>());
+            AddAssert("mod selected", () => SelectedMods.Value.Single(), Is.TypeOf<OsuModDoubleTime>);
 
             pressModClearRestoreShortcut();
             AddAssert("cleared", () => !SelectedMods.Value.Any());
 
             pressModClearRestoreShortcut();
-            AddAssert("restored", () => SelectedMods.Value.Single(), () => Is.TypeOf<OsuModDoubleTime>());
+            AddAssert("restored", () => SelectedMods.Value.Single(), Is.TypeOf<OsuModDoubleTime>);
             AddAssert("settings preserved", () => ((OsuModDoubleTime)SelectedMods.Value.Single()).SpeedChange.Value, () => Is.EqualTo(1.2).Within(0.005));
         }
 
@@ -38,8 +43,13 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             LoadSongSelect();
 
-            var doubleTime = new OsuModDoubleTime();
-            doubleTime.SpeedChange.Value = 1.15;
+            var doubleTime = new OsuModDoubleTime
+            {
+                SpeedChange =
+                {
+                    Value = 1.15,
+                },
+            };
 
             AddStep("select DT", () => SelectedMods.Value = new[] { doubleTime });
             AddStep("open mod overlay", () => InputManager.Key(Key.F1));
@@ -49,7 +59,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("cleared in overlay", () => !SelectedMods.Value.Any());
 
             pressModClearRestoreShortcut();
-            AddAssert("restored in overlay", () => SelectedMods.Value.Single(), () => Is.TypeOf<OsuModDoubleTime>());
+            AddAssert("restored in overlay", () => SelectedMods.Value.Single(), Is.TypeOf<OsuModDoubleTime>);
             AddAssert("settings preserved in overlay", () => ((OsuModDoubleTime)SelectedMods.Value.Single()).SpeedChange.Value, () => Is.EqualTo(1.15).Within(0.005));
         }
 
@@ -67,7 +77,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("cleared with search focused", () => !SelectedMods.Value.Any());
 
             pressModClearRestoreShortcut();
-            AddAssert("restored with search focused", () => SelectedMods.Value.Single(), () => Is.TypeOf<OsuModHidden>());
+            AddAssert("restored with search focused", () => SelectedMods.Value.Single(), Is.TypeOf<OsuModHidden>);
         }
 
         private ModSelectOverlay ModSelectOverlay => this.ChildrenOfType<EzUserModSelectOverlay>().Single();

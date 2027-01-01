@@ -126,7 +126,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             AddStep("bind session hit with a long debounce", () =>
             {
                 var beatmap = prepareChart();
-                var rulesetId = beatmap.Ruleset.OnlineID;
+                int rulesetId = beatmap.Ruleset.OnlineID;
                 var cached = createSlice(4, 77);
 
                 live.Set(

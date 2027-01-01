@@ -21,14 +21,15 @@ namespace osu.Game.Rulesets.BMS.Tests
             long firstId = first.Id;
             CancellationToken firstToken = first.Token;
 
-            using BmsLibraryOperationGate.OperationHandle second = gate.Begin();
-            Assert.That(firstToken.IsCancellationRequested, Is.True);
-            Assert.That(first.Token.IsCancellationRequested, Is.True);
-            Assert.That(second.Token.IsCancellationRequested, Is.False);
-            Assert.That(second.Id, Is.Not.EqualTo(firstId));
-            Assert.That(gate.CurrentOperationId, Is.EqualTo(second.Id));
+            using (BmsLibraryOperationGate.OperationHandle second = gate.Begin())
+            {
+                Assert.That(firstToken.IsCancellationRequested, Is.True);
+                Assert.That(first.Token.IsCancellationRequested, Is.True);
+                Assert.That(second.Token.IsCancellationRequested, Is.False);
+                Assert.That(second.Id, Is.Not.EqualTo(firstId));
+                Assert.That(gate.CurrentOperationId, Is.EqualTo(second.Id));
+            }
 
-            second.Dispose();
             Assert.That(gate.IsBusy, Is.False);
 
             await Task.CompletedTask.ConfigureAwait(false);

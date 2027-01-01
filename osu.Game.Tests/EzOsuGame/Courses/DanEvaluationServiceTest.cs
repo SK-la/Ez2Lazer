@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Courses.Evaluation;
@@ -143,7 +142,7 @@ namespace osu.Game.Tests.EzOsuGame.Courses
                         StartHealth = prevHp,
                         EndHealth = run1Health[i],
                     },
-                    scoreResolver: id => liveScores.GetValueOrDefault(id),
+                    scoreResolver: liveScores.GetValueOrDefault,
                     nowMs: 2000 + i * 1000);
 
                 prevHp = run1Health[i];
@@ -245,13 +244,15 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             };
 
             // 1. Deleted score -> Invalid
-            var deletedRes = evaluator.EvaluateRun(def, rule, validRun, buildValidEvidences(), scoreResolver: id => id == s1 ? null : new CourseScoreLookupResult
-            {
-                ScoreId = id,
-                ScoreHash = id == s0 ? "h0" : "h2",
-                BeatmapMd5 = id == s0 ? "dan-md5-0" : "dan-md5-2",
-                BeatmapExists = true,
-            });
+            var deletedRes = evaluator.EvaluateRun(def, rule, validRun, buildValidEvidences(), scoreResolver: id => id == s1
+                ? null
+                : new CourseScoreLookupResult
+                {
+                    ScoreId = id,
+                    ScoreHash = id == s0 ? "h0" : "h2",
+                    BeatmapMd5 = id == s0 ? "dan-md5-0" : "dan-md5-2",
+                    BeatmapExists = true,
+                });
             Assert.That(deletedRes.EvaluatedStatus, Is.EqualTo(CourseRunStatus.Invalid));
             Assert.That(deletedRes.TrackResults[1].Status, Is.EqualTo(CourseTrackEvaluationStatus.Invalid));
 
@@ -332,7 +333,18 @@ namespace osu.Game.Tests.EzOsuGame.Courses
                 ContentVersion = validDef.ContentVersion,
                 RequirementsJson = "{not-valid-json",
             };
-            Assert.Throws<InvalidOperationException>(() => coordinator.StartRun(brokenDan, Array.Empty<string>()));
+            Exception? startError = null;
+
+            try
+            {
+                coordinator.StartRun(brokenDan, Array.Empty<string>());
+            }
+            catch (InvalidOperationException ex)
+            {
+                startError = ex;
+            }
+
+            Assert.That(startError, Is.TypeOf<InvalidOperationException>());
 
             // Dan rule omitting AllowedModAcronyms falls back to definition.Environment.AllowedModAcronyms ("MR").
             var ruleWithoutMods = new DanRuleDefinition

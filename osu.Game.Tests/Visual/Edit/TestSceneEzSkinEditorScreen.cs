@@ -1287,11 +1287,8 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
 
-            Guid originalSkinId = Guid.Empty;
-
-            AddStep("capture skin id and dirty draft", () =>
+            AddStep("set dirty draft", () =>
             {
-                originalSkinId = editorScreen.SkinIniSession!.SkinId;
                 editorScreen.SkinIniSession.SetDraftText(editorScreen.SkinIniSession.SavedText + "\n; per-skin leak test");
             });
 
@@ -1700,14 +1697,8 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("create EzSkin.json", () => editorScreen.CreateEzSkinJsonForTesting());
 
-            string snapshotBeforeApply = null!;
-
-            AddStep("capture snapshot and dirty memory", () =>
+            AddStep("dirty memory", () =>
             {
-                snapshotBeforeApply = editorScreen.SkinJsonSession!.IsDirty(ezConfig)
-                    ? string.Empty
-                    : EzSkinJsonBridge.CreateNormalizedSnapshot(ezConfig);
-
                 ezConfig.GetBindable<double>(Ez2Setting.HitTargetAlpha).Value = dirty_alpha;
             });
 

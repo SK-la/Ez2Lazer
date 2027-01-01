@@ -7,7 +7,6 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
-using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Skinning;
@@ -58,7 +57,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Skinning
 
             AddAssert("covers scratch, panel, alpha and normal columns", () => CreatedDrawables.All(d =>
             {
-                int[] columns = d.ChildrenOfType<DrawableNote>().Select(n => ((ManiaHitObject)n.HitObject).Column).Distinct().ToArray();
+                int[] columns = d.ChildrenOfType<DrawableNote>().Select(n => n.HitObject.Column).Distinct().ToArray();
                 return columns.Contains(0) && columns.Contains(1) && columns.Contains(6) && columns.Contains(13);
             }));
         }

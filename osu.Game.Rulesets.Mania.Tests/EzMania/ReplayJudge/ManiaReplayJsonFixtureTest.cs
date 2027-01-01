@@ -154,6 +154,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
                 string? parent = Directory.GetParent(dir)?.FullName;
                 if (parent == null)
                     break;
+
                 dir = parent;
             }
 
@@ -169,6 +170,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
                 string? parent = Directory.GetParent(dir)?.FullName;
                 if (parent == null)
                     break;
+
                 dir = parent;
             }
 

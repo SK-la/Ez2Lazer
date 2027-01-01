@@ -41,8 +41,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                     [HitResult.Good] = 30,
                     [HitResult.Miss] = 20,
                 },
+                JudgeMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.IIDX),
             };
-            score.JudgeMode = DrawableBMSRuleset.StoredModeValue(BmsPlayMode.IIDX);
 
             var lamp = new BmsLampRecord(System.Guid.NewGuid(), BmsClearLamp.Normal, MissCount: 20, GreatCount: 150, GoodCount: 30, BadCount: 0, PerfectGreatCount: 300,
                 TotalNotes: 500, UpdatedAtUnixMs: 0, MinBp: 8, PlayMode: BmsPlayMode.IIDX);

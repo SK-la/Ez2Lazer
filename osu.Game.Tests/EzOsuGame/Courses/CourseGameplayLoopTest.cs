@@ -11,7 +11,6 @@ using osu.Game.EzOsuGame.Courses.Models;
 using osu.Game.EzOsuGame.Courses.Storage;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.Rulesets.Judgements;
-using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Tests.Beatmaps;
@@ -303,19 +302,25 @@ namespace osu.Game.Tests.EzOsuGame.Courses
             coordinator.PersistenceFailed += ex => capturedError = ex;
 
             // Must NOT throw on course clear.
-            Assert.DoesNotThrow(() => coordinator.RecordTrackCompleted(new CourseTrackCompletionInput
+            try
             {
-                ScoreId = Guid.NewGuid(),
-                ScoreHash = "final-hash",
-                EndHealth = 0.80,
-                Accuracy = 0.98,
-            }, nowMs: 2000));
+                coordinator.RecordTrackCompleted(new CourseTrackCompletionInput
+                {
+                    ScoreId = Guid.NewGuid(),
+                    ScoreHash = "final-hash",
+                    EndHealth = 0.80,
+                    Accuracy = 0.98,
+                }, nowMs: 2000);
+            }
+            catch (Exception ex)
+            {
+                Assert.Fail($"Completing the course should not throw: {ex}");
+            }
 
             Assert.That(coordinator.ActiveSession!.Status, Is.EqualTo(CourseRunStatus.Cleared));
             Assert.That(coordinator.ActiveCarryoverHealth, Is.Null);
             Assert.That(capturedError, Is.Not.Null);
             Assert.That(coordinator.LastPersistenceException, Is.Not.Null);
-
         }
 
         private sealed partial class TestHealthProcessor : HealthProcessor

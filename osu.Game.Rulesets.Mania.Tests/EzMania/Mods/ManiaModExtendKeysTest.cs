@@ -71,7 +71,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
 
             const int left_columns = 1;
 
-            string shifted = serialise(source.HitObjects.Select(h => (ManiaHitObject)shift(h, left_columns)));
+            string shifted = serialise(source.HitObjects.Select(h => shift(h, left_columns)));
 
             Assert.That(serialise(beatmap.HitObjects.Where(h => h.Column > 0 && h.Column < 5)), Is.EqualTo(shifted),
                         "原列区间内的对象必须与源谱逐元素对应，只是整体右移");
@@ -84,7 +84,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
             ManiaBeatmap beatmap = convert(new Scenario(7, 10, MiddleColumnSide.Both, 114514));
 
             // 增量 3 -> 左 2 右 1，原列落在 2..8。
-            string shifted = serialise(source.HitObjects.Select(h => (ManiaHitObject)shift(h, 2)));
+            string shifted = serialise(source.HitObjects.Select(h => shift(h, 2)));
 
             Assert.That(beatmap.TotalColumns, Is.EqualTo(10));
             Assert.That(serialise(beatmap.HitObjects.Where(h => h.Column >= 2 && h.Column <= 8)), Is.EqualTo(shifted),
@@ -114,8 +114,10 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 var times = beatmap.HitObjects.Where(h => h.Column == column).Select(h => h.StartTime).OrderBy(t => t).ToList();
 
                 for (int i = 1; i < times.Count; i++)
+                {
                     Assert.That(times[i] - times[i - 1], Is.GreaterThan(max_jack_interval),
-                                $"扩展列 {column} 在 {times[i - 1]} 与 {times[i]} 之间违反了同侧叠规则");
+                        $"扩展列 {column} 在 {times[i - 1]} 与 {times[i]} 之间违反了同侧叠规则");
+                }
             }
         }
 
@@ -232,8 +234,10 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
 
             for (int i = 1; i < times.Count; i++)
                 // 行距就是 99ms，所以"不在相邻行"等价于间隔大于 99ms。
+            {
                 Assert.That(times[i] - times[i - 1], Is.GreaterThan(99),
-                            $"扩展列在 {times[i - 1]} 与 {times[i]} 之间违反了同侧叠规则");
+                    $"扩展列在 {times[i - 1]} 与 {times[i]} 之间违反了同侧叠规则");
+            }
         }
 
         /// <summary>

@@ -78,7 +78,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("open ez editor", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Toggle());
             AddUntilStep("editor workspace ready", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Workspace?.IsLoaded == true);
             AddUntilStep("song select scaled into editor", songSelectScaledBelowUnscaledHeight);
-            AddUntilStep("song select stays attached to footer while editing", () => songSelectAttachedToScaledFooter());
+            AddUntilStep("song select stays attached to footer while editing", songSelectAttachedToScaledFooter);
             AddStep("close ez editor", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().Toggle());
             AddUntilStep("editor closed", () => Game.ChildrenOfType<EzSkinEditorOverlay>().Single().State.Value == Visibility.Hidden);
             AddUntilStep("song select hud ready after editor", songSelectHudReady);
@@ -96,7 +96,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("open official editor", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().Show());
             AddUntilStep("official editor visible", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().State.Value == Visibility.Visible);
             AddUntilStep("song select scaled into editor", songSelectScaledBelowUnscaledHeight);
-            AddUntilStep("song select stays attached to footer while editing", () => songSelectAttachedToScaledFooter());
+            AddUntilStep("song select stays attached to footer while editing", songSelectAttachedToScaledFooter);
             AddStep("close official editor", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().Hide());
             AddUntilStep("official editor closed", () => Game.ChildrenOfType<SkinEditorOverlay>().Single().State.Value == Visibility.Hidden);
             AddUntilStep("song select hud ready after editor", songSelectHudReady);

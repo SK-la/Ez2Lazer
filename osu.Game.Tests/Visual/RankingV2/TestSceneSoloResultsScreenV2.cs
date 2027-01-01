@@ -196,9 +196,7 @@ namespace osu.Game.Tests.Visual.RankingV2
         [Test]
         public void TestEzV2PlayAgainMovesToRightSide()
         {
-            EzSoloResultsScreenV2 ezResults = null!;
-
-            AddStep("load Ez V2 results with retry", () => LoadScreen(ezResults = new EzSoloResultsScreenV2(createTestScore())
+            AddStep("load Ez V2 results with retry", () => LoadScreen(new EzSoloResultsScreenV2(createTestScore())
             {
                 CanRetry = true,
                 AllowWatchingReplay = true,
@@ -280,7 +278,8 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("legacy watch replay button visible", () => soloResults.ChildrenOfType<LegacyRankingWatchReplayButton>().SingleOrDefault()?.Alpha, () => Is.EqualTo(1));
 
             AddStep("scroll to more statistics", () => soloResults.SetExtendedView(ExtendedResultsView.MoreStatistics));
-            AddUntilStep("watch replay button present and enabled", () => this.ChildrenOfType<ShearedButtonWithIcon>().Any(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText && b.Enabled.Value));
+            AddUntilStep("watch replay button present and enabled",
+                () => this.ChildrenOfType<ShearedButtonWithIcon>().Any(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText && b.Enabled.Value));
             AddUntilStep("watch replay aligns with footer buttons on screen", () =>
             {
                 var button = this.ChildrenOfType<ShearedButtonWithIcon>().SingleOrDefault(b => b.Text == ResultsScreenStrings.WatchReplayFooterButtonText);

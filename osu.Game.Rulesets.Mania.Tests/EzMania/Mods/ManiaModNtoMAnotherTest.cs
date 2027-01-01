@@ -73,8 +73,13 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
 
         private static ManiaBeatmap createBeatmap()
         {
-            var beatmap = new ManiaBeatmap(new StageDefinition(source_keys));
-            beatmap.Difficulty.CircleSize = source_keys;
+            var beatmap = new ManiaBeatmap(new StageDefinition(source_keys))
+            {
+                Difficulty =
+                {
+                    CircleSize = source_keys,
+                },
+            };
             return beatmap;
         }
 

@@ -40,19 +40,15 @@ namespace osu.Game.Tests.EzOsuGame.Skills
         [Test]
         public void TestUnrateableMarkerIsSettledButNotCurrent()
         {
-            var skills = new Dictionary<string, double>();
-
-            Assert.That(EzMinaUnit.IsCurrentMinaCache(skills), Is.False);
-            Assert.That(EzMinaUnit.IsSettledMinaCache(EzSkillRowState.Unrateable, skills), Is.True);
+            Assert.That(EzMinaUnit.IsCurrentMinaCache(new Dictionary<string, double>()), Is.False);
+            Assert.That(EzMinaUnit.IsSettledMinaCache(EzSkillRowState.Unrateable, new Dictionary<string, double>()), Is.True);
         }
 
         [Test]
         public void TestEmptySkillsAreNeitherCurrentNorSettled()
         {
-            var skills = new Dictionary<string, double>();
-
-            Assert.That(EzMinaUnit.IsCurrentMinaCache(skills), Is.False);
-            Assert.That(EzMinaUnit.IsSettledMinaCache(EzSkillRowState.Missing, skills), Is.False);
+            Assert.That(EzMinaUnit.IsCurrentMinaCache(new Dictionary<string, double>()), Is.False);
+            Assert.That(EzMinaUnit.IsSettledMinaCache(EzSkillRowState.Missing, new Dictionary<string, double>()), Is.False);
         }
 
         private static Dictionary<string, double> buildCompleteSkills()

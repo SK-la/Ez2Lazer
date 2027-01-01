@@ -127,7 +127,7 @@ namespace osu.Game.Tests.EzOsuGame.Scoring
         public void SessionTimelineCacheWarmPathIsMuchFasterThanCold()
         {
             var ruleset = new OsuRuleset();
-            var session = ruleset.CreateEzReplaySession()!;
+            var session = ruleset.CreateEzReplaySession();
             var (template, beatmap) = createTinyFixture(ruleset);
             var cache = EzScoreTimelineBuilder.CreateSessionCache();
 
@@ -171,7 +171,7 @@ namespace osu.Game.Tests.EzOsuGame.Scoring
         public void TenDenseOsuGhostsStayWithinRaceColdBudget()
         {
             var ruleset = new OsuRuleset();
-            var session = ruleset.CreateEzReplaySession()!;
+            var session = ruleset.CreateEzReplaySession();
             var (template, beatmap) = createOsuDenseCircles(circle_count: 48);
 
             session.RunTimelineDirect(template.DeepClone(), beatmap, ReplayRunPurpose.ForLive);

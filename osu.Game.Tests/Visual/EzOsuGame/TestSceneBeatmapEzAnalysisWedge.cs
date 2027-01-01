@@ -79,7 +79,7 @@ namespace osu.Game.Tests.Visual.EzOsuGame
         public void TestDanPanelPresentAndScaled()
         {
             AddStep("seed mania + skills", seedPopulatedScene);
-            AddAssert("dan panel present", () => wedge.DanPanel != null);
+            AddAssert("dan panel present", () => wedge.DanPanel.IsPresent);
             AddAssert("dan panel visible width", () => wedge.DanPanel.DrawWidth > 0);
 
             AddUntilStep("skillset chips loaded", () =>
