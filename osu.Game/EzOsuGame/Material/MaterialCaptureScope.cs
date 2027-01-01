@@ -44,7 +44,7 @@ namespace osu.Game.EzOsuGame.Material
 
         private ScheduledDelegate? pendingDeactivation;
 
-        private readonly List<Action> capturePresentationMonitors = new();
+        private readonly List<Action> capturePresentationMonitors = new List<Action>();
 
         public MaterialCaptureScope(Drawable content)
         {

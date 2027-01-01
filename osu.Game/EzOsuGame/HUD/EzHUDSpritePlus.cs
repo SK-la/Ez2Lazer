@@ -24,6 +24,7 @@ using osu.Game.EzOsuGame.WarmUp;
 using osu.Game.Localisation.SkinComponents;
 using osu.Game.Overlays.Settings;
 using osu.Game.Skinning;
+
 namespace osu.Game.EzOsuGame.HUD
 {
     /// <summary>

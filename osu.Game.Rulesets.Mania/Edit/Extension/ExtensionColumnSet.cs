@@ -32,7 +32,7 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         /// <summary>
         /// The rightmost column, if any.
         /// </summary>
-        public ExtensionColumn? LastColumn => Columns.Count > 0 ? Columns[Columns.Count - 1] : null;
+        public ExtensionColumn? LastColumn => Columns.Count > 0 ? Columns[^1] : null;
 
         /// <summary>
         /// Appends an empty column to the right.

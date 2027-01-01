@@ -68,7 +68,7 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
         {
             ArgumentNullException.ThrowIfNull(activeMods);
 
-            var modList = activeMods.Where(m => m != null).ToList();
+            var modList = activeMods.ToList();
             var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var mod in modList)

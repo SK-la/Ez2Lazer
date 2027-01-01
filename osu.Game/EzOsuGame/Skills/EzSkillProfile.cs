@@ -34,6 +34,7 @@ namespace osu.Game.EzOsuGame.Skills
         public bool HasSkills => Systems.Count > 0;
 
         public bool Contains(EzAnalysisSystem system) => Systems.Contains(system);
+
         /// <summary>Chart-side systems, or null when the ruleset has none.</summary>
         public static EzSkillProfile? ForChart(int rulesetOnlineId)
         {

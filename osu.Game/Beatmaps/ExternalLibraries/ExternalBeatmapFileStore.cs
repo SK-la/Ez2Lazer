@@ -83,7 +83,7 @@ namespace osu.Game.Beatmaps.ExternalLibraries
             yield return fileName;
 
             // Mapped files may live in subfolders while storyboard events use a bare filename.
-            foreach (var relative in storagePathToRelativeFilename.Values)
+            foreach (string relative in storagePathToRelativeFilename.Values)
             {
                 if (string.Equals(Path.GetFileName(relative), fileName, StringComparison.OrdinalIgnoreCase))
                     yield return relative;

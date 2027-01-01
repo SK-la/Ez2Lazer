@@ -117,7 +117,7 @@ namespace osu.Game.Screens.Menu
                     EdgeEffect = classic_edge_effect,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Children = new Drawable[]
+                    Children = new[]
                     {
                         materialBackground = new EzMaterialPanelBackground(colour.Opacity(EzUIStyleV1.MENU_BUTTON_TINT_ALPHA), EzUIStyleV1.PanelFrameBufferScale)
                         {

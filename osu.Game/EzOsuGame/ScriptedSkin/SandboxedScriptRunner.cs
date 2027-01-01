@@ -385,7 +385,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
         public SkinScriptedSkinAdapter(Skin skin)
         {
-            this.UnderlyingSkin = skin;
+            UnderlyingSkin = skin;
         }
 
         public void Initialize(ISkinSource baseSkin, IStorageResourceProvider resources)

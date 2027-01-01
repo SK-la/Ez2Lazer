@@ -16,11 +16,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         IReadOnlyDictionary<string, double>? SsrSkillAxes,
         IReadOnlyDictionary<string, double>? KeyPatternSkillAxes)
     {
-        public static EzSunnyAxesMaintenanceResult NoStoreRequired { get; } = new(
-            RequiresStore: false,
-            BeatmapId: Guid.Empty,
-            BeatmapHash: null,
-            SsrSkillAxes: null,
-            KeyPatternSkillAxes: null);
+        public static EzSunnyAxesMaintenanceResult NoStoreRequired { get; } =
+            new EzSunnyAxesMaintenanceResult(RequiresStore: false, BeatmapId: Guid.Empty, BeatmapHash: null, SsrSkillAxes: null, KeyPatternSkillAxes: null);
     }
 }

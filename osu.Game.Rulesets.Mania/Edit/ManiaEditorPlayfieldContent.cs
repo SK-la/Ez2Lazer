@@ -100,7 +100,7 @@ namespace osu.Game.Rulesets.Mania.Edit
 
             extensionArea = new ExtensionArea(ColumnSet, playfield)
             {
-                PlacementMode = placementMode == null ? null : () => placementMode.Invoke(),
+                PlacementMode = placementMode == null ? null : placementMode.Invoke,
             };
 
             ExtensionOverlay = new ExtensionBlueprintContainer(ColumnSet, extensionArea, playfield)

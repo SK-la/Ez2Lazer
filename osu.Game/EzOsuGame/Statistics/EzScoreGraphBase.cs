@@ -729,7 +729,7 @@ namespace osu.Game.EzOsuGame.Statistics
                 double time = healthEvents[i].HitObject.StartTime;
                 float xPosition = timeRange > 0 ? (float)((time - minTime) / timeRange) : 0;
                 float x = xPosition * availableWidth;
-                float y = (float)((1 - healthValues[i]) * DrawHeight);
+                float y = (1 - healthValues[i]) * DrawHeight;
 
                 healthPoints.Add(new Vector2(x, y));
             }

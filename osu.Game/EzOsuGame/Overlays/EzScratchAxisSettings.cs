@@ -112,7 +112,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
                     Spacing = new Vector2(0, SettingsSection.ITEM_SPACING_V2),
-                    Children = new Drawable[]
+                    Children = new[]
                     {
                         new SettingsItemV2(new FormCheckBox
                         {

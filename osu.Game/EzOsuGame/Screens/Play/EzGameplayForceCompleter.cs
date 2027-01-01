@@ -75,8 +75,7 @@ namespace osu.Game.EzOsuGame.Screens.Play
             {
                 try
                 {
-                    if (!tryInvokeRulesetMissForcefully(hitObject))
-                        return;
+                    tryInvokeRulesetMissForcefully(hitObject);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or TargetInvocationException { InnerException: InvalidOperationException })
                 {

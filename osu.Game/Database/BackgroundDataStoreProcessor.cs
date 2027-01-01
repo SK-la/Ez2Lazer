@@ -767,7 +767,7 @@ namespace osu.Game.Database
                         EzSSRTuningSnapshot.Record();
                 }
 
-                (sunnyFillFinished, _) = populateMissingSunnyStarRatings();
+                sunnyFillFinished = populateMissingSunnyStarRatings();
 
                 if (!sunnyFillFinished)
                     Logger.Log("Sunny rating pass did not finish; downstream chart skills stay until Sunny finishes.");
@@ -1049,7 +1049,7 @@ namespace osu.Game.Database
         /// is whether a chart has a rating: a pass that is cancelled leaves the rest missing, and the next launch
         /// continues from there instead of retiring everything again.
         /// </remarks>
-        private (bool completed, int starDebtCount) populateMissingSunnyStarRatings()
+        private bool populateMissingSunnyStarRatings()
         {
             Logger.Log("Querying for beatmaps with missing SunnyStarRatings...");
 
@@ -1075,7 +1075,7 @@ namespace osu.Game.Database
             });
 
             if (beatmapIds.Count == 0)
-                return (true, 0);
+                return true;
 
             Logger.Log($"Found {beatmapIds.Count} beatmaps which require Sunny SR / PP processing.");
 
@@ -1088,7 +1088,7 @@ namespace osu.Game.Database
             completeNotification(notification, batch.Attempted, beatmapIds.Count, batch.Failed);
 
             bool completed = !batch.Aborted && notification?.State != ProgressNotificationState.Cancelled;
-            return (completed, beatmapIds.Count);
+            return completed;
         }
 
         /// <summary>

@@ -120,7 +120,7 @@ namespace osu.Game.EzOsuGame.Skills
             this.beatmapManager = beatmapManager;
             this.liveCache = liveCache ?? new EzAnalysisLiveCache();
             PlayerSkills = new PlayerSkillMaintenance(this);
-            skillTagAxisReadBatcher = new EzSkillTagAxisReadBatcher((hashes, system, rulesetOnlineId, axisIds) => GetBeatmapSkillsForHashes(hashes, system, rulesetOnlineId, axisIds));
+            skillTagAxisReadBatcher = new EzSkillTagAxisReadBatcher(GetBeatmapSkillsForHashes);
         }
 
         /// <summary>

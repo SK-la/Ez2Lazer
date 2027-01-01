@@ -104,7 +104,7 @@ namespace osu.Game.Screens.Ranking.Expanded
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Direction = FillDirection.Vertical,
-                        Children = new Drawable[]
+                        Children = new[]
                         {
                             new ClickableMetadata(beatmap.OnlineID, metadata),
                             new Container

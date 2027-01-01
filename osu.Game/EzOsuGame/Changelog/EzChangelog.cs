@@ -189,6 +189,7 @@ namespace osu.Game.EzOsuGame.Changelog
             try
             {
                 var cached = JsonConvert.DeserializeObject<CachedFile>(json);
+
                 if (cached?.Releases != null && cached.Releases.Count > 0)
                 {
                     releases = cached.Releases;

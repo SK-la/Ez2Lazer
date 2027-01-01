@@ -216,7 +216,7 @@ namespace osu.Game.EzOsuGame.Edit
                 return null;
 
             while (keyColumns.Count <= columnIndex)
-                keyColumns.Add((JsonNode?)null);
+                keyColumns.Add(null);
 
             if (keyColumns[columnIndex] is JsonObject column)
                 return column;

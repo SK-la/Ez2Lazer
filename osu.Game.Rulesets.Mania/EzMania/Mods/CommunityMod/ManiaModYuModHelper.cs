@@ -77,7 +77,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
             SelectRandomColumns(rng, keys, forTransformColumnNum == 0 ? keys : forTransformColumnNum, randomColumnList);
             var noteList = new List<(double lastStartTime, double lastEndTime, bool lastLN, double thisStartTime, double thisEndTime, bool thisLN)>(keys);
             noteList = Enumerable.Repeat((double.NaN, double.NaN, false, double.NaN, double.NaN, false), keys).ToList();
-            var sampleList = new List<(IList<HitSampleInfo> lastSample, IList<HitSampleInfo> thisSample)>(keys);
+            IList<HitSampleInfo> emptySamples = Array.Empty<HitSampleInfo>();
+            var sampleList = Enumerable.Repeat((lastSample: emptySamples, thisSample: emptySamples), keys).ToList();
 
             foreach (var timeGroup in locations.GroupBy(h => h.startTime))
             {

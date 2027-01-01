@@ -571,8 +571,8 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         private static (double[] allCorners, double[] baseCorners, double[] aCorners) buildCorners(int totalTime, List<NoteStruct> notes)
         {
             // Head and tail each contribute themselves plus three offsets for base, and themselves plus two for a.
-            var baseRaw = new int[(notes.Count * 8) + 2];
-            var aRaw = new int[(notes.Count * 6) + 2];
+            int[] baseRaw = new int[(notes.Count * 8) + 2];
+            int[] aRaw = new int[(notes.Count * 6) + 2];
             int baseCount = 0;
             int aCount = 0;
 
@@ -642,7 +642,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
                     raw[unique++] = raw[i];
             }
 
-            var corners = new double[unique];
+            double[] corners = new double[unique];
 
             for (int i = 0; i < unique; i++)
                 corners[i] = raw[i];
@@ -653,7 +653,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         /// <summary>Union of two ascending, deduplicated arrays.</summary>
         private static double[] mergeSorted(double[] first, double[] second)
         {
-            var merged = new double[first.Length + second.Length];
+            double[] merged = new double[first.Length + second.Length];
             int a = 0;
             int b = 0;
             int count = 0;
@@ -704,7 +704,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             int length = keyUsage[0].Length;
             int keyCount = keyUsage.Length;
             int[][] active = new int[length][];
-            var scratch = new int[keyCount];
+            int[] scratch = new int[keyCount];
 
             for (int i = 0; i < length; i++)
             {
@@ -722,7 +722,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
                     continue;
                 }
 
-                var columns = new int[count];
+                int[] columns = new int[count];
                 Array.Copy(scratch, columns, count);
                 active[i] = columns;
             }
@@ -916,7 +916,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
 
             // One buffer for the whole pass: this runs once per corner, so a per-corner array is the dominant
             // allocation of the anchor term.
-            var counts = new double[keyCount];
+            double[] counts = new double[keyCount];
 
             for (int i = 0; i < baseCorners.Length; i++)
             {
@@ -1468,8 +1468,8 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             if (count == 0)
                 return 0;
 
-            var sortedD = new double[count];
-            var sortedWeights = new double[count];
+            double[] sortedD = new double[count];
+            double[] sortedWeights = new double[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -1559,8 +1559,8 @@ namespace osu.Game.EzOsuGame.Skills.SSR
                 return 0;
 
             // Copies: the callers keep using their arrays (the breakdown re-reads the same difficulty curve).
-            var sortedD = new double[count];
-            var sortedWeights = new double[count];
+            double[] sortedD = new double[count];
+            double[] sortedWeights = new double[count];
 
             for (int i = 0; i < count; i++)
             {

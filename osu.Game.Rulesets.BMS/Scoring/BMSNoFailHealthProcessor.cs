@@ -174,6 +174,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 TriggerFailure();
             }
         }
+
         protected override double GetHealthIncreaseFor(JudgementResult result)
         {
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX

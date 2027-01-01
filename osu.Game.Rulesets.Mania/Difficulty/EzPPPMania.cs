@@ -102,7 +102,6 @@ namespace osu.Game.Rulesets.Mania.Difficulty
             // Overall starts at 1: the first object's contribution is measured against a non-zero baseline.
             double overall = 1;
             double individual = 0;
-            double previousEnd = 0;
             double previousStart = notes[0].Start;
 
             var times = new List<double>(notes.Count);
@@ -163,7 +162,6 @@ namespace osu.Game.Rulesets.Mania.Difficulty
                 columnEnd[column] = noteEnd;
                 occupied[column] = true;
                 previousStart = note.Start;
-                previousEnd = noteEnd;
             }
 
             double value = peakValue(times, strains, individualLevels, overallLevels);

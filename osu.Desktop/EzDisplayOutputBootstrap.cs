@@ -40,14 +40,6 @@ namespace osu.Desktop
             };
         }
 
-        public static void ApplyRendererEnvironment(DisplayOutputMode mode)
-        {
-            if (mode == DisplayOutputMode.Standard)
-                return;
-
-            // Renderer selection stays with the user. 10-bit/HDR present only runs when the chosen surface is already D3D11.
-        }
-
         private static EzDisplayOutputMode? readRequestedMode(string gameName)
         {
             string? raw = tryReadIniString(gameName, display_output_key);

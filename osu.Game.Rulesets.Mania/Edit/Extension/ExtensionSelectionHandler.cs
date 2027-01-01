@@ -27,7 +27,8 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
         [Resolved(CanBeNull = true)]
         private IEditorChangeHandler? changeHandler { get; set; }
 
-        public ExtensionSelectionHandler(ExtensionColumnSet columnSet)        {
+        public ExtensionSelectionHandler(ExtensionColumnSet columnSet)
+        {
             this.columnSet = columnSet;
         }
 

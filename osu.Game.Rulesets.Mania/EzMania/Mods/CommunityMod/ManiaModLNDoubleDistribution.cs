@@ -192,20 +192,11 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
             var maniaBeatmap = (ManiaBeatmap)beatmap;
             var newObjects = new List<ManiaHitObject>();
             var originalLNObjects = new List<ManiaHitObject>();
-            // int keys = maniaBeatmap.TotalColumns;
-            var notTransformColumn = new List<int>();
-
             int seed = EzModSeed.Resolve(Seed);
             var rng = new Random(seed);
 
             foreach (var column in maniaBeatmap.HitObjects.GroupBy(h => h.Column))
             {
-                if (notTransformColumn.Contains(column.Key))
-                {
-                    ManiaModYuModHelper.AddOriginalNoteByColumn(newObjects, column);
-                    continue;
-                }
-
                 originalLNObjects = ManiaModYuModHelper.Transform(rng, Mu1.Value, SigmaDouble.Value + SigmaInteger.Value, Divide1.Value, Percentage.Value, Error, OriginalLN.Value, beatmap, newObjects,
                     column, Divide2.Value, Mu2.Value, Mu1DMu2.Value);
             }

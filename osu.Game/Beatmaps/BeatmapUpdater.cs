@@ -218,7 +218,7 @@ namespace osu.Game.Beatmaps
                 }
                 catch (ObjectDisposedException)
                 {
-                    continue;
+                    // A newer live snapshot may have joined this request while the disposed one was being processed.
                 }
                 catch (Exception e)
                 {

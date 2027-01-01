@@ -106,10 +106,10 @@ namespace osu.Game.EzOsuGame.Overlays
                         },
                         Content = new[]
                         {
-                            new Drawable[] { createHeader(colours) },
-                            new Drawable[] { createChains(colours) },
-                            new Drawable[] { createStatus(colours) },
-                            new Drawable[] { createFooter(colours) },
+                            new[] { createHeader(colours) },
+                            new[] { createChains(colours) },
+                            new[] { createStatus(colours) },
+                            new[] { createFooter(colours) },
                         },
                     },
                 },
@@ -250,7 +250,7 @@ namespace osu.Game.EzOsuGame.Overlays
                     RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                     Content = new[]
                     {
-                        new Drawable[]
+                        new[]
                         {
                             createChain(EzSettingsStrings.DATA_REBUILD_SIDE_REALM, EzDataRebuildCatalog.Realm, colours),
                             new Container(),

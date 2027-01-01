@@ -843,7 +843,6 @@ namespace osu.Game.EzOsuGame.Overlays
             if (customManiaStaticMode && maniaStaticRenderer != null)
             {
                 maniaStaticRenderer.SetDensity((float)previewDensity.Value);
-                return;
             }
         }
 

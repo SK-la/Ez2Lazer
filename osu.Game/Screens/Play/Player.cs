@@ -1661,6 +1661,7 @@ namespace osu.Game.Screens.Play
 
             return exitCancelled;
         }
+
         /// <summary>
         /// Applies the frozen gameplay environment to <see cref="ScoreProcessor"/> before <see cref="JudgementProcessor.ApplyBeatmap"/>.
         /// Subclasses (such as Course gameplay) may override this to inject a fixed definition snapshot.
@@ -1674,7 +1675,6 @@ namespace osu.Game.Screens.Play
         /// </summary>
         protected virtual void ApplyEzHealthProcessorEnvironment() =>
             HealthProcessor.ApplyEzGameplayEnvironment();
-
 
         /// <summary>
         /// Creates the player's <see cref="Scoring.Score"/>.

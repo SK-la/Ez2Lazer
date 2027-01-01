@@ -12,6 +12,7 @@ namespace osu.Game.EzOsuGame.LocalProfile
     {
         public const string TABLE_NAME = "mina_player_play_rating_cache";
     }
+
     /// <summary>
     /// One mania play of a player reduced to what the skill pass reads, instead of the whole-library
     /// <see cref="ScoreInfo"/> deep clone the pass used to build. A play the per-play cache answers is folded

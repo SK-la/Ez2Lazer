@@ -187,8 +187,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
             var leftDensity = left.Length > 0 ? buildDensity(matrix, hitObjects, left) : null;
             var rightDensity = right.Length > 0 ? buildDensity(matrix, hitObjects, right) : null;
 
-            var leftJack = left.Length > 0 ? buildJackMap(matrix, rowTimes, left) : null;
-            var rightJack = right.Length > 0 ? buildJackMap(matrix, rowTimes, right) : null;
+            double[]? leftJack = left.Length > 0 ? buildJackMap(matrix, rowTimes, left) : null;
+            double[]? rightJack = right.Length > 0 ? buildJackMap(matrix, rowTimes, right) : null;
 
             // 左外列从 0 起编，右外列接在原列与左外列之后。
             for (int i = 0; i < leftColumns && leftDensity != null && leftJack != null; i++)
@@ -219,8 +219,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
         /// </summary>
         private static double[] resolveRowTimes(List<ManiaHitObject> hitObjects, Dictionary<int, int> rowByTime, int rows)
         {
-            var times = new double[rows];
-            var assigned = new bool[rows];
+            double[] times = new double[rows];
+            bool[] assigned = new bool[rows];
 
             // 起始时刻先占位：同一行被多个时刻取整命中时保留最先到达的那个精确时间。
             foreach (var hitObject in hitObjects)
@@ -279,8 +279,8 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
         /// </summary>
         private static double[] buildJackMap(NoteMatrix matrix, double[] rowTimes, SideRange side)
         {
-            var jackMap = new double[matrix.Rows];
-            var lastPress = new double[side.Length];
+            double[] jackMap = new double[matrix.Rows];
+            double[] lastPress = new double[side.Length];
 
             for (int row = 0; row < jackMap.Length; row++)
                 jackMap[row] = double.PositiveInfinity;
@@ -513,7 +513,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
             /// </summary>
             private int[] buildNextSelected(bool[] selected)
             {
-                var next = new int[matrix.Rows];
+                int[] next = new int[matrix.Rows];
                 int upcoming = -1;
 
                 for (int row = matrix.Rows - 1; row >= 0; row--)
@@ -533,7 +533,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
             /// </summary>
             private double[] buildBlankLimits(double maxBlankGap)
             {
-                var limits = new double[matrix.Rows];
+                double[] limits = new double[matrix.Rows];
 
                 if (maxBlankGap <= 0)
                 {
@@ -544,7 +544,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                 }
 
                 // 每行结束时还盖着的长条最远到哪：判断间隔是否落在长条身体里要用它。
-                var coverEnd = new double[matrix.Rows];
+                double[] coverEnd = new double[matrix.Rows];
                 double covering = double.NegativeInfinity;
 
                 for (int row = 0; row < matrix.Rows; row++)
@@ -576,7 +576,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
 
             private bool[] selectRows(RowDensity density, double[] jackMap)
             {
-                var selected = new bool[matrix.Rows];
+                bool[] selected = new bool[matrix.Rows];
                 double lastPress = double.NegativeInfinity;
                 int suppressed = 0;
 
