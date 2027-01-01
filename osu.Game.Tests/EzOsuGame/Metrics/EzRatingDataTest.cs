@@ -59,7 +59,8 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
         }
 
         [Test]
-        public void Official_write_mirrors_onto_the_beatmap_columns()        {
+        public void Official_write_mirrors_onto_the_beatmap_columns()
+        {
             var beatmap = maniaBeatmap();
 
             EzRatingWriter.WriteSR(beatmap, EzAnalysisSystem.Official, 4.5);
@@ -96,7 +97,6 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
         public void Missing_rating_data_is_treated_as_uncomputed()
         {
             var beatmap = maniaBeatmap();
-            beatmap.EzRatingData = null!;
 
             Assert.That(EzRulesetReadout.StoredStar(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
             Assert.That(EzRulesetReadout.StoredPerformance(beatmap, EzAnalysisSystem.SSR), Is.EqualTo(-1));
@@ -108,7 +108,7 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
         {
             // What the write path persists for the Mina system: the engine's headline converted once, so the stored
             // value is already a star and readers never scale it again.
-            double overall = 27;
+            const double overall = 27;
 
             Assert.That(EzMinaStarRatingScale.ToStarRating(overall), Is.EqualTo(6));
         }
@@ -159,5 +159,6 @@ namespace osu.Game.Tests.EzOsuGame.Metrics
             Ruleset = new ManiaRuleset().RulesetInfo,
             Difficulty = new BeatmapDifficulty { CircleSize = 4 },
             DifficultyName = "test",
-        };    }
+        };
+    }
 }

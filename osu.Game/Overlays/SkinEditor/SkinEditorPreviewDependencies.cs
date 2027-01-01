@@ -72,10 +72,30 @@ namespace osu.Game.Overlays.SkinEditor
             };
 
             var user = new RealmUser { Username = @"preview" };
-            var score = EzResultsEditorPreviewScore.CreateSynthetic(rulesetInfo, beatmap, new APIUser
+            var apiUser = new APIUser { Username = user.Username };
+            ScoreInfo score;
+
+            try
             {
-                Username = user.Username,
-            });
+                score = EzResultsEditorPreviewScore.CreateSynthetic(rulesetInfo, beatmap, apiUser);
+            }
+            catch
+            {
+                var fallbackRuleset = new RulesetInfo
+                {
+                    Name = @"osu!",
+                    ShortName = @"osu",
+                    OnlineID = 0,
+                    InstantiationInfo = @"osu.Game.Rulesets.Osu.OsuRuleset, osu.Game.Rulesets.Osu",
+                    Available = true,
+                };
+                var fallbackBeatmap = new BeatmapInfo(fallbackRuleset, metadata: beatmap.Metadata.DeepClone())
+                {
+                    DifficultyName = beatmap.DifficultyName,
+                    StarRating = beatmap.StarRating,
+                };
+                score = EzResultsEditorPreviewScore.CreateSynthetic(fallbackRuleset, fallbackBeatmap, apiUser);
+            }
 
             return new Bindable<IScoreInfo>(score);
         }

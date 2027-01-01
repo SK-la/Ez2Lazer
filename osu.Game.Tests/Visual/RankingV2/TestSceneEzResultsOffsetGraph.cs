@@ -78,11 +78,11 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("graph keeps labels without mixed table or health", () => graph.ChildrenOfType<EzScoreGraphBase>().All(g => !g.ShowText && !g.ShowHealthGraph && g.ShowBoundaryLabels));
             AddAssert("no mixed statistics table", () => !graph.ChildrenOfType<SimpleStatisticTable>().Any());
             AddAssert("no health line", () => !graph.ChildrenOfType<EzScoreGraphBase.HealthLine>().Any());
-            AddAssert("inner graph fills host", () => innerGraphFillsHost(graph));
-            AddAssert("mania judgement lines stay inside host", () => judgementLinesInside(graph));
-            AddAssert("mania boundary labels stay inside host", () => boundaryLabelsInside(graph));
-            AddAssert("mania scatter stays inside host", () => scatterVisibleInside(graph));
-            AddAssert("mania plot starts near host left", () => plotStartsNearLeft(graph));
+            AddAssert("inner graph fills host", () => InnerGraphFillsHost(graph));
+            AddAssert("mania judgement lines stay inside host", () => JudgementLinesInside(graph));
+            AddAssert("mania boundary labels stay inside host", () => BoundaryLabelsInside(graph));
+            AddAssert("mania scatter stays inside host", () => ScatterVisibleInside(graph));
+            AddAssert("mania plot starts near host left", () => PlotStartsNearLeft(graph));
         }
 
         [Test]
@@ -94,10 +94,10 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set osu score", () => score.Value = createOsuScore());
             AddStep("create offset graph", () => Child = graph = createGraph());
             AddUntilStep("osu fallback drawn", () => graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
-            AddAssert("osu inner graph fills host", () => innerGraphFillsHost(graph));
-            AddAssert("osu judgement lines stay inside host", () => judgementLinesInside(graph));
-            AddAssert("osu boundary labels stay inside host", () => boundaryLabelsInside(graph));
-            AddAssert("osu scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("osu inner graph fills host", () => InnerGraphFillsHost(graph));
+            AddAssert("osu judgement lines stay inside host", () => JudgementLinesInside(graph));
+            AddAssert("osu boundary labels stay inside host", () => BoundaryLabelsInside(graph));
+            AddAssert("osu scatter stays inside host", () => ScatterVisibleInside(graph));
         }
 
         [Test]
@@ -114,11 +114,11 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddUntilStep("unsized graph loaded", () => graph.IsLoaded && graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
             AddAssert("default host size matches health graph", () => graph.DrawSize.X == EzResultsGraphComponent.DEFAULT_WIDTH && graph.DrawSize.Y == EzResultsGraphComponent.DEFAULT_HEIGHT);
-            AddAssert("unsized inner graph fills host", () => innerGraphFillsHost(graph));
-            AddAssert("unsized judgement lines stay inside host", () => judgementLinesInside(graph));
-            AddAssert("unsized boundary labels stay inside host", () => boundaryLabelsInside(graph));
-            AddAssert("unsized scatter stays inside host", () => scatterVisibleInside(graph));
-            AddAssert("unsized plot starts near host left", () => plotStartsNearLeft(graph));
+            AddAssert("unsized inner graph fills host", () => InnerGraphFillsHost(graph));
+            AddAssert("unsized judgement lines stay inside host", () => JudgementLinesInside(graph));
+            AddAssert("unsized boundary labels stay inside host", () => BoundaryLabelsInside(graph));
+            AddAssert("unsized scatter stays inside host", () => ScatterVisibleInside(graph));
+            AddAssert("unsized plot starts near host left", () => PlotStartsNearLeft(graph));
         }
 
         [Test]
@@ -152,7 +152,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("default sizes match", () => health.DrawSize == offset.DrawSize
                                                    && health.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH
                                                    && health.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
-            AddAssert("plot rectangles align", () => plotRectsAlign(health, offset));
+            AddAssert("plot rectangles align", () => PlotRectsAlign(health, offset));
         }
 
         [Test]
@@ -194,7 +194,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("preview default sizes match", () => health.DrawSize == offset.DrawSize
                                                            && health.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH
                                                            && health.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
-            AddAssert("preview plot rectangles align", () => previewPlotRectsAlign(health, offset));
+            AddAssert("preview plot rectangles align", () => PreviewPlotRectsAlign(health, offset));
         }
 
         [Test]
@@ -206,12 +206,12 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set osu score", () => score.Value = createOsuScore());
             AddStep("create offset graph", () => Child = graph = createGraph());
             AddUntilStep("osu fallback drawn", () => graph.ChildrenOfType<EzScoreGraphBase>().Any() && graph.ChildrenOfType<GirdPoints>().Any());
-            AddAssert("background visible by default", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("background visible by default", () => TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
             AddStep("hide background", () => graph.ShowBackground.Value = false);
-            AddAssert("background hidden", () => !TestSceneEzResultsHealthGraph.backgroundVisible(graph));
-            AddAssert("scatter remains inside host", () => scatterVisibleInside(graph));
+            AddAssert("background hidden", () => !TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
+            AddAssert("scatter remains inside host", () => ScatterVisibleInside(graph));
             AddStep("show background", () => graph.ShowBackground.Value = true);
-            AddAssert("background visible again", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("background visible again", () => TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
         }
 
         [Test]
@@ -232,14 +232,14 @@ namespace osu.Game.Tests.Visual.RankingV2
                                                                               && graph.ChildrenOfType<EzResultsGraphPanel>().Any());
             AddStep("load valid osu score", () => score.Value = createOsuScore());
             AddUntilStep("scatter reloads after unavailable", () => graph.ChildrenOfType<GirdPoints>().Any());
-            AddAssert("reloaded scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("reloaded scatter stays inside host", () => ScatterVisibleInside(graph));
             AddAssert("panel remains after reload", () => graph.ChildrenOfType<EzResultsGraphPanel>().Any());
-            AddAssert("background visible after reload", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("background visible after reload", () => TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
             AddStep("hide background after reload", () => graph.ShowBackground.Value = false);
-            AddAssert("background toggle still hides panel", () => !TestSceneEzResultsHealthGraph.backgroundVisible(graph));
-            AddAssert("scatter remains visible with background hidden", () => scatterVisibleInside(graph));
+            AddAssert("background toggle still hides panel", () => !TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
+            AddAssert("scatter remains visible with background hidden", () => ScatterVisibleInside(graph));
             AddStep("show background after reload", () => graph.ShowBackground.Value = true);
-            AddAssert("background toggle still shows panel", () => TestSceneEzResultsHealthGraph.backgroundVisible(graph));
+            AddAssert("background toggle still shows panel", () => TestSceneEzResultsHealthGraph.BackgroundVisible(graph));
         }
 
         [Test]
@@ -263,9 +263,9 @@ namespace osu.Game.Tests.Visual.RankingV2
                 scoreDataCache.NotifyBackfilled();
             });
             AddUntilStep("backfilled scatter ready", () => graph.ChildrenOfType<GirdPoints>().Any());
-            AddAssert("backfilled judgement lines stay inside host", () => judgementLinesInside(graph));
-            AddAssert("backfilled boundary labels stay inside host", () => boundaryLabelsInside(graph));
-            AddAssert("backfilled scatter stays inside host", () => scatterVisibleInside(graph));
+            AddAssert("backfilled judgement lines stay inside host", () => JudgementLinesInside(graph));
+            AddAssert("backfilled boundary labels stay inside host", () => BoundaryLabelsInside(graph));
+            AddAssert("backfilled scatter stays inside host", () => ScatterVisibleInside(graph));
         }
 
         [Test]
@@ -334,7 +334,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return created;
         }
 
-        internal static bool plotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
+        internal static bool PlotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
         {
             var curve = health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().SingleOrDefault();
             var inner = offset.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
@@ -345,7 +345,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return rectsAlign(curve.PlotScreenRect, inner.PlotScreenRect);
         }
 
-        internal static bool previewPlotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
+        internal static bool PreviewPlotRectsAlign(EzResultsHealthGraph health, EzResultsOffsetGraph offset)
         {
             var curve = health.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().SingleOrDefault();
             var preview = offset.ChildrenOfType<EzResultsOffsetGraph.LayoutPreviewPlot>().SingleOrDefault();
@@ -364,7 +364,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                && Math.Abs(first.Top - second.Top) <= 1
                && Math.Abs(first.Bottom - second.Bottom) <= 1;
 
-        internal static bool plotStartsNearLeft(EzResultsOffsetGraph graph)
+        internal static bool PlotStartsNearLeft(EzResultsOffsetGraph graph)
         {
             var inner = graph.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
             var path = graph.ChildrenOfType<Path>().FirstOrDefault(candidate => candidate.Vertices.Count > 0);
@@ -382,7 +382,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                    && pathLeft <= 70;
         }
 
-        internal static bool innerGraphFillsHost(EzResultsOffsetGraph graph)
+        internal static bool InnerGraphFillsHost(EzResultsOffsetGraph graph)
         {
             var inner = graph.ChildrenOfType<EzScoreGraphBase>().SingleOrDefault();
             return inner != null
@@ -392,7 +392,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                    && inner.DrawWidth <= graph.DrawWidth + 1;
         }
 
-        internal static bool judgementLinesInside(EzResultsOffsetGraph graph)
+        internal static bool JudgementLinesInside(EzResultsOffsetGraph graph)
         {
             var host = graph.ScreenSpaceDrawQuad.AABBFloat;
             var paths = graph.ChildrenOfType<Path>().Where(path => path.Vertices.Count > 0).ToArray();
@@ -403,7 +403,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return paths.All(path => quadInside(host, path.ScreenSpaceDrawQuad.AABBFloat) && pathVerticesInside(host, path));
         }
 
-        internal static bool boundaryLabelsInside(EzResultsOffsetGraph graph)
+        internal static bool BoundaryLabelsInside(EzResultsOffsetGraph graph)
         {
             var host = graph.ScreenSpaceDrawQuad.AABBFloat;
             var labels = graph.ChildrenOfType<SpriteText>()
@@ -417,7 +417,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return labels.All(label => label.Alpha > 0 && quadInside(host, label.ScreenSpaceDrawQuad.AABBFloat));
         }
 
-        internal static bool scatterVisibleInside(EzResultsOffsetGraph graph)
+        internal static bool ScatterVisibleInside(EzResultsOffsetGraph graph)
         {
             var host = graph.ScreenSpaceDrawQuad.AABBFloat;
             var points = graph.ChildrenOfType<GirdPoints>().ToArray();

@@ -262,6 +262,7 @@ namespace osu.Game.Benchmarks
 
                 stopwatch.Restart();
                 var allocatedByType = new Dictionary<string, (long Bytes, int Count)>();
+
                 foreach (var obj in converted.HitObjects)
                 {
                     long before = GC.GetAllocatedBytesForCurrentThread();
@@ -295,11 +296,12 @@ namespace osu.Game.Benchmarks
                     long beforeDefaultSamples = GC.GetAllocatedBytesForCurrentThread();
                     var nodeSamples = hold == null ? null : Rulesets.Mania.Objects.HoldNote.CreateDefaultNodeSamples(hold);
                     long afterDefaultSamples = GC.GetAllocatedBytesForCurrentThread();
-                    Console.WriteLine($"  maniaWindows={afterCtor - beforeCtor}B defaultWindows={afterDefaultWindows - beforeDefaultWindows}B setDifficulty={afterDifficulty - afterCtor}B effectPoint={afterEffect - beforeEffect}B timingPoint={afterTiming - beforeTiming}B defaultNodeSamples={afterDefaultSamples - beforeDefaultSamples}B hop={hold?.Samples.Count}/{nodeSamples?.Count}");
+                    Console.WriteLine(
+                        $"  maniaWindows={afterCtor - beforeCtor}B defaultWindows={afterDefaultWindows - beforeDefaultWindows}B setDifficulty={afterDifficulty - afterCtor}B effectPoint={afterEffect - beforeEffect}B timingPoint={afterTiming - beforeTiming}B defaultNodeSamples={afterDefaultSamples - beforeDefaultSamples}B hop={hold?.Samples.Count}/{nodeSamples?.Count}");
                 }
 
                 foreach (var (type, entry) in allocatedByType)
-                    Console.WriteLine($"  {type} count={entry.Count} avg={entry.Bytes / entry.Count / 1024.0:F1}KB total={entry.Bytes / 1024}KB");
+                    Console.WriteLine($"  {type} count={entry.Count} avg={entry.Bytes / (double)entry.Count / 1024:F1}KB total={entry.Bytes / 1024.0:F1}KB");
 
                 stopwatch.Restart();
                 var processor = rulesetInfo.CreateInstance().CreateBeatmapProcessor(converted);
@@ -457,7 +459,8 @@ namespace osu.Game.Benchmarks
         {
             // The columns are per chart, so both the rate and the time are derived from the per-iteration share.
             double perChartNanoseconds = row.Nanoseconds / row.Iterations;
-            Console.WriteLine($"{row.Name,-22}{row.Iterations,-10}{1_000_000_000.0 / perChartNanoseconds,10:F1}{perChartNanoseconds / 1_000_000.0,12:F2}{row.AllocatedBytes / 1024.0 / row.Iterations,12:F1}");
+            Console.WriteLine(
+                $"{row.Name,-22}{row.Iterations,-10}{1_000_000_000.0 / perChartNanoseconds,10:F1}{perChartNanoseconds / 1_000_000.0,12:F2}{row.AllocatedBytes / 1024.0 / row.Iterations,12:F1}");
         }
 
         private static void printTotal(string name, Measurement load, Measurement star, Measurement compute, int conversions)
@@ -571,6 +574,7 @@ namespace osu.Game.Benchmarks
             Track IWorkingBeatmap.Track => null!;
             Track IWorkingBeatmap.LoadTrack() => null!;
             Stream IWorkingBeatmap.GetStream(string storagePath) => Stream.Null;
+
             void IWorkingBeatmap.BeginAsyncLoad()
             {
             }

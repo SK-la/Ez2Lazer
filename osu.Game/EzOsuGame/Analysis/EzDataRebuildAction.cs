@@ -25,29 +25,29 @@ namespace osu.Game.EzOsuGame.Analysis
     {
         None = 0,
 
-        RealmOfficial = (int)EzAnalysisSystem.Official,
+        RealmOfficial = EzAnalysisSystem.Official,
 
-        RealmSSR = (int)EzAnalysisSystem.SSR,
+        RealmSSR = EzAnalysisSystem.SSR,
 
-        RealmPPP = (int)EzAnalysisSystem.PPP,
+        RealmPPP = EzAnalysisSystem.PPP,
 
-        RealmMina = (int)EzAnalysisSystem.Mina,
+        RealmMina = EzAnalysisSystem.Mina,
 
-        RealmCSI = (int)EzAnalysisSystem.CSI,
+        RealmCSI = EzAnalysisSystem.CSI,
 
-        RealmDan = (int)EzAnalysisSystem.Dan,
+        RealmDan = EzAnalysisSystem.Dan,
 
-        RealmKeyPattern = (int)EzAnalysisSystem.KeyPattern,
+        RealmKeyPattern = EzAnalysisSystem.KeyPattern,
 
-        RealmMetadataTags = (int)EzAnalysisSystem.MetadataTags,
+        RealmMetadataTags = EzAnalysisSystem.MetadataTags,
 
         /// <summary>
         /// Full score recalculation. It carries the Scores bit but is dispatched to its own queue, so it is
         /// deliberately outside the Realm metadata set.
         /// </summary>
-        RealmScores = (int)EzAnalysisSystem.Scores,
+        RealmScores = EzAnalysisSystem.Scores,
 
-        RealmAll = (int)EzAnalysisSystem.All,
+        RealmAll = EzAnalysisSystem.All,
 
         SqliteMain = 1 << 16,
 
@@ -220,8 +220,10 @@ namespace osu.Game.EzOsuGame.Analysis
         public static string DisplayNames(IEnumerable<EzDataRebuildAction> actions)
             => string.Join(" / ", actions.Select(action => (Find(action)?.Name ?? action.ToString()).ToString()));
 
-        private static EzDataRebuildNode node(EzDataRebuildAction action, bool continuesChain,
-                                              LocalisableString name, LocalisableString detail,
+        private static EzDataRebuildNode node(EzDataRebuildAction action,
+                                              bool continuesChain,
+                                              LocalisableString name,
+                                              LocalisableString detail,
                                               params EzDataRebuildAction[] dependencies)
             => new EzDataRebuildNode(action, continuesChain, name, detail, dependencies);
 

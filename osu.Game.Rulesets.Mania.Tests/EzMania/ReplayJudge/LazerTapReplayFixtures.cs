@@ -56,13 +56,13 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
         /// </summary>
         public static (Score score, IBeatmap beatmap, GameplayEnvironment environment) CreateSingleNoteTap(double lateMs)
         {
-            const double hitTime = 1000;
+            const double hit_time = 1000;
 
             var ruleset = new ManiaRuleset();
 
             var beatmap = new TestBeatmap(ruleset.RulesetInfo)
             {
-                HitObjects = new List<HitObject> { new Note { StartTime = hitTime, Column = 0 } },
+                HitObjects = new List<HitObject> { new Note { StartTime = hit_time, Column = 0 } },
                 ControlPointInfo = new ControlPointInfo(),
             };
 
@@ -73,8 +73,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             {
                 Frames = new List<ReplayFrame>
                 {
-                    new ManiaReplayFrame(hitTime + lateMs, ManiaAction.Key1),
-                    new ManiaReplayFrame(hitTime + lateMs + 50),
+                    new ManiaReplayFrame(hit_time + lateMs, ManiaAction.Key1),
+                    new ManiaReplayFrame(hit_time + lateMs + 50),
                 },
             };
 

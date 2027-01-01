@@ -20,13 +20,13 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         int EmptyPoorCount = 0,
         double FinalGauge = 0)
     {
-        /// <summary>True if every chart note kept combo. LR2 BAD and MISS break combo, while empty POOR does not.</summary>
-        public bool IsLr2FullCombo => MissCount == 0 && BadCount == 0 && TotalNotes > 0;
+        /// <summary>True if every chart note was judged without a BAD or MISS.</summary>
+        public bool IsFullCombo => MissCount == 0 && BadCount == 0 && TotalNotes > 0;
 
-        /// <summary>LR2 EX Score: PGREAT * 2 + GREAT.</summary>
+        /// <summary>BMS EX score: PGREAT * 2 + GREAT.</summary>
         public int ExScore => PerfectGreatCount * 2 + GreatCount;
 
-        /// <summary>LR2 BP (Bad + Poor): BAD + missed POOR + empty POOR.</summary>
+        /// <summary>BMS BP (BAD + POOR): BAD + missed POOR + empty POOR.</summary>
         public int Bp => BadCount + MissCount + EmptyPoorCount;
 
         /// <summary>
@@ -37,13 +37,13 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             return new BmsLampContext(
                 Cleared: cleared,
                 Gauge: gauge,
-                MissCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Miss),
-                GreatCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Great),
-                GoodCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Good) + BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Ok),
-                BadCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Meh),
-                PerfectGreatCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Perfect),
-                TotalNotes: BmsLr2ScoreMetrics.ComputeJudgedNotes(statistics),
-                EmptyPoorCount: BmsLr2ScoreMetrics.GetCount(statistics, HitResult.Poor),
+                MissCount: BmsScoreMetrics.GetCount(statistics, HitResult.Miss),
+                GreatCount: BmsScoreMetrics.GetCount(statistics, HitResult.Great),
+                GoodCount: BmsScoreMetrics.GetCount(statistics, HitResult.Good) + BmsScoreMetrics.GetCount(statistics, HitResult.Ok),
+                BadCount: BmsScoreMetrics.GetCount(statistics, HitResult.Meh),
+                PerfectGreatCount: BmsScoreMetrics.GetCount(statistics, HitResult.Perfect),
+                TotalNotes: BmsScoreMetrics.ComputeJudgedNotes(statistics),
+                EmptyPoorCount: BmsScoreMetrics.GetCount(statistics, HitResult.Poor),
                 FinalGauge: finalGauge);
         }
     }

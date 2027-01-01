@@ -4,10 +4,10 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using osu.Game.Rulesets;
 using osu.Game.Beatmaps;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Beatmaps;
-using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern;
 
 namespace osu.Game.EzOsuGame.Skills.SSR
@@ -17,7 +17,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
     /// </summary>
     /// <remarks>
     /// The rating math lives in <see cref="EzSSREngine"/>. This type rates through
-    /// <see cref="EzAnalysisComputation.ComputeSsr"/>, the same entry the live pass uses, then writes.
+    /// <see cref="EzAnalysisComputation.ComputeSsr(IBeatmap, IRulesetInfo, double, CancellationToken, EzChartMeasurements?)"/>, the same entry the live pass uses, then writes.
     /// </remarks>
     public sealed class EzSSRUnit
     {
@@ -39,10 +39,13 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         /// Whether charts of <paramref name="rulesetOnlineId"/> can be rated by this system.
         /// </summary>
         /// <remarks>
-        /// The rating reads a mania column layout, so only mania declares it. A ruleset that converts another
-        /// format into mania rates the converted chart where the conversion happens, not from its own id.
+        /// The rating reads a column layout. Official mania always qualifies; other rulesets opt in through
+        /// <see cref="Analysis.IEzAnalysisRuleset"/> / <see cref="Analysis.EzRulesetAnalysisSupport"/>.
         /// </remarks>
-        public static bool SupportsRuleset(int rulesetOnlineId) => rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID;
+        public static bool SupportsRuleset(int rulesetOnlineId) => EzRulesetAnalysisSupport.Supports(rulesetOnlineId, EzAnalysisSystem.SSR);
+
+        /// <inheritdoc cref="SupportsRuleset(int)"/>
+        public static bool SupportsRuleset(IRulesetInfo? rulesetInfo) => EzRulesetAnalysisSupport.Supports(rulesetInfo, EzAnalysisSystem.SSR);
 
         /// <summary>Revision the stored SSR values are stamped with.</summary>
         public int Revision => VERSION;
@@ -82,7 +85,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
-            if (!SupportsRuleset(beatmapInfo.Ruleset.OnlineID))
+            if (!SupportsRuleset(beatmapInfo.Ruleset))
                 return EzSunnyMaintenanceResult.NoStoreRequired;
 
             IBeatmap playable;
@@ -102,7 +105,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             if (!EzSSREngine.IsPatternSupported(keyCount))
                 return EzSunnyMaintenanceResult.NoStoreRequired;
 
-            var ssr = EzAnalysisComputation.ComputeSsr(playable, beatmapInfo.Ruleset.OnlineID, 1, cancellationToken);
+            var ssr = EzAnalysisComputation.ComputeSsr(playable, beatmapInfo.Ruleset, 1, cancellationToken);
             double star;
             IReadOnlyDictionary<string, double>? ssrSkillAxes = null;
 
@@ -179,7 +182,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
-            if (!SupportsRuleset(beatmapInfo.Ruleset.OnlineID))
+            if (!SupportsRuleset(beatmapInfo.Ruleset))
                 return EzSunnyAxesMaintenanceResult.NoStoreRequired;
 
             if (beatmapInfo.EzRatingData.SunnySR < 0)
@@ -202,7 +205,7 @@ namespace osu.Game.EzOsuGame.Skills.SSR
             if (!EzSSREngine.IsPatternSupported(keyCount))
                 return EzSunnyAxesMaintenanceResult.NoStoreRequired;
 
-            var ssr = EzAnalysisComputation.ComputeSsr(playable, beatmapInfo.Ruleset.OnlineID, 1, cancellationToken);
+            var ssr = EzAnalysisComputation.ComputeSsr(playable, beatmapInfo.Ruleset, 1, cancellationToken);
             IReadOnlyDictionary<string, double>? ssrAxes;
             IReadOnlyDictionary<string, double>? keyPatternAxes = ssr.Chart is { } chart && ssr.KeyPatternRadar is { } relative
                 ? EzKeyPatternUnit.BuildSkillsForPersistence(chart, relative, beatmapInfo.EzRatingData.SunnySR)

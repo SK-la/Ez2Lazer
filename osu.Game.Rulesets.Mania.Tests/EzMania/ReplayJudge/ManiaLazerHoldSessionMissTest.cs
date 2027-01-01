@@ -386,7 +386,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
         {
             const double head = 1000;
             const double tail = 1321;
-            const double breakAt = 1106; // rawOff=-215
+            const double break_at = 1106; // rawOff=-215
 
             var hitObjects = new List<HitObject>
             {
@@ -396,8 +396,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
             var frames = new List<ReplayFrame>
             {
                 new ManiaReplayFrame(head - 6, ManiaAction.Key1),
-                new ManiaReplayFrame(breakAt),
-                new ManiaReplayFrame(breakAt + 50, ManiaAction.Key1),
+                new ManiaReplayFrame(break_at),
+                new ManiaReplayFrame(break_at + 50, ManiaAction.Key1),
                 new ManiaReplayFrame(tail + 6),
                 new ManiaReplayFrame(tail + 2000),
             };
@@ -407,7 +407,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
 
             Assert.That(tailEv.Result, Is.EqualTo(HitResult.Miss),
                 () => $"early release inside miss window must miss tail immediately: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
-            Assert.That(tailEv.TimeOffset, Is.EqualTo(breakAt - tail).Within(0.5),
+            Assert.That(tailEv.TimeOffset, Is.EqualTo(break_at - tail).Within(0.5),
                 () => $"tail miss offset must be the early-release edge: [{ManiaReplayParityHelper.DescribeHitEvents(events)}]");
         }
 

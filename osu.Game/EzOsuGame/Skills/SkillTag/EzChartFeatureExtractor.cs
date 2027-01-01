@@ -170,7 +170,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
 
                 if (rowMaskTwoBack != null && rowTimes.Count >= 3 && time - rowTimes[^3] <= 500)
                     twoBackColumnRehitNotes += bitCount(rowMask & rowMaskTwoBack.Value);
-                if (rowMaskTwoBack != null && rowMask == rowMaskTwoBack.Value)
+                if (rowMask == rowMaskTwoBack)
                     alternatingRowPatterns++;
 
                 rowMaskTwoBack = previousRowMask;

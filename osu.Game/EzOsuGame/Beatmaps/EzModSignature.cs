@@ -126,7 +126,7 @@ namespace osu.Game.EzOsuGame.Beatmaps
                 foreach (var setting in mod.SettingsBindables)
                 {
                     // 跨线程时 seed 可能只被 claim、还没写回 bindable，所以直接取解析结果，不读 bindable。
-                    object? value = ReferenceEquals(setting, seedBindable) && effectiveSeed is int seed
+                    object value = ReferenceEquals(setting, seedBindable) && effectiveSeed is int seed
                         ? seed
                         : setting.GetUnderlyingSettingValue();
 

@@ -17,8 +17,8 @@ namespace osu.Game.EzOsuGame.Skills
         EzPppMaintenanceSection? Ppp,
         bool RequiresBeatmapCacheInvalidate)
     {
-        public static EzChartChainMaintenanceResult Empty(Guid beatmapId, string? beatmapHash)
-            => new(beatmapId, beatmapHash, null, null, null, null, false);
+        public static EzChartChainMaintenanceResult Empty(Guid beatmapId, string? beatmapHash) =>
+            new EzChartChainMaintenanceResult(beatmapId, beatmapHash, null, null, null, null, false);
 
         public static bool ComputeRequiresBeatmapCacheInvalidate(
             EzMinaMaintenanceSection? mina,

@@ -62,6 +62,12 @@ namespace osu.Game.EzOsuGame.LocalProfile
         {
             var connection = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Mode=ReadWriteCreate");
             connection.Open();
+
+            // Must run outside any transaction so SQLite enforces FOREIGN KEY and ON DELETE CASCADE constraints.
+            using var fk = connection.CreateCommand();
+            fk.CommandText = "PRAGMA foreign_keys = ON;";
+            fk.ExecuteNonQuery();
+
             return connection;
         }
 
@@ -77,6 +83,22 @@ namespace osu.Game.EzOsuGame.LocalProfile
                 using var transaction = connection.BeginTransaction();
                 action(connection, transaction);
                 transaction.Commit();
+            }
+        }
+
+        /// <summary>Runs <paramref name="action"/> under the store's lock inside one transaction and returns its result.</summary>
+        public T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+
+            lock (Sync)
+            {
+                EnsureInitialised();
+                using var connection = Open();
+                using var transaction = connection.BeginTransaction();
+                T result = action(connection, transaction);
+                transaction.Commit();
+                return result;
             }
         }
 

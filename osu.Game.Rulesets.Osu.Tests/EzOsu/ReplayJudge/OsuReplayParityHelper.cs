@@ -62,8 +62,8 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.ReplayJudge
                 last = frame;
             }
 
-            if (frames.Count > 0 && kept.Count > 0 && !ReferenceEquals(kept[kept.Count - 1], frames[frames.Count - 1]))
-                kept.Add(frames[frames.Count - 1]);
+            if (frames.Count > 0 && kept.Count > 0 && !ReferenceEquals(kept[^1], frames[^1]))
+                kept.Add(frames[^1]);
 
             score.Replay = new Replay { Frames = kept };
             return score;

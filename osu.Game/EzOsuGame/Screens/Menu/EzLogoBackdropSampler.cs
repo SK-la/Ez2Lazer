@@ -11,9 +11,9 @@ namespace osu.Game.EzOsuGame.Screens.Menu
     /// </summary>
     public sealed class EzLogoBackdropSampler
     {
-        public static readonly Colour4 DefaultColour = Colour4.FromHex("ff66ab");
+        public static readonly Colour4 DEFAULT_COLOUR = Colour4.FromHex("ff66ab");
 
-        public Colour4 Colour { get; private set; } = DefaultColour;
+        public Colour4 Colour { get; private set; } = DEFAULT_COLOUR;
 
         public void Offer(Colour4 colour)
         {

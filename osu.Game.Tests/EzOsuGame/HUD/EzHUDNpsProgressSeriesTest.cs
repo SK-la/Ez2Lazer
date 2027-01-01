@@ -31,8 +31,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         [Test]
         public void TestLowBpmUsesNormalizedBucketWidth()
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 40;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 40,
+                },
+            };
             beatmap.HitObjects.Add(new Note { StartTime = 1000, Column = 0 });
             beatmap.HitObjects.Add(new Note { StartTime = 2200, Column = 1 });
 
@@ -83,8 +88,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         [Test]
         public void TestReleasePastLastHeadIsCounted()
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 120;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 120,
+                },
+            };
             beatmap.HitObjects.Add(new Note { StartTime = 0, Column = 0 });
             beatmap.HitObjects.Add(new HoldNote { StartTime = 4000, Duration = 2000, Column = 0 });
 
@@ -97,8 +107,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         [Test]
         public void TestDownsamplingPreservesSpikes()
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 160;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 160,
+                },
+            };
             beatmap.HitObjects.Add(new Note { StartTime = 6500, Column = 0 });
             beatmap.HitObjects.Add(new Note { StartTime = 7000, Column = 1 });
 
@@ -114,8 +129,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         public void TestBucketClampCoversTail()
         {
             const double end_time = 250_000_000;
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 120;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 120,
+                },
+            };
             beatmap.HitObjects.Add(new Note { StartTime = end_time, Column = 0 });
 
             var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, end_time);
@@ -129,8 +149,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
         [Test]
         public void TestEmptyBeatmapHasNoSeries()
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 120;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 120,
+                },
+            };
 
             var series = EzHUDNpsProgress.BuildKpsSeries(beatmap, 0);
 
@@ -141,8 +166,13 @@ namespace osu.Game.Tests.EzOsuGame.HUD
 
         private static Beatmap createKpsBeatmap()
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.BPM = 120;
+            var beatmap = new Beatmap
+            {
+                BeatmapInfo =
+                {
+                    BPM = 120,
+                },
+            };
             beatmap.HitObjects.Add(new Note { StartTime = 0, Column = 0 });
             beatmap.HitObjects.Add(new HoldNote { StartTime = 500, Duration = 2500, Column = 0 });
             beatmap.HitObjects.Add(new HoldNote { StartTime = 1000, Duration = 2500, Column = 1 });

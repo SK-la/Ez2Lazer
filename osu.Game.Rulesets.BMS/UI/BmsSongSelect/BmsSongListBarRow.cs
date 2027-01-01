@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osuTK;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
@@ -31,6 +32,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     internal partial class BmsSongListBarRow : CompositeDrawable
     {
         private const float lamp_strip_width = 6;
+        private const float selected_border_thickness = 2.5f;
+        private const float unselected_border_thickness = 1f;
+        private const float border_content_inset = 3f;
         private const float level_box_width = 30;
         private const float thumbnail_width = 72;
         private const float best_score_width = 150;
@@ -53,6 +57,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly string levelText;
         private readonly Colour4 levelColour;
         private readonly Colour4 lampColour;
+        private readonly BmsClearLamp lampState;
         private readonly string title;
         private readonly Colour4 titleColour;
         private readonly string? artworkChartPath;
@@ -67,6 +72,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private Container? bubble;
         private Sprite? bubbleSprite;
         private double lastClickTime;
+
+        internal Container? BorderContainer { get; private set; }
+
+        internal Box? LampMark { get; private set; }
+
+        internal static bool ShouldPulseLamp(BmsClearLamp lamp) => lamp.IsClear();
 
         [Resolved(canBeNull: true)]
         private BmsSongListArtworkTextures? artworkTextures { get; set; }
@@ -84,13 +95,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Action onActivate,
             Action? doubleActivate,
             string? lr2LampScoreText = null,
-            string? iidxLampScoreText = null)
+            string? iidxLampScoreText = null,
+            BmsClearLamp lampState = BmsClearLamp.NoPlay)
         {
             this.kind = kind;
             this.selected = selected;
             this.levelText = levelText;
             this.levelColour = levelColour;
             this.lampColour = lampColour;
+            this.lampState = lampState;
             this.title = title;
             this.titleColour = titleColour;
             this.artworkChartPath = artworkChartPath;
@@ -174,12 +187,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     RelativeSizeAxes = Axes.Both,
                     Padding = new MarginPadding { Left = 8 },
-                    Child = new Container
+                    Child = BorderContainer = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
                         CornerRadius = 3,
-                        BorderThickness = selected ? 2.5f : 1,
+                        BorderThickness = selected ? selected_border_thickness : unselected_border_thickness,
                         BorderColour = selected ? selected_outline : Colour4.Black.Opacity(0.55f),
                         Margin = new MarginPadding { Vertical = 1 },
                         Children = new Drawable[]
@@ -189,103 +202,113 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                 RelativeSizeAxes = Axes.Both,
                                 Colour = baseFill(),
                             },
-                            // 1. Leftmost clear-lamp mark strip
-                            new Box
-                            {
-                                Name = "LampMark",
-                                RelativeSizeAxes = Axes.Y,
-                                Width = lamp_strip_width,
-                                Colour = lampColour,
-                            },
-                            // 2. Framed level number badge
                             new Container
                             {
-                                Name = "LevelBadge",
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                X = lamp_strip_width + 4,
-                                Size = new Vector2(level_box_width, 28),
-                                Masking = true,
-                                CornerRadius = 3,
-                                BorderThickness = 1.5f,
-                                BorderColour = levelColour,
+                                Name = "RowContent",
+                                RelativeSizeAxes = Axes.Both,
+                                Padding = new MarginPadding(border_content_inset),
                                 Children = new Drawable[]
                                 {
-                                    new Box
+                                    // 1. Leftmost clear-lamp mark strip (inset inside the selection border so it is never covered)
+                                    LampMark = new Box
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = Colour4.Black.Opacity(0.72f),
+                                        Name = "LampMark",
+                                        RelativeSizeAxes = Axes.Y,
+                                        Width = lamp_strip_width,
+                                        Colour = lampColour,
+                                    },
+                                    // 2. Framed level number badge
+                                    new Container
+                                    {
+                                        Name = "LevelBadge",
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        X = lamp_strip_width + 4,
+                                        Size = new Vector2(level_box_width, 28),
+                                        Masking = true,
+                                        CornerRadius = 3,
+                                        BorderThickness = 1.5f,
+                                        BorderColour = levelColour,
+                                        Children = new Drawable[]
+                                        {
+                                            new Box
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Colour = Colour4.Black.Opacity(0.72f),
+                                            },
+                                            new OsuSpriteText
+                                            {
+                                                Anchor = Anchor.Centre,
+                                                Origin = Anchor.Centre,
+                                                Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold),
+                                                Colour = levelColour,
+                                                Text = string.IsNullOrEmpty(levelText) ? "-" : levelText,
+                                            },
+                                        },
+                                    },
+                                    // 3. Song title
+                                    new TruncatingSpriteText
+                                    {
+                                        Name = "SongTitle",
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        X = content_left,
+                                        RelativeSizeAxes = Axes.X,
+                                        Width = 1,
+                                        Padding = new MarginPadding { Right = content_left + thumbnail_width + best_score_width + 14 },
+                                        Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
+                                        Colour = titleColour,
+                                        Text = title,
                                     },
                                     new OsuSpriteText
                                     {
-                                        Anchor = Anchor.Centre,
-                                        Origin = Anchor.Centre,
-                                        Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold),
-                                        Colour = levelColour,
-                                        Text = string.IsNullOrEmpty(levelText) ? "-" : levelText,
+                                        Name = "Lr2LampAndScore",
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        X = -(thumbnail_width + 10),
+                                        Y = -7,
+                                        Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
+                                        Colour = new Colour4(0.98f, 0.88f, 0.36f, 1f),
+                                        Text = lr2LampScoreText ?? string.Empty,
                                     },
-                                },
-                            },
-                            // 3. Song title
-                            new TruncatingSpriteText
-                            {
-                                Name = "SongTitle",
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                X = content_left,
-                                RelativeSizeAxes = Axes.X,
-                                Width = 1,
-                                Padding = new MarginPadding { Right = content_left + thumbnail_width + best_score_width + 14 },
-                                Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
-                                Colour = titleColour,
-                                Text = title,
-                            },
-                            new OsuSpriteText
-                            {
-                                Name = "Lr2LampAndScore",
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                X = -(thumbnail_width + 10),
-                                Y = -7,
-                                Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
-                                Colour = new Colour4(0.98f, 0.88f, 0.36f, 1f),
-                                Text = lr2LampScoreText ?? string.Empty,
-                            },
-                            new OsuSpriteText
-                            {
-                                Name = "IidxLampAndScore",
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                X = -(thumbnail_width + 10),
-                                Y = 7,
-                                Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
-                                Colour = new Colour4(0.86f, 0.91f, 1f, 1f),
-                                Text = iidxLampScoreText ?? string.Empty,
-                            },
-                            // 4. Right chart background thumbnail
-                            new Container
-                            {
-                                Name = "BackgroundThumbnail",
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                RelativeSizeAxes = Axes.Y,
-                                Width = thumbnail_width,
-                                Padding = new MarginPadding { Right = 3, Vertical = 2 },
-                                Masking = true,
-                                Children = new Drawable[]
-                                {
-                                    new Box
+
+                                    new OsuSpriteText
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = new Colour4(0.05f, 0.08f, 0.10f, 0.90f),
+                                        Name = "IidxLampAndScore",
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        X = -(thumbnail_width + 10),
+                                        Y = 7,
+                                        Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Bold),
+                                        Colour = new Colour4(0.86f, 0.91f, 1f, 1f),
+                                        Text = iidxLampScoreText ?? string.Empty,
                                     },
-                                    thumbnail = new Sprite
+                                    // 4. Right chart background thumbnail
+                                    new Container
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Anchor = Anchor.Centre,
-                                        Origin = Anchor.Centre,
-                                        FillMode = FillMode.Fill,
-                                        Alpha = 0,
+                                        Name = "BackgroundThumbnail",
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        RelativeSizeAxes = Axes.Y,
+                                        Width = thumbnail_width,
+                                        Padding = new MarginPadding { Right = 1, Vertical = 1 },
+                                        Masking = true,
+                                        Children = new Drawable[]
+                                        {
+                                            new Box
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Colour = new Colour4(0.05f, 0.08f, 0.10f, 0.90f),
+                                            },
+                                            thumbnail = new Sprite
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Anchor = Anchor.Centre,
+                                                Origin = Anchor.Centre,
+                                                FillMode = FillMode.Fill,
+                                                Alpha = 0,
+                                            },
+                                        },
                                     },
                                 },
                             },
@@ -319,6 +342,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             base.LoadComplete();
 
+            startLampAnimation();
+
             if (kind == BmsSongListBarKind.Folder || thumbnail == null || bubble == null || bubbleSprite == null)
                 return;
 
@@ -349,6 +374,47 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     }
                 }
             });
+        }
+
+        private void startLampAnimation()
+        {
+            if (LampMark == null || !ShouldPulseLamp(lampState))
+                return;
+
+            LampMark.ClearTransforms();
+
+            switch (lampState)
+            {
+                case BmsClearLamp.FullCombo:
+                case BmsClearLamp.Perfect:
+                case BmsClearLamp.Max:
+                    LampMark.FadeColour(Colour4.White, 160, Easing.InOutSine)
+                            .Then()
+                            .FadeColour(new Colour4(0.42f, 0.98f, 0.96f, 1f), 160, Easing.InOutSine)
+                            .Then()
+                            .FadeColour(lampColour, 160, Easing.InOutSine)
+                            .Loop();
+                    break;
+
+                case BmsClearLamp.Hard:
+                case BmsClearLamp.ExHard:
+                    LampMark.FadeTo(0.35f, 240, Easing.InOutSine)
+                            .Then()
+                            .FadeTo(1f, 240, Easing.InOutSine)
+                            .Loop();
+                    LampMark.FadeColour(Colour4.White, 240, Easing.InOutSine)
+                            .Then()
+                            .FadeColour(lampColour, 240, Easing.InOutSine)
+                            .Loop();
+                    break;
+
+                default:
+                    LampMark.FadeTo(0.45f, 360, Easing.InOutSine)
+                            .Then()
+                            .FadeTo(1f, 360, Easing.InOutSine)
+                            .Loop();
+                    break;
+            }
         }
 
         private ColourInfo baseFill() => kind switch
@@ -461,3 +527,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+
+

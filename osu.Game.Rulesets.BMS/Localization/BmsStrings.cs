@@ -36,6 +36,74 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_OPEN_PATH_WIZARD = new BmsLocalisableString("打开 BMS 曲库设置向导", "Open BMS library setup wizard");
 
+        public static readonly LocalisableString SETTINGS_REFRESH_LIBRARY =
+            new BmsLocalisableString("刷新 BMS 曲库 / 重建索引", "Refresh BMS library / rebuild index");
+
+        public static readonly LocalisableString SETTINGS_REFRESH_LIBRARY_TOOLTIP =
+            new BmsLocalisableString("重新扫描当前已配置的 BMS 曲库目录，更新曲库索引并同步元数据（含内容 hash），无需重新打开曲库设置向导。", "Rescan the currently configured BMS library folders, update the library index and sync metadata, including content hashes, without reopening the library setup wizard.");
+
+        public static readonly LocalisableString SETTINGS_LIBRARY_REFRESH_BUSY =
+            new BmsLocalisableString("BMS 曲库正在扫描或同步，请等待当前操作完成后再试。", "The BMS library is currently being scanned or synchronised. Please wait for the current operation to finish and try again.");
+
+        public static readonly LocalisableString SETTINGS_LIBRARY_PATH_UNAVAILABLE =
+            new BmsLocalisableString("部分已配置的 BMS 曲库目录不存在或无法访问，请检查目录，或在曲库设置向导中修改路径。", "One or more configured BMS library folders do not exist or cannot be accessed. Check the folders or change the paths in the library setup wizard.");
+
+        public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT_TOOLTIP =
+            new BmsLocalisableString("打开标准 BMS 选歌界面，从歌曲轮播中选择并游玩 BMS 谱面。", "Open standard BMS song select to choose and play BMS charts from the song carousel.");
+
+        public static readonly LocalisableString SETTINGS_OPEN_DEDICATED_SONG_SELECT_TOOLTIP =
+            new BmsLocalisableString("打开 BMS 专用选歌界面，浏览、筛选曲库并使用难度表。", "Open dedicated BMS song select to browse and filter the library and use difficulty tables.");
+
+        public static readonly LocalisableString SETTINGS_OPEN_TABLES_FOLDER_TOOLTIP =
+            new BmsLocalisableString("在文件管理器中打开 EzBMS/tables 目录，可在此添加或管理难度表文件。", "Open the EzBMS/tables folder in the file manager to add or manage difficulty table files.");
+
+        public static readonly LocalisableString SETTINGS_AUTO_PRELOAD_KEYSOUNDS_HINT =
+            new BmsLocalisableString("开始游玩前预先加载谱面所需的音效，以减少游玩过程中的加载延迟。", "Preload the sounds required by a chart before playing to reduce loading delays during gameplay.");
+
+        public static readonly LocalisableString SETTINGS_KEY_SOUND_VOLUME_HINT =
+            new BmsLocalisableString("调整 BMS 谱面中按键音效的音量。", "Adjust the volume of key sounds in BMS charts.");
+
+        public static readonly LocalisableString SETTINGS_PLAY_MODE =
+            new BmsLocalisableString("BMS 模式", "BMS Mode");
+
+        public static readonly LocalisableString SETTINGS_PLAY_MODE_HINT =
+            new BmsLocalisableString("同时切换 BMS 的判定和血条规则。默认为 LR2。", "Switches BMS judgement and gauge together. LR2 is the default.");
+
+        public static readonly LocalisableString SETTINGS_JUDGEMENT =
+            new BmsLocalisableString("BMS 判定", "BMS Judgement");
+
+        public static readonly LocalisableString SETTINGS_JUDGEMENT_HINT =
+            new BmsLocalisableString("“Chart rank”使用谱面配置。其他选项仅覆盖 LR2 的判定窗口。IIDX 保持其固定的判定窗口。", "Chart rank uses the chart configuration. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.");
+
+        public static readonly LocalisableString SETTINGS_GAUGE =
+            new BmsLocalisableString("BMS 血条", "BMS Gauge");
+
+        public static readonly LocalisableString SETTINGS_GAUGE_HINT =
+            new BmsLocalisableString("独立于谱面判定等级选择血条类型。", "Selects the health gauge independently from chart judgement rank.");
+
+        public static readonly LocalisableString SETTINGS_LONG_NOTE_MODE =
+            new BmsLocalisableString("BMS LN模式", "BMS Long Note Mode");
+
+        public static readonly LocalisableString SETTINGS_LONG_NOTE_MODE_HINT =
+            new BmsLocalisableString("适用于未指定类型的 BMS 长条（LN、CN 或 HCN）。BMSON 中明确指定的音符类型保持不变。", "Applies to unspecified BMS long notes (LN, CN, or HCN). Explicit BMSON note types are preserved.");
+
+        public static readonly LocalisableString SETTINGS_ENUM_LR2 = new BmsLocalisableString("LR2", "LR2");
+        public static readonly LocalisableString SETTINGS_ENUM_IIDX = new BmsLocalisableString("IIDX", "IIDX");
+        public static readonly LocalisableString SETTINGS_ENUM_LONG_NOTE = new BmsLocalisableString("LN（经典）", "LN (Classic)");
+        public static readonly LocalisableString SETTINGS_ENUM_CHARGE_NOTE = new BmsLocalisableString("CN（蓄力LN）", "CN (Charge Note)");
+        public static readonly LocalisableString SETTINGS_ENUM_HELL_CHARGE_NOTE = new BmsLocalisableString("HCN（地狱蓄力LN）", "HCN (Hell Charge Note)");
+        public static readonly LocalisableString SETTINGS_ENUM_MANIA_COMPATIBILITY = new BmsLocalisableString("Mania 兼容模式", "Mania compatibility");
+        public static readonly LocalisableString SETTINGS_ENUM_BMS_NATIVE = new BmsLocalisableString("BMS 原生模式（实验性）", "BMS native (experimental)");
+        public static string Settings_OpenTablesFolderFailed(string message) => settings_open_tables_folder_failed_template.Format(message);
+
+        public static string Settings_TableSyncFailed(string message) => settings_table_sync_failed_template.Format(message);
+
+        private static readonly BmsLocalisableString settings_open_tables_folder_failed_template =
+            new BmsLocalisableString("无法打开 BMS 难度表目录：{0}", "Could not open the BMS difficulty tables folder: {0}");
+
+        private static readonly BmsLocalisableString settings_table_sync_failed_template =
+            new BmsLocalisableString("同步 BMS 内置难度表失败：{0}", "Failed to sync built-in BMS difficulty tables: {0}");
+
         public static readonly LocalisableString SETTINGS_AUTO_PRELOAD_KEYSOUNDS = new BmsLocalisableString("自动预加载 Key-sound", "Auto-preload key sounds");
         public static readonly LocalisableString SETTINGS_BACKBEAT_LIBRARY = new BmsLocalisableString("启动 Backbeat 曲库", "Start Backbeat library");
 

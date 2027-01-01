@@ -77,16 +77,16 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestUnknownModsAreSkippedWhenReadingScoreMods()
         {
-            const string originalModsJson = "[{\"Acronym\":\"ZZ\"},{\"Acronym\":\"CL\"}]";
+            const string original_mods_json = "[{\"Acronym\":\"ZZ\"},{\"Acronym\":\"CL\"}]";
             var score = new ScoreInfo
             {
                 Ruleset = new ManiaRuleset().RulesetInfo,
-                ModsJson = originalModsJson,
+                ModsJson = original_mods_json,
             };
 
             Assert.That(score.Mods, Has.Length.EqualTo(1));
             Assert.That(score.Mods[0], Is.TypeOf<ManiaModClassic>());
-            Assert.That(score.ModsJson, Is.EqualTo(originalModsJson));
+            Assert.That(score.ModsJson, Is.EqualTo(original_mods_json));
         }
     }
 }

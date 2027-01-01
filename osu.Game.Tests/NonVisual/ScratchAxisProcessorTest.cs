@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
+using osu.Framework.Input;
 using osu.Game.EzOsuGame.Input;
 using osu.Game.Rulesets.Mania.EzMania.Input;
 
@@ -343,6 +344,66 @@ namespace osu.Game.Tests.NonVisual
         {
             Assert.That(ManiaScratchColumnTemplate.TryResolve(8, false, out _, out _), Is.False);
             Assert.That(ManiaScratchColumnTemplate.TryResolve(10, true, out _, out _), Is.False);
+        }
+
+        [Test]
+        public void DualIdenticalGuidDevicesStayIsolatedInTracker()
+        {
+            const string sharedGuid = "0300ac32735f00001100000000000000";
+            string dev1Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&2FE9A13&0&0000", 1);
+            string dev2Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&24D1800F&0&0000", 2);
+
+            var tracker = new ScratchAxisDeviceTracker();
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(1, sharedGuid, dev1Key, "Yuancon Tassa Board Gamepad", 0, 0.25f));
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(2, sharedGuid, dev2Key, "Yuancon Tassa Board Gamepad", 0, -0.75f));
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(dev1Key, 0), out float v1), Is.True);
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(dev2Key, 0), out float v2), Is.True);
+            Assert.That(v1, Is.EqualTo(0.25f));
+            Assert.That(v2, Is.EqualTo(-0.75f));
+
+            // 同型号接入两台时，旧版纯 GUID 绑定不得串台命中任一台
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out _), Is.False);
+            Assert.That(tracker.MatchesDevice(dev1Key, dev1Key, sharedGuid), Is.True);
+            Assert.That(tracker.MatchesDevice(dev1Key, dev2Key, sharedGuid), Is.False);
+            Assert.That(tracker.MatchesDevice(sharedGuid, dev1Key, sharedGuid), Is.False);
+        }
+
+        [Test]
+        public void SingleLegacyGuidFallsBackCleanlyToDeviceKey()
+        {
+            const string sharedGuid = "0300ac32735f00001100000000000000";
+            string soleKey = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&2FE9A13&0&0000", 1);
+
+            var tracker = new ScratchAxisDeviceTracker();
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(1, sharedGuid, soleKey, "Yuancon Tassa Board Gamepad", 0, 0.42f));
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out float value), Is.True);
+            Assert.That(value, Is.EqualTo(0.42f));
+            Assert.That(tracker.MatchesDevice(sharedGuid, soleKey, sharedGuid), Is.True);
+        }
+
+        [Test]
+        public void DisconnectingDevicePrunesStateAndRestoresLegacyGuidFallback()
+        {
+            const string sharedGuid = "0300ac32735f00001100000000000000";
+            string dev1Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&2FE9A13&0&0000", 1);
+            string dev2Key = JoystickDeviceIdentity.BuildDeviceKey(sharedGuid, null, @"\\?\HID#VID_5F73&PID_0011#7&24D1800F&0&0000", 2);
+
+            var tracker = new ScratchAxisDeviceTracker();
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(1, sharedGuid, dev1Key, "Yuancon", 0, 0.25f));
+            tracker.RegisterSampleForTesting(new JoystickDeviceAxis(2, sharedGuid, dev2Key, "Yuancon", 0, -0.75f));
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out _), Is.False);
+
+            // 拔出第二台后，应清理残留轴值并恢复单台旧版纯 GUID 兼容回退
+            tracker.DisconnectDeviceForTesting(dev2Key);
+
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(dev2Key, 0), out _), Is.False);
+            Assert.That(tracker.GetDeviceName(dev2Key), Is.Null);
+            Assert.That(tracker.TryGetValue(new ScratchAxisBinding(sharedGuid, 0), out float remaining), Is.True);
+            Assert.That(remaining, Is.EqualTo(0.25f));
+            Assert.That(tracker.MatchesDevice(sharedGuid, dev1Key, sharedGuid), Is.True);
         }
     }
 }

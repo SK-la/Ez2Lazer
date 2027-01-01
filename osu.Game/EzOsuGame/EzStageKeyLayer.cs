@@ -24,16 +24,14 @@ namespace osu.Game.EzOsuGame
         // 每列底图与按下图，以及它们创建时的源图高度（改宽度时高度沿用）。
         private readonly List<(int column, Drawable? drawable, float sourceHeight)> sizedDrawables = new List<(int, Drawable?, float)>();
 
-        private readonly bool useColumnWidth;
-
         /// <summary>
         /// 该键数是否声明了按列宽缩放。为 <c>false</c> 时 <see cref="SetColumnWidths"/> 不起作用。
         /// </summary>
-        public bool UsesColumnWidth => useColumnWidth;
+        public bool UsesColumnWidth { get; }
 
         public EzStageKeyLayer(IReadOnlyList<Drawable?> bases, IReadOnlyList<Drawable?> presses, IReadOnlyList<IBindable<bool>?> pressed, bool useColumnWidth = false)
         {
-            this.useColumnWidth = useColumnWidth;
+            UsesColumnWidth = useColumnWidth;
 
             RelativeSizeAxes = Axes.None;
 
@@ -64,7 +62,7 @@ namespace osu.Game.EzOsuGame
         /// <param name="widths">按列序的宽度，单位与 layout 坐标一致；非正数表示该列不缩放。</param>
         public void SetColumnWidths(IReadOnlyList<float>? widths)
         {
-            if (!useColumnWidth || widths == null)
+            if (!UsesColumnWidth || widths == null)
                 return;
 
             foreach (var (column, drawable, sourceHeight) in sizedDrawables)

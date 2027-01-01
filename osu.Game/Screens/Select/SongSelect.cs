@@ -1019,11 +1019,9 @@ namespace osu.Game.Screens.Select
             if (!this.IsCurrentScreen() || GetType() != typeof(SoloSongSelect))
                 return false;
 
-            Ruleset rulesetInstance;
-
             try
             {
-                rulesetInstance = ruleset.CreateInstance();
+                var rulesetInstance = ruleset.CreateInstance();
 
                 if (soloSongSelectSource.Value == SoloSongSelectSource.Script)
                 {
@@ -1271,6 +1269,9 @@ namespace osu.Game.Screens.Select
         private void reloadBackgroundFromSettings()
         {
             if (EzSkinEditorActiveState.Active)
+                return;
+
+            if ((useEzBackground.Value ? CurrentBackgroundScreen is BackgroundScreenDefault : CurrentBackgroundScreen is BackgroundScreenBeatmap) && CurrentBackgroundScreen.IsCurrentScreen())
                 return;
 
             RefreshBackground();

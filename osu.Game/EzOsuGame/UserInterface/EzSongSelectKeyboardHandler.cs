@@ -26,14 +26,12 @@ namespace osu.Game.EzOsuGame.UserInterface
         public static EzSongSelectKeyboardHandler ForSongSelect(
             EzModSelectionRestoreController restoreController,
             Bindable<IReadOnlyList<Mod>> mods,
-            ModSelectOverlay modSelectOverlay)
-            => new(restoreController, mods, modSelectOverlay, modRestoreOnOverlayOpen: false, handleTagAltHighlight: true);
+            ModSelectOverlay modSelectOverlay) => new EzSongSelectKeyboardHandler(restoreController, mods, modSelectOverlay, modRestoreOnOverlayOpen: false, handleTagAltHighlight: true);
 
         public static EzSongSelectKeyboardHandler ForModOverlay(
             EzModSelectionRestoreController restoreController,
             Bindable<IReadOnlyList<Mod>> mods,
-            ModSelectOverlay modSelectOverlay)
-            => new(restoreController, mods, modSelectOverlay, modRestoreOnOverlayOpen: true, handleTagAltHighlight: false);
+            ModSelectOverlay modSelectOverlay) => new EzSongSelectKeyboardHandler(restoreController, mods, modSelectOverlay, modRestoreOnOverlayOpen: true, handleTagAltHighlight: false);
 
         private EzSongSelectKeyboardHandler(
             EzModSelectionRestoreController restoreController,

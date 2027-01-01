@@ -39,6 +39,29 @@ namespace osu.Game.Rulesets.Mania.Tests.Skinning
                 d.ChildrenOfType<DrawableNote>().Any() && d.ChildrenOfType<DrawableHoldNote>().Any()));
         }
 
+        [Test]
+        public void TestFourteenKeyWarmUpCoversSpecialColumns()
+        {
+            AddStep("create 14K warm-up", () => SetContents(skin =>
+            {
+                var beatmapInfo = new BeatmapInfo
+                {
+                    Ruleset = ruleset.RulesetInfo,
+                    Difficulty = new BeatmapDifficulty { CircleSize = 14 },
+                };
+
+                return ruleset.CreateWarmUpDrawable(skin, beatmapInfo, Array.Empty<Mod>()) ?? Empty();
+            }));
+
+            AddUntilStep("all loaded", () => CreatedDrawables.All(d => d.LoadState >= LoadState.Ready));
+
+            AddAssert("covers scratch, panel, alpha and normal columns", () => CreatedDrawables.All(d =>
+            {
+                int[] columns = d.ChildrenOfType<DrawableNote>().Select(n => n.HitObject.Column).Distinct().ToArray();
+                return columns.Contains(0) && columns.Contains(1) && columns.Contains(6) && columns.Contains(13);
+            }));
+        }
+
         private static Drawable? createWarmUpDrawable(ISkin skin)
         {
             var beatmapInfo = new BeatmapInfo

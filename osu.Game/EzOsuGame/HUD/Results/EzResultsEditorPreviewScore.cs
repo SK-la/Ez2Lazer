@@ -98,10 +98,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 var result = new JudgementResult(hitEvent.HitObject, hitEvent.HitObject.Judgement)
                 {
                     Type = hitEvent.Result,
+                    GameplayRate = 1,
+                    TimeOffset = hitEvent.TimeOffset,
                 };
 
-                result.GameplayRate = 1;
-                result.TimeOffset = hitEvent.TimeOffset;
                 processor.ApplyResult(result);
             }
 

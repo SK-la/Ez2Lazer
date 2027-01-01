@@ -79,9 +79,17 @@ namespace osu.Game.Tests.EzOsuGame.Mods
             // Wind Up is IApplicableToRate but neither ModRateAdjust nor ILinkedDynamicSpeedHUD, so the previously
             // considered rate sources reported 1x for it. The track it is applied to plays at its final rate in song
             // select, so that is what the tracker reads.
-            var windUp = new ModWindUp();
-            windUp.InitialRate.Value = 1.1;
-            windUp.FinalRate.Value = 1.4;
+            var windUp = new ModWindUp
+            {
+                InitialRate =
+                {
+                    Value = 1.1,
+                },
+                FinalRate =
+                {
+                    Value = 1.4,
+                },
+            };
 
             Assert.That(EzModRate.ResolvePlaybackRate(new Mod[] { windUp }), Is.EqualTo(1.1).Within(0.001));
             Assert.That(EzModRate.Resolve(new Mod[] { windUp }), Is.EqualTo(1f).Within(0.001f));
@@ -189,8 +197,13 @@ namespace osu.Game.Tests.EzOsuGame.Mods
         public void TestResolvePlaybackRateCoversEveryApplicableToRateMod()
         {
             // Resolve is difficulty-facing and only sees ModRateAdjust, so it silently reports 1x for these.
-            var adaptive = new ModAdaptiveSpeed();
-            adaptive.InitialRate.Value = 1.4;
+            var adaptive = new ModAdaptiveSpeed
+            {
+                InitialRate =
+                {
+                    Value = 1.4,
+                },
+            };
 
             Assert.That(EzModRate.ResolvePlaybackRate(new Mod[] { adaptive }), Is.EqualTo(1.4).Within(0.001));
             Assert.That(EzModRate.Resolve(new Mod[] { adaptive }), Is.EqualTo(1f).Within(0.001f));
@@ -204,8 +217,13 @@ namespace osu.Game.Tests.EzOsuGame.Mods
         {
             // Real ranges are wider than the difficulty-facing clamp (Nice BPM 0.1-3.0, the adaptive-speed family
             // 0.4-2.5), so a playback rate must not be clamped to Resolve's bounds.
-            var mod = new TestRateMod();
-            mod.SpeedChange.Value = 2.5;
+            var mod = new TestRateMod
+            {
+                SpeedChange =
+                {
+                    Value = 2.5,
+                },
+            };
 
             Assert.That(EzModRate.ResolvePlaybackRate(new Mod[] { mod }), Is.EqualTo(2.5).Within(0.001));
             Assert.That(EzModRate.Resolve(new Mod[] { mod }), Is.EqualTo(2f).Within(0.001f));

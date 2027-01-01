@@ -88,6 +88,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
             get
             {
                 yield return (NoteCleanupStrings.LN_BODY_MODE_LABEL, BodyTapMode.Value.ToString());
+
                 if (EnforceMinGaps.Value) yield return (NoteCleanupStrings.ENFORCE_MIN_GAPS_LABEL, "On");
                 if (EnforceLnDensity.Value) yield return (NoteCleanupStrings.LN_DENSITY_LABEL, "On");
                 if (UseBeatGap.Value) yield return (NoteCleanupStrings.BEAT_DIVISOR_LABEL, $"1/{BeatDivisor.Value}");

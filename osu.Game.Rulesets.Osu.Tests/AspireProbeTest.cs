@@ -70,7 +70,7 @@ namespace osu.Game.Rulesets.Osu.Tests
             log($"non-finite calculated distance: {sliders.Count(s => !double.IsFinite(s.Path.CalculatedDistance))}");
             log($"zero calculated distance: {sliders.Count(s => s.Path.CalculatedDistance <= 0)}");
 
-            foreach (var bucket in new[] { 1.0, 10, 100, 1000, 10000, 60000, 600000, 3600000, 86400000, double.MaxValue })
+            foreach (double bucket in new[] { 1.0, 10, 100, 1000, 10000, 60000, 600000, 3600000, 86400000, double.MaxValue })
             {
                 log($"duration <= {bucket:E0}: {sliders.Count(s => s.Duration <= bucket)}");
             }

@@ -137,12 +137,11 @@ namespace osu.Game.Screens.Select
         // Rank shown on this row. Rulesets with a custom rank scheme (BMS) are graded like the results screen,
         // so the text can be a custom grade key such as "AA" that ScoreRank cannot represent.
         private ScoreRank displayRankColour;
-        private string displayRankText = string.Empty;
 
         /// <summary>
         /// The rank text drawn on this leaderboard row.
         /// </summary>
-        internal string DisplayedRankText => displayRankText;
+        internal string DisplayedRankText { get; private set; } = string.Empty;
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
         {
@@ -167,7 +166,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            (displayRankText, displayRankColour) = SongSelectScoreRank.ForScore(Score);
+            (DisplayedRankText, displayRankColour) = SongSelectScoreRank.ForScore(Score);
 
             foregroundColour = colourProvider.Background5;
             backgroundColour = colourProvider.Background3;
@@ -421,7 +420,7 @@ namespace osu.Game.Screens.Select
                                         Spacing = new Vector2(-2),
                                         Colour = DrawableRank.GetRankLetterColour(displayRankColour),
                                         Font = OsuFont.Numeric.With(size: 14),
-                                        Text = displayRankText,
+                                        Text = DisplayedRankText,
                                         ShadowColour = Color4.Black.Opacity(0.3f),
                                         ShadowOffset = new Vector2(0, 0.08f),
                                         Shadow = true,

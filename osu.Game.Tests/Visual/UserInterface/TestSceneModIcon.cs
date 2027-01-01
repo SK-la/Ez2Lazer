@@ -230,7 +230,9 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             // we could also just expose those directly from ModTooltip, but this works.
             string getTooltipText() => getTooltip().ChildrenOfType<SpriteText>().First().Text.ToString();
+
             IEnumerable<string> getTooltipSettingsLabels() => getTooltip().ChildrenOfType<TextFlowContainer>().First().ChildrenOfType<SpriteText>().Select(t => t.Text.ToString());
+
             IEnumerable<string> getTooltipSettingsValues() => getTooltip().ChildrenOfType<TextFlowContainer>().Last().ChildrenOfType<SpriteText>().Select(t => t.Text.ToString());
         }
     }

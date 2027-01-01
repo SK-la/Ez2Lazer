@@ -331,7 +331,7 @@ namespace osu.Game.Skinning
             {
                 try
                 {
-                    var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent)?.Where(d => d != null).ToArray();
+                    var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent)?.OfType<SerialisedDrawableInfo>().ToArray();
 
                     if (deserializedContent != null)
                     {

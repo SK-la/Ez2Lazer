@@ -69,7 +69,6 @@ namespace osu.Game.Tests.Visual.Edit
                   .ThenBy(d => d.ScreenSpaceDrawQuad.TopLeft.X)
                   .ToList();
 
-
         private static string getLabel(Drawable item)
         {
             if (item.GetType().GetProperty("LabelText")?.GetValue(item) is { } label)

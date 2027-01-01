@@ -8,6 +8,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 {
     public sealed class BmsFolderBar : BmsDirectoryBar
     {
+        private const int pack_chart_limit = 200;
+
         public string Crc { get; }
         public string FullPath { get; }
 
@@ -31,9 +33,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 
             if (after == null)
             {
-                foreach (BmsFolderSummary folder in context.BeatmapManager.GetChildFolderPage(FullPath, null, limit))
+                IReadOnlyList<BmsFolderSummary> children = context.BeatmapManager.GetChildFolderPage(FullPath, null, limit);
+
+                // One subtree snapshot replaces the per-child queries (direct charts, nested folders, recursive charts).
+                var subtree = new FolderSubtreeLookup(context.BeatmapManager.GetFolderSubtree(FullPath, context.KeyModeFilter.ToKeyCounts()));
+
+                foreach (BmsFolderSummary folder in children)
                 {
-                    BmsBar? child = createChildBar(context, folder);
+                    BmsBar? child = createChildBar(subtree, folder);
                     if (child != null)
                         result.Add(child);
                 }
@@ -75,38 +82,69 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         /// Packs (folders with charts, or leaf folders whose charts live in nested paths) become song rows.
         /// Intermediate grouping folders stay directories.
         /// </summary>
-        private static BmsBar? createChildBar(BmsBarContext context, BmsFolderSummary folder)
+        private static BmsBar? createChildBar(FolderSubtreeLookup subtree, BmsFolderSummary folder)
         {
-            var keyCounts = context.KeyModeFilter.ToKeyCounts();
-            BmsChartSort sort = context.SortPolicy.IndexSort;
-
-            BmsChartSummaryPage exact = context.BeatmapManager.GetChartSummaryPage(
-                new BmsChartQuery(FolderPath: folder.FolderPath, KeyCounts: keyCounts, Sort: sort),
-                null,
-                1);
-            bool hasChildFolders = context.BeatmapManager.GetChildFolderPage(folder.FolderPath, null, 1).Count > 0;
-            bool treatAsPack = exact.Items.Count > 0 || !hasChildFolders;
+            bool hasDirectCharts = subtree.HasDirectCharts(folder.FolderPath);
+            bool hasChildFolders = subtree.HasDescendantFolders(folder.FolderPath);
+            bool treatAsPack = hasDirectCharts || !hasChildFolders;
 
             if (!treatAsPack)
                 return new BmsFolderBar(BmsPathCrc.Compute(folder.FolderPath), folder.Name, folder.FolderPath);
 
-            BmsChartSummaryPage charts = context.BeatmapManager.GetChartSummaryPage(
-                new BmsChartQuery(
-                    FolderPath: folder.FolderPath,
-                    KeyCounts: keyCounts,
-                    Sort: BmsChartSort.Level,
-                    FolderRecursive: true),
-                null,
-                200);
+            IReadOnlyList<BmsChartSummary> charts = subtree.GetRecursiveCharts(folder.FolderPath, pack_chart_limit);
 
-            if (charts.Items.Count == 0)
+            if (charts.Count == 0)
             {
                 return hasChildFolders
                     ? new BmsFolderBar(BmsPathCrc.Compute(folder.FolderPath), folder.Name, folder.FolderPath)
                     : null;
             }
 
-            return new BmsSongPackBar(folder.FolderPath, folder.Name, charts.Items);
+            return new BmsSongPackBar(folder.FolderPath, folder.Name, charts);
+        }
+
+        /// <summary>
+        /// In-memory view of a <see cref="BmsFolderSubtreeSnapshot"/> answering the per-child-folder questions of a listing.
+        /// </summary>
+        private sealed class FolderSubtreeLookup
+        {
+            private readonly HashSet<string> foldersWithCharts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            private readonly List<string> folderPaths;
+            private readonly List<(string Folder, BmsChartSummary Chart)> charts = new List<(string, BmsChartSummary)>();
+
+            public FolderSubtreeLookup(BmsFolderSubtreeSnapshot snapshot)
+            {
+                folderPaths = snapshot.FolderPaths.Select(normalise).ToList();
+
+                foreach (BmsChartSummary chart in snapshot.Charts)
+                {
+                    string folder = normalise(chart.FolderPath);
+                    foldersWithCharts.Add(folder);
+                    charts.Add((folder, chart));
+                }
+            }
+
+            public bool HasDirectCharts(string folderPath) => foldersWithCharts.Contains(normalise(folderPath));
+
+            public bool HasDescendantFolders(string folderPath)
+            {
+                string prefix = normalise(folderPath) + "/";
+                return folderPaths.Any(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            }
+
+            public IReadOnlyList<BmsChartSummary> GetRecursiveCharts(string folderPath, int limit)
+            {
+                string folder = normalise(folderPath);
+                string prefix = folder + "/";
+
+                return charts.Where(entry => entry.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                                             || entry.Folder.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                             .Take(limit)
+                             .Select(entry => entry.Chart)
+                             .ToList();
+            }
+
+            private static string normalise(string path) => path.Replace('\\', '/').TrimEnd('/');
         }
     }
 }

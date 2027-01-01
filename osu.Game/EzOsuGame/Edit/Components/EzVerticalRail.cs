@@ -42,7 +42,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         public readonly BindableInt SelectedIndex = new BindableInt();
 
         private readonly List<Item> items = new List<Item>();
-        private FillFlowContainer buttonFlow = null!;
+        private FillFlowContainer? buttonFlow;
 
         protected EzVerticalRail()
         {
@@ -95,8 +95,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             foreach (var (primary, secondary, visible) in next)
                 items.Add(new Item(primary, secondary, visible));
 
-            if (buttonFlow != null)
-                rebuildButtons();
+            rebuildButtons();
         }
 
         public void SetItemVisible(int index, bool visible)
@@ -111,7 +110,11 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void rebuildButtons()
         {
-            buttonFlow.Clear();
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
+                return;
+
+            flow.Clear();
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -130,7 +133,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 if (!items[i].Visible)
                     button.Hide();
 
-                buttonFlow.Add(button);
+                flow.Add(button);
             }
 
             updateButtonVisibility();
@@ -139,9 +142,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateButtonVisibility()
         {
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
+                return;
+
             int i = 0;
 
-            foreach (var child in buttonFlow)
+            foreach (var child in flow)
             {
                 if (child is not RailButton button)
                     continue;
@@ -171,9 +178,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateActive()
         {
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
+                return;
+
             int i = 0;
 
-            foreach (var child in buttonFlow)
+            foreach (var child in flow)
             {
                 if (child is RailButton button)
                     button.Active = i == SelectedIndex.Value;

@@ -68,11 +68,11 @@ namespace osu.Game.Rulesets.Mania
 
             protected override bool Handle(UIEvent e)
             {
-                // 转盘轴启用时：屏蔽「轴正负虚拟键」进键位，改由 ScratchAxis 算法注入（对齐 beatoraja）
+                // 转盘轴启用时屏蔽轴虚拟键；配置了设备级手台按键时屏蔽无设备号的旧 Joystick 按键，避免双台串台或双打。
                 switch (e)
                 {
-                    case JoystickPressEvent joystickPress when maniaInputManager.ShouldSuppressJoystickAxisButton(joystickPress.Button):
-                    case JoystickReleaseEvent joystickRelease when maniaInputManager.ShouldSuppressJoystickAxisButton(joystickRelease.Button):
+                    case JoystickPressEvent joystickPress when maniaInputManager.ShouldSuppressJoystickButton(joystickPress.Button):
+                    case JoystickReleaseEvent joystickRelease when maniaInputManager.ShouldSuppressJoystickButton(joystickRelease.Button):
                         return false;
                 }
 

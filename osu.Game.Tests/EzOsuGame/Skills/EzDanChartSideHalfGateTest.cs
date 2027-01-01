@@ -139,7 +139,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             Assert.That(EzModRate.AffectsChartSkills(Array.Empty<Mod>()), Is.False);
             Assert.That(EzModRate.AffectsChartSkills(new ModBeatmapConverterStub()), Is.True);
 
-            Assert.That(EzModRate.ChangesPlayableContent((IReadOnlyList<Mod>?)null), Is.False);
+            Assert.That(EzModRate.ChangesPlayableContent(null), Is.False);
             Assert.That(EzModRate.ChangesPlayableContent(Array.Empty<Mod>()), Is.False);
             Assert.That(EzModRate.ChangesPlayableContent(new[] { new ModBeatmapConverterStub() }), Is.True);
             Assert.That(EzModRate.ChangesPlayableContent(new[] { new ModDifficultyStub() }), Is.False);

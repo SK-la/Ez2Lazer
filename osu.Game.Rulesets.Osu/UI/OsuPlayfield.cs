@@ -138,7 +138,7 @@ namespace osu.Game.Rulesets.Osu.UI
             if (BlockInputUnderSliderHeads && drawable is DrawableSliderHead head)
                 StableClassicNoteLock.BlockInputUnderSliderHead(head);
 
-            if (UseStableViewportBodies && drawable is DrawableSlider slider)
+            if (useStableViewportBodies && drawable is DrawableSlider slider)
                 slider.UseStableViewportBody = true;
 
             Debug.Assert(!drawable.IsLoaded, $"Already loaded {nameof(DrawableHitObject)} is added to {nameof(OsuPlayfield)}");
@@ -152,7 +152,7 @@ namespace osu.Game.Rulesets.Osu.UI
         /// 仅 aspire 谱面与 stable classic 判定档走此路径；普通 lazer 游玩不受影响。
         /// 从 score processor 解析一次，与判定档同源。
         /// </remarks>
-        private bool UseStableViewportBodies { get; set; }
+        private bool useStableViewportBodies { get; set; }
 
         private void onDrawableHitObjectLoaded(Drawable drawable)
         {
@@ -188,7 +188,7 @@ namespace osu.Game.Rulesets.Osu.UI
             // 必须在 drawable 创建前定好，普通 lazer 游玩不受影响。
             if (scoreProcessor is OsuScoreProcessor bodyScoreProcessor)
             {
-                UseStableViewportBodies = OsuStableClassic.IsActive(bodyScoreProcessor.JudgeMode)
+                useStableViewportBodies = OsuStableClassic.IsActive(bodyScoreProcessor.JudgeMode)
                                           || bodyScoreProcessor.Mods.Value.Any(m => m is OsuModAspire);
             }
 

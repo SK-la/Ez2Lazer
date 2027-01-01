@@ -574,6 +574,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public IReadOnlyList<BmsFolderSummary> GetChildFolderPage(string parentPath, string? afterFolderPath, int limit)
             => indexRepository.GetChildFolders(parentPath, afterFolderPath, limit);
 
+        /// <summary>
+        /// Loads the folders and charts below <paramref name="parentPath"/> in a constant number of queries.
+        /// </summary>
+        public BmsFolderSubtreeSnapshot GetFolderSubtree(string parentPath, IReadOnlyCollection<int>? keyCounts)
+            => indexRepository.GetFolderSubtree(parentPath, keyCounts);
+
         public bool TryGetSourceReference(Guid beatmapId, out BMSSourceReference sourceReference)
             => indexRepository.TryGetSourceReference(beatmapId, out sourceReference);
 

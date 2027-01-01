@@ -139,9 +139,6 @@ namespace osu.Game.Screens
         [CanBeNull]
         private BackgroundScreen ownedBackground;
 
-        [CanBeNull]
-        private BackgroundScreen background;
-
         [Resolved(canBeNull: true)]
         [CanBeNull]
         private BackgroundScreenStack backgroundStack { get; set; }
@@ -183,10 +180,10 @@ namespace osu.Game.Screens
             if (backgroundStack == null)
                 throw new InvalidOperationException("Attempted to apply to background without a background stack being available.");
 
-            if (background == null)
+            if (CurrentBackgroundScreen == null)
                 throw new InvalidOperationException("Attempted to apply to background before screen is pushed.");
 
-            background.ApplyToBackground(action);
+            CurrentBackgroundScreen.ApplyToBackground(action);
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -230,7 +227,7 @@ namespace osu.Game.Screens
                 ownedBackground = null;
             }
 
-            background = backgroundStack?.CurrentScreen as BackgroundScreen;
+            CurrentBackgroundScreen = backgroundStack?.CurrentScreen as BackgroundScreen;
             base.OnEntering(e);
         }
 
@@ -312,7 +309,8 @@ namespace osu.Game.Screens
         [CanBeNull]
         protected virtual BackgroundScreen CreateBackground() => null;
 
-        internal BackgroundScreen CurrentBackgroundScreen => background;
+        [CanBeNull]
+        internal BackgroundScreen CurrentBackgroundScreen { get; private set; }
 
         /// <summary>
         /// Exits the background this screen pushed, so the one below (e.g. the global menu background)
@@ -349,7 +347,7 @@ namespace osu.Game.Screens
                     break;
             }
 
-            background = backgroundStack.CurrentScreen as BackgroundScreen;
+            CurrentBackgroundScreen = backgroundStack.CurrentScreen as BackgroundScreen;
         }
 
         /// <summary>
@@ -381,7 +379,7 @@ namespace osu.Game.Screens
             if (backgroundStack.CurrentScreen is BackgroundScreen current && current.Equals(next))
             {
                 next.Dispose();
-                background = current;
+                CurrentBackgroundScreen = current;
                 return;
             }
 
@@ -394,20 +392,20 @@ namespace osu.Game.Screens
             if (backgroundStack.CurrentScreen is BackgroundScreen revealed && revealed.Equals(next))
             {
                 next.Dispose();
-                background = revealed;
+                CurrentBackgroundScreen = revealed;
                 return;
             }
 
             if (backgroundStack.Push(next))
             {
                 ownedBackground = next;
-                background = next;
+                CurrentBackgroundScreen = next;
                 return;
             }
 
             next.Dispose();
             ownedBackground = null;
-            background = backgroundStack.CurrentScreen as BackgroundScreen;
+            CurrentBackgroundScreen = backgroundStack.CurrentScreen as BackgroundScreen;
         }
 
         public virtual bool OnBackButton() => false;

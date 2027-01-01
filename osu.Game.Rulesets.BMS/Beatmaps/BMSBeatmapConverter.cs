@@ -69,7 +69,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 BMSHoldNote hold => new BMSHoldNote
                 {
-                    Duration = hold.Duration
+                    Duration = hold.Duration,
+                    ExplicitLnMode = hold.ExplicitLnMode,
                 },
                 BMSHoldNoteHead => new BMSHoldNoteHead(),
                 BMSHoldNoteTail => new BMSHoldNoteTail(),

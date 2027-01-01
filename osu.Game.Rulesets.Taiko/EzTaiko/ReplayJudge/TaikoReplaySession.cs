@@ -96,14 +96,14 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 if (hitObject.Judgement.MaxResult == HitResult.IgnoreHit)
                     continue;
 
-                apply(hitObject, hitObject.Judgement.MinResult, hitObject.GetEndTime(), scoreProcessor, gameplayRate, inputOffset, recorder);
+                Apply(hitObject, hitObject.Judgement.MinResult, hitObject.GetEndTime(), scoreProcessor, gameplayRate, inputOffset, recorder);
                 judged.Add(hitObject);
 
                 forceMissRemaining(hitObject.NestedHitObjects, scoreProcessor, gameplayRate, inputOffset, recorder, judged);
             }
         }
 
-        internal static void apply(
+        internal static void Apply(
             HitObject hitObject,
             HitResult result,
             double judgementClockTime,
@@ -138,6 +138,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
             for (int i = 0; i < frames.Count; i++)
             {
                 IReadOnlyList<TaikoAction> prev = i > 0 ? frames[i - 1].Actions : Array.Empty<TaikoAction>();
+
                 foreach (var action in frames[i].Actions)
                 {
                     if (!prev.Contains(action))
@@ -145,7 +146,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 }
             }
 
-            var pressUsed = new bool[pressTimes.Count];
+            bool[] pressUsed = new bool[pressTimes.Count];
 
             judgeHits(beatmap, pressTimes, pressUsed, judged, scoreProcessor, gameplayRate, inputOffset, recorder, cancellationToken);
             judgeDrumRolls(beatmap, pressTimes, pressUsed, judged, scoreProcessor, gameplayRate, inputOffset, recorder, cancellationToken);
@@ -181,7 +182,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 if (hitIndex >= hits.Count)
                     break;
 
-                var (time, action) = pressTimes[p];
+                (double time, var action) = pressTimes[p];
                 var hit = hits[hitIndex];
                 double missWindow = hit.HitWindows?.WindowFor(HitResult.Miss) ?? 0;
 
@@ -190,7 +191,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
 
                 if (time > hit.StartTime + missWindow)
                 {
-                    TaikoReplaySession.apply(hit, HitResult.Miss, hit.StartTime + missWindow, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(hit, HitResult.Miss, hit.StartTime + missWindow, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(hit);
                     hitIndex++;
                     p--;
@@ -210,7 +211,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 if (!valid)
                     result = hit.Judgement.MinResult;
 
-                TaikoReplaySession.apply(hit, result, time, scoreProcessor, gameplayRate, inputOffset, recorder);
+                TaikoReplaySession.Apply(hit, result, time, scoreProcessor, gameplayRate, inputOffset, recorder);
                 judged.Add(hit);
                 pressUsed[p] = true;
 
@@ -223,16 +224,17 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                     if (result.IsHit())
                     {
                         int second = findStrongSecondPress(pressTimes, pressUsed, time, hit.Type, p);
+
                         if (second >= 0)
                         {
                             pressUsed[second] = true;
-                            TaikoReplaySession.apply(strong, strong.Judgement.MaxResult, pressTimes[second].Time, scoreProcessor, gameplayRate, inputOffset, recorder);
+                            TaikoReplaySession.Apply(strong, strong.Judgement.MaxResult, pressTimes[second].Time, scoreProcessor, gameplayRate, inputOffset, recorder);
                             judged.Add(strong);
                         }
                     }
                     else
                     {
-                        TaikoReplaySession.apply(strong, strong.Judgement.MinResult, time, scoreProcessor, gameplayRate, inputOffset, recorder);
+                        TaikoReplaySession.Apply(strong, strong.Judgement.MinResult, time, scoreProcessor, gameplayRate, inputOffset, recorder);
                         judged.Add(strong);
                     }
                 }
@@ -307,7 +309,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
 
                     HitResult tickResult = TaikoRollingJudgement.TickResult(hit, tick.Judgement.MaxResult, tick.Judgement.MinResult);
                     double clock = hit ? pressTimes[pressIndex].Time : tick.StartTime + tick.HitWindow;
-                    TaikoReplaySession.apply(tick, tickResult, clock, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(tick, tickResult, clock, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(tick);
 
                     foreach (var nested in tick.NestedHitObjects)
@@ -316,7 +318,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                             continue;
 
                         HitResult nestedResult = TaikoRollingJudgement.StrongNestedResult(hit, nested.Judgement.MaxResult, nested.Judgement.MinResult);
-                        TaikoReplaySession.apply(nested, nestedResult, clock, scoreProcessor, gameplayRate, inputOffset, recorder);
+                        TaikoReplaySession.Apply(nested, nestedResult, clock, scoreProcessor, gameplayRate, inputOffset, recorder);
                         judged.Add(nested);
                     }
                 }
@@ -324,7 +326,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 if (!judged.Contains(roll))
                 {
                     // DrawableDrumRoll：结束后恒 ApplyMaxResult（DisplayResult=false，计分靠 tick）。
-                    TaikoReplaySession.apply(roll, roll.Judgement.MaxResult, roll.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(roll, roll.Judgement.MaxResult, roll.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(roll);
                 }
 
@@ -334,7 +336,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                         continue;
 
                     HitResult nestedResult = TaikoRollingJudgement.StrongNestedResult(true, nested.Judgement.MaxResult, nested.Judgement.MinResult);
-                    TaikoReplaySession.apply(nested, nestedResult, roll.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(nested, nestedResult, roll.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(nested);
                 }
             }
@@ -364,7 +366,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                     if (pressUsed[p])
                         continue;
 
-                    var (time, action) = pressTimes[p];
+                    (double time, var action) = pressTimes[p];
                     if (time < swell.StartTime || time > swell.EndTime)
                         continue;
 
@@ -377,7 +379,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
 
                     if (hitCount < ticks.Count && !judged.Contains(ticks[hitCount]))
                     {
-                        TaikoReplaySession.apply(ticks[hitCount], ticks[hitCount].Judgement.MaxResult, time, scoreProcessor, gameplayRate, inputOffset, recorder);
+                        TaikoReplaySession.Apply(ticks[hitCount], ticks[hitCount].Judgement.MaxResult, time, scoreProcessor, gameplayRate, inputOffset, recorder);
                         judged.Add(ticks[hitCount]);
                     }
 
@@ -389,7 +391,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                     if (judged.Contains(ticks[i]))
                         continue;
 
-                    TaikoReplaySession.apply(ticks[i], ticks[i].Judgement.MinResult, swell.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(ticks[i], ticks[i].Judgement.MinResult, swell.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(ticks[i]);
                 }
 
@@ -397,7 +399,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                 {
                     HitResult body = TaikoRollingJudgement.SwellBodyResult(
                         hitCount, swell.RequiredHits, swell.Judgement.MaxResult, swell.Judgement.MinResult);
-                    TaikoReplaySession.apply(swell, body, swell.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
+                    TaikoReplaySession.Apply(swell, body, swell.EndTime, scoreProcessor, gameplayRate, inputOffset, recorder);
                     judged.Add(swell);
                 }
             }
@@ -421,6 +423,7 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
                     continue;
 
                 double delta = Math.Abs(pressTimes[i].Time - tickStartTime);
+
                 if (delta < bestDelta)
                 {
                     bestDelta = delta;
@@ -439,12 +442,12 @@ namespace osu.Game.Rulesets.Taiko.EzTaiko.ReplayJudge
             double inputOffset,
             EzReplayTimelineRecorder? recorder)
         {
-                if (!judged.Contains(hitObject) && hitObject.Judgement.MaxResult != HitResult.IgnoreHit)
-                {
-                    double t = hitObject.StartTime + (hitObject.HitWindows?.WindowFor(HitResult.Miss) ?? 0);
-                    TaikoReplaySession.apply(hitObject, hitObject.Judgement.MinResult, t, scoreProcessor, gameplayRate, inputOffset, recorder);
-                    judged.Add(hitObject);
-                }
+            if (!judged.Contains(hitObject) && hitObject.Judgement.MaxResult != HitResult.IgnoreHit)
+            {
+                double t = hitObject.StartTime + (hitObject.HitWindows?.WindowFor(HitResult.Miss) ?? 0);
+                TaikoReplaySession.Apply(hitObject, hitObject.Judgement.MinResult, t, scoreProcessor, gameplayRate, inputOffset, recorder);
+                judged.Add(hitObject);
+            }
 
             foreach (var nested in hitObject.NestedHitObjects)
                 missTree(nested, judged, scoreProcessor, gameplayRate, inputOffset, recorder);

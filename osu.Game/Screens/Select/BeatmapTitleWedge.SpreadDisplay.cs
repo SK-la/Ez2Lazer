@@ -72,8 +72,8 @@ namespace osu.Game.Screens.Select
 
                 Action = () =>
                 {
-                    if (Beatmap.Value != null)
-                        songSelect?.ScopeToBeatmapSet(Beatmap.Value.BeatmapSet!);
+                    if (Beatmap.Value?.BeatmapSet is { } beatmapSet)
+                        songSelect?.ScopeToBeatmapSet(beatmapSet);
                 };
             }
 
@@ -153,7 +153,7 @@ namespace osu.Game.Screens.Select
 
             private void updateBeatmap()
             {
-                if (Beatmap.Value == null)
+                if (Beatmap.Value?.BeatmapSet is not { } beatmapSetInfo)
                 {
                     spreadUpdateCancellationSource?.Cancel();
                     this.FadeOut(transition_duration, Easing.OutQuint);
@@ -166,7 +166,7 @@ namespace osu.Game.Screens.Select
 
                 var token = spreadUpdateCancellationSource.Token;
                 var beatmap = Beatmap.Value;
-                var beatmapSetId = beatmap.BeatmapSet!.ID;
+                var beatmapSetId = beatmapSetInfo.ID;
                 var beatmapId = beatmap.ID;
 
                 realm.RunAsync(r =>

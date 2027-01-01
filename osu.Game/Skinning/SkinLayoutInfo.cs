@@ -49,7 +49,7 @@ namespace osu.Game.Skinning
         public void RemoveNullEntries()
         {
             foreach (string key in DrawableInfo.Keys.ToArray())
-                DrawableInfo[key] = DrawableInfo[key].Where(d => d != null).ToArray();
+                DrawableInfo[key] = DrawableInfo[key].ToArray();
         }
 
         public bool TryGetDrawableInfo(RulesetInfo? ruleset, [NotNullWhen(true)] out SerialisedDrawableInfo[]? components) =>

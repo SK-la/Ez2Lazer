@@ -66,10 +66,10 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
         [Test]
         public void TestExpandKeepsEighthBeatLnGaps()
         {
-            const double beatLength = 480;
-            const double eighth = beatLength / 8;
+            const double beat_length = 480;
+            const double eighth = beat_length / 8;
             const double start = 1000;
-            const double next = start + beatLength + eighth;
+            const double next = start + beat_length + eighth;
 
             var beatmap = new ManiaBeatmap(new StageDefinition(7))
             {
@@ -79,13 +79,13 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 },
             };
             beatmap.BeatmapInfo.Difficulty.CircleSize = 7;
-            beatmap.BeatmapInfo.BPM = 60000 / beatLength;
-            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = beatLength });
+            beatmap.BeatmapInfo.BPM = 60000 / beat_length;
+            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = beat_length });
 
             for (int column = 0; column < 7; column++)
             {
-                beatmap.HitObjects.Add(new HoldNote { StartTime = start, Duration = beatLength, Column = column });
-                beatmap.HitObjects.Add(new HoldNote { StartTime = next, Duration = beatLength, Column = column });
+                beatmap.HitObjects.Add(new HoldNote { StartTime = start, Duration = beat_length, Column = column });
+                beatmap.HitObjects.Add(new HoldNote { StartTime = next, Duration = beat_length, Column = column });
             }
 
             KrrN2NcConverter.Transform(beatmap, new KrrOptions
@@ -114,7 +114,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
         [Test]
         public void TestExpandStillDropsTapsInsideQuarterBeat()
         {
-            const double beatLength = 480;
+            const double beat_length = 480;
             const double first = 1000;
             const double middle = first + 400;
             const double close = middle + 80;
@@ -127,8 +127,8 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
                 },
             };
             beatmap.BeatmapInfo.Difficulty.CircleSize = 7;
-            beatmap.BeatmapInfo.BPM = 60000 / beatLength;
-            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = beatLength });
+            beatmap.BeatmapInfo.BPM = 60000 / beat_length;
+            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = beat_length });
 
             for (int column = 0; column < 7; column++)
             {

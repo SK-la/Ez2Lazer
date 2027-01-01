@@ -37,7 +37,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("results loaded", resultsReady);
             AddUntilStep("hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
             AddAssert("preview is off", () => !resultsScreen.IsLayoutEditorPreview);
-            AddAssert("hud curve visible inside graph", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("hud curve visible inside graph", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
             AddAssert("upstream health panel present", () => resultsScreen.ChildrenOfType<HealthGraphPanel>().Any() || layoutLayerHasHealthGraph());
         }
 
@@ -48,7 +48,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("push results with full health", () => pushResults(fullHealth: true, clearHitEvents: false));
             AddUntilStep("results loaded", resultsReady);
             AddUntilStep("hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
-            AddAssert("full health curve visible inside graph", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("full health curve visible inside graph", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
         }
 
         [Test]
@@ -58,7 +58,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("push results with health graph only", () => pushResults(fullHealth: false, clearHitEvents: true, keepHealthGraph: true));
             AddUntilStep("results loaded", resultsReady);
             AddUntilStep("hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
-            AddAssert("stored health curve visible inside graph", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("stored health curve visible inside graph", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
         }
 
         [Test]
@@ -71,7 +71,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddUntilStep("empty score leaves health curve unloaded", () => hudHealthGraph() != null && hudHealthGraph()!.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == false);
             AddStep("backfill live score like cache", backfillCurrentScore);
             AddUntilStep("hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
-            AddAssert("backfilled curve visible inside graph", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("backfilled curve visible inside graph", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
         }
 
         [Test]
@@ -81,13 +81,13 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("push results with fluctuating health", () => pushResults(fullHealth: false, clearHitEvents: false));
             AddUntilStep("results loaded", resultsReady);
             AddUntilStep("hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
-            AddAssert("curve visible before leaving", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("curve visible before leaving", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
             AddStep("leave results", () => resultsScreen.Exit());
             AddUntilStep("left results", () => Game.ScreenStack.CurrentScreen is not EzSoloResultsScreenV2);
             AddStep("re-enter real results", () => Game.ScreenStack.Push(resultsScreen = new EzSoloResultsScreenV2(currentScore)));
             AddUntilStep("results reloaded", resultsReady);
             AddUntilStep("re-entered hud health graph loaded", () => hudHealthGraph()?.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any() == true);
-            AddAssert("re-entered curve visible inside graph", () => TestSceneEzResultsHealthGraph.curveVisibleInside(hudHealthGraph()!));
+            AddAssert("re-entered curve visible inside graph", () => TestSceneEzResultsHealthGraph.CurveVisibleInside(hudHealthGraph()!));
         }
 
         private void saveLayoutWithHealthGraph()

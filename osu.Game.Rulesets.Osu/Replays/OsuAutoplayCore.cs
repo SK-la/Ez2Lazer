@@ -558,6 +558,7 @@ namespace osu.Game.Rulesets.Osu.Replays
             double legacyAngularVelocity = 0;
 
             double spinnerFrameDelay(double time) => Math.Min(GetFrameDelay(time), ApplyModsToRate(time, Math.PI / 2 / radsPerMillisecond));
+
             double legacyAcceleration = 0.00008 + Math.Max(0, (5000 - (int)spinner.Duration) / 1000.0 / 2000);
 
             for (double nextFrame = spinner.StartTime + spinnerFrameDelay(spinner.StartTime); nextFrame < spinner.EndTime; nextFrame += spinnerFrameDelay(nextFrame))

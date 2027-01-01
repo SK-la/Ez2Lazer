@@ -35,7 +35,7 @@ namespace osu.Game.EzOsuGame.Edit
         // and that full-screen draw stays inside the scaled scene.
         // Hide beatmap backgrounds still referenced on the stack so the menu background below stays visible.
         // Do not touch BackgroundScreenDefault — re-plugged song select often has only that on top.
-        internal static void SuppressBackgroundDraw(BackgroundScreen screen)
+        internal static void SuppressBackgroundDraw(BackgroundScreen? screen)
         {
             if (screen is not BackgroundScreenBeatmap)
                 return;

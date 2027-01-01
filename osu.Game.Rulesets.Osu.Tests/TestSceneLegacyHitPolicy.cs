@@ -695,28 +695,33 @@ namespace osu.Game.Rulesets.Osu.Tests
             addJudgementOffsetAssert(hitObjects[2], 0);
         }
 
+        private Dictionary<OsuHitObject, OsuHitObject> playableHitObjects = new Dictionary<OsuHitObject, OsuHitObject>();
+
+        private OsuHitObject? resolvePlayable(OsuHitObject? hitObject)
+            => hitObject != null && playableHitObjects.TryGetValue(hitObject, out var playable) ? playable : hitObject;
+
         private void addJudgementAssert(OsuHitObject hitObject, HitResult result)
         {
             AddAssert($"({hitObject.GetType().ReadableName()} @ {hitObject.StartTime}) judgement is {result}",
-                () => judgementResults.Single(r => r.HitObject == hitObject).Type, () => Is.EqualTo(result));
+                () => judgementResults.Single(r => r.HitObject == resolvePlayable(hitObject)).Type, () => Is.EqualTo(result));
         }
 
         private void addJudgementAssert(string name, Func<OsuHitObject?> hitObject, HitResult result)
         {
             AddAssert($"{name} judgement is {result}",
-                () => judgementResults.Single(r => r.HitObject == hitObject()).Type, () => Is.EqualTo(result));
+                () => judgementResults.Single(r => r.HitObject == resolvePlayable(hitObject())).Type, () => Is.EqualTo(result));
         }
 
         private void addJudgementOffsetAssert(OsuHitObject hitObject, double offset)
         {
             AddAssert($"({hitObject.GetType().ReadableName()} @ {hitObject.StartTime}) judged at {offset}",
-                () => judgementResults.Single(r => r.HitObject == hitObject).TimeOffset, () => Is.EqualTo(offset).Within(50));
+                () => judgementResults.Single(r => r.HitObject == resolvePlayable(hitObject)).TimeOffset, () => Is.EqualTo(offset).Within(50));
         }
 
         private void addJudgementOffsetAssert(string name, Func<OsuHitObject?> hitObject, double offset)
         {
             AddAssert($"{name} @ judged at {offset}",
-                () => judgementResults.Single(r => r.HitObject == hitObject()).TimeOffset, () => Is.EqualTo(offset).Within(50));
+                () => judgementResults.Single(r => r.HitObject == resolvePlayable(hitObject())).TimeOffset, () => Is.EqualTo(offset).Within(50));
         }
 
         private void addClickActionAssert(int inputIndex, ClickAction action)
@@ -837,6 +842,15 @@ namespace osu.Game.Rulesets.Osu.Tests
             AddUntilStep("Wait until player is loaded", () => currentPlayer.IsCurrentScreen());
             AddStep("Substitute hit policy", () =>
             {
+                playableHitObjects = new Dictionary<OsuHitObject, OsuHitObject>();
+                var orderedSource = hitObjects.OrderBy(h => h.StartTime).ToList();
+
+                for (int i = 0; i < orderedSource.Count; i++)
+                    playableHitObjects[orderedSource[i]] = (OsuHitObject)currentPlayer.GameplayState.Beatmap.HitObjects[i];
+
+                for (int i = 0; i < hitObjects.Count; i++)
+                    hitObjects[i] = playableHitObjects[hitObjects[i]];
+
                 var playfield = currentPlayer.ChildrenOfType<OsuPlayfield>().Single();
                 var currentPolicy = playfield.HitPolicy;
                 playfield.HitPolicy = testPolicy = new TestLegacyHitPolicy(currentPolicy);

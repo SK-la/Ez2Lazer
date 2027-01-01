@@ -223,11 +223,10 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
         {
             setScrollStep(ScrollingDirection.Down);
 
-            HoldNote holdNote = null;
             AddStep("setup beatmap", () =>
             {
                 composer.EditorBeatmap.Clear();
-                composer.EditorBeatmap.Add(holdNote = new HoldNote
+                composer.EditorBeatmap.Add(new HoldNote
                 {
                     Column = 1,
                     StartTime = 250,

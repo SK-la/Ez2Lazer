@@ -1,7 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.ComponentModel;
+using osu.Framework.Localisation;
+using osu.Game.Rulesets.BMS.Localization;
 
 namespace osu.Game.Rulesets.BMS.Configuration
 {
@@ -11,10 +12,10 @@ namespace osu.Game.Rulesets.BMS.Configuration
     /// </summary>
     public enum BmsPlayMode
     {
-        [Description("LR2")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_LR2))]
         LR2 = 0,
 
-        [Description("IIDX")]
+        [LocalisableDescription(typeof(BmsStrings), nameof(BmsStrings.SETTINGS_ENUM_IIDX))]
         IIDX = 1,
     }
 

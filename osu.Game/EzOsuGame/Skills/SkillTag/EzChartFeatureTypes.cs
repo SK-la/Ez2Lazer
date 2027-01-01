@@ -67,7 +67,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         public IReadOnlyList<double> NoteTimes { get; init; } = [];
         public double DurationMs { get; init; }
         public IReadOnlyList<(double Time, IReadOnlyList<EzManiaNote> Notes)> OrderedRows { get; init; } = [];
-        public EzChartFeatureMetrics Metrics { get; init; } = new();
+        public EzChartFeatureMetrics Metrics { get; init; } = new EzChartFeatureMetrics();
         public IReadOnlyList<string> Warnings { get; init; } = [];
     }
 
@@ -86,7 +86,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         public EzPatternHit? Primary { get; init; }
         public IReadOnlyList<EzPatternHit> Patterns { get; init; } = [];
         public IReadOnlyList<EzPatternHit> AllPatterns { get; init; } = [];
-        public EzChartFeatureMetrics Metrics { get; init; } = new();
+        public EzChartFeatureMetrics Metrics { get; init; } = new EzChartFeatureMetrics();
         public IReadOnlyList<string> Warnings { get; init; } = [];
     }
 }

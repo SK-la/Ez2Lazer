@@ -176,14 +176,14 @@ namespace osu.Game.Rulesets.Mania.UI
         {
             foreach (var (defaultReceptor, customReceptor, _, _) in columnReceptors)
             {
-                if (receptorReceivesInputAt(defaultReceptor, customReceptor, screenSpacePos))
+                if (ReceptorReceivesInputAt(defaultReceptor, customReceptor, screenSpacePos))
                     return true;
             }
 
             return false;
         }
 
-        internal static bool receptorReceivesInputAt(ColumnInputReceptor defaultReceptor, ColumnInputReceptor customReceptor, Vector2 screenSpacePos)
+        internal static bool ReceptorReceivesInputAt(ColumnInputReceptor defaultReceptor, ColumnInputReceptor customReceptor, Vector2 screenSpacePos)
         {
             ColumnInputReceptor activeReceptor = customReceptor.IsTouchAreaActive ? customReceptor : defaultReceptor;
             return activeReceptor.ReceivePositionalInputAt(screenSpacePos);

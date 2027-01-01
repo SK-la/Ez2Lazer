@@ -45,18 +45,12 @@ namespace osu.Game.Screens.Edit
 
         public AudioAdjustments AudioAdjustments { get; } = new AudioAdjustments();
 
-        private double previewEventEndTime;
-
-        internal double PreviewEventEndTime
-        {
-            get => previewEventEndTime;
-            set => previewEventEndTime = value;
-        }
+        internal double PreviewEventEndTime { get; set; }
 
         internal void ExtendPreviewEventEndTime(double endTime)
         {
             double previousTrackLength = TrackLength;
-            previewEventEndTime = Math.Max(previewEventEndTime, endTime);
+            PreviewEventEndTime = Math.Max(PreviewEventEndTime, endTime);
 
             if (!playbackFinished || IsRunning || CurrentTime < previousTrackLength || CurrentTime >= TrackLength)
                 return;

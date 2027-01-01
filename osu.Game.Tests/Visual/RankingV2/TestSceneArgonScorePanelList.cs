@@ -74,7 +74,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddAssert("current score highlighted", () => panel.GetRowForScore(firstScore)?.Selected == true);
             AddAssert("other rows not highlighted", () => panel.GetRowForScore(secondScore)?.Selected == false && panel.GetRowForScore(thirdScore)?.Selected == false);
             AddStep("click second score", () => panel.GetRowForScore(secondScore)!.ChildrenOfType<OsuClickableContainer>().Single().TriggerClick());
-            AddUntilStep("second score selected", () => currentScore.Value == secondScore && panel.GetRowForScore(secondScore)?.Selected == true);
+            AddUntilStep("second score selected", () => ReferenceEquals(currentScore.Value, secondScore) && panel.GetRowForScore(secondScore)?.Selected == true);
             AddAssert("first score no longer highlighted", () => panel.GetRowForScore(firstScore)?.Selected == false);
         }
 
@@ -176,7 +176,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 string family = OsuFont.GetFamilyString(Typeface.Numeric);
                 return scoreGlyphs().All(s => s.Font.Family == family && s.Font.FixedWidth);
             });
-            AddAssert("digits and commas do not overlap", () => scoreGlyphsDoNotOverlap());
+            AddAssert("digits and commas do not overlap", scoreGlyphsDoNotOverlap);
         }
 
         private void resetPlayState()

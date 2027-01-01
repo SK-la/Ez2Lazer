@@ -92,15 +92,41 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestBlackHoleSettingsReachFrameworkContainer()
         {
-            var atmosphere = new AtmosphereConfig();
-            atmosphere.BackgroundEffect.Value = AtmosphereEffect.BlackHole;
-            atmosphere.BlackHoleRadius.Value = 190;
-            atmosphere.BlackHoleDiskWidth.Value = 42;
-            atmosphere.BlackHoleDiskBrightness.Value = 2.1;
-            atmosphere.BlackHoleLensingStrength.Value = 1.2;
-            atmosphere.BlackHoleCentreX.Value = 0.3;
-            atmosphere.BlackHoleCentreY.Value = 0.65;
-            atmosphere.BlackHoleAccretionDiskEnabled.Value = false;
+            var atmosphere = new AtmosphereConfig
+            {
+                BackgroundEffect =
+                {
+                    Value = AtmosphereEffect.BlackHole,
+                },
+                BlackHoleRadius =
+                {
+                    Value = 190,
+                },
+                BlackHoleDiskWidth =
+                {
+                    Value = 42,
+                },
+                BlackHoleDiskBrightness =
+                {
+                    Value = 2.1,
+                },
+                BlackHoleLensingStrength =
+                {
+                    Value = 1.2,
+                },
+                BlackHoleCentreX =
+                {
+                    Value = 0.3,
+                },
+                BlackHoleCentreY =
+                {
+                    Value = 0.65,
+                },
+                BlackHoleAccretionDiskEnabled =
+                {
+                    Value = false,
+                },
+            };
 
             var container = new AtmosphereEffectContainer();
 
@@ -119,9 +145,14 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestParticleSizeSettingsStayOrdered()
         {
-            var atmosphere = new AtmosphereConfig();
+            var atmosphere = new AtmosphereConfig
+            {
+                RisingParticlesMinSize =
+                {
+                    Value = 10,
+                },
+            };
 
-            atmosphere.RisingParticlesMinSize.Value = 10;
             Assert.That(atmosphere.RisingParticlesMaxSize.Value, Is.EqualTo(10));
 
             atmosphere.RisingParticlesMaxSize.Value = 2;
@@ -151,8 +182,13 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestGameplayBackgroundAtmosphereToggle()
         {
-            var atmosphere = new AtmosphereConfig();
-            atmosphere.BackgroundEffect.Value = AtmosphereEffect.Fireflies;
+            var atmosphere = new AtmosphereConfig
+            {
+                BackgroundEffect =
+                {
+                    Value = AtmosphereEffect.Fireflies,
+                },
+            };
             var container = new AtmosphereEffectContainer();
 
             using var binding = new AtmosphereEffectSettingsBinding(

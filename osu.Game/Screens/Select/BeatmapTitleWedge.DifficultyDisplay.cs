@@ -138,8 +138,7 @@ namespace osu.Game.Screens.Select
                     },
                 };
 
-                if (difficultyNameLineHost != null)
-                    difficultyNameLineHost.Child = nameLine;
+                difficultyNameLineHost?.Child = nameLine;
 
                 Drawable nameOrMode = difficultyNameLineHost == null
                     ? nameLine
@@ -183,7 +182,7 @@ namespace osu.Game.Screens.Select
                                 {
                                     new[]
                                     {
-                                        statusPill != null ? statusPill : Empty(),
+                                        statusPill ?? Empty(),
                                         Empty(),
                                         dualDifficultyDisplay = new EzDualDifficultyDisplay(animated: true)
                                         {

@@ -8,12 +8,13 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Rulesets.Objects.Legacy;
 
 namespace osu.Game.Rulesets.BMS.Tests
 {
     /// <summary>
-    /// <see cref="osu.Game.Rulesets.BMS.UI.SongSelect.BmsChartPreviewPlayer"/> walks the decoded chart and
+    /// <see cref="BmsChartPreviewPlayer"/> walks the decoded chart and
     /// builds its preview timeline from two sources: <see cref="BMSBeatmap.BackgroundSoundEvents"/>
     /// (BMS background channels) and the <see cref="ConvertHitObjectParser.FileHitSampleInfo"/> samples
     /// attached to decoded note objects on the same <see cref="BMSBeatmap"/>.
@@ -76,6 +77,27 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             Assert.That(info.LookupNames, Does.Contain("hit.wav"));
             Assert.That(info.LookupNames, Does.Contain("hit"), "LookupNames should also expose the extension-less form so BMSSkin can probe alternate audio extensions.");
+        }
+
+        [Test]
+        public void TestPreviewPlayerDoesNotTruncateAtThirtySecondsByDefault()
+        {
+            using var player = new BmsChartPreviewPlayer();
+
+            Assert.That(player.Loop, Is.True);
+            Assert.That(player.LoopAfter, Is.Null);
+            Assert.That(player.ComputeLoopEndTime(120_000), Is.EqualTo(120_000));
+        }
+
+        [Test]
+        public void TestPreviewPlayerHonorsExplicitLoopAfterOverride()
+        {
+            using var player = new BmsChartPreviewPlayer
+            {
+                LoopAfter = 30_000,
+            };
+
+            Assert.That(player.ComputeLoopEndTime(120_000), Is.EqualTo(30_000));
         }
     }
 }

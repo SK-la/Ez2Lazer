@@ -36,9 +36,9 @@ namespace osu.Game.Rulesets.BMS.Tests
                     Artist = "Artist",
                     KeyCount = 7,
                     TotalNotes = 10,
-                Bpm = 140,
-                EndTimeObjectCount = 2,
-            };
+                    Bpm = 140,
+                    EndTimeObjectCount = 2,
+                };
 
                 string chartPath = chart.FullPath;
                 string pathKey = BmsPathKeys.ComputeChartPathKey(chartPath);
@@ -194,7 +194,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
-                Assert.That(command.ExecuteScalar(), Is.EqualTo("4"));
+                Assert.That(command.ExecuteScalar(), Is.EqualTo("5"));
             }
             finally
             {
@@ -255,7 +255,7 @@ ALTER TABLE charts ADD COLUMN parse_version INTEGER NOT NULL DEFAULT 1;";
                 verify.Open();
                 using var meta = verify.CreateCommand();
                 meta.CommandText = "SELECT value FROM meta WHERE key = 'schema_version';";
-                Assert.That(meta.ExecuteScalar(), Is.EqualTo("4"));
+                Assert.That(meta.ExecuteScalar(), Is.EqualTo("5"));
             }
             finally
             {
@@ -496,6 +496,17 @@ INSERT INTO songs (folder_path, title, artist, genre, last_modified_ticks) VALUE
 ('E:\bms\bulk\c\nested', 'c', '', '', 0);";
                     cmd.ExecuteNonQuery();
                 }
+
+                // Rows inserted straight into SQLite bypass the repository writers, so rebuild the canonical folder keys.
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var cmd = connection.CreateCommand();
+                    cmd.CommandText = "UPDATE meta SET value = '4' WHERE key = 'schema_version';";
+                    cmd.ExecuteNonQuery();
+                }
+
+                repository = new BmsLibraryIndexRepository(dbPath);
 
                 var query = new BmsChartQuery(FolderPath: @"E:\bms\bulk", Sort: BmsChartSort.Title);
                 BmsChartSummaryPage first = repository.GetChartSummaries(query, null, 150);

@@ -411,13 +411,13 @@ namespace osu.Game.Tests.Visual.Edit
 
             var bar = (EzSkinEditorSceneBar)null!;
             var layer = (EzEditorLayerButton)null!;
-            var picker = (EzToggleButton)null!;
+            var picker = (EzStateToggleButton)null!;
 
             AddStep("capture scene bar controls", () =>
             {
                 bar = editorScreen.ChildrenOfType<EzSkinEditorSceneBar>().Single();
                 layer = editorScreen.ChildrenOfType<EzEditorLayerButton>().Single();
-                picker = editorScreen.ChildrenOfType<EzToggleButton>().Single(b => b.Text.ToString() == EzEditorStrings.TOOLBAR_VISUAL_PICKER.ToString());
+                picker = editorScreen.ChildrenOfType<EzStateToggleButton>().Single(b => b.Text.ToString() == EzEditorStrings.TOOLBAR_VISUAL_PICKER.ToString());
             });
 
             AddUntilStep("controls laid out", () => layer.ScreenSpaceDrawQuad.Width > 0 && picker.ScreenSpaceDrawQuad.Width > 0
@@ -842,7 +842,7 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("click ruleset layer option", () =>
             {
-                var options = editorScreen.ChildrenOfType<EzEditorLayerButton.LayerListPopover.LayerSelectButton>().ToArray();
+                var options = editorScreen.ChildrenOfType<EzDropdown<EzHUDLayer>.EzDropdownPopover.MenuItem>().ToArray();
                 TestContext.Progress.WriteLine("OPTIONS=" + string.Join(" | ", options.Select(o => o.Text.ToString())));
 
                 string rulesetLayerLabel = EzSkinEditorLayerOptions.GetDisplayName(EzHUDLayer.EzHudRuleset, sceneBar.Ruleset.Value).ToString();
@@ -1213,17 +1213,15 @@ namespace osu.Game.Tests.Visual.Edit
             waitForScreenLoaded();
             switchScene(EzEditorSceneType.SkinIni);
 
-            AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
-
             AddStep("update name via document", () =>
             {
-                var document = editorScreen.SkinIniSession!.ParseDraftDocument();
+                var document = editorScreen.SkinIniSession.ParseDraftDocument();
                 document.SetValue(EzSkinIniDocument.GENERAL_SECTION, "Name", "M3 Draft Skin");
                 editorScreen.SkinIniSession.ApplyDocument(document);
             });
 
-            AddAssert("draft dirty", () => editorScreen.SkinIniSession!.IsDirty);
-            AddAssert("draft contains updated name", () => editorScreen.SkinIniSession!.DraftText.Contains("Name: M3 Draft Skin", StringComparison.Ordinal));
+            AddAssert("draft dirty", () => editorScreen.SkinIniSession.IsDirty);
+            AddAssert("draft contains updated name", () => editorScreen.SkinIniSession.DraftText.Contains("Name: M3 Draft Skin", StringComparison.Ordinal));
         }
 
         [Test]
@@ -1249,31 +1247,29 @@ namespace osu.Game.Tests.Visual.Edit
             waitForScreenLoaded();
             switchScene(EzEditorSceneType.SkinIni);
 
-            AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
-
             string savedText = null!;
             string dirtyText = null!;
 
             AddStep("capture saved text", () =>
             {
-                savedText = editorScreen.SkinIniSession!.SavedText;
+                savedText = editorScreen.SkinIniSession.SavedText;
                 dirtyText = savedText + "\n; m2 test marker";
             });
 
-            AddStep("set dirty draft", () => editorScreen.SkinIniSession!.SetDraftText(dirtyText));
-            AddAssert("session dirty", () => editorScreen.SkinIniSession!.IsDirty);
+            AddStep("set dirty draft", () => editorScreen.SkinIniSession.SetDraftText(dirtyText));
+            AddAssert("session dirty", () => editorScreen.SkinIniSession.IsDirty);
 
-            AddStep("discard draft", () => editorScreen.SkinIniSession!.Discard());
-            AddAssert("session clean after discard", () => !editorScreen.SkinIniSession!.IsDirty);
-            AddAssert("draft restored", () => editorScreen.SkinIniSession!.DraftText, () => Is.EqualTo(savedText));
+            AddStep("discard draft", () => editorScreen.SkinIniSession.Discard());
+            AddAssert("session clean after discard", () => !editorScreen.SkinIniSession.IsDirty);
+            AddAssert("draft restored", () => editorScreen.SkinIniSession.DraftText, () => Is.EqualTo(savedText));
 
-            AddUntilStep("session bound to imported skin", () => editorScreen.SkinIniSession!.SkinId == skinManager.CurrentSkinInfo.Value.ID);
+            AddUntilStep("session bound to imported skin", () => editorScreen.SkinIniSession.SkinId == skinManager.CurrentSkinInfo.Value.ID);
 
-            AddStep("set dirty draft again", () => editorScreen.SkinIniSession!.SetDraftText(dirtyText));
-            AddStep("commit draft", () => editorScreen.SkinIniSession!.Commit());
-            AddAssert("session clean after commit", () => !editorScreen.SkinIniSession!.IsDirty);
-            AddAssert("saved text updated", () => editorScreen.SkinIniSession!.SavedText, () => Is.EqualTo(dirtyText));
-            AddAssert("backup filename recorded", () => editorScreen.SkinIniSession!.LastBackupFilename!.StartsWith("Backup/skin.ini.", StringComparison.Ordinal));
+            AddStep("set dirty draft again", () => editorScreen.SkinIniSession.SetDraftText(dirtyText));
+            AddStep("commit draft", () => editorScreen.SkinIniSession.Commit());
+            AddAssert("session clean after commit", () => !editorScreen.SkinIniSession.IsDirty);
+            AddAssert("saved text updated", () => editorScreen.SkinIniSession.SavedText, () => Is.EqualTo(dirtyText));
+            AddAssert("backup filename recorded", () => editorScreen.SkinIniSession.LastBackupFilename!.StartsWith("Backup/skin.ini.", StringComparison.Ordinal));
             AddAssert("backup file stored on skin", skinHasSkinIniBackupOnDiskOrRealm);
         }
 
@@ -1285,13 +1281,8 @@ namespace osu.Game.Tests.Visual.Edit
             waitForScreenLoaded();
             switchScene(EzEditorSceneType.SkinIni);
 
-            AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
-
-            Guid originalSkinId = Guid.Empty;
-
-            AddStep("capture skin id and dirty draft", () =>
+            AddStep("set dirty draft", () =>
             {
-                originalSkinId = editorScreen.SkinIniSession!.SkinId;
                 editorScreen.SkinIniSession.SetDraftText(editorScreen.SkinIniSession.SavedText + "\n; per-skin leak test");
             });
 
@@ -1319,9 +1310,7 @@ namespace osu.Game.Tests.Visual.Edit
             waitForScreenLoaded();
             switchScene(EzEditorSceneType.SkinIni);
 
-            AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
-
-            AddStep("set dirty draft", () => editorScreen.SkinIniSession!.SetDraftText(editorScreen.SkinIniSession.SavedText + "\n; exit test"));
+            AddStep("set dirty draft", () => editorScreen.SkinIniSession.SetDraftText(editorScreen.SkinIniSession.SavedText + "\n; exit test"));
             AddStep("show exit dialog", () => editorScreen.ShowExitDialog());
             AddUntilStep("dialog visible", () => DialogOverlay.CurrentDialog is ConfirmDialog);
             AddAssert("lists skin.ini", () =>
@@ -1334,7 +1323,7 @@ namespace osu.Game.Tests.Visual.Edit
             });
 
             AddUntilStep("workspace closed", () => !editorScreen.IsAlive);
-            AddAssert("session clean after discard exit", () => !editorScreen.SkinIniSession!.IsDirty);
+            AddAssert("session clean after discard exit", () => !editorScreen.SkinIniSession.IsDirty);
         }
 
         [Test]
@@ -1354,7 +1343,7 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("set dirty draft", () =>
             {
-                dirtyText = editorScreen.SkinIniSession!.SavedText + marker;
+                dirtyText = editorScreen.SkinIniSession.SavedText + marker;
                 editorScreen.SkinIniSession.SetDraftText(dirtyText);
             });
 
@@ -1369,7 +1358,7 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddUntilStep("workspace closed", () => !editorScreen.IsAlive);
             AddUntilStep("skin.ini applied on disk or session clean", () =>
-                !editorScreen.SkinIniSession!.IsDirty || skinIniSavedTextContains(marker));
+                !editorScreen.SkinIniSession.IsDirty || skinIniSavedTextContains(marker));
             AddAssert("saved text contains marker", () => skinIniSavedTextContains(marker));
             AddStep("exit skin editor host scope", () => EzSkinEditorHostScope.Exit(EzSkinEditorHostScope.Host.Ez));
         }
@@ -1573,32 +1562,30 @@ namespace osu.Game.Tests.Visual.Edit
             waitForScreenLoaded();
             switchScene(EzEditorSceneType.SkinIni);
 
-            AddUntilStep("session loaded", () => editorScreen.SkinIniSession != null);
-
             string baselineName = null!;
             AddStep("read baseline name", () =>
             {
-                var document = editorScreen.SkinIniSession!.ParseDraftDocument();
+                var document = editorScreen.SkinIniSession.ParseDraftDocument();
                 baselineName = document.GetValue(EzSkinIniDocument.GENERAL_SECTION, "Name") ?? string.Empty;
             });
 
             AddStep("change name", () =>
             {
-                var document = editorScreen.SkinIniSession!.ParseDraftDocument();
+                var document = editorScreen.SkinIniSession.ParseDraftDocument();
                 document.SetValue(EzSkinIniDocument.GENERAL_SECTION, "Name", "Snapshot Test Name");
                 editorScreen.SkinIniSession.ApplyDocument(document);
             });
 
             AddAssert("name changed", () =>
             {
-                var document = editorScreen.SkinIniSession!.ParseDraftDocument();
+                var document = editorScreen.SkinIniSession.ParseDraftDocument();
                 return (document.GetValue(EzSkinIniDocument.GENERAL_SECTION, "Name") ?? string.Empty) == "Snapshot Test Name";
             });
 
             AddStep("restore snapshot", () => editorScreen.RestoreConfigSnapshotForTesting());
             AddAssert("name restored", () =>
             {
-                var document = editorScreen.SkinIniSession!.ParseDraftDocument();
+                var document = editorScreen.SkinIniSession.ParseDraftDocument();
                 return (document.GetValue(EzSkinIniDocument.GENERAL_SECTION, "Name") ?? string.Empty) == baselineName;
             });
         }
@@ -1700,14 +1687,8 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("create EzSkin.json", () => editorScreen.CreateEzSkinJsonForTesting());
 
-            string snapshotBeforeApply = null!;
-
-            AddStep("capture snapshot and dirty memory", () =>
+            AddStep("dirty memory", () =>
             {
-                snapshotBeforeApply = editorScreen.SkinJsonSession!.IsDirty(ezConfig)
-                    ? string.Empty
-                    : EzSkinJsonBridge.CreateNormalizedSnapshot(ezConfig);
-
                 ezConfig.GetBindable<double>(Ez2Setting.HitTargetAlpha).Value = dirty_alpha;
             });
 
@@ -1731,13 +1712,11 @@ namespace osu.Game.Tests.Visual.Edit
             AddStep("load screen", loadScreen);
             waitForScreenLoaded();
 
-            AddUntilStep("skin.ini session loaded", () => editorScreen.SkinIniSession != null);
-
             AddStep("change column width", () => ezConfig.GetBindable<double>(Ez2Setting.ColumnWidth).Value = 99);
             AddStep("write sizes to skin.ini draft", () => editorScreen.WriteSizesToSkinIniForTesting());
 
-            AddAssert("draft dirty", () => editorScreen.SkinIniSession!.IsDirty);
-            AddAssert("draft contains column width", () => editorScreen.SkinIniSession!.DraftText.Contains("ColumnWidth:", StringComparison.Ordinal));
+            AddAssert("draft dirty", () => editorScreen.SkinIniSession.IsDirty);
+            AddAssert("draft contains column width", () => editorScreen.SkinIniSession.DraftText.Contains("ColumnWidth:", StringComparison.Ordinal));
         }
 
         [Test]
@@ -1847,7 +1826,7 @@ namespace osu.Game.Tests.Visual.Edit
 
         private bool skinIniSavedTextContains(string marker)
         {
-            if (editorScreen.SkinIniSession!.SavedText.Contains(marker, StringComparison.Ordinal))
+            if (editorScreen.SkinIniSession.SavedText.Contains(marker, StringComparison.Ordinal))
                 return true;
 
             return skinManager.CurrentSkinInfo.Value.PerformRead(skin =>

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Threading;
 using osu.Framework.Bindables;
 using osu.Framework.Logging;
 using osu.Game.Configuration;
@@ -38,9 +39,9 @@ namespace osu.Game.Scoring
 
     public static class ConfiguredModExtensions
     {
-        private static readonly HashSet<string> loggedResolutionFailures = new HashSet<string>();
+        private static readonly HashSet<string> logged_resolution_failures = new HashSet<string>();
 
-        private static readonly object resolutionFailureLock = new object();
+        private static readonly Lock resolution_failure_lock = new Lock();
 
         public static Mod ToMod(this IConfiguredMod configuredMod, Ruleset ruleset)
         {
@@ -99,8 +100,8 @@ namespace osu.Game.Scoring
                 string key = $"{configuredMod.Acronym}:{ex.GetType().FullName}:{ex.Message}";
                 bool shouldLog;
 
-                lock (resolutionFailureLock)
-                    shouldLog = loggedResolutionFailures.Add(key);
+                lock (resolution_failure_lock)
+                    shouldLog = logged_resolution_failures.Add(key);
 
                 if (shouldLog)
                     Logger.Log(string.Concat(configuredMod.Acronym, ": ", ex), level: LogLevel.Debug);

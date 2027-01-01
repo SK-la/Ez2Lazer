@@ -25,7 +25,9 @@ namespace osu.Game.Skinning
             json.Remove(nameof(SerialisedDrawableInfo.Type));
             var component = new SerialisedDrawableInfo { Type = type };
             serializer.Populate(json.CreateReader(), component);
-            component.Children.RemoveAll(child => child == null);
+            var children = component.Children.OfType<SerialisedDrawableInfo>().ToArray();
+            component.Children.Clear();
+            component.Children.AddRange(children);
             return component;
         }
 
@@ -49,7 +51,7 @@ namespace osu.Game.Skinning
                 [nameof(SerialisedDrawableInfo.Origin)] = value.Origin.ToString(),
                 [nameof(SerialisedDrawableInfo.UsesFixedAnchor)] = value.UsesFixedAnchor,
                 [nameof(SerialisedDrawableInfo.Settings)] = JToken.FromObject(value.Settings, serializer),
-                [nameof(SerialisedDrawableInfo.Children)] = JToken.FromObject(value.Children.Where(child => child != null).ToArray(), serializer),
+                [nameof(SerialisedDrawableInfo.Children)] = JToken.FromObject(value.Children.OfType<SerialisedDrawableInfo>().ToArray(), serializer),
             };
 
             json.WriteTo(writer);

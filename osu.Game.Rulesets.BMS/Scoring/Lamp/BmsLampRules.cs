@@ -16,10 +16,10 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
             if (!context.Cleared)
                 return BmsClearLamp.Failed;
 
-            // LR2's empty POOR does not break note combo. IIDX mode counts it in BP.
-            bool fullCombo = playMode == BmsPlayMode.IIDX
-                ? context.Bp == 0 && context.TotalNotes > 0
-                : context.IsLr2FullCombo;
+            bool fullCombo = context.IsFullCombo;
+
+            if (playMode == BmsPlayMode.IIDX)
+                fullCombo &= context.Bp == 0;
 
             if (fullCombo)
                 return BmsClearLamp.FullCombo;

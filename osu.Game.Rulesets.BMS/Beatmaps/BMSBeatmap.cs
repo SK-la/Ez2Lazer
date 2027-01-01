@@ -76,7 +76,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// <summary>Long-note encoding from <c>#LNTYPE</c> when present.</summary>
         public int LnType { get; set; } = 1;
 
-        /// <summary>Long-note judgment mode from the <c>#LNMODE</c> header (0=default, 1=LN, 2=CN, 3=HCN).</summary>
+        /// <summary>LR2-compatible value for <c>#LNMODE</c>. LR2 ignores this header and keeps the value at 0.</summary>
         public int LnMode { get; set; }
 
         /// <summary>Optional preview audio path from <c>#PREVIEW</c>.</summary>
@@ -115,6 +115,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// Decoded mine notes (channels D1-D9 / E1-E9). Not playable hit objects.
         /// </summary>
         public List<BmsMineNote> MineNotes { get; } = new List<BmsMineNote>();
+
+        /// <summary>
+        /// The 1-based #RANDOM branch values chosen when this beatmap was decoded (in directive order).
+        /// Re-passing these values to <see cref="BMSBeatmapDecoder.SelectedRandoms"/> reproduces the exact same branch.
+        /// </summary>
+        public List<int> ResolvedRandoms { get; } = new List<int>();
 
         /// <summary>
         /// Decoded invisible notes (channels 31-39 / 41-49). Not playable hit objects.

@@ -68,7 +68,7 @@ namespace osu.Game.Rulesets.Mania.Skinning.EzStylePro
 
         protected virtual void UpdateColor()
         {
-            if (Column == null || noteDisplayTint == null)
+            if (noteDisplayTint == null)
             {
                 Colour = Colour4.White;
                 return;

@@ -20,7 +20,7 @@ namespace osu.Game.EzOsuGame.Analysis
             if (mods != null && mods.Count > 0)
                 return false;
 
-            return beatmap.Ruleset.Equals(selectedRuleset) == true;
+            return beatmap.Ruleset.Equals(selectedRuleset);
         }
 
         /// <summary>库存星与 PP 合成一次官方结果；PP 为 <c>-1</c> 时不附带性能属性。</summary>

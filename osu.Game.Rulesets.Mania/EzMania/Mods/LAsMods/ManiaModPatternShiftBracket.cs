@@ -252,6 +252,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
             double thirdInterval = beatLength / 3.0;
 
             double snapTo(double t, double interval) => Math.Round(t / interval) * interval;
+
             double snappedHalf = snapTo(candidateTime, halfInterval);
             double snappedThird = snapTo(candidateTime, thirdInterval);
 
@@ -568,6 +569,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.LAsMods
             double thirdInterval = beatLength / 3.0;
 
             double snapTo(double t, double interval) => Math.Round(t / interval) * interval;
+
             double snappedHalf = snapTo(candidateTime, halfInterval);
             double snappedThird = snapTo(candidateTime, thirdInterval);
 

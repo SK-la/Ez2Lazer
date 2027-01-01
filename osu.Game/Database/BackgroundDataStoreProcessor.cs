@@ -252,8 +252,6 @@ namespace osu.Game.Database
             {
                 try
                 {
-                    ensureEzRatingDataRecords();
-
                     if (forceAll)
                         clearEzRealmMetadata(scope);
 
@@ -268,28 +266,6 @@ namespace osu.Game.Database
                 if (!finishEzRealmMetadataBackfillOrTakeDeferred(out scope, out forceAll))
                     return;
             }
-        }
-
-        private void ensureEzRatingDataRecords()
-        {
-            int repairedCount = realmAccess.Write(r =>
-            {
-                int count = 0;
-
-                foreach (var beatmap in r.All<BeatmapInfo>())
-                {
-                    if (beatmap.EzRatingData != null)
-                        continue;
-
-                    beatmap.EzRatingData = new EzRatingData();
-                    count++;
-                }
-
-                return count;
-            });
-
-            if (repairedCount > 0)
-                Logger.Log($"Restored missing Ez rating data for {repairedCount} beatmaps.");
         }
 
         private void beginEzRealmMaintenancePrepNotification()
@@ -767,7 +743,7 @@ namespace osu.Game.Database
                         EzSSRTuningSnapshot.Record();
                 }
 
-                (sunnyFillFinished, _) = populateMissingSunnyStarRatings();
+                sunnyFillFinished = populateMissingSunnyStarRatings();
 
                 if (!sunnyFillFinished)
                     Logger.Log("Sunny rating pass did not finish; downstream chart skills stay until Sunny finishes.");
@@ -1049,7 +1025,7 @@ namespace osu.Game.Database
         /// is whether a chart has a rating: a pass that is cancelled leaves the rest missing, and the next launch
         /// continues from there instead of retiring everything again.
         /// </remarks>
-        private (bool completed, int starDebtCount) populateMissingSunnyStarRatings()
+        private bool populateMissingSunnyStarRatings()
         {
             Logger.Log("Querying for beatmaps with missing SunnyStarRatings...");
 
@@ -1065,7 +1041,7 @@ namespace osu.Game.Database
                     if (b.EzRatingData.SunnySR >= 0 && b.EzRatingData.SunnyPP >= 0)
                         continue;
 
-                    if (!EzSSRUnit.SupportsRuleset(b.Ruleset.OnlineID))
+                    if (!EzSSRUnit.SupportsRuleset(b.Ruleset))
                         continue;
 
                     list.Add(b.ID);
@@ -1075,7 +1051,7 @@ namespace osu.Game.Database
             });
 
             if (beatmapIds.Count == 0)
-                return (true, 0);
+                return true;
 
             Logger.Log($"Found {beatmapIds.Count} beatmaps which require Sunny SR / PP processing.");
 
@@ -1088,7 +1064,7 @@ namespace osu.Game.Database
             completeNotification(notification, batch.Attempted, beatmapIds.Count, batch.Failed);
 
             bool completed = !batch.Aborted && notification?.State != ProgressNotificationState.Cancelled;
-            return (completed, beatmapIds.Count);
+            return completed;
         }
 
         /// <summary>

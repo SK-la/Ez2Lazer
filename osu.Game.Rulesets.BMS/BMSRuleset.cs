@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Configuration;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Extensions;
@@ -31,7 +32,9 @@ using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.Mania.Difficulty;
 using osu.Game.Rulesets.Mania.Edit;
+using osu.Game.EzOsuGame.WarmUp;
 using osu.Game.Rulesets.Mania.EzMania.Helper;
+using osu.Game.Rulesets.Mania.EzMania.WarmUp;
 using osu.Game.Rulesets.Mania.Mods;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Replays;
@@ -50,8 +53,19 @@ using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.BMS
 {
-    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory
+    public class BMSRuleset : Ruleset, IRulesetSoloSongSelectFactory, IRulesetDedicatedSoloSongSelectFactory, IEzAnalysisRuleset, IEzGameplayWarmUpSource
     {
+        public EzAnalysisSystem SupportedAnalysisSystems =>
+            EzAnalysisSystem.Official
+            | EzAnalysisSystem.SSR
+            | EzAnalysisSystem.PPP
+            | EzAnalysisSystem.KeyPattern;
+
+        public BMSRuleset()
+        {
+            EzRulesetAnalysisSupport.Register(this);
+        }
+
         static BMSRuleset()
         {
             BMSBeatmapDecoder.Register();
@@ -111,6 +125,20 @@ namespace osu.Game.Rulesets.BMS
         public override PerformanceCalculator CreatePerformanceCalculator() => new ManiaPerformanceCalculator();
 
         public override IBeatmapVerifier CreateBeatmapVerifier() => new ManiaBeatmapVerifier();
+
+        /// <summary>
+        /// BMS mania-compatibility and native routes both reuse mania skin components, so warm-up uses the mania tree
+        /// with this chart's column count.
+        /// </summary>
+        public virtual Drawable? CreateWarmUpDrawable(ISkin? skin, IBeatmapInfo? beatmapInfo, IReadOnlyList<Mod> mods)
+        {
+            if (skin == null || beatmapInfo == null)
+                return null;
+
+            int keyCount = Math.Max(1, (int)Math.Round(beatmapInfo.Difficulty.CircleSize));
+            var maniaRuleset = new ManiaRuleset();
+            return new ManiaGameplayWarmUpDrawable(maniaRuleset, skin, new ManiaBeatmap(new StageDefinition(keyCount)));
+        }
 
         public override ISkin? CreateSkinTransformer(ISkin skin, IBeatmap beatmap)
         {
@@ -259,7 +287,7 @@ namespace osu.Game.Rulesets.BMS
 
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
-            new StatisticItem("LR2 Summary", () => createLr2SummaryTable(score), true),
+            new StatisticItem("BMS Summary", () => createBmsSummaryTable(score), true),
             new StatisticItem("Performance Breakdown", () => new PerformanceBreakdownChart(score)
             {
                 RelativeSizeAxes = Axes.X,
@@ -293,25 +321,25 @@ namespace osu.Game.Rulesets.BMS
 
         private static int getChartNoteCount(ScoreInfo score, int judgedNoteCount)
         {
-            int maximumStatisticsCount = BmsLr2ScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
+            int maximumStatisticsCount = BmsScoreMetrics.ComputeJudgedNotes(score.MaximumStatistics);
             int beatmapTotal = score.BeatmapInfo?.TotalObjectCount ?? 0;
             return Math.Max(judgedNoteCount, Math.Max(maximumStatisticsCount, Math.Max(0, beatmapTotal)));
         }
 
-        private static SimpleStatisticTable createLr2SummaryTable(ScoreInfo score)
+        private static SimpleStatisticTable createBmsSummaryTable(ScoreInfo score)
         {
             var stats = score.Statistics;
-            int pg = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Perfect);
-            int gr = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Great);
-            int gd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Good) + BmsLr2ScoreMetrics.GetCount(stats, HitResult.Ok);
-            int bd = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Meh);
-            int miss = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Miss);
-            int kpoor = BmsLr2ScoreMetrics.GetCount(stats, HitResult.Poor);
-            int exScore = BmsLr2ScoreMetrics.ComputeExScore(stats);
-            int totalNotes = getChartNoteCount(score, BmsLr2ScoreMetrics.ComputeJudgedNotes(stats));
-            int maxEx = BmsLr2ScoreMetrics.ComputeMaxExScore(totalNotes, stats);
+            int pg = BmsScoreMetrics.GetCount(stats, HitResult.Perfect);
+            int gr = BmsScoreMetrics.GetCount(stats, HitResult.Great);
+            int gd = BmsScoreMetrics.GetCount(stats, HitResult.Good) + BmsScoreMetrics.GetCount(stats, HitResult.Ok);
+            int bd = BmsScoreMetrics.GetCount(stats, HitResult.Meh);
+            int miss = BmsScoreMetrics.GetCount(stats, HitResult.Miss);
+            int kpoor = BmsScoreMetrics.GetCount(stats, HitResult.Poor);
+            int exScore = BmsScoreMetrics.ComputeExScore(stats);
+            int totalNotes = getChartNoteCount(score, BmsScoreMetrics.ComputeJudgedNotes(stats));
+            int maxEx = BmsScoreMetrics.ComputeMaxExScore(totalNotes, stats);
             double exRate = maxEx > 0 ? (double)exScore / maxEx : 0;
-            int bp = BmsLr2ScoreMetrics.ComputeBp(stats);
+            int bp = BmsScoreMetrics.ComputeBp(stats);
 
             bool hasOutcome = BmsPlayOutcomeCache.TryGet(score, out var outcome);
             string resultText = hasOutcome ? outcome.Lamp.GetDisplayName() : "N/A";

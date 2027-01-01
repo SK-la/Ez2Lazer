@@ -69,6 +69,10 @@ namespace osu.Game.EzOsuGame.Beatmaps
                                                        .OrderBy(p => p.Time)
                                                        .ToArray();
 
+            (double Time, double Value)[] svPoints = difficultyPoints.Length > 0
+                ? difficultyPoints.Select(p => (p.Time, p.SliderVelocity)).ToArray()
+                : beatmap.ControlPointInfo.EffectPoints.Select(p => (p.Time, p.ScrollSpeed)).ToArray();
+
             int timingIndex = 0;
             double currentBeatLength = timingPoints[0].BeatLength;
             double currentSv = 1;
@@ -82,15 +86,15 @@ namespace osu.Game.EzOsuGame.Beatmaps
                 timingIndex++;
             }
 
-            int difficultyIndex = 0;
+            int svIndex = 0;
 
-            foreach (var difficulty in difficultyPoints)
+            foreach (var svPoint in svPoints)
             {
-                if (difficulty.Time > 0)
+                if (svPoint.Time > 0)
                     break;
 
-                currentSv = difficulty.SliderVelocity;
-                difficultyIndex++;
+                currentSv = svPoint.Value;
+                svIndex++;
             }
 
             var eventTimes = new SortedSet<double>();
@@ -105,9 +109,9 @@ namespace osu.Game.EzOsuGame.Beatmaps
                 eventTimes.Add(time);
             }
 
-            for (int i = difficultyIndex; i < difficultyPoints.Length; i++)
+            for (int i = svIndex; i < svPoints.Length; i++)
             {
-                double time = difficultyPoints[i].Time;
+                double time = svPoints[i].Time;
 
                 if (time >= nativeEnd)
                     break;
@@ -130,10 +134,10 @@ namespace osu.Game.EzOsuGame.Beatmaps
                     timingIndex++;
                 }
 
-                while (difficultyIndex < difficultyPoints.Length && difficultyPoints[difficultyIndex].Time <= time)
+                while (svIndex < svPoints.Length && svPoints[svIndex].Time <= time)
                 {
-                    currentSv = difficultyPoints[difficultyIndex].SliderVelocity;
-                    difficultyIndex++;
+                    currentSv = svPoints[svIndex].Value;
+                    svIndex++;
                 }
 
                 currentRatio = calculateRatio(currentSv, currentBeatLength, referenceBeatLength);
@@ -193,3 +197,4 @@ namespace osu.Game.EzOsuGame.Beatmaps
         }
     }
 }
+

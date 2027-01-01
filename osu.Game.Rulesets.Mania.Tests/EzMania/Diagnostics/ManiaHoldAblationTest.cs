@@ -8,7 +8,6 @@ using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Rulesets.Mania.EzMania.Diagnostics;
 using osu.Game.Rulesets.Mania.Objects;
 
-
 namespace osu.Game.Rulesets.Mania.Tests.EzMania.Diagnostics
 {
     /// <summary>

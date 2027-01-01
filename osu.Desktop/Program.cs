@@ -118,7 +118,6 @@ namespace osu.Desktop
             {
                 var displayOutputMode = EzDisplayOutputBootstrap.ReadRequestedMode(gameName);
                 var displayOutputTone = EzDisplayOutputBootstrap.ReadStartupTone(gameName);
-                EzDisplayOutputBootstrap.ApplyRendererEnvironment(displayOutputMode);
 
                 EzStartupTrace.LogDiagnostic("Host options resolved");
 

@@ -47,12 +47,12 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement.Live
         {
             if (samples.Count > 0)
             {
-                var last = samples[samples.Count - 1];
+                var last = samples[^1];
 
                 // 同一时刻多次记录只保留最后一次（例如按键在同一帧内被采样）。
                 if (last.Time == time)
                 {
-                    samples[samples.Count - 1] = new Sample(time, position, left, right);
+                    samples[^1] = new Sample(time, position, left, right);
                     return;
                 }
 

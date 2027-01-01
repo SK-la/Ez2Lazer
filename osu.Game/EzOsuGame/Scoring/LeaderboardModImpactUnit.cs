@@ -126,14 +126,14 @@ namespace osu.Game.EzOsuGame.Scoring
         public string GetFingerprint(IEnumerable<Mod> mods, LeaderboardModFilter filter)
         {
             var fingerprints = getRelevantModImpacts(mods, filter)
-                              .Select(impact => new
-                              {
-                                  impact.Acronym,
-                                  Settings = impact.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal)
+                               .Select(impact => new
+                               {
+                                   impact.Acronym,
+                                   Settings = impact.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal)
                                                     .ToDictionary(setting => setting.Key, setting => setting.Value),
-                              })
-                              .Select(impact => JsonConvert.SerializeObject(impact))
-                              .OrderBy(fingerprint => fingerprint, StringComparer.Ordinal);
+                               })
+                               .Select(JsonConvert.SerializeObject)
+                               .OrderBy(fingerprint => fingerprint, StringComparer.Ordinal);
 
             return string.Join(',', fingerprints);
         }

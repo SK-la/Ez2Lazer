@@ -62,7 +62,7 @@ namespace osu.Game.Online.API
         /// </summary>
         /// <param name="username">The placeholder username.</param>
         /// <param name="force">If true, overwrite any existing non-default local user.</param>
-        public void SetPlaceholderLocalUser(string username, bool force = false)
+        public void SetPlaceholderLocalUser(string username, bool force)
         {
             if (!force && !localUser.IsDefault)
                 return;

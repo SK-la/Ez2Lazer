@@ -46,6 +46,10 @@ namespace osu.Game.Rulesets.BMS.UI
         private Bindable<double>? maniaScrollSpeed;
         private Bindable<double>? maniaBaseSpeed;
         private Bindable<double>? maniaTimePerSpeed;
+        private SettingsButtonV2 refreshLibraryButton = null!;
+
+        private static int settingsRefreshRunning;
+        private static int wizardScansRunning;
 
         [Resolved(canBeNull: true)]
         private OsuGame? game { get; set; }
@@ -71,6 +75,9 @@ namespace osu.Game.Rulesets.BMS.UI
         [Resolved]
         private IRulesetConfigCache rulesetConfigCache { get; set; } = null!;
 
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
         private BMSBeatmapManager? beatmapManager;
 
         public BMSSettingsSubsection(Ruleset ruleset)
@@ -93,21 +100,25 @@ namespace osu.Game.Rulesets.BMS.UI
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT,
+                    TooltipText = BmsStrings.SETTINGS_OPEN_CAROUSEL_SONG_SELECT_TOOLTIP,
                     Action = openStandardBmsSongSelect,
                 },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_OPEN_DEDICATED_SONG_SELECT,
+                    TooltipText = BmsStrings.SETTINGS_OPEN_DEDICATED_SONG_SELECT_TOOLTIP,
                     Action = openBmsSongSelect,
                 },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_OPEN_TABLES_FOLDER,
+                    TooltipText = BmsStrings.SETTINGS_OPEN_TABLES_FOLDER_TOOLTIP,
                     Action = openTablesFolder,
                 },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_SYNC_BUILTIN_TABLES,
+                    TooltipText = BmsStrings.SONG_SELECT_SYNC_BUILTIN_TABLES_TOOLTIP,
                     Action = syncBuiltinTables,
                 },
                 new Container
@@ -123,12 +134,20 @@ namespace osu.Game.Rulesets.BMS.UI
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_BUILD_ANALYTICS_DATABASE,
+                    TooltipText = BmsStrings.SONG_SELECT_BUILD_ANALYTICS_TOOLTIP,
                     Action = buildAnalyticsDatabase,
                 },
                 new SettingsButtonV2
                 {
                     Text = BmsStrings.SETTINGS_OPEN_PATH_WIZARD,
+                    TooltipText = BmsStrings.PATH_WIZARD_TOOLTIP,
                     Action = selectPath,
+                },
+                refreshLibraryButton = new SettingsButtonV2
+                {
+                    Text = BmsStrings.SETTINGS_REFRESH_LIBRARY,
+                    TooltipText = BmsStrings.SETTINGS_REFRESH_LIBRARY_TOOLTIP,
+                    Action = refreshLibrary,
                 },
                 new Container
                 {
@@ -181,11 +200,13 @@ namespace osu.Game.Rulesets.BMS.UI
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = BmsStrings.SETTINGS_AUTO_PRELOAD_KEYSOUNDS,
+                    HintText = BmsStrings.SETTINGS_AUTO_PRELOAD_KEYSOUNDS_HINT,
                     Current = bmsConfig.GetBindable<bool>(BMSRulesetSetting.AutoPreloadKeySounds),
                 }),
                 new SettingsItemV2(new FormSliderBar<double>
                 {
                     Caption = BmsStrings.SETTINGS_KEY_SOUND_VOLUME,
+                    HintText = BmsStrings.SETTINGS_KEY_SOUND_VOLUME_HINT,
                     Current = bmsConfig.GetBindable<double>(BMSRulesetSetting.KeySoundVolume),
                     KeyboardStep = 0.01f,
                     LabelFormat = v => $"{v:P0}",
@@ -206,15 +227,14 @@ namespace osu.Game.Rulesets.BMS.UI
                 }),
                 new SettingsItemV2(new FormEnumDropdown<BmsPlayMode>
                 {
-                    Caption = "BMS Mode",
-                    HintText = "Switches BMS judgement and gauge together. LR2 is the default.",
+                    Caption = BmsStrings.SETTINGS_PLAY_MODE,
+                    HintText = BmsStrings.SETTINGS_PLAY_MODE_HINT,
                     Current = bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode),
                 }),
                 new SettingsItemV2(new FormEnumDropdown<BmsJudgementOverride>
                 {
-                    Caption = "BMS Judgement",
-                    HintText =
-                        "Chart rank uses the chart #RANK / #DEFEXRANK. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.",
+                    Caption = BmsStrings.SETTINGS_JUDGEMENT,
+                    HintText = BmsStrings.SETTINGS_JUDGEMENT_HINT,
                     Current = bmsConfig.GetBindable<BmsJudgementOverride>(BMSRulesetSetting.BmsJudgementOverride),
                 })
                 {
@@ -222,9 +242,15 @@ namespace osu.Game.Rulesets.BMS.UI
                 },
                 new SettingsItemV2(new FormEnumDropdown<BmsGaugeSelection>
                 {
-                    Caption = "BMS Gauge",
-                    HintText = "Selects the health gauge independently from chart judgement rank.",
+                    Caption = BmsStrings.SETTINGS_GAUGE,
+                    HintText = BmsStrings.SETTINGS_GAUGE_HINT,
                     Current = bmsConfig.GetBindable<BmsGaugeSelection>(BMSRulesetSetting.BmsGaugeSelection),
+                }),
+                new SettingsItemV2(new FormEnumDropdown<BmsLongNoteMode>
+                {
+                    Caption = BmsStrings.SETTINGS_LONG_NOTE_MODE,
+                    HintText = BmsStrings.SETTINGS_LONG_NOTE_MODE_HINT,
+                    Current = bmsConfig.GetBindable<BmsLongNoteMode>(BMSRulesetSetting.BmsLongNoteMode),
                 }),
             };
         }
@@ -314,7 +340,7 @@ namespace osu.Game.Rulesets.BMS.UI
             }
             catch (Exception ex)
             {
-                notificationOverlay?.Post(new SimpleErrorNotification { Text = ex.Message });
+                notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_OpenTablesFolderFailed(ex.Message) });
             }
         }
 
@@ -335,7 +361,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 }
                 catch (Exception ex)
                 {
-                    Schedule(() => notificationOverlay?.Post(new SimpleErrorNotification { Text = ex.Message }));
+                    Schedule(() => notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.Settings_TableSyncFailed(ex.Message) }));
                 }
             });
         }
@@ -367,6 +393,84 @@ namespace osu.Game.Rulesets.BMS.UI
                 realm,
                 notificationOverlay,
                 analysisDatabase);
+        }
+
+        private static bool libraryBusy => Volatile.Read(ref settingsRefreshRunning) != 0
+                                           || Volatile.Read(ref wizardScansRunning) != 0
+                                           || BmsLibraryOperationGate.Shared.IsBusy;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            bool enabled = !libraryBusy;
+
+            if (refreshLibraryButton.Enabled.Value != enabled)
+                refreshLibraryButton.Enabled.Value = enabled;
+        }
+
+        private void refreshLibrary()
+        {
+            if (libraryBusy)
+            {
+                notificationOverlay?.Post(new SimpleNotification { Text = BmsStrings.SETTINGS_LIBRARY_REFRESH_BUSY });
+                return;
+            }
+
+            var manager = ensureManager();
+            bmsConfig.ApplyResolvedLibraryPaths(manager);
+
+            IReadOnlyList<string> paths = manager.RootPaths;
+
+            if (paths.Count == 0)
+            {
+                notificationOverlay?.Post(new SimpleNotification { Text = BmsStrings.SONG_SELECT_ADD_LIBRARY_PATH_FIRST });
+                return;
+            }
+
+            if (paths.Any(path => !Directory.Exists(path)))
+            {
+                notificationOverlay?.Post(new SimpleErrorNotification { Text = BmsStrings.SETTINGS_LIBRARY_PATH_UNAVAILABLE });
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref settingsRefreshRunning, 1, 0) != 0)
+            {
+                notificationOverlay?.Post(new SimpleNotification { Text = BmsStrings.SETTINGS_LIBRARY_REFRESH_BUSY });
+                return;
+            }
+
+            refreshLibraryButton.Enabled.Value = false;
+            cacheStatusNote.Current.Value = new SettingsNote.Data(BmsStrings.SETTINGS_SCANNING_NOTE, SettingsNote.Type.Informational);
+
+            try
+            {
+                // Use the update thread so progress and completion are delivered even when the settings overlay is hidden.
+                BmsUiSongSelect.BmsSongSelectLibraryOperations.RunLibraryRefresh(
+                    host.UpdateThread.Scheduler,
+                    manager,
+                    storage,
+                    realm,
+                    new BMSRuleset().RulesetInfo,
+                    notificationOverlay,
+                    onFinished: outcome =>
+                    {
+                        Volatile.Write(ref settingsRefreshRunning, 0);
+
+                        if (IsDisposed)
+                            return;
+
+                        cacheStatusNote.Current.Value = new SettingsNote.Data(
+                            outcome.Status,
+                            outcome.Succeeded ? SettingsNote.Type.Informational : SettingsNote.Type.Critical);
+                        refreshLibraryButton.Enabled.Value = !libraryBusy;
+                    });
+            }
+            catch
+            {
+                Volatile.Write(ref settingsRefreshRunning, 0);
+                throw;
+            }
         }
 
         private void selectPath()
@@ -451,6 +555,8 @@ namespace osu.Game.Rulesets.BMS.UI
             manager.ScanProgress.BindValueChanged(onScanProgress, true);
             manager.StatusMessage.BindValueChanged(onScanStatus, true);
 
+            Interlocked.Increment(ref wizardScansRunning);
+
             Task.Run(async () =>
             {
                 try
@@ -503,6 +609,7 @@ namespace osu.Game.Rulesets.BMS.UI
                 {
                     manager.ScanProgress.ValueChanged -= onScanProgress;
                     manager.StatusMessage.ValueChanged -= onScanStatus;
+                    Interlocked.Decrement(ref wizardScansRunning);
                 }
             });
         }

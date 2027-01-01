@@ -79,7 +79,7 @@ namespace osu.Game.Tests.EzOsuGame.Fonts
             int nameLength = 18 + subfamilyBytes.Length;
             int fvarOffset = 44 + nameLength;
             int fvarLength = 16 + axes.Length * 20;
-            var data = new byte[fvarOffset + fvarLength];
+            byte[] data = new byte[fvarOffset + fvarLength];
 
             writeUInt32(data, 0, 0x00010000);
             writeUInt16(data, 4, 2);

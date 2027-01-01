@@ -285,9 +285,15 @@ namespace osu.Game.Tests.Visual.EzOsuGame
 
         private static Beatmap createBeatmap()
         {
-            var beatmap = new Beatmap { ControlPointInfo = new LegacyControlPointInfo() };
-            beatmap.BeatmapInfo.Ruleset = new ManiaRuleset().RulesetInfo;
-            beatmap.BeatmapInfo.BPM = 120;
+            var beatmap = new Beatmap
+            {
+                ControlPointInfo = new LegacyControlPointInfo(),
+                BeatmapInfo =
+                {
+                    Ruleset = new ManiaRuleset().RulesetInfo,
+                    BPM = 120,
+                },
+            };
 
             beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
             beatmap.ControlPointInfo.Add(1000, new TimingControlPoint { BeatLength = 250 });

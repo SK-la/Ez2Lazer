@@ -39,9 +39,6 @@ namespace osu.Game.EzOsuGame.Skills.Mina
         {
             var section = TryCompute(beatmapInfo);
 
-            if (section == null)
-                return null;
-
             switch (section)
             {
                 case EzMinaMaintenanceSection.Vector(var vector, _, _):
@@ -60,7 +57,7 @@ namespace osu.Game.EzOsuGame.Skills.Mina
         }
 
         /// <summary>CPU-only half of Mina maintenance for parallel passes.</summary>
-        public EzMinaMaintenanceSection? TryCompute(BeatmapInfo beatmapInfo)
+        public EzMinaMaintenanceSection TryCompute(BeatmapInfo beatmapInfo)
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 

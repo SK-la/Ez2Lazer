@@ -18,6 +18,7 @@
 |------------------------------------------------------------------------|---------------------------------------|
 | [`font-api.md`](./font-api.md)                                         | 字体 API、调用角色与迁移约定          |
 | [`playable-beatmap-api.md`](./playable-beatmap-api.md)                 | Playable 谱面 API、双轨所有权与上游合并检查 |
+| [`ui-art-style.md`](./ui-art-style.md)                                 | 美术风格、Ez v2 视觉与 UI 组件规范    |
 | [`EZ_ANALYSIS_STORAGE_REDESIGN.md`](./EZ_ANALYSIS_STORAGE_REDESIGN.md) | 分析存储                              |
 | [`EZ-UPSTREAM-MERGE.md`](./EZ-UPSTREAM-MERGE.md)                       | 上游合并                              |
 | [`EzSkinSystemNotes.md`](./EzSkinSystemNotes.md)                       | 皮肤                                  |

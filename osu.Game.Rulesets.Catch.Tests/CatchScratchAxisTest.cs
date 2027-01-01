@@ -105,8 +105,8 @@ namespace osu.Game.Rulesets.Catch.Tests
         public void TestDashState_EntersOnAccelerationThreshold()
         {
             var state = new CatchScratchDashState();
-            const double enter = CatchScratchDashState.DefaultEnterAcceleration;
-            const double exit = CatchScratchDashState.DefaultExitVelocity;
+            const double enter = CatchScratchDashState.DEFAULT_ENTER_ACCELERATION;
+            const double exit = CatchScratchDashState.DEFAULT_EXIT_VELOCITY;
 
             (bool active, double multiplier) = state.Update(enter, 0, enter, exit);
 
@@ -118,8 +118,8 @@ namespace osu.Game.Rulesets.Catch.Tests
         public void TestDashState_ExitsWhenVelocityBelowThreshold()
         {
             var state = new CatchScratchDashState();
-            const double enter = CatchScratchDashState.DefaultEnterAcceleration;
-            const double exit = CatchScratchDashState.DefaultExitVelocity;
+            const double enter = CatchScratchDashState.DEFAULT_ENTER_ACCELERATION;
+            const double exit = CatchScratchDashState.DEFAULT_EXIT_VELOCITY;
 
             state.Update(enter, 0.001, enter, exit);
 
@@ -132,8 +132,8 @@ namespace osu.Game.Rulesets.Catch.Tests
         public void TestDashState_StaysActiveAtConstantVelocityWithoutWalkTransition()
         {
             var state = new CatchScratchDashState();
-            const double enter = CatchScratchDashState.DefaultEnterAcceleration;
-            const double exit = CatchScratchDashState.DefaultExitVelocity;
+            const double enter = CatchScratchDashState.DEFAULT_ENTER_ACCELERATION;
+            const double exit = CatchScratchDashState.DEFAULT_EXIT_VELOCITY;
 
             state.Update(enter, 0.001, enter, exit);
 
@@ -148,7 +148,7 @@ namespace osu.Game.Rulesets.Catch.Tests
         {
             var state = new CatchScratchDashState();
             const double enter = 0.0001;
-            const double exit = CatchScratchDashState.DefaultExitVelocity;
+            const double exit = CatchScratchDashState.DEFAULT_EXIT_VELOCITY;
 
             (bool walkActive, double walkMultiplier) = state.Update(
                 enter * 0.5,

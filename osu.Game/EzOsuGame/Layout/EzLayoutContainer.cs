@@ -106,6 +106,13 @@ namespace osu.Game.EzOsuGame.Layout
 
         public void LoadFromStore() => Reload(Store.CreateComponentsContainer(LayoutFile, Ruleset));
 
+        /// <summary>
+        /// Reloads from the Ez layout store. The skin never owns this container's layout, so a skin reload
+        /// (for example the official skin editor reverting a target) must not pull the skin's layout for
+        /// <see cref="SkinnableContainer.Lookup"/>, which a custom song select HUD shares with solo song select.
+        /// </summary>
+        public override void Reload() => LoadFromStore();
+
         internal bool Uses(EzConfigLayoutStore candidate) => ReferenceEquals(Store, candidate);
 
         /// <summary>

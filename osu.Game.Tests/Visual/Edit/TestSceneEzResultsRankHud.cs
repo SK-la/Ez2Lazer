@@ -27,7 +27,7 @@ namespace osu.Game.Tests.Visual.Edit
     public partial class TestSceneEzResultsRankHud : OsuTestScene
     {
         [Cached(typeof(IBindable<IScoreInfo>))]
-        private readonly Bindable<IScoreInfo> score = new();
+        private readonly Bindable<IScoreInfo> score = new Bindable<IScoreInfo>();
 
         private EzResultsRankHud hud = null!;
 

@@ -761,7 +761,7 @@ namespace osu.Game.Rulesets.Objects.Drawables
             // - we would want to remove as much of the drawable overheads from samples as possible (currently two drawables per sample worst case)
             // - pool the rawest representation of samples possible (if required at that point).
             // - infer metadata at beatmap load to asynchronously preload the samples (into memory / bass).
-            if (!samplesLoaded && !SamplesHandledByPreviewTimeline)
+            if (!samplesLoaded)
             {
                 samplesLoaded = true;
                 LoadSamples();

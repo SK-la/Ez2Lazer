@@ -129,9 +129,9 @@ namespace osu.Game.Tests.NonVisual
             Task waitTask = service.WarmUpAllAsync(cts.Token);
 
             Assert.That(warmUp.Started, Is.True);
-            cts.Cancel();
+            await cts.CancelAsync();
 
-            await Assert.CatchAsync<OperationCanceledException>(async () => await waitTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.CatchAsync<OperationCanceledException>(async () => await waitTask.WaitAsync(TimeSpan.FromSeconds(5), cts.Token));
         }
 
         [Test]

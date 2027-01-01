@@ -24,8 +24,14 @@ namespace osu.Game.Rulesets.Catch.Tests.EzCatch.ReplayJudge
         [Test]
         public void IsCaughtInWindowUsesStartTimeAndOneMsGrace()
         {
-            var fruit = new Fruit { StartTime = 1000, X = 200 };
-            fruit.OriginalXBindable.Value = 200;
+            var fruit = new Fruit
+            {
+                StartTime = 1000, X = 200,
+                OriginalXBindable =
+                {
+                    Value = 200,
+                },
+            };
 
             var frames = new[]
             {

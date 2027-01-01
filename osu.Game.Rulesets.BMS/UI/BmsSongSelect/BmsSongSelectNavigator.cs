@@ -2,8 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.EzOsuGame.Analysis;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
-using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
@@ -39,6 +40,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly IBmsDifficultyTableProvider tableProvider;
         private readonly List<BmsSearchEntry> searchHistory = new List<BmsSearchEntry>();
         private readonly Stack<BmsBarPageCursor?> previousListPages = new Stack<BmsBarPageCursor?>();
+        private readonly Stack<BmsDirectoryBar> directoryHistory = new Stack<BmsDirectoryBar>();
 
         private BmsDirectoryBar? currentDirectory;
         private BmsBarPageCursor? currentListPage;
@@ -78,6 +80,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public event Action? Changed;
 
+        public event Action<BmsLibrarySource>? SwitchLibrarySourceRequested;
+
         public BmsSongSelectNavigator(BmsBarContext context, IBmsDifficultyTableProvider tableProvider)
         {
             this.context = context;
@@ -86,6 +90,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void Reset()
         {
+            directoryHistory.Clear();
             currentDirectory = null;
             ActiveTable = null;
             ActiveLevel = null;
@@ -340,11 +345,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             context.SearchHistory = searchHistory.ToList();
 
-            // A search started from the Backbeat source stays inside Backbeat.
-            if (SourceKind == BmsSongSelectSourceKind.Backbeat || GetSelectedSourceBar() is BmsBackbeatLibraryBar)
-                openDirectory(new BmsBackbeatLibraryBar(query), BmsSongSelectSourceKind.Backbeat);
-            else
-                openDirectory(new BmsSearchBar(query), BmsSongSelectSourceKind.Search);
+            openDirectory(new BmsSearchBar(query), BmsSongSelectSourceKind.Search);
         }
 
         public void MoveToNextListPage()
@@ -382,10 +383,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public void RefreshOpenBackbeatSource()
         {
-            if (currentDirectory is not BmsBackbeatLibraryBar open)
+            if (context.LibrarySourceKind != BmsLibrarySource.Backbeat)
                 return;
 
-            openDirectory(new BmsBackbeatLibraryBar(open.SearchText), BmsSongSelectSourceKind.Backbeat);
+            if (currentDirectory is BmsBackbeatLibraryBar open)
+            {
+                openDirectory(new BmsBackbeatLibraryBar(open.SearchText), BmsSongSelectSourceKind.Backbeat);
+                return;
+            }
+
+            if (currentDirectory is BmsSearchBar search)
+                openDirectory(new BmsSearchBar(search.Query), BmsSongSelectSourceKind.Search);
         }
 
         public void MoveSource(int delta)
@@ -479,7 +487,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     openLevel(level);
                     break;
 
+                case BmsSwitchLibrarySourceBar switchSource:
+                    SwitchLibrarySourceRequested?.Invoke(switchSource.TargetSource);
+                    break;
+
                 case BmsDirectoryBar dir:
+                    directoryHistory.Clear();
                     openDirectory(dir, inferSourceKind(dir));
                     break;
             }
@@ -494,6 +507,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (bar is BmsDirectoryBar dir)
             {
+                if (currentDirectory != null)
+                    directoryHistory.Push(currentDirectory);
+
                 openDirectory(dir, inferSourceKind(dir));
                 return;
             }
@@ -529,6 +545,22 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             if (FocusPane == BmsSongSelectFocusPane.List)
             {
+                if (directoryHistory.Count > 0)
+                {
+                    BmsDirectoryBar? child = currentDirectory;
+                    BmsDirectoryBar parent = directoryHistory.Pop();
+                    openDirectory(parent, inferSourceKind(parent));
+
+                    if (child != null)
+                    {
+                        int childIndex = findListBar(child);
+                        if (childIndex >= 0)
+                            SelectListIndex(childIndex);
+                    }
+
+                    return;
+                }
+
                 FocusSource();
                 return;
             }
@@ -583,6 +615,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void openTable(BmsTableBar table)
         {
+            directoryHistory.Clear();
             ActiveTable = table;
             ActiveLevel = null;
             currentDirectory = table;
@@ -676,10 +709,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 filtered = children.Where(bar => barMatchesFilter(bar, listFilterText));
             }
 
+            if (context.MultiFilter.IsActive || context.MetricFilter.IsActive)
+                filtered = filtered.Where(bar => context.MultiFilter.MatchesBar(bar, context));
+
             var list = filtered.Where(b => b is BmsSongBar or BmsMissingChartBar or BmsDirectoryBar or BmsSongPackBar).ToList();
 
             if (dir.IsSortable)
-                list = context.SortPolicy.Sort(list).ToList();
+                list = context.SortPolicy.Sort(list, context).ToList();
+
+            if (context.GroupMode != BmsGroupMode.None)
+                list = BmsBarGrouper.Group(list, context.GroupMode, context).ToList();
 
             ListBars = list;
             ListIndex = findNearestSelectable(ListBars, cursor == null ? ListIndex : 0);
@@ -687,6 +726,27 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             nextListPage = page?.NextCursor;
             ListPageIndex = previousListPages.Count;
             rebuildDifficulties();
+        }
+
+        /// <summary>Re-applies active multi-dimensional filters, sorting, and grouping to the current list.</summary>
+        public void RefreshFilters()
+        {
+            listFilterText = context.ListFilterText.Trim();
+            refreshList();
+            updateBreadcrumb();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Computes ownership and clear-lamp progress for the currently open difficulty table or tier.</summary>
+        public BmsTableProgressSummary? GetActiveTableProgress()
+        {
+            if (ActiveLevel != null)
+                return BmsTableProgressSummary.ComputeForLevel(ActiveLevel.Level, context);
+
+            if (ActiveTable != null)
+                return BmsTableProgressSummary.ComputeForTable(ActiveTable.Table, context);
+
+            return null;
         }
 
         private void clearListPaging()
@@ -711,23 +771,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             else
                 bars.AddRange(tables);
 
-            bars.Add(new BmsSectionLabelBar("── 曲库文件夹 ──"));
-            bars.AddRange(context.FolderTree.GetRootBars());
-
-            if (context.BackbeatContentSource != null)
-            {
-                bars.Add(new BmsSectionLabelBar("── Backbeat ──"));
-                bars.Add(new BmsBackbeatLibraryBar());
-            }
-
-            bars.Add(new BmsSectionLabelBar("── 过滤 / 收藏 ──"));
-            bars.AddRange(BmsFolderConfigLoader.BuildRootCommandBars(context));
+            bars.AddRange(context.ActiveSource.BuildRootSourceBars(context));
 
             if (searchHistory.Count > 0)
             {
                 bars.Add(new BmsSectionLabelBar("── 搜索历史 ──"));
 
-                foreach (var search in searchHistory.Take(5))
+                foreach (var search in searchHistory.OrderByDescending(s => s.AddedAt).Take(5))
                     bars.Add(new BmsSearchBar(search.Query));
             }
 
@@ -785,6 +835,39 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             BmsFolderBar => BmsSongSelectSourceKind.Folder,
             _ => BmsSongSelectSourceKind.Filter,
         };
+
+        private bool matchesMetricFilter(BmsBar bar)
+            => MatchesMetricFilter(bar, path => context.Analytics.TryGet(path, out var record) ? (record.SunnySR, record.Pp) : null, context.MetricFilter);
+
+        internal static bool MatchesMetricFilter(BmsBar bar, Func<string, (double? Star, double? Pp)?> lookup, EzChartMetricFilter filter)
+        {
+            if (!filter.IsActive)
+                return true;
+
+            switch (bar)
+            {
+                case BmsSongBar song:
+                {
+                    string pathKey = !string.IsNullOrEmpty(song.PathKey) ? song.PathKey : song.Summary.ChartPath;
+                    return matchesMetricForPath(pathKey, lookup, filter);
+                }
+
+                case BmsSongPackBar pack:
+                    return pack.Difficulties.Any(d => matchesMetricForPath(!string.IsNullOrEmpty(d.PathKey) ? d.PathKey : d.ChartPath, lookup, filter));
+
+                default:
+                    return true;
+            }
+        }
+
+        private static bool matchesMetricForPath(string pathKey, Func<string, (double? Star, double? Pp)?> lookup, EzChartMetricFilter filter)
+        {
+            if (string.IsNullOrEmpty(pathKey))
+                return false;
+
+            var metrics = lookup(pathKey);
+            return metrics is { } resolved && filter.Matches(resolved.Star, resolved.Pp);
+        }
 
         private static bool barMatchesFilter(BmsBar bar, string filter)
         {
@@ -899,3 +982,5 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public override string Title { get; }
     }
 }
+
+

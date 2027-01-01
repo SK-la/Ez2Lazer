@@ -40,12 +40,12 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             Assert.That(chart!.Keys, Is.EqualTo(4));
             Assert.That(chart.Notes.Count, Is.EqualTo(4));
 
-            AssertCell(chart, 0, 0, EzLeoBlackNoteType.HOLDHEAD);
-            AssertCell(chart, 250, 1, EzLeoBlackNoteType.NORMAL);
-            AssertCell(chart, 250, 0, EzLeoBlackNoteType.HOLDBODY);
-            AssertCell(chart, 500, 0, EzLeoBlackNoteType.NORMAL);
-            AssertCell(chart, 500, 2, EzLeoBlackNoteType.NORMAL);
-            AssertCell(chart, 1000, 0, EzLeoBlackNoteType.HOLDTAIL);
+            assertCell(chart, 0, 0, EzLeoBlackNoteType.HOLDHEAD);
+            assertCell(chart, 250, 1, EzLeoBlackNoteType.NORMAL);
+            assertCell(chart, 250, 0, EzLeoBlackNoteType.HOLDBODY);
+            assertCell(chart, 500, 0, EzLeoBlackNoteType.NORMAL);
+            assertCell(chart, 500, 2, EzLeoBlackNoteType.NORMAL);
+            assertCell(chart, 1000, 0, EzLeoBlackNoteType.HOLDTAIL);
         }
 
         [Test]
@@ -70,11 +70,11 @@ namespace osu.Game.Tests.EzOsuGame.Skills
             var chart = EzLeoBlackChartBuilder.TryBuild(input);
 
             Assert.That(chart, Is.Not.Null);
-            AssertCell(chart!, 400, 0, EzLeoBlackNoteType.HOLDBODY);
-            AssertCell(chart!, 900, 0, EzLeoBlackNoteType.HOLDTAIL);
+            assertCell(chart!, 400, 0, EzLeoBlackNoteType.HOLDBODY);
+            assertCell(chart!, 900, 0, EzLeoBlackNoteType.HOLDTAIL);
         }
 
-        private static void AssertCell(EzLeoBlackChart chart, double time, int column, int expected)
+        private static void assertCell(EzLeoBlackChart chart, double time, int column, int expected)
         {
             for (int i = 0; i < chart.Notes.Count; i++)
             {

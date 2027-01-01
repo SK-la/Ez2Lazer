@@ -60,7 +60,7 @@ namespace osu.Game.Tests.Visual.Edit
             AddAssert("health graph preview uses panel style", () =>
             {
                 var graph = this.ChildrenOfType<EzResultsHealthGraph>().Single();
-                return TestSceneEzResultsHealthGraph.panelStyleVisible(graph);
+                return TestSceneEzResultsHealthGraph.PanelStyleVisible(graph);
             });
             showAndAssertVisible(typeof(EzResultsJudgementDistribution));
             showAndAssertVisible(typeof(EzResultsHitResultCount));

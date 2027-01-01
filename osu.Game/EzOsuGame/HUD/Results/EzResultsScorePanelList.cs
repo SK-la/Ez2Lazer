@@ -47,7 +47,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
             if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems == null)
                 return;
 
-            foreach (var score in e.NewItems)
+            foreach (object score in e.NewItems)
                 addScore(score as IScoreInfo);
         }
 

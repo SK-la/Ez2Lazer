@@ -9,7 +9,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
 {
     public sealed class BmsLibraryIndexRepository
     {
-        private const int schema_version = 4;
+        private const int schema_version = 5;
 
         /// <summary>
         /// Identifies the chart parsing/metadata extraction logic. Bump it whenever a change alters what a scan
@@ -24,6 +24,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         private const string table_songs = "songs";
         private const string table_charts = "charts";
         private const string table_sync_changes = "sync_changes";
+        private const string table_folders = "folders";
 
         private readonly string databasePath;
         private readonly object writeLock = new object();
@@ -230,6 +231,7 @@ WHERE seen_generation <> $generation;";
                 }
 
                 pruneOrphanSongs(connection, transaction);
+                rebuildFolderHierarchy(connection, transaction);
                 replaceRoots(connection, transaction, rootPaths);
 
                 long revision = readLongMeta(connection, transaction, "scan_revision") + 1;
@@ -485,44 +487,64 @@ LIMIT 1;";
             return reader.Read() ? readChartSummary(reader, Guid.Parse(reader.GetString(0))) : null;
         }
 
+        /// <summary>
+        /// Returns the SQLite query plans of the child-folder, exact-folder chart and recursive-folder chart lookups.
+        /// </summary>
+        internal IReadOnlyDictionary<string, string> ExplainFolderQueryPlans(string parentPath)
+        {
+            ensureInitialized();
+            string normalisedParent = BmsFolderKeys.NormaliseFolderPath(parentPath);
+            var result = new Dictionary<string, string>();
+
+            using var connection = openConnection();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = "EXPLAIN QUERY PLAN " + buildChildFoldersSql(false);
+                bindChildFolders(cmd, parentPath, null, 200);
+                result["children"] = readQueryPlan(cmd);
+            }
+
+            using (var cmd = connection.CreateCommand())
+            {
+                var where = new List<string>();
+                appendChartSummaryFilters(cmd, new BmsChartQuery(FolderPath: normalisedParent), where);
+                cmd.CommandText = $"EXPLAIN QUERY PLAN SELECT beatmap_id FROM {table_charts} {buildWhereClause(where)};";
+                result["exact"] = readQueryPlan(cmd);
+            }
+
+            using (var cmd = connection.CreateCommand())
+            {
+                var where = new List<string>();
+                appendChartSummaryFilters(cmd, new BmsChartQuery(FolderPath: normalisedParent, FolderRecursive: true), where);
+                cmd.CommandText = $"EXPLAIN QUERY PLAN SELECT beatmap_id FROM {table_charts} {buildWhereClause(where)};";
+                result["recursive"] = readQueryPlan(cmd);
+            }
+
+            return result;
+        }
+
+        private static string readQueryPlan(SqliteCommand cmd)
+        {
+            var lines = new List<string>();
+
+            using var reader = cmd.ExecuteReader();
+
+            while (reader.Read())
+                lines.Add(reader.GetString(3));
+
+            return string.Join(" | ", lines);
+        }
+
         public IReadOnlyList<BmsFolderSummary> GetChildFolders(string parentPath, string? afterFolderPath, int limit)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
             ensureInitialized();
-            string normalisedParent = parentPath.Replace('\\', '/').TrimEnd('/');
-            string prefix = normalisedParent + "/";
 
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = $@"
-WITH normalised AS (
-    SELECT DISTINCT replace(folder_path, '\', '/') AS folder_path
-    FROM (
-        SELECT folder_path FROM {table_songs}
-        UNION
-        SELECT folder_path FROM {table_charts}
-    )
-    WHERE replace(folder_path, '\', '/') LIKE $prefix ESCAPE '\' COLLATE NOCASE
-),
-children AS (
-    SELECT DISTINCT
-        CASE
-            WHEN instr(substr(folder_path, $prefixLength + 1), '/') = 0 THEN folder_path
-            ELSE substr(folder_path, 1, $prefixLength + instr(substr(folder_path, $prefixLength + 1), '/') - 1)
-        END AS folder_path
-    FROM normalised
-)
-SELECT folder_path
-FROM children
-WHERE folder_path COLLATE NOCASE <> $parent COLLATE NOCASE
-  AND ($after IS NULL OR folder_path > $after COLLATE NOCASE)
-ORDER BY folder_path COLLATE NOCASE
-LIMIT $limit;";
-            cmd.Parameters.AddWithValue("$prefix", escapeLike(prefix) + "%");
-            cmd.Parameters.AddWithValue("$prefixLength", prefix.Length);
-            cmd.Parameters.AddWithValue("$parent", normalisedParent);
-            cmd.Parameters.AddWithValue("$after", (object?)afterFolderPath?.Replace('\\', '/') ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$limit", Math.Min(limit, 200));
+            cmd.CommandText = buildChildFoldersSql(afterFolderPath != null);
+            bindChildFolders(cmd, parentPath, afterFolderPath, Math.Min(limit, 200));
 
             var result = new List<BmsFolderSummary>();
             using var reader = cmd.ExecuteReader();
@@ -534,6 +556,88 @@ LIMIT $limit;";
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Direct children of a folder are the <c>folders</c> rows whose <c>parent_key</c> equals the parent's canonical key,
+        /// which is served by <c>idx_folders_parent_key</c>.
+        /// </summary>
+        private static string buildChildFoldersSql(bool hasAfter)
+            => @$"
+SELECT folder_path
+FROM {table_folders}
+WHERE parent_key = $parent
+{(hasAfter ? "  AND folder_key > $after" : string.Empty)}
+ORDER BY folder_key
+LIMIT $limit;";
+
+        private static void bindChildFolders(SqliteCommand cmd, string parentPath, string? afterFolderPath, int limit)
+        {
+            cmd.Parameters.AddWithValue("$parent", BmsFolderKeys.CreateFolderKey(parentPath));
+
+            if (afterFolderPath != null)
+                cmd.Parameters.AddWithValue("$after", BmsFolderKeys.CreateFolderKey(afterFolderPath));
+
+            cmd.Parameters.AddWithValue("$limit", limit);
+        }
+
+        /// <summary>
+        /// Loads every folder path and chart summary stored below <paramref name="parentPath"/> in two queries,
+        /// so folder listings can classify all child folders without querying each child separately.
+        /// Folder paths are returned with '/' separators. Charts are ordered like a level-sorted summary page.
+        /// </summary>
+        public BmsFolderSubtreeSnapshot GetFolderSubtree(string parentPath, IReadOnlyCollection<int>? keyCounts)
+        {
+            ensureInitialized();
+            string normalisedParent = BmsFolderKeys.NormaliseFolderPath(parentPath);
+
+            using var connection = openConnection();
+            var folders = new List<string>();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = $@"
+SELECT folder_path
+FROM {table_songs}
+WHERE {buildFolderSubtreeCondition(string.Empty)}
+UNION
+SELECT folder_path
+FROM {table_charts}
+WHERE {buildFolderSubtreeCondition(string.Empty)};";
+                bindFolderSubtree(cmd, string.Empty, normalisedParent);
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    string folderPath = BmsFolderKeys.NormaliseFolderPath(reader.GetString(0));
+
+                    if (!folders.Contains(folderPath, StringComparer.OrdinalIgnoreCase))
+                        folders.Add(folderPath);
+                }
+            }
+
+            var charts = new List<BmsChartSummary>();
+
+            using (var cmd = connection.CreateCommand())
+            {
+                var where = new List<string>();
+                appendChartSummaryFilters(cmd, new BmsChartQuery(FolderPath: normalisedParent, KeyCounts: keyCounts, FolderRecursive: true), where);
+
+                cmd.CommandText = $@"
+SELECT beatmap_id, set_id, path_key, chart_path, folder_path, file_name,
+       title, artist, play_level, key_count, bpm, total_notes, preview_time, content_sha256
+FROM {table_charts}
+{buildWhereClause(where)}
+ORDER BY {getSortExpression(BmsChartSort.Level)} COLLATE NOCASE, beatmap_id;";
+
+                using var reader = cmd.ExecuteReader();
+
+                while (reader.Read())
+                    charts.Add(readChartSummary(reader, Guid.Parse(reader.GetString(0))));
+            }
+
+            return new BmsFolderSubtreeSnapshot(folders, charts);
         }
 
         public IReadOnlyList<SyncChange> GetPendingSyncChanges(int limit)
@@ -793,9 +897,9 @@ LIMIT 1;";
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = $@"
 INSERT INTO {table_songs} (
-    folder_path, title, artist, genre, banner_path, stage_path, last_modified_ticks
+    folder_path, title, artist, genre, banner_path, stage_path, last_modified_ticks, folder_key, parent_key
 ) VALUES (
-    $folder, $title, $artist, $genre, $banner, $stage, $modified
+    $folder, $title, $artist, $genre, $banner, $stage, $modified, $folderKey, $parentKey
 )
 ON CONFLICT(folder_path) DO UPDATE SET
     title = excluded.title,
@@ -803,9 +907,14 @@ ON CONFLICT(folder_path) DO UPDATE SET
     genre = excluded.genre,
     banner_path = excluded.banner_path,
     stage_path = excluded.stage_path,
-    last_modified_ticks = excluded.last_modified_ticks;";
+    last_modified_ticks = excluded.last_modified_ticks,
+    folder_key = excluded.folder_key,
+    parent_key = excluded.parent_key;";
 
+                string songFolderKey = BmsFolderKeys.CreateFolderKey(song.FolderPath);
                 cmd.Parameters.AddWithValue("$folder", song.FolderPath);
+                cmd.Parameters.AddWithValue("$folderKey", songFolderKey);
+                cmd.Parameters.AddWithValue("$parentKey", BmsFolderKeys.GetParentKey(songFolderKey));
                 cmd.Parameters.AddWithValue("$title", song.Title);
                 cmd.Parameters.AddWithValue("$artist", song.Artist);
                 cmd.Parameters.AddWithValue("$genre", song.Genre);
@@ -813,6 +922,7 @@ ON CONFLICT(folder_path) DO UPDATE SET
                 cmd.Parameters.AddWithValue("$stage", (object?)song.StageFilePath ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$modified", song.LastModified.ToUniversalTime().Ticks);
                 cmd.ExecuteNonQuery();
+                ensureFolderHierarchy(connection, null, song.FolderPath);
             }
         }
 
@@ -824,11 +934,22 @@ ON CONFLICT(folder_path) DO UPDATE SET
 
                 using var connection = openConnection();
                 using var transaction = connection.BeginTransaction();
+
+                string? previousFolderKey = null;
+
+                using (var previous = connection.CreateCommand())
+                {
+                    previous.Transaction = transaction;
+                    previous.CommandText = $"SELECT folder_key FROM {table_charts} WHERE chart_path = $chartPath;";
+                    previous.Parameters.AddWithValue("$chartPath", chart.FullPath);
+                    previousFolderKey = previous.ExecuteScalar() as string;
+                }
+
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
                 cmd.CommandText = $@"
 INSERT INTO {table_charts} (
-    chart_path, folder_path, file_name, file_size, last_modified_ticks,
+    chart_path, folder_path, file_name, file_size, last_modified_ticks, folder_key, parent_key,
     beatmap_id, set_id, path_key, content_md5, content_sha256, seen_generation, sync_revision, sync_state, parse_version,
     title, sub_title, artist, sub_artist, genre,
     play_level, rank, ln_type, key_count, total_notes, end_time_object_count,
@@ -837,7 +958,7 @@ INSERT INTO {table_charts} (
     has_scratch, has_ln, has_stop, has_scroll, has_bga,
     keySound_files_json
 ) VALUES (
-    $chartPath, $folder, $fileName, $size, $modified,
+    $chartPath, $folder, $fileName, $size, $modified, $folderKey, $parentKey,
     $beatmapId, $setId, $pathKey, $contentMd5, $contentSha256, $seenGeneration, 0, 0, $parseVersion,
     $title, $subTitle, $artist, $subArtist, $genre,
     $playLevel, $rank, $lnType, $keyCount, $totalNotes, $endTimeObjectCount,
@@ -882,11 +1003,16 @@ ON CONFLICT(chart_path) DO UPDATE SET
     has_stop = excluded.has_stop,
     has_scroll = excluded.has_scroll,
     has_bga = excluded.has_bga,
-    keySound_files_json = excluded.keySound_files_json;";
+    keySound_files_json = excluded.keySound_files_json,
+    folder_key = excluded.folder_key,
+    parent_key = excluded.parent_key;";
 
                 string chartPath = chart.FullPath;
+                string chartFolderKey = BmsFolderKeys.CreateFolderKey(chart.FolderPath);
                 cmd.Parameters.AddWithValue("$chartPath", chartPath);
                 cmd.Parameters.AddWithValue("$folder", chart.FolderPath);
+                cmd.Parameters.AddWithValue("$folderKey", chartFolderKey);
+                cmd.Parameters.AddWithValue("$parentKey", BmsFolderKeys.GetParentKey(chartFolderKey));
                 cmd.Parameters.AddWithValue("$fileName", chart.FileName);
                 cmd.Parameters.AddWithValue("$size", chart.FileSize);
                 cmd.Parameters.AddWithValue("$modified", chart.LastModified.ToUniversalTime().Ticks);
@@ -925,6 +1051,12 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 cmd.ExecuteNonQuery();
 
                 enqueueSyncChange(connection, transaction, beatmapId, BmsChartIdentity.CreateSetId(chart.FolderPath), chartPath, SyncChangeKind.Upsert);
+
+                if (previousFolderKey != null && previousFolderKey != chartFolderKey)
+                    rebuildFolderHierarchy(connection, transaction);
+                else
+                    ensureFolderHierarchy(connection, transaction, chart.FolderPath);
+
                 transaction.Commit();
             }
         }
@@ -969,6 +1101,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
                 }
 
                 pruneOrphanSongs(conn, transaction);
+                rebuildFolderHierarchy(conn, transaction);
                 transaction.Commit();
                 return deleted;
             }
@@ -1087,16 +1220,18 @@ ON CONFLICT(chart_path) DO UPDATE SET
         {
             if (!string.IsNullOrEmpty(query.FolderPath))
             {
-                string normalisedFolder = query.FolderPath.Replace('\\', '/').TrimEnd('/');
-                command.Parameters.AddWithValue("$folderPath", normalisedFolder);
+                string normalisedFolder = BmsFolderKeys.NormaliseFolderPath(query.FolderPath);
 
                 if (query.FolderRecursive)
                 {
-                    where.Add("(replace(folder_path, '\\', '/') = $folderPath COLLATE NOCASE OR replace(folder_path, '\\', '/') LIKE $folderPrefix ESCAPE '\\' COLLATE NOCASE)");
-                    command.Parameters.AddWithValue("$folderPrefix", $"{escapeLike(normalisedFolder)}/%");
+                    where.Add(buildFolderSubtreeCondition(string.Empty));
+                    bindFolderSubtree(command, string.Empty, normalisedFolder);
                 }
                 else
-                    where.Add("replace(folder_path, '\\', '/') = $folderPath COLLATE NOCASE");
+                {
+                    where.Add("folder_key = $folderPath");
+                    command.Parameters.AddWithValue("$folderPath", BmsFolderKeys.CreateFolderKey(normalisedFolder));
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(query.SearchText))
@@ -1120,6 +1255,21 @@ ON CONFLICT(chart_path) DO UPDATE SET
 
                 where.Add($"key_count IN ({string.Join(", ", parameterNames)})");
             }
+        }
+
+        /// <summary>
+        /// Matches a folder and all of its descendants through the <c>folder_key</c> B-Tree index: the folder itself by equality,
+        /// and descendants by the range [<c>folder/</c>, <c>folder0</c>) since '/' (47) is immediately followed by '0' (48).
+        /// </summary>
+        private static string buildFolderSubtreeCondition(string prefix)
+            => @$"({prefix}folder_key = $folderPath OR ({prefix}folder_key >= $folderPrefixStart AND {prefix}folder_key < $folderPrefixEnd))";
+
+        private static void bindFolderSubtree(SqliteCommand command, string prefix, string normalisedFolder)
+        {
+            string folderKey = BmsFolderKeys.CreateFolderKey(normalisedFolder);
+            command.Parameters.AddWithValue(@$"${prefix}folderPath", folderKey);
+            command.Parameters.AddWithValue(@$"${prefix}folderPrefixStart", folderKey + "/");
+            command.Parameters.AddWithValue(@$"${prefix}folderPrefixEnd", folderKey + "0");
         }
 
         private static string buildWhereClause(IReadOnlyCollection<string> conditions)
@@ -1281,6 +1431,9 @@ CREATE TABLE IF NOT EXISTS {table_songs} (
                     migrateVersion3To4(connection);
                 else
                     createVersion3Schema(connection);
+
+                if (existingVersion < 5)
+                    migrateVersion4To5(connection);
 
                 writeMeta(connection, "schema_version", schema_version.ToString(CultureInfo.InvariantCulture));
                 initialized = true;
@@ -1454,6 +1607,147 @@ CREATE INDEX IF NOT EXISTS idx_charts_summary_folder ON {table_charts}((lower(fo
             }
 
             transaction.Commit();
+        }
+
+        /// <summary>
+        /// Adds canonical <c>folder_key</c>/<c>parent_key</c> columns to songs and charts, creates the <c>folders</c> hierarchy table
+        /// and their B-Tree indexes, then backfills everything from the stored folder paths. Runs in one transaction and is idempotent.
+        /// </summary>
+        private static void migrateVersion4To5(SqliteConnection connection)
+        {
+            using var transaction = connection.BeginTransaction();
+
+            tryAddColumn(connection, transaction, table_songs, "folder_key", "TEXT NOT NULL DEFAULT ''");
+            tryAddColumn(connection, transaction, table_songs, "parent_key", "TEXT NOT NULL DEFAULT ''");
+            tryAddColumn(connection, transaction, table_charts, "folder_key", "TEXT NOT NULL DEFAULT ''");
+            tryAddColumn(connection, transaction, table_charts, "parent_key", "TEXT NOT NULL DEFAULT ''");
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.Transaction = transaction;
+                cmd.CommandText = $@"
+CREATE TABLE IF NOT EXISTS {table_folders} (
+    folder_key TEXT PRIMARY KEY,
+    parent_key TEXT NOT NULL,
+    folder_path TEXT NOT NULL,
+    name TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_folders_parent_key ON {table_folders}(parent_key, folder_key);
+CREATE INDEX IF NOT EXISTS idx_songs_folder_key ON {table_songs}(folder_key);
+CREATE INDEX IF NOT EXISTS idx_songs_parent_key ON {table_songs}(parent_key);
+CREATE INDEX IF NOT EXISTS idx_charts_folder_key ON {table_charts}(folder_key);
+CREATE INDEX IF NOT EXISTS idx_charts_parent_key ON {table_charts}(parent_key);";
+                cmd.ExecuteNonQuery();
+            }
+
+            backfillFolderKeys(connection, transaction, table_songs);
+            backfillFolderKeys(connection, transaction, table_charts);
+            rebuildFolderHierarchy(connection, transaction);
+
+            transaction.Commit();
+        }
+
+        private static void backfillFolderKeys(SqliteConnection connection, SqliteTransaction transaction, string table)
+        {
+            var rows = new List<(string Key, string FolderPath)>();
+            string keyColumn = table == table_songs ? "folder_path" : "chart_path";
+
+            using (var select = connection.CreateCommand())
+            {
+                select.Transaction = transaction;
+                select.CommandText = $"SELECT {keyColumn}, folder_path FROM {table};";
+
+                using var reader = select.ExecuteReader();
+
+                while (reader.Read())
+                    rows.Add((reader.GetString(0), reader.GetString(1)));
+            }
+
+            using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = $"UPDATE {table} SET folder_key = $folderKey, parent_key = $parentKey WHERE {keyColumn} = $key;";
+            update.Parameters.Add("$folderKey", SqliteType.Text);
+            update.Parameters.Add("$parentKey", SqliteType.Text);
+            update.Parameters.Add("$key", SqliteType.Text);
+
+            foreach ((string key, string folderPath) in rows)
+            {
+                string folderKey = BmsFolderKeys.CreateFolderKey(folderPath);
+                update.Parameters["$folderKey"].Value = folderKey;
+                update.Parameters["$parentKey"].Value = BmsFolderKeys.GetParentKey(folderKey);
+                update.Parameters["$key"].Value = key;
+                update.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Ensures <paramref name="folderPath"/> and every ancestor folder are present in the <c>folders</c> hierarchy.
+        /// </summary>
+        private static void ensureFolderHierarchy(SqliteConnection connection, SqliteTransaction? transaction, string folderPath)
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = $@"
+INSERT INTO {table_folders} (folder_key, parent_key, folder_path, name)
+VALUES ($folderKey, $parentKey, $folderPath, $name)
+ON CONFLICT(folder_key) DO NOTHING;";
+            insert.Parameters.Add("$folderKey", SqliteType.Text);
+            insert.Parameters.Add("$parentKey", SqliteType.Text);
+            insert.Parameters.Add("$folderPath", SqliteType.Text);
+            insert.Parameters.Add("$name", SqliteType.Text);
+
+            string current = BmsFolderKeys.NormaliseFolderPath(folderPath);
+
+            while (current.Length > 0)
+            {
+                string folderKey = current.ToLowerInvariant();
+                insert.Parameters["$folderKey"].Value = folderKey;
+                insert.Parameters["$parentKey"].Value = BmsFolderKeys.GetParentKey(folderKey);
+                insert.Parameters["$folderPath"].Value = current;
+                insert.Parameters["$name"].Value = BmsFolderKeys.GetFolderName(current);
+                insert.ExecuteNonQuery();
+
+                string parent = BmsFolderKeys.GetParentPath(current);
+
+                if (parent == current)
+                    break;
+
+                current = parent;
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the <c>folders</c> hierarchy from the folder paths currently stored in songs and charts,
+        /// dropping folders that no longer contain any song or chart below them.
+        /// </summary>
+        private static void rebuildFolderHierarchy(SqliteConnection connection, SqliteTransaction transaction)
+        {
+            var paths = new List<string>();
+
+            using (var select = connection.CreateCommand())
+            {
+                select.Transaction = transaction;
+                select.CommandText = $@"
+SELECT folder_path FROM {table_songs}
+UNION
+SELECT folder_path FROM {table_charts};";
+
+                using var reader = select.ExecuteReader();
+
+                while (reader.Read())
+                    paths.Add(reader.GetString(0));
+            }
+
+            using (var delete = connection.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                delete.CommandText = $"DELETE FROM {table_folders} WHERE TRUE;";
+                delete.ExecuteNonQuery();
+            }
+
+            foreach (string path in paths)
+                ensureFolderHierarchy(connection, transaction, path);
         }
 
         private static void tryAddColumn(SqliteConnection connection, SqliteTransaction transaction, string table, string column, string definition)
@@ -1760,9 +2054,9 @@ WHERE chart_path = $chartPath;", "$generation", "$chartPath");
 
                 upsertSong = createCommand($@"
 INSERT INTO {table_songs} (
-    folder_path, title, artist, genre, banner_path, stage_path, last_modified_ticks
+    folder_path, title, artist, genre, banner_path, stage_path, last_modified_ticks, folder_key, parent_key
 ) VALUES (
-    $folder, $title, $artist, $genre, $banner, $stage, $modified
+    $folder, $title, $artist, $genre, $banner, $stage, $modified, $folderKey, $parentKey
 )
 ON CONFLICT(folder_path) DO UPDATE SET
     title = excluded.title,
@@ -1770,12 +2064,14 @@ ON CONFLICT(folder_path) DO UPDATE SET
     genre = excluded.genre,
     banner_path = excluded.banner_path,
     stage_path = excluded.stage_path,
-    last_modified_ticks = excluded.last_modified_ticks;",
-                    "$folder", "$title", "$artist", "$genre", "$banner", "$stage", "$modified");
+    last_modified_ticks = excluded.last_modified_ticks,
+    folder_key = excluded.folder_key,
+    parent_key = excluded.parent_key;",
+                    "$folder", "$title", "$artist", "$genre", "$banner", "$stage", "$modified", "$folderKey", "$parentKey");
 
                 upsertChart = createCommand($@"
 INSERT INTO {table_charts} (
-    chart_path, folder_path, file_name, file_size, last_modified_ticks,
+    chart_path, folder_path, file_name, file_size, last_modified_ticks, folder_key, parent_key,
     beatmap_id, set_id, path_key, content_md5, content_sha256, seen_generation, sync_revision, sync_state, parse_version,
     title, sub_title, artist, sub_artist, genre,
     play_level, rank, ln_type, key_count, total_notes, end_time_object_count,
@@ -1784,7 +2080,7 @@ INSERT INTO {table_charts} (
     has_scratch, has_ln, has_stop, has_scroll, has_bga,
     keySound_files_json
 ) VALUES (
-    $chartPath, $folder, $fileName, $size, $modified,
+    $chartPath, $folder, $fileName, $size, $modified, $folderKey, $parentKey,
     $beatmapId, $setId, $pathKey, $contentMd5, $contentSha256, $generation, 0, 0, $parseVersion,
     $title, $subTitle, $artist, $subArtist, $genre,
     $playLevel, $rank, $lnType, $keyCount, $totalNotes, $endTimeObjectCount,
@@ -1829,8 +2125,10 @@ ON CONFLICT(chart_path) DO UPDATE SET
     has_stop = excluded.has_stop,
     has_scroll = excluded.has_scroll,
     has_bga = excluded.has_bga,
-    keySound_files_json = excluded.keySound_files_json;",
-                    "$chartPath", "$folder", "$fileName", "$size", "$modified",
+    keySound_files_json = excluded.keySound_files_json,
+    folder_key = excluded.folder_key,
+    parent_key = excluded.parent_key;",
+                    "$chartPath", "$folder", "$fileName", "$size", "$modified", "$folderKey", "$parentKey",
                     "$beatmapId", "$setId", "$pathKey", "$contentMd5", "$contentSha256", "$generation", "$parseVersion",
                     "$title", "$subTitle", "$artist", "$subArtist", "$genre",
                     "$playLevel", "$rank", "$lnType", "$keyCount", "$totalNotes", "$endTimeObjectCount",
@@ -1880,6 +2178,10 @@ WHERE beatmap_id = $beatmapId;", "$revision", "$syncState", "$beatmapId");
                         upsertSong.ExecuteNonQuery();
                         bindChart(chart, identity);
                         upsertChart.ExecuteNonQuery();
+                        ensureFolderHierarchy(connection, transaction, chart.FolderPath);
+
+                        if (!string.Equals(song.FolderPath, chart.FolderPath, StringComparison.OrdinalIgnoreCase))
+                            ensureFolderHierarchy(connection, transaction, song.FolderPath);
 
                         set(insertChange, "$beatmapId", identity.BeatmapId.ToString());
                         set(insertChange, "$setId", identity.SetId.ToString());
@@ -1934,7 +2236,10 @@ WHERE beatmap_id = $beatmapId;", "$revision", "$syncState", "$beatmapId");
 
             private void bindSong(BMSSongCache song)
             {
+                string folderKey = BmsFolderKeys.CreateFolderKey(song.FolderPath);
                 set(upsertSong, "$folder", song.FolderPath);
+                set(upsertSong, "$folderKey", folderKey);
+                set(upsertSong, "$parentKey", BmsFolderKeys.GetParentKey(folderKey));
                 set(upsertSong, "$title", song.Title);
                 set(upsertSong, "$artist", song.Artist);
                 set(upsertSong, "$genre", song.Genre);
@@ -1945,8 +2250,11 @@ WHERE beatmap_id = $beatmapId;", "$revision", "$syncState", "$beatmapId");
 
             private void bindChart(BMSChartCache chart, BmsChartIdentity identity)
             {
+                string folderKey = BmsFolderKeys.CreateFolderKey(chart.FolderPath);
                 set(upsertChart, "$chartPath", chart.FullPath);
                 set(upsertChart, "$folder", chart.FolderPath);
+                set(upsertChart, "$folderKey", folderKey);
+                set(upsertChart, "$parentKey", BmsFolderKeys.GetParentKey(folderKey));
                 set(upsertChart, "$fileName", chart.FileName);
                 set(upsertChart, "$size", chart.FileSize);
                 set(upsertChart, "$modified", chart.LastModified.ToUniversalTime().Ticks);

@@ -226,7 +226,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             if (!tracking || wasTracking || slider.ClassicSliderBehaviour)
                 return false;
 
-            bool judged = false;
+            bool judgeNestedObject = false;
 
             for (int i = 0; i < nestedInOrder.Count; i++)
             {
@@ -238,10 +238,10 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                 if (time < effectiveNestedDue(nested))
                     break;
 
-                judged |= tryJudgeNestedObject(nested, time);
+                judgeNestedObject |= tryJudgeNestedObject(nested, time);
             }
 
-            return judged;
+            return judgeNestedObject;
         }
 
         /// <summary>曲终兜底：把剩余目标一律结算，避免悬空。</summary>
@@ -295,7 +295,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             if (sliderBodyJudged && sliderBodyJudgedTime > time)
                 sliderBodyJudged = false;
 
-            while (trackingHistory.Count > 0 && trackingHistory[trackingHistory.Count - 1].time > time)
+            while (trackingHistory.Count > 0 && trackingHistory[^1].time > time)
                 trackingHistory.RemoveAt(trackingHistory.Count - 1);
 
             if (trackingHistory.Count == 0)
@@ -305,7 +305,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             }
             else
             {
-                var last = trackingHistory[trackingHistory.Count - 1];
+                var last = trackingHistory[^1];
                 tracking = last.tracking;
                 trackingStartTime = last.tracking ? last.time : null;
             }
@@ -473,7 +473,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
 
         private void restoreTrackingHistory(double time)
         {
-            while (trackingHistory.Count > 0 && trackingHistory[trackingHistory.Count - 1].time > time)
+            while (trackingHistory.Count > 0 && trackingHistory[^1].time > time)
                 trackingHistory.RemoveAt(trackingHistory.Count - 1);
 
             if (trackingHistory.Count == 0)
@@ -483,7 +483,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                 return;
             }
 
-            var last = trackingHistory[trackingHistory.Count - 1];
+            var last = trackingHistory[^1];
             tracking = last.tracking;
             trackingStartTime = last.tracking ? last.time : null;
         }
@@ -506,13 +506,8 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                     timeToAcceptAnyKeyAfter = time;
             }
 
-            bool validTrackingAction = false;
-
-            if (leftPressed && isValidTrackingAction(OsuAction.LeftButton, time))
-                validTrackingAction = true;
-
-            if (rightPressed && isValidTrackingAction(OsuAction.RightButton, time))
-                validTrackingAction = true;
+            bool validTrackingAction = leftPressed && isValidTrackingAction(OsuAction.LeftButton, time)
+                                       || rightPressed && isValidTrackingAction(OsuAction.RightButton, time);
 
             bool allJudged = sliderBodyJudged;
 

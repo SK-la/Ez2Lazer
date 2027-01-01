@@ -46,7 +46,11 @@ namespace osu.Game.Tests.Visual.Edit
             AddUntilStep("results screen loaded", () => resultsScreen.IsLoaded);
             AddUntilStep("results layout loaded", () =>
             {
-                layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault()!;
+                var layer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault();
+                if (layer == null)
+                    return false;
+
+                layoutLayer = layer;
                 return layoutLayer.ResultsContainer?.ComponentsLoaded == true
                        && layoutLayer.ResultsContainer.Components.OfType<EzResultsV2Page>().Any();
             });
@@ -186,7 +190,7 @@ namespace osu.Game.Tests.Visual.Edit
             {
                 var loaded = store.Load(EzLayoutFiles.RESULTS);
                 return loaded.TryGetDrawableInfo(null, out var infos)
-                       && infos!.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
+                       && infos.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
             });
         }
 
@@ -208,8 +212,8 @@ namespace osu.Game.Tests.Visual.Edit
 
             AddStep("bind hud layer", () =>
             {
-                if (hudLayer.Parent != null)
-                    hudLayer.Expire();
+                foreach (var existing in Game.ChildrenOfType<EzSkinEditorHudLayer>().ToArray())
+                    existing.Expire();
 
                 Game.Add(hudLayer = new EzSkinEditorHudLayer());
             });
@@ -226,7 +230,11 @@ namespace osu.Game.Tests.Visual.Edit
 
         private bool resultsLayoutLoaded()
         {
-            layoutLayer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault()!;
+            var layer = Game.ChildrenOfType<EzLayoutLayer>().SingleOrDefault();
+            if (layer == null)
+                return false;
+
+            layoutLayer = layer;
             return layoutLayer.ResultsContainer?.ComponentsLoaded == true
                    && layoutLayer.ResultsContainer.Components.OfType<EzResultsV2Page>().Any();
         }
@@ -248,7 +256,7 @@ namespace osu.Game.Tests.Visual.Edit
         {
             var loaded = store.Load(EzLayoutFiles.RESULTS);
             return loaded.TryGetDrawableInfo(null, out var infos)
-                   && infos!.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
+                   && infos.Any(info => info.Children.Any(child => child.Type == typeof(ArgonTotalScorePanel)));
         }
 
         private static EzResultsV2Page createEditedPage()
@@ -259,6 +267,6 @@ namespace osu.Game.Tests.Visual.Edit
         }
 
         private static bool resultsLayoutHasPages(SkinLayoutInfo layout)
-            => layout.TryGetDrawableInfo(null, out var infos) && infos!.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Count > 0);
+            => layout.TryGetDrawableInfo(null, out var infos) && infos.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Count > 0);
     }
 }

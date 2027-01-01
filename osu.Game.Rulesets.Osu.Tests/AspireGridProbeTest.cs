@@ -107,7 +107,7 @@ namespace osu.Game.Rulesets.Osu.Tests
                     float lo = minX + (maxX - minX) * q / 4f;
                     float hi = minX + (maxX - minX) * (q + 1) / 4f;
 
-                    var inQ = v.Count(p => p.X >= lo && p.X < hi);
+                    int inQ = v.Count(p => p.X >= lo && p.X < hi);
                     log($"  x quarter {q} ({lo:F0}..{hi:F0}): {inQ} vertices ({100.0 * inQ / v.Count:F1}%)");
                 }
 
@@ -129,7 +129,7 @@ namespace osu.Game.Rulesets.Osu.Tests
                     float lo = cxMin + (cxMax - cxMin) * q / 4f;
                     float hi = cxMin + (cxMax - cxMin) * (q + 1) / 4f;
 
-                    var inQ = cps.Count(p => p.Position.X >= lo && p.Position.X < hi);
+                    int inQ = cps.Count(p => p.Position.X >= lo && p.Position.X < hi);
                     log($"  cp x quarter {q} ({lo:F0}..{hi:F0}): {inQ} points ({100.0 * inQ / cps.Count:F1}%)");
                 }
 

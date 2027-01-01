@@ -73,7 +73,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
         /// 每次从滑条读取而非加载时捕获：池化滑条在组件已加载后才从 playfield 得到标志，
         /// 缓存副本会留住赋值前的值。
         /// </remarks>
-        private bool LimitToStableViewport => drawableSlider.UseStableViewportBody;
+        private bool limitToStableViewport => drawableSlider.UseStableViewportBody;
 
         /// <summary>
         /// stable 是否无法栅格化该身边界，因而什么都不画。
@@ -129,7 +129,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
             // stable 只在 preempt 前三分之一蛇行进入身，之后栅格保持。
             // 没有蛇行退出：球不吞身，身不跟随球。
             // Aspire 在 hitobject 上设标志，池化身后才应用，此时已绑定 lazer 设置，此路径不得再读设置。
-            if (LimitToStableViewport)
+            if (limitToStableViewport)
             {
                 double revealed = SnakingIn.Value ? Math.Clamp((Time.Current - (slider.StartTime - slider.TimePreempt)) / (slider.TimePreempt / 3), 0, 1) : 1;
                 setRange(0, revealed);
@@ -168,7 +168,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
 
             // 场地范围已不能成为视口。不要保留顶点列表：这些路径可达 1e5 点，
             // 每次滑条出现再拷贝正是 seek 等待的原因。
-            if (LimitToStableViewport && StableViewportBody.IsRejected(bodySize, 1))
+            if (limitToStableViewport && StableViewportBody.IsRejected(bodySize, 1))
             {
                 CurrentCurve.Clear();
                 viewportDecided = true;
@@ -194,7 +194,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
 
             // 真实缩放未知前不上传。占位尺寸保持锚点有限。
             // 先上传再清 alpha 就是那一帧闪烁。
-            if (LimitToStableViewport)
+            if (limitToStableViewport)
             {
                 SetVertices(rejected_curve);
                 Size = Vector2.One;
@@ -249,7 +249,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
         /// </remarks>
         private void decideViewport()
         {
-            if (!LimitToStableViewport || viewportDecided || !IsLoaded)
+            if (!limitToStableViewport || viewportDecided || !IsLoaded)
                 return;
 
             // 一场地单位对应的屏幕像素。身的本地单位是场地单位，因为路径按它排布，游玩区再叠唯一缩放。
@@ -313,7 +313,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
             SnakedStart = p0;
             SnakedEnd = p1;
 
-            if (LimitToStableViewport)
+            if (limitToStableViewport)
             {
                 if (bodyRejected)
                 {

@@ -70,9 +70,9 @@ namespace osu.Game.Rulesets.Mania.Tests
             var bomb = new ManiaModBombDrop.BombNote
             {
                 HighZoneDamage = highDamage,
-                LowZoneDamage = lowDamage
+                LowZoneDamage = lowDamage,
+                WasTriggered = true
             };
-            bomb.WasTriggered = true;
 
             Assert.That(processor.GetHealthChange(bomb, HitResult.Perfect), Is.EqualTo(expectedChange).Within(1e-9));
         }
@@ -95,9 +95,9 @@ namespace osu.Game.Rulesets.Mania.Tests
             {
                 HighZoneDamage = 0.15,
                 LowZoneDamage = 0.05,
-                ShouldMissOnPress = true
+                ShouldMissOnPress = true,
+                WasTriggered = true
             };
-            bomb.WasTriggered = true;
 
             Assert.That(processor.GetHealthChange(bomb, HitResult.Miss), Is.EqualTo(-0.15).Within(1e-9));
         }
@@ -146,16 +146,6 @@ namespace osu.Game.Rulesets.Mania.Tests
             Assert.That(healthProcessor.HasFailed, Is.False);
         }
 
-        private sealed partial class TestManiaHealthProcessor : ManiaHealthProcessor
-        {
-            public TestManiaHealthProcessor(double drainStartTime)
-                : base(drainStartTime)
-            {
-            }
-
-            public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
-        }
-
         private sealed partial class TestBombDropHealthProcessor : ManiaModBombDrop.BombDropHealthProcessor
         {
             public TestBombDropHealthProcessor(double drainStartTime)
@@ -164,6 +154,24 @@ namespace osu.Game.Rulesets.Mania.Tests
             }
 
             public double GetHealthChange(ManiaHitObject hitObject, HitResult result) => GetHealthIncreaseFor(hitObject, result);
+        }
+
+        [Test]
+        public void TestApplyInitialHealthCarriesOverAcrossApplyBeatmap()
+        {
+            var beatmap = new ManiaBeatmap(new StageDefinition(4))
+            {
+                HitObjects = { new Note { StartTime = 1000 } }
+            };
+
+            var carryover = new ManiaHealthProcessor(0);
+            carryover.ApplyInitialHealth(0.62);
+            carryover.ApplyBeatmap(beatmap);
+            Assert.That(carryover.Health.Value, Is.EqualTo(0.62).Within(1e-6));
+
+            var normal = new ManiaHealthProcessor(0);
+            normal.ApplyBeatmap(beatmap);
+            Assert.That(normal.Health.Value, Is.EqualTo(1.0).Within(1e-6));
         }
     }
 }

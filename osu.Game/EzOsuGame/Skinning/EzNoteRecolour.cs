@@ -7,7 +7,6 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.Graphics;
-using osuTK.Graphics;
 
 namespace osu.Game.EzOsuGame.Skinning
 {
@@ -245,8 +244,8 @@ namespace osu.Game.EzOsuGame.Skinning
 
         private static Colour4 hspKeepP(Colour4 source, Colour4 tint)
         {
-            var sourceHsp = new HSPAColour((Color4)source);
-            var tintHsp = new HSPAColour((Color4)tint);
+            var sourceHsp = new HSPAColour(source);
+            var tintHsp = new HSPAColour(tint);
             var rgb = new HSPAColour(tintHsp.H, tintHsp.S, sourceHsp.P, source.A).ToColor4();
             return clampRgb(rgb.R, rgb.G, rgb.B, source.A);
         }

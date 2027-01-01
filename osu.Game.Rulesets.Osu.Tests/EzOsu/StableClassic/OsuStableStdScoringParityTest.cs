@@ -69,7 +69,7 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.StableClassic
 
             long bonus = scoreProcessor.MaximumStatistics.GetValueOrDefault(HitResult.SmallBonus) * 100
                          + scoreProcessor.MaximumStatistics.GetValueOrDefault(HitResult.LargeBonus) * 1100;
-            long expectedComboScore = attributes.AccuracyScore + (long)attributes.ComboScore;
+            long expectedComboScore = attributes.AccuracyScore + attributes.ComboScore;
 
             Assert.Multiple(() =>
             {

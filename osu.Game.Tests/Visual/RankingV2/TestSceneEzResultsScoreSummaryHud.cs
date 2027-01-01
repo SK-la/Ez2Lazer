@@ -23,7 +23,6 @@ using osu.Game.Replays;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.Mania.Objects;
-using osu.Game.Rulesets.Objects;
 using osu.Game.Online;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Scoring;
@@ -324,7 +323,7 @@ namespace osu.Game.Tests.Visual.RankingV2
 
             public Task<ReplayRunResult> RunRequestAsync(ReplayRunRequest request, CancellationToken cancellationToken = default)
             {
-                var notes = request.Beatmap.HitObjects.Cast<HitObject>().ToList();
+                var notes = request.Beatmap.HitObjects.ToList();
                 var info = request.Score.ScoreInfo.DeepClone();
                 info.HitEvents =
                 [

@@ -69,9 +69,12 @@ namespace osu.Game.Tests.EzOsuGame.UserInterface
             {
                 Ruleset = new ManiaRuleset().RulesetInfo,
                 StarRating = starRating,
+                EzRatingData =
+                {
+                    SunnySR = SunnySR,
+                },
             };
 
-            beatmap.EzRatingData.SunnySR = SunnySR;
             return beatmap;
         }
     }

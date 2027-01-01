@@ -11,10 +11,10 @@ namespace osu.Game.Rulesets.Catch
     internal class CatchScratchDashState
     {
         /// <summary>角加速度进入 Dash 默认值（轴单位/ms²）。</summary>
-        internal const double DefaultEnterAcceleration = 0.0005;
+        internal const double DEFAULT_ENTER_ACCELERATION = 0.0005;
 
         /// <summary>平滑角速度退出 Dash 默认值（轴单位/ms）。</summary>
-        internal const double DefaultExitVelocity = 0.00010;
+        internal const double DEFAULT_EXIT_VELOCITY = 0.00010;
 
         /// <summary>Dash 内角加速度映射到 <see cref="MaxDashMultiplier"/> 的上限（轴单位/ms²）。</summary>
         internal static double MaxAcceleration => 0.0002;

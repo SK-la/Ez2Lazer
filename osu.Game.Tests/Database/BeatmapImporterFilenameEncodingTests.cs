@@ -110,7 +110,7 @@ namespace osu.Game.Tests.Database
                 });
 
                 // Already-imported rows can still hold the traversal name. Export must not emit it.
-                realm.Write(r =>
+                await realm.WriteAsync(r =>
                 {
                     var set = r.All<BeatmapSetInfo>().Single();
                     set.Files.Single(f => f.Filename == zip_audio_name).Filename = audio_reference;

@@ -213,7 +213,7 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
                         r.IsComboHit = false;
                     }
                 },
-                (result, judgeMode: judgeMode),
+                (result, judgeMode),
                 ezPassiveJudgementTime());
         }
 

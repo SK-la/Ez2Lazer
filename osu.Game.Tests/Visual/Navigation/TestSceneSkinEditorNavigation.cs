@@ -934,10 +934,7 @@ namespace osu.Game.Tests.Visual.Navigation
             Guid editedSkinId = Guid.Empty;
             AddStep("save skin id", () => editedSkinId = Game.Dependencies.Get<SkinManager>().CurrentSkinInfo.Value.ID);
             AddUntilStep("skin component targets loaded", () => Game.ChildrenOfType<SkinnableContainer>().All(target => target.ComponentsLoaded));
-            AddStep("add skinnable component", () =>
-            {
-                addSongSelectCompatibleComponent();
-            });
+            AddStep("add skinnable component", addSongSelectCompatibleComponent);
             AddUntilStep("newly added component selected", () => skinEditor.SelectedComponents.Count == 1);
 
             AddStep("change to triangles skin", () => Game.Dependencies.Get<SkinManager>().SetSkinFromConfiguration(SkinInfo.TRIANGLES_SKIN.ToString()));
@@ -980,7 +977,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("click ruleset layer option", () =>
             {
-                var options = ezSkinEditor.Workspace!.ChildrenOfType<EzEditorLayerButton.LayerListPopover.LayerSelectButton>().ToArray();
+                var options = ezSkinEditor.Workspace!.ChildrenOfType<EzDropdown<EzHUDLayer>.EzDropdownPopover.MenuItem>().ToArray();
                 TestContext.Progress.WriteLine("OPTIONS=" + string.Join(" | ", options.Select(o => o.Text.ToString())));
 
                 string rulesetLayerLabel = EzSkinEditorLayerOptions.GetDisplayName(EzHUDLayer.EzHudRuleset,

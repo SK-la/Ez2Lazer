@@ -140,11 +140,29 @@ namespace osu.Game.Rulesets.Scoring
             score.HealthGraph = healthGraph;
         }
 
+        /// <summary>
+        /// Starting health value applied when the processor resets. Defaults to <c>1.0</c> for normal gameplay.
+        /// </summary>
+        public double InitialHealth { get; private set; } = 1;
+
+        /// <summary>
+        /// Sets the starting health value used on <see cref="Reset"/> (e.g. for cross-track Course health carryover).
+        /// Clamped to [<c>Health.MinValue</c>, <c>Health.MaxValue</c>].
+        /// </summary>
+        public void ApplyInitialHealth(double health)
+        {
+            if (double.IsNaN(health) || double.IsInfinity(health))
+                throw new ArgumentOutOfRangeException(nameof(health), health, "Initial health must be a finite value.");
+
+            InitialHealth = Math.Clamp(health, Health.MinValue, Health.MaxValue);
+            Health.Value = InitialHealth;
+        }
+
         protected override void Reset(bool storeResults)
         {
             base.Reset(storeResults);
 
-            Health.Value = 1;
+            Health.Value = InitialHealth;
             HasFailed = false;
             healthGraph.Clear();
         }

@@ -6,9 +6,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets;
 using osu.Game.EzOsuGame.Configuration;
 using osu.Game.EzOsuGame.Localization;
-using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Skills;
 using osu.Game.EzOsuGame.Skills.Mina;
 
@@ -44,7 +44,7 @@ namespace osu.Game.EzOsuGame.Analysis
     /// <remarks>
     /// A readout carries no axis vocabulary, no applicability predicate and no revision. It only names the
     /// <see cref="EzAnalysisSystem"/> values to read; which of them exist for a ruleset is decided by ruleset identity in
-    /// <see cref="EzRulesetReadout.All"/>.
+    /// <see cref="EzRulesetReadout.All(IRulesetInfo)"/>.
     /// </remarks>
     public readonly record struct EzReadout(string Id, LocalisableString Name, EzAnalysisSystem Rating, EzAnalysisSystem SkillRating, EzAnalysisSystem SkillAxisSystem);
 
@@ -70,18 +70,79 @@ namespace osu.Game.EzOsuGame.Analysis
         private static readonly EzReadout official_ppp = new EzReadout(
             OFFICIAL, EzSettingsStrings.PANEL_VARIANT_OFFICIAL, EzAnalysisSystem.Official, EzAnalysisSystem.PPP, EzAnalysisSystem.PPP);
 
+        private static readonly EzReadout official_only = new EzReadout(
+            OFFICIAL, EzSettingsStrings.PANEL_VARIANT_OFFICIAL, EzAnalysisSystem.Official, EzAnalysisSystem.None, EzAnalysisSystem.None);
+
         private static readonly EzReadout key_pattern = new EzReadout(
             KEY_PATTERN, EzEnumMetaCache<EzAnalysisSystem>.Meta(EzAnalysisSystem.KeyPattern).DisplayName,
             EzAnalysisSystem.SSR, EzAnalysisSystem.SSR, EzAnalysisSystem.KeyPattern);
 
         private static readonly EzReadout[] mania_readouts = [official_msd, sunny, ppp, key_pattern];
 
+        private static readonly EzReadout[] ssr_ppp_keypattern_readouts = [official_ppp, sunny, ppp, key_pattern];
+
         private static readonly EzReadout[] other_readouts = [official_ppp, ppp];
 
-        /// <summary>Readouts a ruleset offers, in display order. The first one is its default.</summary>
+        /// <summary>
+        /// Readouts a ruleset offers, in display order. The first one is its default.
+        /// Only resolves official and explicitly mapped OnlineIDs; prefer <see cref="All(IRulesetInfo)"/>
+        /// whenever a ruleset descriptor is available so short-name-only registrations are resolved accurately.
+        /// </summary>
         public static IReadOnlyList<EzReadout> All(int rulesetOnlineId)
-            => rulesetOnlineId == EzLocalProfileConstants.MANIA_RULESET_ID ? mania_readouts : other_readouts;
+            => resolveReadouts(EzRulesetAnalysisSupport.GetSupportedSystems(rulesetOnlineId));
 
+        /// <summary>Readouts a ruleset offers, resolving registered ruleset capabilities by short name when needed.</summary>
+        public static IReadOnlyList<EzReadout> All(IRulesetInfo? rulesetInfo)
+            => resolveReadouts(EzRulesetAnalysisSupport.GetSupportedSystems(rulesetInfo));
+
+        private static IReadOnlyList<EzReadout> resolveReadouts(EzAnalysisSystem systems)
+        {
+            if (systems == EzAnalysisSystem.None)
+                return Array.Empty<EzReadout>();
+
+            bool hasOfficial = systems.HasFlag(EzAnalysisSystem.Official);
+            bool hasMina = systems.HasFlag(EzAnalysisSystem.Mina);
+            bool hasSunny = systems.HasFlag(EzAnalysisSystem.SSR);
+            bool hasPpp = systems.HasFlag(EzAnalysisSystem.PPP);
+            bool hasKeyPattern = systems.HasFlag(EzAnalysisSystem.KeyPattern);
+
+            if (hasOfficial && hasMina && hasSunny && hasPpp && hasKeyPattern)
+                return mania_readouts;
+
+            if (hasOfficial && !hasMina && hasSunny && hasPpp && hasKeyPattern)
+                return ssr_ppp_keypattern_readouts;
+
+            if (hasOfficial && !hasMina && !hasSunny && hasPpp && !hasKeyPattern)
+                return other_readouts;
+
+            var list = new List<EzReadout>(4);
+
+            if (hasOfficial)
+            {
+                if (hasMina)
+                    list.Add(official_msd);
+                else if (hasPpp)
+                    list.Add(official_ppp);
+                else
+                    list.Add(official_only);
+            }
+
+            if (hasSunny)
+                list.Add(sunny);
+
+            if (hasPpp)
+                list.Add(ppp);
+
+            if (hasKeyPattern)
+                list.Add(key_pattern);
+
+            return list;
+        }
+
+        /// <summary>
+        /// Finds a readout by id for a ruleset with a mapped OnlineID.
+        /// Prefer <see cref="Find(IRulesetInfo, string)"/> when a ruleset descriptor is available.
+        /// </summary>
         public static EzReadout? Find(int rulesetOnlineId, string? id)
         {
             if (string.IsNullOrEmpty(id))
@@ -96,23 +157,63 @@ namespace osu.Game.EzOsuGame.Analysis
             return null;
         }
 
-        /// <summary>The readout this ruleset currently shows, falling back to its first one.</summary>
+        public static EzReadout? Find(IRulesetInfo? rulesetInfo, string? id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return null;
+
+            foreach (var readout in All(rulesetInfo))
+            {
+                if (string.Equals(readout.Id, id, StringComparison.Ordinal))
+                    return readout;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The readout this ruleset currently shows, falling back to its first one.
+        /// Only resolves official and explicitly mapped OnlineIDs; prefer <see cref="Selected(IRulesetInfo)"/>
+        /// when a ruleset descriptor is available.
+        /// </summary>
         public static EzReadout? Selected(int rulesetOnlineId)
         {
             string? stored = EzReadoutSelection.StoredId(rulesetOnlineId);
-
-            return Find(rulesetOnlineId, stored) ?? (All(rulesetOnlineId).Count > 0 ? All(rulesetOnlineId)[0] : null);
-        }
-
-        /// <summary>Moves the selection by <paramref name="direction"/> and returns the new readout.</summary>
-        public static EzReadout? Cycle(int rulesetOnlineId, int direction = 1)
-        {
             var readouts = All(rulesetOnlineId);
 
+            return Find(rulesetOnlineId, stored) ?? (readouts.Count > 0 ? readouts[0] : null);
+        }
+
+        /// <summary>The readout this ruleset currently shows, resolving registered ruleset capabilities by short name when needed.</summary>
+        public static EzReadout? Selected(IRulesetInfo? rulesetInfo)
+        {
+            if (rulesetInfo == null)
+                return null;
+
+            string? stored = EzReadoutSelection.StoredId(rulesetInfo.OnlineID);
+            var readouts = All(rulesetInfo);
+            return Find(rulesetInfo, stored) ?? (readouts.Count > 0 ? readouts[0] : null);
+        }
+
+        /// <summary>
+        /// Moves the selection by <paramref name="direction"/> and returns the new readout.
+        /// Only resolves official and explicitly mapped OnlineIDs; prefer <see cref="Cycle(IRulesetInfo, int)"/>
+        /// when a ruleset descriptor is available.
+        /// </summary>
+        public static EzReadout? Cycle(int rulesetOnlineId, int direction = 1)
+            => cycleReadouts(rulesetOnlineId, All(rulesetOnlineId), Selected(rulesetOnlineId), direction);
+
+        /// <summary>Moves the selection by <paramref name="direction"/> and returns the new readout.</summary>
+        public static EzReadout? Cycle(IRulesetInfo? rulesetInfo, int direction = 1)
+            => rulesetInfo == null
+                ? null
+                : cycleReadouts(rulesetInfo.OnlineID, All(rulesetInfo), Selected(rulesetInfo), direction);
+
+        private static EzReadout? cycleReadouts(int rulesetOnlineId, IReadOnlyList<EzReadout> readouts, EzReadout? current, int direction)
+        {
             if (readouts.Count == 0)
                 return null;
 
-            var current = Selected(rulesetOnlineId);
             int index = 0;
 
             if (current is { } selected)
@@ -138,7 +239,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
-            return Selected(beatmap.Ruleset.OnlineID) is { } readout
+            return Selected(beatmap.Ruleset) is { } readout
                 ? Read(beatmap, readout)
                 : EzReadoutValues.Empty;
         }
@@ -165,7 +266,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             ArgumentNullException.ThrowIfNull(beatmap);
 
-            if (Selected(beatmap.Ruleset.OnlineID) is not { } readout || readout.SkillRating == EzAnalysisSystem.None)
+            if (Selected(beatmap.Ruleset) is not { } readout || readout.SkillRating == EzAnalysisSystem.None)
                 return null;
 
             if (analysis is { } live && LiveSkillStar(readout.SkillRating, live) is double measured)
@@ -250,9 +351,6 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var config = GlobalConfigStore.EzConfig;
 
-            if (config == null)
-                return null;
-
             string raw = config.Get<string>(Ez2Setting.AnalysisSystemSelection);
 
             if (string.IsNullOrEmpty(raw))
@@ -283,9 +381,6 @@ namespace osu.Game.EzOsuGame.Analysis
             ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
             var config = GlobalConfigStore.EzConfig;
-
-            if (config == null)
-                return;
 
             config.SetValue(Ez2Setting.AnalysisSystemSelection, write(rulesetOnlineId, id, config.Get<string>(Ez2Setting.AnalysisSystemSelection)));
         }

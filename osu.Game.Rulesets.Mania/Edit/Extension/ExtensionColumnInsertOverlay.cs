@@ -111,7 +111,12 @@ namespace osu.Game.Rulesets.Mania.Edit.Extension
             if (hoveredColumn?.Parent == null)
                 hoveredColumn = null;
 
-            var mouse = GetContainingInputManager().CurrentState.Mouse.Position;
+            var inputManager = GetContainingInputManager();
+
+            if (inputManager == null)
+                return;
+
+            var mouse = inputManager.CurrentState.Mouse.Position;
 
             // Keep the target while the pointer sits on the controls, otherwise the controls would chase the pointer away.
             if (!insertButton.Contains(mouse) && !removeButton.Contains(mouse))

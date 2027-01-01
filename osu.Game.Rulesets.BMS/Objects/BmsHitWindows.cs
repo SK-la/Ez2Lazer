@@ -44,8 +44,8 @@ namespace osu.Game.Rulesets.BMS.Objects
         public BmsJudgeWindows Windows => usesIidx
             ? iidx_windows
             : IsLongNoteEnd
-                ? BmsLr2JudgeWindowProvider.ForLongNoteEnd(EffectiveJudgePercent)
-                : BmsLr2JudgeWindowProvider.ForNote(EffectiveJudgePercent);
+                ? BmsLr2JudgeWindowProvider.ForLongNoteEnd(EffectiveJudgePercent, BmsJudgeWindowRateState.Current)
+                : BmsLr2JudgeWindowProvider.ForNote(EffectiveJudgePercent, BmsJudgeWindowRateState.Current);
 
         /// <summary>
         /// LR2 windows are real-time milliseconds; mania rate mods keep windows independent of playback rate through

@@ -87,9 +87,6 @@ namespace osu.Game.EzOsuGame.Scoring
 
         private IEzReplaySession? tryResolve(RulesetInfo ruleset)
         {
-            if (ruleset == null)
-                return null;
-
             sessionsByOnlineId.TryGetValue(ruleset.OnlineID, out var session);
             return session;
         }

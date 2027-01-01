@@ -135,27 +135,27 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 const string hash = "realtime-analysis-bundle";
                 seedChart(realm, hash);
                 Guid beatmapId = realm.Run(r => r.All<BeatmapInfo>().Single(b => b.Hash == hash).ID);
-                const string otherRulesetSkillId = "osu-existing-skill";
+                const string other_ruleset_skill_id = "osu-existing-skill";
                 realm.Write(r => r.Add(new EzBeatmapSkillValue
                 {
                     BeatmapHash = hash,
                     BeatmapId = beatmapId,
                     SystemId = EzAnalysisSystem.PPP.ToStorageId(),
                     RulesetOnlineId = 0,
-                    SkillId = otherRulesetSkillId,
+                    SkillId = other_ruleset_skill_id,
                     Value = 9,
                     AlgorithmVersion = 1,
                     ComputedAt = DateTimeOffset.UtcNow,
                 }));
 
-                var csi_axes = csiStructureAxes();
-                csi_axes[EzManiaLNAxis.General.ToId()] = 1.5;
-                csi_axes[EzManiaRCAxis.Delay.ToId()] = 2.5;
+                var csiAxes = csiStructureAxes();
+                csiAxes[EzManiaLNAxis.General.ToId()] = 1.5;
+                csiAxes[EzManiaRCAxis.Delay.ToId()] = 2.5;
 
                 var axes = new Dictionary<EzAnalysisSystem, IReadOnlyDictionary<string, double>>
                 {
                     [EzAnalysisSystem.Mina] = EzMinaSkillAxisExtensions.All.ToDictionary(static axis => axis.ToMetaId(), static _ => 1d, StringComparer.Ordinal),
-                    [EzAnalysisSystem.CSI] = csi_axes,
+                    [EzAnalysisSystem.CSI] = csiAxes,
                     [EzAnalysisSystem.PPP] = new Dictionary<string, double> { [EzPPPSkillCatalog.STRAIN] = 3 },
                     [EzAnalysisSystem.SSR] = EzSunnySrSkillAxisExtensions.ChartAxisIds.ToDictionary(static id => id, static _ => 2d, StringComparer.Ordinal),
                     [EzAnalysisSystem.KeyPattern] = EzKeyPatternAxisExtensions.RadarAxisIds.ToDictionary(static id => id, static _ => 4d, StringComparer.Ordinal),
@@ -193,7 +193,7 @@ namespace osu.Game.Tests.EzOsuGame.Skills
                 Assert.That(persistedCsiAxes[EzManiaLNAxis.General.ToId()], Is.EqualTo(1.5));
                 Assert.That(persistedCsiAxes[EzManiaRCAxis.Delay.ToId()], Is.EqualTo(2.5));
                 Assert.That(realm.Run(r => r.All<EzBeatmapSkillValue>().Any(row => row.BeatmapHash == hash && row.RulesetOnlineId == 0
-                                                                                                           && row.SkillId == otherRulesetSkillId && row.Value == 9)), Is.True);
+                                                                                                           && row.SkillId == other_ruleset_skill_id && row.Value == 9)), Is.True);
                 Assert.That(store.TryGetChartSkillInfo(hash, out var storedInfo), Is.True);
                 Assert.That(storedInfo!.KeyCount, Is.EqualTo(4));
                 Assert.That(store.TryGetChartDan(hash, out var chartDan), Is.True);

@@ -242,7 +242,7 @@ namespace osu.Game.Overlays
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Spacing = new Vector2(0, 4),
-                    Children = new Drawable[]
+                    Children = new[]
                     {
                         shortcutGrid = new FillFlowContainer
                         {
@@ -270,7 +270,7 @@ namespace osu.Game.Overlays
                 AutoSizeAxes = Axes.Y,
                 Spacing = new Vector2(0, 8),
                 Margin = new MarginPadding { Top = 8 },
-                Children = new Drawable[]
+                Children = new[]
                 {
                     createVolumeRow(AudioSettingsStrings.MasterVolume, masterVolume),
                     createVolumeRow(AudioSettingsStrings.MusicVolume, musicVolume),
@@ -449,11 +449,9 @@ namespace osu.Game.Overlays
         {
             notificationTab.Alpha = showingShortcuts ? 0.6f : 1;
             shortcutsTab.Alpha = showingShortcuts ? 1 : 0.6f;
-            if (editIcon != null)
-                editIcon.Icon = editingToolbarButtons ? FontAwesome.Solid.Check : FontAwesome.Solid.PencilAlt;
+            editIcon.Icon = editingToolbarButtons ? FontAwesome.Solid.Check : FontAwesome.Solid.PencilAlt;
 
-            if (editButton != null)
-                editButton.TooltipText = editingToolbarButtons ? ToolbarStrings.FinishEditingToolbarButtons : ToolbarStrings.EditToolbarButtons;
+            editButton.TooltipText = editingToolbarButtons ? ToolbarStrings.FinishEditingToolbarButtons : ToolbarStrings.EditToolbarButtons;
         }
 
         private ScheduledDelegate? notificationsEnabler;

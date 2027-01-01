@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -301,8 +301,16 @@ namespace osu.Game.Tests.Visual.EzOsuGame
             }
 
             string movedId = string.Empty;
-            AddStep("scroll to empty groups", () => overlay.ChildrenOfType<ModSelectContent>().Single().RestoreScroll(double.MaxValue));
-            AddWaitStep("settle scroll", 4);
+            AddUntilStep("scroll to empty groups", () =>
+            {
+                var content = overlay.ChildrenOfType<ModSelectContent>().Single();
+                content.RestoreScroll(double.MaxValue);
+                var bounds = content.ScreenSpaceDrawQuad.AABBFloat;
+                return bounds.Contains(groups[^2].ToScreenSpace(new Vector2(70, 20)))
+                       && bounds.Contains(groups[^1].ToScreenSpace(mode == EzModSelectLayoutMode.Vertical
+                           ? new Vector2(70, groups[^1].DrawHeight - 3)
+                           : new Vector2(groups[^1].DrawWidth - 3, 20)));
+            });
             AddStep("start group drag", () =>
             {
                 var source = groups[^2];

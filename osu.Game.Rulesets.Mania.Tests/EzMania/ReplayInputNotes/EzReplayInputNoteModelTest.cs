@@ -196,8 +196,13 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayInputNotes
 
         private static EzReplayInputNoteModel load(IBeatmap beatmap, Replay replay)
         {
-            var model = new EzReplayInputNoteModel();
-            model.ShowOverlay.Value = true;
+            var model = new EzReplayInputNoteModel
+            {
+                ShowOverlay =
+                {
+                    Value = true,
+                },
+            };
             model.Load(replay, beatmap);
             return model;
         }

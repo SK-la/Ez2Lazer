@@ -192,7 +192,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
         }
 
         private ClickAction arbitrate(HitObject target, double time, HitResult result)
-            => LiveArbitration != null ? LiveArbitration(target, time, result) : checkNoteLock(target, time);
+            => LiveArbitration?.Invoke(target, time, result) ?? checkNoteLock(target, time);
 
         /// <summary>曲终：结算全部剩余目标，保证没有悬空的物件。</summary>
         public void FinalizeRun()

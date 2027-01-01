@@ -47,9 +47,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
                 }
 
                 string keySql = keyCondition.Count == 0 ? string.Empty : $" AND song.mode IN ({string.Join(", ", keyCondition)})";
+                string selectDistinctSha256 = BmsFilterSchema.SelectDistinctSha256(containsScoreLogReference(whereClause));
                 cmd.CommandText = $@"
 WITH custom AS (
-    {BmsFilterSchema.SELECT_DISTINCT_SHA256}{whereClause}
+    {selectDistinctSha256}{whereClause}
 )
 SELECT custom.sha256
 FROM custom
@@ -155,9 +156,10 @@ LIMIT $limit;";
             if (startKey != null)
                 cmd.Parameters.AddWithValue("$startKey", startKey);
 
+            string selectDistinctSha256 = BmsFilterSchema.SelectDistinctSha256(containsScoreLogReference(whereClause));
             cmd.CommandText = $@"
 WITH custom AS (
-    {BmsFilterSchema.SELECT_DISTINCT_SHA256}{whereClause}
+    {selectDistinctSha256}{whereClause}
 )
 SELECT DISTINCT custom.sha256
 FROM custom
@@ -191,5 +193,8 @@ LIMIT 1;";
 
             return result;
         }
+
+        private static bool containsScoreLogReference(string whereClause)
+            => whereClause.Contains("scorelog.", StringComparison.OrdinalIgnoreCase);
     }
 }

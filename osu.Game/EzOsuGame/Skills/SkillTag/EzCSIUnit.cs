@@ -45,9 +45,6 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         {
             var section = TryCompute(beatmapInfo);
 
-            if (section == null)
-                return false;
-
             switch (section)
             {
                 case EzCsiMaintenanceSection.Computed:
@@ -74,7 +71,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
         /// CPU-only half of CSI maintenance. Uses in-memory Mina when supplied so same-iteration chain stages need no Realm read.
         /// </summary>
         /// <param name="chartChainPass">When true, skips Realm settled-row reads; the writer applies DTO-only stubs.</param>
-        public EzCsiMaintenanceSection? TryCompute(BeatmapInfo beatmapInfo, EzMinaMaintenanceSection? inMemoryMina = null, bool chartChainPass = false)
+        public EzCsiMaintenanceSection TryCompute(BeatmapInfo beatmapInfo, EzMinaMaintenanceSection? inMemoryMina = null, bool chartChainPass = false)
         {
             if (beatmapInfo.Ruleset.OnlineID != EzLocalProfileConstants.MANIA_RULESET_ID)
                 return new EzCsiMaintenanceSection.Skipped();

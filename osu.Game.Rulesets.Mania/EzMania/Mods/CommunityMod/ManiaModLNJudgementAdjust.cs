@@ -318,14 +318,15 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
         {
             public override bool DisplayResult => true;
 
-            protected internal DrawableHoldNote HoldNote => (DrawableHoldNote)ParentHitObject;
-
             internal override void TriggerResult(bool hit)
             {
                 if (AllJudged) return;
 
+                if (ParentHitObject is not DrawableHoldNote holdNote)
+                    return;
+
                 if (hit)
-                    ApplyResult(HoldNote.Head.Result.Type);
+                    ApplyResult(holdNote.Head.Result.Type);
                 else
                     ApplyResult(HitResult.Miss);
             }

@@ -32,10 +32,14 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         /// </summary>
         public bool Loop { get; set; } = true;
 
+        private const double fallback_empty_duration = 30_000;
+
         /// <summary>
-        /// Maximum playback duration per loop in milliseconds.
+        /// Optional maximum playback duration per loop in milliseconds.
+        /// When null (default), playback continues to the full end of the chart before looping,
+        /// matching standard song-select track looping in other rulesets.
         /// </summary>
-        public double LoopAfter { get; set; } = 30_000;
+        public double? LoopAfter { get; set; }
 
         private BMSWorkingBeatmap? currentBeatmap;
         private double previewStartTime;
@@ -129,7 +133,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
 
             double currentTime = CurrentTime;
             double playbackEndTime = getPlaybackEndTime();
-            double loopEndTime = Loop ? Math.Min(loopStartTime + Math.Max(1, LoopAfter), playbackEndTime) : playbackEndTime;
+            double loopEndTime = ComputeLoopEndTime(playbackEndTime);
 
             audioSession.AdvanceTo(Math.Min(currentTime, loopEndTime));
 
@@ -234,6 +238,14 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
             audioSession.AdvanceTo(loopStartTime);
         }
 
+        internal double ComputeLoopEndTime(double playbackEndTime)
+        {
+            if (!Loop || LoopAfter == null)
+                return playbackEndTime;
+
+            return Math.Min(loopStartTime + Math.Max(1, LoopAfter.Value), playbackEndTime);
+        }
+
         private double getPlaybackEndTime()
         {
             if (currentBeatmap == null)
@@ -247,7 +259,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 lastSampleTime = Math.Max(lastSampleTime, audioEvent.Time);
 
             double timelineEnd = Math.Max(Math.Max(beatmapLength, lastSampleTime), audioSession.LatestSampleEndTime);
-            return timelineEnd > 0 ? timelineEnd : previewStartTime + LoopAfter;
+            return timelineEnd > 0 ? timelineEnd : previewStartTime + (LoopAfter ?? fallback_empty_duration);
         }
 
         private void seekPlaybackClock(double time)
@@ -266,3 +278,4 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         }
     }
 }
+

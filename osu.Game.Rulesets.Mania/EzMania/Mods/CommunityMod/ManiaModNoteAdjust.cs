@@ -303,7 +303,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                 new List<List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>>();
 
             var middleLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
-            var lastLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
             var nextLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
 
             double? middleTime;
@@ -430,7 +429,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                     }
 
                     line = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
-                    lastLine = middleLine;
                     middleLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                     nextLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                     lastQuantity = middleQuantity;
@@ -560,7 +558,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                     }
                 }
 
-            skip:
+                skip:
 
                 if (skip > 0)
                 {
@@ -568,7 +566,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                 }
 
                 line = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
-                lastLine = middleLine;
                 middleLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                 nextLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                 lastQuantity = middleQuantity;
@@ -683,7 +680,6 @@ namespace osu.Game.Rulesets.Mania.EzMania.Mods.CommunityMod
                 }
 
                 line = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
-                lastLine = middleLine;
                 middleLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                 nextLine = new List<(int column, double startTime, double endTime, IList<HitSampleInfo> samples)>();
                 lastQuantity = middleQuantity;

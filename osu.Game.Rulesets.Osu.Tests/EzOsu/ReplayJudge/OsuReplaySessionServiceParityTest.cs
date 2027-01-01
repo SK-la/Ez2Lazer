@@ -117,10 +117,10 @@ namespace osu.Game.Rulesets.Osu.Tests.EzOsu.ReplayJudge
             });
 
             var fromEvents = hitEvents.GroupBy(e => e.Result).ToDictionary(g => g.Key, g => g.Count());
-            var sessionNonZero = session.ScoreInfo.Statistics.Where(kv => kv.Value != 0).OrderBy(kv => kv.Key)
-                                        .Select(kv => $"{kv.Key}={kv.Value}").ToArray();
-            var eventsNonZero = fromEvents.Where(kv => kv.Value != 0).OrderBy(kv => kv.Key)
-                                          .Select(kv => $"{kv.Key}={kv.Value}").ToArray();
+            string[] sessionNonZero = session.ScoreInfo.Statistics.Where(kv => kv.Value != 0).OrderBy(kv => kv.Key)
+                                             .Select(kv => $"{kv.Key}={kv.Value}").ToArray();
+            string[] eventsNonZero = fromEvents.Where(kv => kv.Value != 0).OrderBy(kv => kv.Key)
+                                               .Select(kv => $"{kv.Key}={kv.Value}").ToArray();
 
             Assert.That(eventsNonZero, Is.EqualTo(sessionNonZero));
         }

@@ -28,6 +28,7 @@ using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Edit.Components;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.EzOsuGame.HUD;
+using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.Playback;
 using osu.Game.EzOsuGame.Screens;
 using osu.Game.EzOsuGame.ScriptedSkin;
@@ -234,7 +235,7 @@ namespace osu.Game.Overlays.SkinEditor
                                                     Origin = Anchor.CentreLeft,
                                                     BeatmapPreviewRequested = ruleset => skinEditorOverlay?.PresentGameplayForRuleset(ruleset),
                                                 },
-                                                new EzSkinEditorSkinDropdown
+                                                new SkinEditorSkinDropdown
                                                 {
                                                     Anchor = Anchor.CentreLeft,
                                                     Origin = Anchor.CentreLeft,
@@ -479,7 +480,9 @@ namespace osu.Game.Overlays.SkinEditor
         public void UpdateTargetScreen(Drawable targetScreen)
         {
             TargetScreen = targetScreen;
-            sceneLibrary.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
+
+            if (LoadState >= LoadState.Ready)
+                sceneLibrary.BindPaginatedTarget(resolvePaginatedTarget(targetScreen));
 
             changeHandler?.Dispose();
 
@@ -492,10 +495,17 @@ namespace osu.Game.Overlays.SkinEditor
 
             void loadBlueprintContainer()
             {
+                var previousTarget = SelectedTarget.Value;
                 SelectedTarget.Default = GetFirstTarget()?.Lookup;
 
                 if (!AvailableTargets.Any(t => t.Lookup.Equals(SelectedTarget.Value)))
                     SelectedTarget.SetDefault();
+
+                // Switching between two screens that share the same lookup (such as standard song select and a
+                // custom song select screen) leaves SelectedTarget.Value unchanged while TargetScreen changed.
+                // Re-trigger targetChanged so blueprints, component listeners, and toolboxes rebind to the new screen.
+                if (EqualityComparer<GlobalSkinnableContainerLookup?>.Default.Equals(previousTarget, SelectedTarget.Value))
+                    SelectedTarget.TriggerChange();
             }
         }
 
@@ -511,7 +521,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void targetChanged(ValueChangedEvent<GlobalSkinnableContainerLookup?> target)
         {
-            foreach (var toolbox in componentsSidebar.OfType<SkinComponentToolbox>())
+            foreach (var toolbox in componentsSidebar.SelectSections.OfType<SkinComponentToolbox>())
                 toolbox.Expire();
 
             componentsSidebar.Clear();
@@ -559,8 +569,13 @@ namespace osu.Game.Overlays.SkinEditor
                 });
             }
 
+            var customSongSelect = IEzCustomSongSelectHudScreen.From(TargetScreen);
+            IReadOnlyList<Type>? customTypes = customSongSelect != null && ReferenceEquals(skinComponentsContainer, customSongSelect.SongSelectHudContainer)
+                ? customSongSelect.SongSelectHudComponentTypes
+                : null;
+
             // Remove the ruleset from the lookup to get base components.
-            selectSections.Add(new SkinComponentToolbox(skinComponentsContainer, null)
+            selectSections.Add(new SkinComponentToolbox(skinComponentsContainer, null, customTypes)
             {
                 RequestPlacement = requestPlacement
             });
@@ -602,7 +617,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void reloadToolboxes()
         {
-            foreach (var toolbox in componentsSidebar.OfType<SkinComponentToolbox>())
+            foreach (var toolbox in componentsSidebar.SelectSections.OfType<SkinComponentToolbox>())
                 toolbox.ReloadComponents();
         }
 
@@ -730,6 +745,14 @@ namespace osu.Game.Overlays.SkinEditor
 
             foreach (var t in targetContainers)
             {
+                if (t is EzLayoutContainer ezLayout)
+                {
+                    // Reset only this container's own layout file, never the skin area it reports as lookup.
+                    ezLayout.Store.Reset(ezLayout.LayoutFile, ezLayout.Ruleset);
+                    ezLayout.LoadFromStore();
+                    continue;
+                }
+
                 currentSkin.Value.ResetDrawableTarget(t);
 
                 // add back default components
@@ -814,7 +837,18 @@ namespace osu.Game.Overlays.SkinEditor
         {
             foreach (var target in AvailableTargets)
             {
-                if (target.ComponentsLoaded)
+                if (!target.ComponentsLoaded)
+                    continue;
+
+                // Ez layout containers (including a custom song select HUD) are stored in their own layout
+                // JSON. Their lookup can equal the solo song select skin area, so writing them into the skin
+                // would leak that layout into solo song select.
+                if (target is EzLayoutContainer ezLayout)
+                {
+                    ezLayout.Store.Capture(ezLayout);
+                    ezLayout.Store.FlushPending(ezLayout.LayoutFile);
+                }
+                else
                     skin.UpdateDrawableTarget(target);
             }
         }

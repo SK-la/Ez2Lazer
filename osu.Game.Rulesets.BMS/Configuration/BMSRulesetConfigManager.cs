@@ -16,6 +16,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
             BmsPlayModeState.Attach(this);
             BmsJudgementOverrideState.Attach(this);
             BmsGaugeSelectionState.Attach(this);
+            BmsJudgeWindowRateState.Attach(this);
+            BmsLongNoteModeState.Attach(this);
         }
 
         protected override void InitialiseDefaults()
@@ -29,12 +31,17 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.KeySoundVolume, 1.0, 0.0, 1.0, 0.01);
             SetDefault(BMSRulesetSetting.DpStageSpacing, 0.0, 0.0, 200.0, 1.0);
             SetDefault(BMSRulesetSetting.GameplayRoute, BMSGameplayRoute.ManiaCompatibility);
+            SetDefault(BMSRulesetSetting.ActiveLibrarySource, BmsLibrarySource.Local);
             SetDefault(BMSRulesetSetting.BackbeatLibraryEnabled, false);
             SetDefault(BMSRulesetSetting.BackbeatStoreDirectory, string.Empty);
             SetDefault(BMSRulesetSetting.SongSelectModeFilter, string.Empty);
             SetDefault(BMSRulesetSetting.BmsPlayMode, BmsPlayMode.LR2);
             SetDefault(BMSRulesetSetting.BmsJudgementOverride, BmsJudgementOverride.ChartRank);
             SetDefault(BMSRulesetSetting.BmsGaugeSelection, BmsGaugeSelection.Normal);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRatePGreat, 100, 0, 400);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGreat, 100, 0, 400);
+            SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGood, 100, 0, 400);
+            SetDefault(BMSRulesetSetting.BmsLongNoteMode, BmsLongNoteMode.LongNote);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -131,6 +138,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
         KeySoundVolume,
         DpStageSpacing,
         GameplayRoute,
+        ActiveLibrarySource,
         BackbeatLibraryEnabled,
         BackbeatStoreDirectory,
         SongSelectModeFilter,
@@ -138,5 +146,9 @@ namespace osu.Game.Rulesets.BMS.Configuration
         BmsJudgementOverride,
         /// <summary>Selected LR2 gauge, stored independently from chart judgement rank.</summary>
         BmsGaugeSelection,
+        BmsJudgeWindowRatePGreat,
+        BmsJudgeWindowRateGreat,
+        BmsJudgeWindowRateGood,
+        BmsLongNoteMode,
     }
 }

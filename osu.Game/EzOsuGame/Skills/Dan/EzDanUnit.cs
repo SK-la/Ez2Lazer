@@ -48,7 +48,7 @@ namespace osu.Game.EzOsuGame.Skills.Dan
         }
 
         /// <summary>Reads Mina / CSI from Realm — use only when those stages were not computed in the same iteration.</summary>
-        public EzDanMaintenanceSection? TryComputeFromStored(BeatmapInfo beatmapInfo)
+        public EzDanMaintenanceSection TryComputeFromStored(BeatmapInfo beatmapInfo)
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 
@@ -72,7 +72,7 @@ namespace osu.Game.EzOsuGame.Skills.Dan
         /// <summary>
         /// Derives dan from in-memory Mina / CSI sections when the chart chain computed them in the same iteration.
         /// </summary>
-        public EzDanMaintenanceSection? TryComputeFromInputs(
+        public EzDanMaintenanceSection TryComputeFromInputs(
             BeatmapInfo beatmapInfo,
             EzMinaMaintenanceSection? inMemoryMina,
             EzCsiMaintenanceSection? inMemoryCsi,
@@ -93,7 +93,7 @@ namespace osu.Game.EzOsuGame.Skills.Dan
             return tryComputeFromInputs(beatmapInfo, msd, chartInfo, playable);
         }
 
-        private EzDanMaintenanceSection? tryComputeFromInputs(BeatmapInfo beatmapInfo, IReadOnlyDictionary<string, double> msd, EzChartSkillInfo? chartInfo, IBeatmap? playable = null)
+        private EzDanMaintenanceSection tryComputeFromInputs(BeatmapInfo beatmapInfo, IReadOnlyDictionary<string, double> msd, EzChartSkillInfo? chartInfo, IBeatmap? playable = null)
         {
             int keyCount;
             double holdRatio;

@@ -177,7 +177,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
             {
                 var column = this.FindClosestParent<UI.BMSColumn>();
 
-                if (column?.TryRoutePostBadKPoor(e) == true)
+                if (column?.TryRouteRepeatedNoteKPoor(e) == true)
                     return true;
 
                 if (CheckHittable?.Invoke(this, Time.Current) == false)
@@ -199,7 +199,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
                     {
                         HeadJudgeResult = outcome.HeadResult;
                         IsHolding = true;
-                        Head.MarkHeld();
+                        Head.MarkHeadConsumed();
                         return true;
                     }
 
@@ -273,7 +273,7 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
 
         public bool TriggerUpdate(bool userTriggered) => UpdateResult(userTriggered);
 
-        public void MarkHeld() => ApplyResult(HitResult.IgnoreHit);
+        public void MarkHeadConsumed() => ApplyResult(HitResult.IgnoreHit);
 
         public void TriggerEmptyPoor(double timeOffset) => EmitEmptyPoor(timeOffset);
     }
@@ -290,6 +290,8 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
 
         public bool TriggerUpdate(bool userTriggered) => UpdateResult(userTriggered);
+
+        public void ApplyLr2Result(HitResult result) => ApplyResult(BmsLr2LongNoteRules.ApplyJudgementResult, result);
 
         public bool TriggerRelease(bool wasHolding)
         {
@@ -322,4 +324,3 @@ namespace osu.Game.Rulesets.BMS.Objects.Drawables
         }
     }
 }
-

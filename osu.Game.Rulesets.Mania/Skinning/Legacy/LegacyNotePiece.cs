@@ -61,16 +61,13 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
 
         private void reloadAnimation()
         {
-            if (directionContainer == null || Skin == null)
-                return;
-
             appliedTextureName = CurrentTextureName();
             directionContainer.Child = noteAnimation = GetAnimation(Skin) ?? Empty();
         }
 
         private void reloadAnimationIfTextureChanged()
         {
-            if (Skin == null || CurrentTextureName() == appliedTextureName)
+            if (CurrentTextureName() == appliedTextureName)
                 return;
 
             reloadAnimation();

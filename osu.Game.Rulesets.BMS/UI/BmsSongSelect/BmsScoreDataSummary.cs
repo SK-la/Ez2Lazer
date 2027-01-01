@@ -61,7 +61,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 // BMSScoreProcessor stores the EX SCORE as the total score (PGREAT = 2, GREAT = 1).
                 int exScore = judged > 0 ? perfect * 2 + great : (int)bestScore.TotalScore;
                 int? miss = judged > 0 ? stats.GetValueOrDefault(HitResult.Miss) : null;
-                int? bp = judged > 0 ? BmsLr2ScoreMetrics.ComputeBp(stats) : null;
+                int? bp = judged > 0 ? BmsScoreMetrics.ComputeBp(stats) : null;
                 int? minBp = lampRecord is { MinBp: >= 0 } stored ? stored.MinBp : null;
                 int notes = chartNotes > 0 ? chartNotes : judged;
 

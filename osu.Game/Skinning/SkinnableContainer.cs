@@ -48,7 +48,7 @@ namespace osu.Game.Skinning
             Lookup = lookup;
         }
 
-        public void Reload() => Reload((
+        public virtual void Reload() => Reload((
                 CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
                 ?? CurrentSkin.GetDrawableComponent(Lookup))
             as Container);

@@ -17,7 +17,6 @@ using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Scoring;
-using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
@@ -472,7 +471,7 @@ namespace osu.Game.Tests.NonVisual
                 if (FailNextRun)
                     return ReplayRunResult.InvalidReplay(request.Score);
 
-                var notes = request.Beatmap.HitObjects.Cast<HitObject>().ToList();
+                var notes = request.Beatmap.HitObjects.ToList();
                 var info = request.Score.ScoreInfo.DeepClone();
                 info.HitEvents =
                 [

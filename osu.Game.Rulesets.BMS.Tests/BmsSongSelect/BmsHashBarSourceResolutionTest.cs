@@ -10,6 +10,7 @@ using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
+using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
@@ -48,18 +49,18 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
-        public void TestLocalBmsWinsWhenBothSourcesHaveTheSameContent()
+        public void TestLocalBmsResolvesLocalOnlyWithoutTouchingBackbeat()
         {
             BMSBeatmapManager manager = createManager(chart_text);
             var backbeat = new FakeBackbeatSource(bundle_id, chart_text);
             BmsTableEntry entry = tableEntry(chart_text);
 
             BmsBar result = new BmsHashBar(new BmsDifficultyTable(), new BmsTableLevel { Entries = new[] { entry } })
-                            .GetChildren(createContext(manager, backbeat)).Single();
+                            .GetChildren(createContext(manager, backbeat, BmsLibrarySource.Local)).Single();
 
             Assert.That(result, Is.TypeOf<BmsSongBar>());
             Assert.That(((BmsSongBar)result).BackbeatBundleId, Is.Null);
-            Assert.That(backbeat.OpenCount, Is.Zero, "the local content match should avoid opening Backbeat bundles");
+            Assert.That(backbeat.OpenCount, Is.Zero, "local source must never open Backbeat bundles");
         }
 
         [Test]
@@ -203,18 +204,31 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             return manager;
         }
 
-        private BmsBarContext createContext(BMSBeatmapManager manager, IBackbeatContentSource? source)
-            => new BmsBarContext
+        private BmsBarContext createContext(BMSBeatmapManager manager, IBackbeatContentSource? source, BmsLibrarySource? librarySource = null)
+        {
+            var folderTree = BmsFolderTree.Build(manager.RootPaths);
+            string filterPath = Path.Combine(root, "filter.db");
+            var sqlQuery = new BmsSqlSongQuery(filterPath, manager);
+            BmsLibrarySource effectiveSource = librarySource ?? (source != null ? BmsLibrarySource.Backbeat : BmsLibrarySource.Local);
+
+            IBmsLibrarySource activeSource = effectiveSource == BmsLibrarySource.Backbeat
+                ? new BmsBackbeatLibrarySource(manager, null, source, isEnabled: source != null)
+                : new BmsLocalLibrarySource(manager, folderTree, sqlQuery);
+
+            return new BmsBarContext
             {
                 BeatmapManager = manager,
-                FolderTree = BmsFolderTree.Build(manager.RootPaths),
-                SqlQuery = new BmsSqlSongQuery(Path.Combine(root, "filter.db"), manager),
-                FilterDatabasePath = Path.Combine(root, "filter.db"),
+                FolderTree = folderTree,
+                SqlQuery = sqlQuery,
+                FilterDatabasePath = filterPath,
                 Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
                 LampStore = new BmsLampStore(),
                 Realm = null!,
+                // Keep a supplied Backbeat source attached even under Local so isolation assertions are meaningful.
                 BackbeatContentSource = source,
+                ActiveSource = activeSource,
             };
+        }
 
         private static BmsTableEntry tableEntry(string chart)
         {
@@ -244,7 +258,6 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             }
 
             public int OpenCount { get; private set; }
-            public bool ThrowOnOpen { get; set; }
 
             public void AddBundle(string id, string chart)
                 => charts[id] = Encoding.UTF8.GetBytes(chart);
@@ -255,9 +268,6 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             public BackbeatBmsChart? TryOpenChart(string bundleId)
             {
                 OpenCount++;
-                if (ThrowOnOpen)
-                    throw new InvalidOperationException("bundle unavailable");
-
                 return charts.TryGetValue(bundleId, out byte[]? chart) ? new BackbeatBmsChart(bundleId, "Backbeat chart", "bms", chart, _ => null) : null;
             }
         }

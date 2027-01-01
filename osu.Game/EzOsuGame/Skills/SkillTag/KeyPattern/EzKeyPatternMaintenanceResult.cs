@@ -11,9 +11,6 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag.KeyPattern
         string? BeatmapHash,
         IReadOnlyDictionary<string, double>? Skills)
     {
-        public static EzKeyPatternMaintenanceResult NoStoreRequired { get; } = new(
-            RequiresStore: false,
-            BeatmapHash: null,
-            Skills: null);
+        public static EzKeyPatternMaintenanceResult NoStoreRequired { get; } = new EzKeyPatternMaintenanceResult(RequiresStore: false, BeatmapHash: null, Skills: null);
     }
 }

@@ -19,7 +19,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
         [SettingSource("Show Background")]
         public BindableBool ShowBackground { get; } = new BindableBool(true);
 
-        private readonly EzResultsGraphPanel panel;
         private readonly Container contentHost;
 
         protected EzResultsGraphComponent()
@@ -28,9 +27,10 @@ namespace osu.Game.EzOsuGame.HUD.Results
             Height = DEFAULT_HEIGHT;
             Masking = true;
 
+            var panel = new EzResultsGraphPanel();
             InternalChildren = new Drawable[]
             {
-                panel = new EzResultsGraphPanel(),
+                panel,
                 contentHost = new Container
                 {
                     RelativeSizeAxes = Axes.Both,

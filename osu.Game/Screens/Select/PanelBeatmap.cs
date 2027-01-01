@@ -131,7 +131,7 @@ namespace osu.Game.Screens.Select
 
         private BeatmapInfo beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
 
-        private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value.OnlineID);
+        private bool supportsEzAnalysis => EzSSRUnit.SupportsRuleset(ruleset.Value);
 
         public PanelBeatmap()
         {
@@ -396,7 +396,7 @@ namespace osu.Game.Screens.Select
             void updateStarFilterIcon()
             {
                 // Mirrors the system sorting and grouping read from; the panel's own stars stay official.
-                bool useSsrMetric = EzRulesetReadout.Selected(ruleset.Value?.OnlineID ?? -1)?.Rating == EzAnalysisSystem.SSR;
+                bool useSsrMetric = EzRulesetReadout.Selected(ruleset.Value)?.Rating == EzAnalysisSystem.SSR;
 
                 starCounter.Icon = useSsrMetric
                     ? FontAwesome.Solid.Moon
@@ -499,7 +499,7 @@ namespace osu.Game.Screens.Select
             // 库存基线缺 PP 时不要拿会话里另一次计算的 PP 来配这颗星。
             if (showingStoredBaseline
                 && lastStarDifficulty.PerformanceAttributes == null
-                && EzRulesetReadout.Selected(beatmap.Ruleset.OnlineID) is { } readout
+                && EzRulesetReadout.Selected(beatmap.Ruleset) is { } readout
                 && EzRulesetReadout.IsOfficial(readout))
             {
                 values = values with { PerformancePoints = null };
@@ -759,7 +759,7 @@ namespace osu.Game.Screens.Select
         private void applyHeldReadouts()
         {
             // 只画已经算出的结果，不画难度缓存的 NoMod 种子星。
-            if (starDifficultyBindable != null && starDifficultyBindable.Value.DifficultyAttributes != null)
+            if (starDifficultyBindable?.Value.DifficultyAttributes != null)
                 applyPanelDifficulty(starDifficultyBindable.Value);
 
             if (ezAnalysisBindable != null)

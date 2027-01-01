@@ -24,20 +24,20 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
             return new EzQuickRotationPoolConstraints(
                 criteria.UserStarDifficulty.Min,
                 collectionHashes,
-                criteria.Ruleset!,
+                criteria.Ruleset,
                 lockedKeyCount,
                 crossKeyMode);
         }
 
         public static IReadOnlyList<BeatmapInfo> BuildPool(BeatmapManager beatmapManager, EzQuickRotationPoolConstraints constraints)
         {
-            if (constraints.Ruleset == null)
+            if (constraints.Ruleset is not { } ruleset)
                 return Array.Empty<BeatmapInfo>();
 
             return beatmapManager.GetAllUsableBeatmapSets()
                                  .SelectMany(set => set.Beatmaps)
                                  .Where(b => !b.Hidden)
-                                 .Where(b => b.AllowGameplayWithRuleset(constraints.Ruleset, allowConversion: false))
+                                 .Where(b => b.AllowGameplayWithRuleset(ruleset, allowConversion: false))
                                  .Where(b => matchesCollection(b, constraints.CollectionMd5Hashes))
                                  .Where(b => matchesStarMin(b, constraints))
                                  .Where(b => MatchesKeyCount(b, constraints))
@@ -64,10 +64,10 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
 
         private static bool matchesStarMin(BeatmapInfo beatmap, EzQuickRotationPoolConstraints constraints)
         {
-            if (constraints.StarRatingMin is not double min)
+            if (constraints.StarRatingMin is not double min || constraints.Ruleset is not { } ruleset)
                 return true;
 
-            double star = EzQuickRotationDifficultyHelper.UsesSunnyStarRating(constraints.Ruleset)
+            double star = EzQuickRotationDifficultyHelper.UsesSunnyStarRating(ruleset)
                 ? beatmap.GetPersistedSunnyStarRating() ?? beatmap.StarRating
                 : beatmap.StarRating;
 
@@ -76,13 +76,13 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
 
         internal static bool MatchesKeyCount(BeatmapInfo beatmap, EzQuickRotationPoolConstraints constraints)
         {
-            if (constraints.Ruleset.ShortName != "mania")
+            if (constraints.Ruleset is not { } ruleset || ruleset.ShortName != "mania")
                 return true;
 
             int keyCount = (int)beatmap.Difficulty.CircleSize;
 
             if (constraints.CrossKeyMode)
-                return keyCount >= EzQuickRotationPoolConstraints.CrossKeyMin && keyCount <= EzQuickRotationPoolConstraints.CrossKeyMax;
+                return keyCount >= EzQuickRotationPoolConstraints.CROSS_KEY_MIN && keyCount <= EzQuickRotationPoolConstraints.CROSS_KEY_MAX;
 
             if (constraints.LockedKeyCount is int lockedKeyCount)
                 return keyCount == lockedKeyCount;

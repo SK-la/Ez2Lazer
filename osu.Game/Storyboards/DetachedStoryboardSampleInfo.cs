@@ -31,13 +31,12 @@ namespace osu.Game.Storyboards
         /// </summary>
         public readonly double Balance;
 
-        private readonly ISampleInfo sample;
         private readonly bool isHitsound;
 
         public DetachedStoryboardSampleInfo(ISampleInfo sample, double time, double balance, bool isHitsound)
             : base(StoryboardElementSource.Beatmap, sample.LookupNames.FirstOrDefault() ?? string.Empty, time, sample.Volume)
         {
-            this.sample = sample;
+            OriginalSample = sample;
             this.isHitsound = isHitsound;
             Balance = balance;
         }
@@ -45,13 +44,13 @@ namespace osu.Game.Storyboards
         /// <summary>
         /// The sample definition the removed object played, which is what playback resolves.
         /// </summary>
-        internal ISampleInfo OriginalSample => sample;
+        internal ISampleInfo OriginalSample { get; }
 
-        public override int Volume => sample.Volume;
+        public override int Volume => OriginalSample.Volume;
 
         public override bool IsHitsound => isHitsound;
 
-        public override IEnumerable<string> LookupNames => sample.LookupNames;
+        public override IEnumerable<string> LookupNames => OriginalSample.LookupNames;
 
         public override Drawable CreateDrawable() => new DrawableDetachedStoryboardSample(this);
     }

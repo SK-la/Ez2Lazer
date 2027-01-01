@@ -29,7 +29,7 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var detached = beatmap.Detach();
             int rulesetOnlineId = detached.Ruleset.OnlineID;
-            EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(rulesetOnlineId)?.SkillAxisSystem ?? EzAnalysisSystem.None;
+            EzAnalysisSystem readoutSystem = EzRulesetReadout.Selected(detached.Ruleset)?.SkillAxisSystem ?? EzAnalysisSystem.None;
             EzAnalysisSystem skillAxisSystem = skillTagRadarMode.SkillAxisSystemForSkillTag(rulesetOnlineId, readoutSystem);
 
             if (skillAxisSystem == EzAnalysisSystem.None || string.IsNullOrEmpty(detached.Hash))

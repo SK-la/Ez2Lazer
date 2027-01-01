@@ -97,12 +97,17 @@ CREATE TABLE IF NOT EXISTS information (
         /// Mirrors beatoraja song database accessor join shape.
         /// Note: This query template intentionally ends with "WHERE " to allow dynamic condition appending.
         /// </summary>
-        public const string SELECT_DISTINCT_SHA256 = @"
+        public static string SelectDistinctSha256(bool includeScoreLog)
+        {
+            string scoreLogJoin = includeScoreLog ? "LEFT OUTER JOIN scorelog ON score.sha256 = scorelog.sha256" : string.Empty;
+
+            return $@"
 SELECT DISTINCT song.sha256
 FROM song
 LEFT OUTER JOIN information ON song.sha256 = information.sha256
 LEFT OUTER JOIN score ON song.sha256 = score.sha256
-LEFT OUTER JOIN scorelog ON score.sha256 = scorelog.sha256
+{scoreLogJoin}
 WHERE ";
+        }
     }
 }

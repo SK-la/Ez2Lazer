@@ -58,7 +58,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(repository.ScanRevision, Is.EqualTo(2));
                 Assert.That(repository.GetPendingSyncChanges(20), Has.Count.EqualTo(2));
 
-                File.AppendAllText(firstChart, Environment.NewLine + "#GENRE Changed");
+                await File.AppendAllTextAsync(firstChart, Environment.NewLine + "#GENRE Changed").ConfigureAwait(false);
                 File.Delete(secondChart);
                 await manager.ScanLibraryAsync(new[] { firstRoot, secondRoot }).ConfigureAwait(false);
 
@@ -86,7 +86,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 
                 File.Delete(firstChart);
                 using var cancellation = new CancellationTokenSource();
-                cancellation.Cancel();
+                await cancellation.CancelAsync().ConfigureAwait(false);
                 await manager.ScanLibraryAsync(firstRoot, cancellation.Token).ConfigureAwait(false);
 
                 Assert.That(repository.ScanRevision, Is.EqualTo(4));
@@ -122,23 +122,23 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 string folderPath = Path.Combine(root, "song-a");
                 Directory.CreateDirectory(folderPath);
-                File.WriteAllText(Path.Combine(folderPath, "#TITLE 02.png"), "x");
-                File.WriteAllText(Path.Combine(folderPath, "#TITLE 03.png"), "y");
+                await File.WriteAllTextAsync(Path.Combine(folderPath, "#TITLE 02.png"), "x").ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(folderPath, "#TITLE 03.png"), "y").ConfigureAwait(false);
 
                 string normalChart = Path.Combine(folderPath, "normal.bms");
                 string hardChart = Path.Combine(folderPath, "hard.bms");
-                File.WriteAllText(normalChart, """
-                                               #TITLE Song
-                                               #STAGEFILE #TITLE 02.png
-                                               #WAV01 kick.wav
-                                               #00111:01
-                                               """);
-                File.WriteAllText(hardChart, """
-                                             #TITLE Song
-                                             #STAGEFILE #TITLE 03.png
-                                             #WAV01 kick.wav
-                                             #00111:01
-                                             """);
+                await File.WriteAllTextAsync(normalChart, """
+                                                          #TITLE Song
+                                                          #STAGEFILE #TITLE 02.png
+                                                          #WAV01 kick.wav
+                                                          #00111:01
+                                                          """).ConfigureAwait(false);
+                await File.WriteAllTextAsync(hardChart, """
+                                                        #TITLE Song
+                                                        #STAGEFILE #TITLE 03.png
+                                                        #WAV01 kick.wav
+                                                        #00111:01
+                                                        """).ConfigureAwait(false);
 
                 var manager = new BMSBeatmapManager(storagePath);
                 await manager.ScanLibraryAsync(new[] { root }).ConfigureAwait(false);

@@ -111,7 +111,7 @@ namespace osu.Game.EzOsuGame.Skills.LeoBlack
                 return null;
 
             var sortedTimes = rowMap.Keys.OrderBy(t => t).ToList();
-            var rowData = new int[sortedTimes.Count][];
+            int[][] rowData = new int[sortedTimes.Count][];
 
             for (int i = 0; i < sortedTimes.Count; i++)
                 rowData[i] = rowMap[sortedTimes[i]];

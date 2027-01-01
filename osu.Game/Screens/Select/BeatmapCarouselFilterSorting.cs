@@ -72,7 +72,7 @@ namespace osu.Game.Screens.Select
                 }
             }
 
-            Dictionary<int, EzReadout?> selectedReadouts = new Dictionary<int, EzReadout?>();
+            var selectedReadouts = new Dictionary<(int OnlineId, string ShortName), EzReadout?>();
 
             double getSortValue(BeatmapInfo beatmap)
             {
@@ -82,12 +82,12 @@ namespace osu.Game.Screens.Select
                 if (criteria.Sort == SortMode.SkillAxis)
                     return double.NegativeInfinity;
 
-                int rulesetOnlineId = beatmap.Ruleset.OnlineID;
+                var rulesetKey = (beatmap.Ruleset.OnlineID, beatmap.Ruleset.ShortName);
 
-                if (!selectedReadouts.TryGetValue(rulesetOnlineId, out var selectedReadout))
+                if (!selectedReadouts.TryGetValue(rulesetKey, out var selectedReadout))
                 {
-                    selectedReadout = EzRulesetReadout.Selected(rulesetOnlineId);
-                    selectedReadouts.Add(rulesetOnlineId, selectedReadout);
+                    selectedReadout = EzRulesetReadout.Selected(beatmap.Ruleset);
+                    selectedReadouts.Add(rulesetKey, selectedReadout);
                 }
 
                 if (criteria.Sort == SortMode.PP)
@@ -119,6 +119,7 @@ namespace osu.Game.Screens.Select
                 var bb = (BeatmapInfo)b.Item.Model;
 
                 int comparison;
+
                 if (groupedSets)
                 {
                     if (ab.BeatmapSet!.Equals(bb.BeatmapSet))
@@ -208,6 +209,7 @@ namespace osu.Game.Screens.Select
                     if (aggregate)
                     {
                         static double getLastPlayed(BeatmapInfo beatmap) => beatmap.LastPlayed?.ToUnixTimeMilliseconds() ?? double.NegativeInfinity;
+
                         static bool isMissingLastPlayed(double value) => double.IsNegativeInfinity(value);
 
                         comparison = compareUsingAggregateMax(a, b, getLastPlayed, reverseDateDirection(direction), isMissingLastPlayed);

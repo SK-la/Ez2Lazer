@@ -87,7 +87,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
-        public void TestPanelPlacementMatches417Arrangement()
+        public void TestDefaultPanelPlacement()
         {
             var (shell, _, _) = createShell();
             Type type = typeof(BmsSongSelectShell);
@@ -95,14 +95,19 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var scoreData = (BmsScoreDataPanel)type.GetProperty("ScoreDataPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
             var gradeLamp = (BmsGradeLampPanel)type.GetProperty("GradeLampPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
             var leaderboard = (BmsScoreLeaderboardPanel)type.GetProperty("LeaderboardPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-            var radar = (BmsNotesRadarPanel)type.GetProperty("NotesRadarPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
+            var analysis = (BmsChartAnalysisPanel)type.GetProperty("ChartAnalysisPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
             Assert.Multiple(() =>
             {
-                Assert.That(radar, Is.Not.Null);
-                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(scoreData.Margin.Bottom + scoreData.Height));
-                Assert.That(gradeLamp.Margin.Bottom, Is.GreaterThan(leaderboard.Margin.Bottom + leaderboard.Height));
-                Assert.That(leaderboard.Height, Is.LessThan(gradeLamp.Margin.Bottom - leaderboard.Margin.Bottom));
+                Assert.That(analysis, Is.Not.Null);
+                float viewportHeight = BmsSongSelectShell.REFERENCE_HEIGHT;
+                float analysisTop = viewportHeight / 2 + analysis.Y - analysis.Height / 2;
+                float scoreTop = viewportHeight + scoreData.Y - scoreData.Height;
+                Assert.That(gradeLamp.Y + gradeLamp.Height, Is.LessThanOrEqualTo(analysisTop));
+                Assert.That(analysisTop + analysis.Height, Is.LessThanOrEqualTo(scoreTop));
+                Assert.That(gradeLamp.Margin, Is.EqualTo(new MarginPadding()));
+                Assert.That(scoreData.Margin, Is.EqualTo(new MarginPadding()));
+                Assert.That(leaderboard.Margin, Is.EqualTo(new MarginPadding()));
             });
         }
 
@@ -128,3 +133,4 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
     }
 }
+

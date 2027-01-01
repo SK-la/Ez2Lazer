@@ -80,5 +80,29 @@ namespace osu.Game.EzOsuGame.UI
         public static readonly Color4 BACKGROUND1 = Color4Extensions.FromHex("303d47");
 
         public static readonly Color4 FORE = Color4.LightSteelBlue;
+
+        /// <summary>Cool grey-blue used by flat dropdown fills and secondary chrome.</summary>
+        public static readonly Color4 COMPONENT_LIGHT = Color4Extensions.FromHex("B8D3E0");
+
+        /// <summary>Theme accent used by expanded dropdowns and default toggle-on fills.</summary>
+        public static readonly Color4 COMPONENT_ACCENT = Color4Extensions.FromHex("66CCFF");
+
+        /// <summary>Light accent used by hover borders, checkmarks, and toggle top rails.</summary>
+        public static readonly Color4 COMPONENT_ACCENT_LIGHT = Color4Extensions.FromHex("99DDFF");
+
+        /// <summary>Muted border for idle dropdowns and closed toggles.</summary>
+        public static readonly Color4 COMPONENT_BORDER = Color4Extensions.FromHex("8F9CA3");
+
+        /// <summary>Disabled border for dropdowns and toggles.</summary>
+        public static readonly Color4 COMPONENT_DISABLED_BORDER = Color4Extensions.FromHex("5C6970");
+
+        /// <summary>Secondary text on flat component fills.</summary>
+        public static readonly Color4 COMPONENT_TEXT = Color4Extensions.FromHex("DBE9F0");
+
+        /// <summary>Pale yellow accent for attention / lock toggle-on fills.</summary>
+        public static readonly Color4 COMPONENT_ATTENTION = Color4Extensions.FromHex("F5E6A3");
+
+        /// <summary>Light pale yellow used by attention toggle top rails.</summary>
+        public static readonly Color4 COMPONENT_ATTENTION_LIGHT = Color4Extensions.FromHex("FFF3BF");
     }
 }

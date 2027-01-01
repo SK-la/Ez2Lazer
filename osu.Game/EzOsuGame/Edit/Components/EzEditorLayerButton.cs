@@ -5,25 +5,24 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.EzOsuGame.UserInterface;
-using osu.Game.Graphics.UserInterfaceV2;
-using osuTK;
 
 namespace osu.Game.EzOsuGame.Edit.Components
 {
     /// <summary>
-    /// Scene-bar selector for the active editing layer. Uses a popover so the option list is not
-    /// clipped by the masked scene bar (same approach as <see cref="EzSkinEditorSkinDropdown"/>).
+    /// Scene-bar selector for the active editing layer. Uses a static <see cref="EzDropdown{T}"/> so the
+    /// option list is not clipped by the masked scene bar.
     /// </summary>
-    public partial class EzEditorLayerButton : EzSceneBarButton, IHasPopover
+    public partial class EzEditorLayerButton : CompositeDrawable, IHasPopover
     {
-        public new const float DEFAULT_WIDTH = 160;
+        public const float DEFAULT_WIDTH = 160;
 
         /// <summary>Layers offered for the current scene, in display order.</summary>
         public Func<IReadOnlyList<EzHUDLayer>>? GetAvailableLayers { get; set; }
@@ -37,31 +36,54 @@ namespace osu.Game.EzOsuGame.Edit.Components
         /// </summary>
         public Bindable<EzHUDLayer>? ActiveLayer { get; set; }
 
+        public LocalisableString Text => dropdown.CurrentLabel;
+
+        public override bool HandlePositionalInput => true;
+
+        private readonly EzDropdown<EzHUDLayer> dropdown;
+
         public EzEditorLayerButton()
         {
             Anchor = Anchor.TopLeft;
             Origin = Anchor.TopLeft;
             Width = DEFAULT_WIDTH;
+            Height = EzUIStyleV1.SceneBarControlHeight();
+
+            InternalChild = dropdown = new EzDropdown<EzHUDLayer>
+            {
+                Width = DEFAULT_WIDTH,
+                Height = EzUIStyleV1.SceneBarControlHeight(),
+                AlignMenuRight = true,
+                MenuWidth = 220,
+                GetLabel = layer => GetDisplayName?.Invoke(layer) ?? string.Empty,
+                BeforeOpen = refreshItems,
+            };
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
-            Action = this.ShowPopover;
+            dropdown.ItemSelected = setLayer;
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            ActiveLayer?.BindValueChanged(_ => RefreshDisplayText(), true);
+            ActiveLayer?.BindValueChanged(e => dropdown.Current.Value = e.NewValue, true);
+            refreshItems();
         }
 
         /// <summary>
         /// Recomputes the header text. Call when the display name source changes without the layer
         /// changing (e.g. the active ruleset was switched).
         /// </summary>
-        public void RefreshDisplayText() => Text = GetDisplayName?.Invoke(ActiveLayer?.Value ?? EzHUDLayer.HudOff) ?? string.Empty;
+        public void RefreshDisplayText()
+        {
+            dropdown.GetLabel = layer => GetDisplayName?.Invoke(layer) ?? string.Empty;
+            refreshItems();
+            dropdown.RefreshLabel();
+        }
 
         /// <summary>
         /// Applies a layer chosen in the popover. The popover never holds the shared bindable: a
@@ -73,94 +95,17 @@ namespace osu.Game.EzOsuGame.Edit.Components
             ActiveLayer?.Value = layer;
         }
 
-        public Popover GetPopover() => new LayerListPopover(
-            GetAvailableLayers?.Invoke() ?? Array.Empty<EzHUDLayer>(),
-            GetDisplayName ?? (_ => string.Empty),
-            ActiveLayer?.Value ?? EzHUDLayer.HudOff,
-            setLayer);
-
-        public partial class LayerListPopover : OsuPopover
+        private void refreshItems()
         {
-            private const float body_width = 220;
-            private const float body_padding = 10;
-            private const float item_height = 32;
-            private const float item_spacing = 4;
+            dropdown.Items = GetAvailableLayers?.Invoke() ?? Array.Empty<EzHUDLayer>();
+        }
 
-            private readonly IReadOnlyList<EzHUDLayer> layers;
-            private readonly Func<EzHUDLayer, LocalisableString> getDisplayName;
-            private readonly EzHUDLayer current;
-            private readonly Action<EzHUDLayer> onSelected;
+        public Popover GetPopover() => dropdown.GetPopover();
 
-            public LayerListPopover(IReadOnlyList<EzHUDLayer> layers, Func<EzHUDLayer, LocalisableString> getDisplayName, EzHUDLayer current, Action<EzHUDLayer> onSelected)
-                : base(withPadding: false)
-            {
-                this.layers = layers;
-                this.getDisplayName = getDisplayName;
-                this.current = current;
-                this.onSelected = onSelected;
-            }
-
-            [BackgroundDependencyLoader]
-            private void load()
-            {
-                // Body auto-sizes; give it an explicit height derived from the item count. A relative
-                // Content alone contributes nothing to an auto-sized Body, collapsing the popover.
-                Width = body_width;
-                Height = body_padding * 2 + layers.Count * item_height + Math.Max(0, layers.Count - 1) * item_spacing;
-
-                Content.AutoSizeAxes = Axes.None;
-                Content.RelativeSizeAxes = Axes.Both;
-
-                AllowableAnchors = new[]
-                {
-                    Anchor.BottomLeft,
-                    Anchor.BottomCentre,
-                    Anchor.TopLeft,
-                    Anchor.TopCentre,
-                };
-
-                var flow = new FillFlowContainer
-                {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(0, item_spacing),
-                    Padding = new MarginPadding(body_padding),
-                };
-
-                foreach (var layer in layers)
-                {
-                    flow.Add(new LayerSelectButton(getDisplayName(layer), () => select(layer))
-                    {
-                        Active = layer == current,
-                    });
-                }
-
-                Child = flow;
-            }
-
-            private void select(EzHUDLayer layer)
-            {
-                onSelected(layer);
-                this.HidePopover();
-            }
-
-            public partial class LayerSelectButton : EzButton
-            {
-                public bool Active
-                {
-                    get => Accented;
-                    set => Accented = value;
-                }
-
-                public LayerSelectButton(LocalisableString text, Action action)
-                {
-                    Text = text;
-                    Action = action;
-                    RelativeSizeAxes = Axes.X;
-                    Height = 32;
-                }
-            }
+        protected override bool OnClick(ClickEvent e)
+        {
+            dropdown.OpenMenu();
+            return true;
         }
     }
 }

@@ -124,7 +124,7 @@ namespace osu.Game.Rulesets.Osu.Scoring
                 stableScoring.RestoreFrom(frame.Header.Combo, frame.Header.MaxCombo, frame.Header.Statistics, frame.Header.TotalScore);
 
                 ClassicBaseScore = stableScoring.AccuracyPoints;
-                ClassicMaxBaseScore = stableScoring.JudgedCount * StableStdScoring.MaxBaseScore;
+                ClassicMaxBaseScore = stableScoring.JudgedCount * StableStdScoring.MAX_BASE_SCORE;
             }
             else if (frame.Header != null)
             {
@@ -173,7 +173,7 @@ namespace osu.Game.Rulesets.Osu.Scoring
             if (!result.Type.IsBasic() || !result.Type.AffectsAccuracy())
                 return;
 
-            ClassicMaxBaseScore += StableStdScoring.MaxBaseScore;
+            ClassicMaxBaseScore += StableStdScoring.MAX_BASE_SCORE;
             ClassicBaseScore += StableStdScoring.BaseScoreForResult(result.Type);
         }
 
@@ -182,7 +182,7 @@ namespace osu.Game.Rulesets.Osu.Scoring
             if (!result.Type.IsBasic() || !result.Type.AffectsAccuracy())
                 return;
 
-            ClassicMaxBaseScore -= StableStdScoring.MaxBaseScore;
+            ClassicMaxBaseScore -= StableStdScoring.MAX_BASE_SCORE;
             ClassicBaseScore -= StableStdScoring.BaseScoreForResult(result.Type);
         }
 
@@ -200,7 +200,7 @@ namespace osu.Game.Rulesets.Osu.Scoring
                     continue;
 
                 baseScore += (double)count * StableStdScoring.BaseScoreForResult(result);
-                maxBaseScore += (double)count * StableStdScoring.MaxBaseScore;
+                maxBaseScore += (double)count * StableStdScoring.MAX_BASE_SCORE;
             }
 
             ClassicBaseScore = baseScore;
@@ -219,7 +219,7 @@ namespace osu.Game.Rulesets.Osu.Scoring
             HighestCombo.Value = stableScoring.MaxCombo;
 
             ClassicBaseScore = stableScoring.AccuracyPoints;
-            ClassicMaxBaseScore = stableScoring.JudgedCount * StableStdScoring.MaxBaseScore;
+            ClassicMaxBaseScore = stableScoring.JudgedCount * StableStdScoring.MAX_BASE_SCORE;
         }
 
         public override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results, bool useDefaultCutoffs = false)

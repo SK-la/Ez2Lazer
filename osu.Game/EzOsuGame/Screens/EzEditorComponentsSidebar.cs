@@ -22,6 +22,8 @@ namespace osu.Game.EzOsuGame.Screens
         private SidebarTab currentTab = SidebarTab.Select;
         private readonly List<EditorSidebarSection> selectSections = new List<EditorSidebarSection>();
 
+        public IReadOnlyList<EditorSidebarSection> SelectSections => selectSections;
+
         public EzEditorComponentsSidebar()
         {
             OsuTabControl<SidebarTab> tabControl1;

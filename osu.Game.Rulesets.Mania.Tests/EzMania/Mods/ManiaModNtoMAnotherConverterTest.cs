@@ -109,8 +109,13 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.Mods
         /// </summary>
         private static ManiaBeatmap createChart(int keys)
         {
-            var beatmap = new ManiaBeatmap(new StageDefinition(keys));
-            beatmap.Difficulty.CircleSize = keys;
+            var beatmap = new ManiaBeatmap(new StageDefinition(keys))
+            {
+                Difficulty =
+                {
+                    CircleSize = keys,
+                },
+            };
             beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 250 });
 
             List<ManiaHitObject> objects = beatmap.HitObjects;

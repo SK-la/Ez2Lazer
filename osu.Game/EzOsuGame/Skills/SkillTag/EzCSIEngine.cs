@@ -294,7 +294,7 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
 
                 double pairW = 0, sameHandW = 0, miniJackW = 0, chordSwingW = 0;
                 double tripW = 0, trillW = 0, crossTrillW = 0;
-                double quadW = 0, roll4W = 0;
+                double roll4W = 0;
                 double rhythmW = 0, rhythmBreakW = 0;
 
                 for (int i = 0; i + 1 < rows.Count; i++)
@@ -370,7 +370,6 @@ namespace osu.Game.EzOsuGame.Skills.SkillTag
                         continue;
 
                     double w = weightFor(Math.Max(g0, Math.Max(g1, g2)));
-                    quadW += w;
                     int ca = a.Columns[0];
                     int cb = b.Columns[0];
                     int cc = c.Columns[0];

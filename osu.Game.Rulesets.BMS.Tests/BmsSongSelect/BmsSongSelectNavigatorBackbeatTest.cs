@@ -154,8 +154,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
             Assert.Multiple(() =>
             {
-                Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Backbeat));
-                Assert.That(navigator.Breadcrumb, Is.EqualTo("Backbeat search: gamma"));
+                Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Search));
+                Assert.That(navigator.Breadcrumb, Is.EqualTo("Search: gamma"));
                 Assert.That(navigator.ListBars.Cast<BmsSongBar>().Select(song => song.BackbeatBundleId), Is.EqualTo(new[] { bundleId(3) }));
                 Assert.That(navigator.SourceBars.OfType<BmsBackbeatLibraryBar>().ToList(), Has.Count.EqualTo(1), "the source pane keeps the Backbeat entry");
             });
@@ -250,18 +250,25 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, int>>? keyCounts = null)
         {
             manager ??= createManager();
+            var folderTree = BmsFolderTree.Build(manager.RootPaths);
+            string filterPath = Path.Combine(root, "filter.db");
+            var sqlQuery = new BmsSqlSongQuery(filterPath, manager);
+            IBmsLibrarySource activeSource = backbeat != null
+                ? new BmsBackbeatLibrarySource(manager, null, backbeat, isEnabled: true)
+                : new BmsLocalLibrarySource(manager, folderTree, sqlQuery);
 
             return new BmsBarContext
             {
                 BeatmapManager = manager,
-                FolderTree = BmsFolderTree.Build(manager.RootPaths),
-                SqlQuery = new BmsSqlSongQuery(Path.Combine(root, "filter.db"), manager),
-                FilterDatabasePath = Path.Combine(root, "filter.db"),
+                FolderTree = folderTree,
+                SqlQuery = sqlQuery,
+                FilterDatabasePath = filterPath,
                 Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
                 LampStore = new BmsLampStore(),
                 Realm = null!,
                 BackbeatContentSource = backbeat,
                 BackbeatKeyCountLookup = keyCounts,
+                ActiveSource = activeSource,
             };
         }
 

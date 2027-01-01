@@ -25,6 +25,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsKeyMode Current { get; private set; } = BmsKeyMode.Any;
 
+        public void SetMode(BmsKeyMode mode) => Current = mode;
+
         public void CycleNext()
         {
             int index = Array.IndexOf(cycle, Current);
@@ -57,3 +59,4 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         }
     }
 }
+

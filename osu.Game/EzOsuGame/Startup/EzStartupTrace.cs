@@ -33,14 +33,14 @@ namespace osu.Game.EzOsuGame.Startup
 
         private static readonly bool force_trace = Environment.GetEnvironmentVariable(force_trace_env) == "1";
 
-        private static readonly Lock pendingLock = new Lock();
-        private static readonly List<string> pendingLines = new List<string>();
+        private static readonly Lock pending_lock = new Lock();
+        private static readonly List<string> pending_lines = new List<string>();
 
         /// <summary>日志存储就绪后置位，之后的写入直接落盘、不再走缓冲。</summary>
         private static volatile bool storageReady;
 
         /// <summary>首次触达本类型的时间；未显式标注进程启动时用它兜底，避免出现负数时间轴。</summary>
-        private static readonly long fallbackEpochTicks = Environment.TickCount64;
+        private static readonly long fallback_epoch_ticks = Environment.TickCount64;
 
         /// <summary>进程启动时刻的 tick 基准，0 表示尚未标注。</summary>
         private static long processStartTicks;
@@ -54,7 +54,7 @@ namespace osu.Game.EzOsuGame.Startup
         /// </remarks>
         public static void MarkProcessStart() => processStartTicks = Environment.TickCount64;
 
-        public static long ElapsedMilliseconds => Environment.TickCount64 - (processStartTicks != 0 ? processStartTicks : fallbackEpochTicks);
+        public static long ElapsedMilliseconds => Environment.TickCount64 - (processStartTicks != 0 ? processStartTicks : fallback_epoch_ticks);
 
         /// <summary>
         /// High-level startup milestones (BDSP, song-select preload, settings ready, effective GC mode, enter timings).
@@ -94,24 +94,24 @@ namespace osu.Game.EzOsuGame.Startup
                 return;
             }
 
-            lock (pendingLock)
+            lock (pending_lock)
             {
                 // 入口阶段的日志早于 GameHost.Run 里的 Logger.Storage 赋值，此时 Logger 会静默丢弃；
                 // 先攒着，等存储就绪后补写，进程启动到「首条已落盘日志」之间才不会有空洞。
                 if (Logger.Storage == null)
                 {
-                    if (pendingLines.Count < pending_capacity)
-                        pendingLines.Add(line);
+                    if (pending_lines.Count < pending_capacity)
+                        pending_lines.Add(line);
 
                     return;
                 }
 
                 storageReady = true;
 
-                foreach (string pending in pendingLines)
+                foreach (string pending in pending_lines)
                     Logger.Log(pending, Ez2ConfigManager.LOGGER_NAME);
 
-                pendingLines.Clear();
+                pending_lines.Clear();
             }
 
             Logger.Log(line, Ez2ConfigManager.LOGGER_NAME);

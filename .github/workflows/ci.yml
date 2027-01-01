@@ -1,3 +1,4 @@
+# 所有 PR：编译检查（-warnaserror）并对改动的 C# 文件运行 ReSharper。
 # PR：仅当标签为 size/XL 或 size/XXL 时自动跑测试；可用 workflow_dispatch 手动触发。
 # master 直 push 不触发。同一 PR 上新 push / force push 会取消未完成的 run。
 name: Continuous Integration
@@ -6,9 +7,24 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
+    inputs:
+      files:
+        description: 'Optional C# files to inspect (one repository-relative path per line)'
+        required: false
+        type: string
+      base:
+        description: 'Optional base branch for manual diff (defaults to the repository default branch)'
+        required: false
+        type: string
+      run_tests:
+        description: 'Run the full test matrix'
+        required: false
+        type: boolean
+        default: true
 
 concurrency:
-  group: ci-pr-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}
+  # Label events must not cancel an in-flight build and ReSharper inspection.
+  group: ci-pr-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && '-label' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -16,6 +32,82 @@ permissions:
   checks: write
 
 jobs:
+  inspect:
+    name: Build & ReSharper
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RESHARPER_VERSION: 2026.3.2.1
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_NOLOGO: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find changed C# files
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          INPUT_FILES: ${{ inputs.files }}
+          INPUT_BASE: ${{ inputs.base }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 .github/resharper_inspect.py changes
+
+      - name: Install .NET 11.0.x
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-resharper-nuget-${{ env.RESHARPER_VERSION }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json') }}
+          restore-keys: ${{ runner.os }}-resharper-nuget-${{ env.RESHARPER_VERSION }}-
+
+      - name: Install ReSharper CLI
+        if: steps.changes.outputs.inspect == 'true'
+        run: |
+          dotnet tool install JetBrains.ReSharper.GlobalTools --tool-path "$RUNNER_TEMP/resharper-tools" --version "$RESHARPER_VERSION"
+
+      - name: Restore and build
+        run: python3 .github/resharper_inspect.py build
+
+      - name: Cache ReSharper analysis data
+        if: steps.changes.outputs.inspect == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/resharper-cache
+          key: ${{ runner.os }}-resharper-${{ env.RESHARPER_VERSION }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-resharper-${{ env.RESHARPER_VERSION }}-
+
+      - name: Run ReSharper inspection
+        if: steps.changes.outputs.inspect == 'true'
+        env:
+          JB: ${{ runner.temp }}/resharper-tools/jb
+        run: |
+          export RESHARPER_CACHE="$HOME/resharper-cache"
+          python3 .github/resharper_inspect.py inspect
+
+      - name: Upload inspection reports
+        if: ${{ !cancelled() && steps.changes.outputs.inspect == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: resharper-reports
+          path: ${{ runner.temp }}/resharper-ci/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
   gate:
     name: Gate
     runs-on: ubuntu-latest
@@ -28,7 +120,9 @@ jobs:
         with:
           script: |
             if (context.eventName === 'workflow_dispatch') {
-              core.setOutput('run_ci', 'true');
+              const runTests = context.payload.inputs?.run_tests;
+              const skip = runTests === false || runTests === 'false';
+              core.setOutput('run_ci', skip ? 'false' : 'true');
               return;
             }
 
@@ -52,6 +146,9 @@ jobs:
           - { prettyname: Linux, fullname: ubuntu-latest }
         threadingMode: [SingleThread, MultiThreaded]
     timeout-minutes: 150
+    concurrency:
+      group: ci-test-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}-${{ matrix.os.prettyname }}-${{ matrix.threadingMode }}
+      cancel-in-progress: true
     steps:
       - name: Checkout
         uses: actions/checkout@v6

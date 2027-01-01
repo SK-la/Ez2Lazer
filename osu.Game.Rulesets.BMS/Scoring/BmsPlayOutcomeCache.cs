@@ -19,7 +19,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
     /// <summary>
     /// Lightweight process-local cache linking a just-finished BMS <see cref="ScoreInfo"/> to its
-    /// gauge state and clear/fail outcome so the shared Results screen can render LR2 gauge &amp; clear status
+    /// gauge state and clear/fail outcome so the shared Results screen can render BMS gauge and clear status
     /// without modifying <c>osu.Game</c>.
     /// </summary>
     public static class BmsPlayOutcomeCache

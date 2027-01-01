@@ -130,12 +130,15 @@ namespace osu.Game.Rulesets.Osu.Edit
             }, true);
 
             float displayToInternalTolerance(float v) => v / 50f;
+
             int internalToDisplayTolerance(float v) => (int)Math.Round(v * 50f);
 
             float displayToInternalCornerThreshold(float v) => v / 100f;
+
             int internalToDisplayCornerThreshold(float v) => (int)Math.Round(v * 100f);
 
             float displayToInternalCircleThreshold(float v) => v / 20000f;
+
             int internalToDisplayCircleThreshold(float v) => (int)Math.Round(v * 20000f);
         }
     }

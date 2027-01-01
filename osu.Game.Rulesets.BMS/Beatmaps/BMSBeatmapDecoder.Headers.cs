@@ -151,7 +151,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                 case BmsHeaderCommand.LNMODE:
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLnMode) && parsedLnMode is >= 0 and <= 3)
-                        lnMode = parsedLnMode;
+                        lnMode = 0;
                     break;
 
                 case BmsHeaderCommand.LNTYPE:

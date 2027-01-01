@@ -5,7 +5,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.EzOsuGame.Localization;
 using osu.Game.Graphics;
@@ -16,7 +15,7 @@ using osu.Game.Screens.Footer;
 
 namespace osu.Game.Screens.Ranking
 {
-    public partial class ReplayDownloadButton : ScreenFooterButton, IKeyBindingHandler<GlobalAction>
+    public partial class ReplayDownloadButton : ScreenFooterButton
     {
         public readonly Bindable<ScoreInfo?> Score = new Bindable<ScoreInfo?>();
 
