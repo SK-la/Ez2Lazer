@@ -204,7 +204,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             ownershipChip.SetLabel($"OWN: {context.MultiFilter.Ownership.GetDescription()}");
             lampChip.SetLabel($"LAMP: {(context.MultiFilter.MinClearLamp?.GetDescription() ?? "Any")}");
-            keyModeChip.SetLabel($"KEY: {context.KeyModeFilter.Current}");
+            keyModeChip.SetLabel($"KEY: {context.KeyModeFilter.HudLabel}");
             sortChip.SetLabel($"SORT: {context.SortPolicy.Mode.GetDescription()}");
             groupChip.SetLabel($"GROUP: {context.GroupMode.GetDescription()}");
             rebuildPresets();

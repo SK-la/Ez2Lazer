@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
@@ -120,14 +121,31 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
             context.KeyModeFilter.DeselectAllSupportedModes();
             Assert.That(context.ClassificationFilter.MatchesBar(seven, context), Is.False);
+            Assert.That(context.KeyModeFilter.AreAllSupportedModesSelected, Is.False);
+            Assert.That(context.KeyModeFilter.HudLabel, Is.EqualTo(BmsStrings.SONG_SELECT_KEY_MODE_NONE.ToString()));
+            Assert.That(context.KeyModeFilter.Current, Is.Not.EqualTo(BmsKeyMode.Any));
 
+            context.KeyModeFilter.CycleNext();
+            Assert.That(context.KeyModeFilter.AreAllSupportedModesSelected, Is.True);
+            Assert.That(context.KeyModeFilter.HudLabel, Is.EqualTo(nameof(BmsKeyMode.Any)));
+            Assert.That(context.KeyModeFilter.Current, Is.EqualTo(BmsKeyMode.Any));
+
+            context.KeyModeFilter.DeselectAllSupportedModes();
             context.KeyModeFilter.SetModeSelected(BmsMode.SP, true);
             Assert.That(context.ClassificationFilter.MatchesBar(seven, context), Is.True);
             Assert.That(context.ClassificationFilter.MatchesBar(five, context), Is.False);
             Assert.That(context.KeyModeFilter.ToKeyCounts(), Is.EquivalentTo(new[] { 7, 8 }));
+            Assert.That(context.KeyModeFilter.Current, Is.EqualTo(BmsKeyMode.Keys7));
+            Assert.That(context.KeyModeFilter.HudLabel, Is.EqualTo(nameof(BmsKeyMode.Keys7)));
 
             context.KeyModeFilter.SetModeSelected(BmsMode.PMS, true);
             Assert.That(context.ClassificationFilter.MatchesBar(nine, context), Is.True);
+            Assert.That(context.KeyModeFilter.HudLabel, Is.EqualTo(BmsStrings.SONG_SELECT_KEY_MODE_MIXED.ToString()));
+            Assert.That(context.KeyModeFilter.Current, Is.Not.EqualTo(BmsKeyMode.Any));
+
+            context.KeyModeFilter.CycleNext();
+            Assert.That(context.KeyModeFilter.AreAllSupportedModesSelected, Is.True);
+            Assert.That(context.KeyModeFilter.Current, Is.EqualTo(BmsKeyMode.Any));
 
             context.KeyModeFilter.SelectAllSupportedModes();
             Assert.That(context.ClassificationFilter.MatchesBar(five, context), Is.True);

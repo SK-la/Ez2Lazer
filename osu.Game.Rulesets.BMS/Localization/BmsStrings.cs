@@ -407,6 +407,12 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_FILTER_KEY_14_2 = new BmsLocalisableString("14+2K", "14+2K");
         public static readonly LocalisableString SONG_SELECT_FILTER_KEY_TOOLTIP = new BmsLocalisableString("按该键型筛选谱面", "Filter charts by this key mode");
 
+        public static readonly LocalisableString SONG_SELECT_KEY_MODE_NONE = new BmsLocalisableString("无", "None");
+
+        public static readonly LocalisableString SONG_SELECT_KEY_MODE_MIXED = new BmsLocalisableString("混合", "Mixed");
+
+        public static readonly LocalisableString SONG_SELECT_KEY_MODE_KEYS9 = new BmsLocalisableString("Keys9", "Keys9");
+
         public static readonly LocalisableString SONG_SELECT_FILTER_TIER_UNDETERMINED = new BmsLocalisableString("未定", "Undetermined");
         public static readonly LocalisableString SONG_SELECT_FILTER_TIER_BEGINNER = new BmsLocalisableString("Beginner", "Beginner");
         public static readonly LocalisableString SONG_SELECT_FILTER_TIER_NORMAL = new BmsLocalisableString("Normal", "Normal");

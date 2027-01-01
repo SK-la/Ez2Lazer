@@ -453,7 +453,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             string tableProgress = navigator.GetActiveTableProgress() is { } progress ? $"  ·  {progress.FormatCompactBadge()}" : string.Empty;
             localSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Local);
             backbeatSourcePill.SetSelected(context.LibrarySourceKind == BmsLibrarySource.Backbeat);
-            statusText.Text = $"{context.LibrarySourceKind.GetDescription().ToUpperInvariant()}  ·  {navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.Current}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
+            statusText.Text = $"{context.LibrarySourceKind.GetDescription().ToUpperInvariant()}  ·  {navigator.SourceKind.ToString().ToUpperInvariant()}  ·  KEY {context.KeyModeFilter.HudLabel}  ·  {context.SortPolicy.Mode.ToString().ToUpperInvariant()}{pageStatus}{tableProgress}";
 
             bool showingSources = navigator.ListBars.Count == 0 || navigator.FocusPane == BmsSongSelectFocusPane.Source;
             listHeadingText.Text = showingSources ? BmsStrings.BMS_SELECT_LIBRARY : BmsStrings.BMS_SELECT_CHARTS;
@@ -545,7 +545,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             updateLeaderboard();
             bottomControlBar.UpdateState(
                 context.SortPolicy.Mode.ToString().ToUpperInvariant(),
-                context.KeyModeFilter.Current.ToString().ToUpperInvariant(),
+                context.KeyModeFilter.HudLabel.ToUpperInvariant(),
                 navigator.DifficultyBars.Count > 1);
         }
 

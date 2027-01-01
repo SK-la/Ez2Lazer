@@ -170,7 +170,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void refresh()
         {
             breadcrumbText.Text = manager.Breadcrumb;
-            statusText.Text = $"KEY: {context.KeyModeFilter.Current} | 排序: {context.SortPolicy.Mode} | {manager.CurrentBars.Count} 项";
+            statusText.Text = $"KEY: {context.KeyModeFilter.HudLabel} | 排序: {context.SortPolicy.Mode} | {manager.CurrentBars.Count} 项";
             listFlow.Clear();
 
             if (manager.CurrentBars.Count == 0)

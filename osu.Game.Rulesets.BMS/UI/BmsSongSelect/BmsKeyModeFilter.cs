@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Localization;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
@@ -37,6 +38,24 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool IsRestrictive => !AreAllSupportedModesSelected;
 
+        /// <summary>HUD label derived from the current multi-select, never reporting unrestricted unless every supported mode is selected.</summary>
+        public string HudLabel
+        {
+            get
+            {
+                if (AreAllSupportedModesSelected)
+                    return nameof(BmsKeyMode.Any);
+
+                if (selectedModes.Count == 0)
+                    return BmsStrings.SONG_SELECT_KEY_MODE_NONE.ToString();
+
+                if (selectedModes.Count == 1)
+                    return hudLabelFor(selectedModes.Single());
+
+                return BmsStrings.SONG_SELECT_KEY_MODE_MIXED.ToString();
+            }
+        }
+
         public void SetMode(BmsKeyMode mode)
         {
             Current = mode;
@@ -63,6 +82,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public void CycleNext()
         {
+            if (!AreAllSupportedModesSelected && !isSingleCycleMode())
+            {
+                SetMode(BmsKeyMode.Any);
+                return;
+            }
+
             int index = Array.IndexOf(cycle, Current);
             SetMode(cycle[(index + 1) % cycle.Length]);
         }
@@ -77,7 +102,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void DeselectAllSupportedModes()
         {
             selectedModes.Clear();
-            Current = BmsKeyMode.Any;
+            syncCurrent();
         }
 
         public void ToggleAllSupportedModes()
@@ -95,7 +120,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             else
                 selectedModes.Remove(mode);
 
-            Current = selectedModes.Count == 1 ? toKeyMode(selectedModes.Single()) : BmsKeyMode.Any;
+            syncCurrent();
         }
 
         public bool Matches(int keyCount) => BmsChartClassification.MatchesKeyMode(keyCount, selectedModes);
@@ -110,6 +135,46 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             return selectedModes.SelectMany(mode => mode.GetCompatibleKeyCounts()).Distinct().ToArray();
         }
+
+        private void syncCurrent()
+        {
+            if (AreAllSupportedModesSelected)
+            {
+                Current = BmsKeyMode.Any;
+                return;
+            }
+
+            if (selectedModes.Count == 1)
+            {
+                BmsKeyMode mapped = toKeyMode(selectedModes.Single());
+
+                if (mapped != BmsKeyMode.Any)
+                {
+                    Current = mapped;
+                    return;
+                }
+            }
+
+            // Empty, mixed, or PMS-only selections are restrictive; do not keep reporting Any.
+            if (Current == BmsKeyMode.Any)
+                Current = BmsKeyMode.Keys5;
+        }
+
+        private bool isSingleCycleMode()
+            => selectedModes.Count == 1
+               && Current != BmsKeyMode.Any
+               && toKeyMode(selectedModes.Single()) == Current
+               && Array.IndexOf(cycle, Current) >= 0;
+
+        private static string hudLabelFor(BmsMode mode) => mode switch
+        {
+            BmsMode.Beat5K => nameof(BmsKeyMode.Keys5),
+            BmsMode.SP => nameof(BmsKeyMode.Keys7),
+            BmsMode.PMS => BmsStrings.SONG_SELECT_KEY_MODE_KEYS9.ToString(),
+            BmsMode.Beat10K => nameof(BmsKeyMode.Keys10),
+            BmsMode.DP => nameof(BmsKeyMode.Keys14),
+            _ => mode.ToString(),
+        };
 
         private static BmsKeyMode toKeyMode(BmsMode mode) => mode switch
         {
