@@ -11,12 +11,14 @@ namespace osu.Game.Rulesets.BMS.Scoring
     /// </summary>
     internal enum IidxGaugeType
     {
+        AssistEasy,
         Easy,
         Normal,
         Hard,
         ExHard,
         Dan,
         ExDan,
+        Hazard,
     }
 
     /// <summary>
@@ -38,7 +40,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static int ToUnits(double health) => (int)Math.Round(health * FULL_GAUGE_UNITS, MidpointRounding.AwayFromZero);
 
         public static bool IsSurvivalGauge(IidxGaugeType gauge)
-            => gauge is not (IidxGaugeType.Easy or IidxGaugeType.Normal);
+            => gauge is not (IidxGaugeType.AssistEasy or IidxGaugeType.Easy or IidxGaugeType.Normal);
 
         public static int GetInitialUnits(IidxGaugeType gauge)
             => IsSurvivalGauge(gauge) ? SURVIVAL_INITIAL_UNITS : EASY_NORMAL_INITIAL_UNITS;
@@ -51,10 +53,22 @@ namespace osu.Game.Rulesets.BMS.Scoring
         public static int GetDeathThresholdUnits(IidxGaugeType gauge)
             => IsSurvivalGauge(gauge) ? DEATH_THRESHOLD_UNITS : 0;
 
-        public static double GetClearBorder(IidxGaugeType gauge) => IsSurvivalGauge(gauge) ? 0 : 0.8;
+        public const double ASSIST_EASY_CLEAR_BORDER = 0.6;
+        public const double EASY_NORMAL_CLEAR_BORDER = 0.8;
+
+        /// <summary>
+        /// Groove gauges clear at or above their border: 60% (3000 units) for Assist Easy, 80% (4000 units) for Easy / Normal.
+        /// Survival gauges have no border and clear while they have not failed.
+        /// </summary>
+        public static double GetClearBorder(IidxGaugeType gauge) => gauge switch
+        {
+            IidxGaugeType.AssistEasy => ASSIST_EASY_CLEAR_BORDER,
+            IidxGaugeType.Easy or IidxGaugeType.Normal => EASY_NORMAL_CLEAR_BORDER,
+            _ => 0,
+        };
 
         public static bool IsCleared(IidxGaugeType gauge, double health, bool failed)
-            => IsSurvivalGauge(gauge) ? !failed && health > 0 : health > 0 && health >= 0.8;
+            => IsSurvivalGauge(gauge) ? !failed && health > 0 : health > 0 && health >= GetClearBorder(gauge);
 
         /// <summary>
         /// Recovery per PGREAT/GREAT (<c>a</c>) and GOOD (<c>b</c>) in 0.02% units, computed from
@@ -80,9 +94,10 @@ namespace osu.Game.Rulesets.BMS.Scoring
         {
             (int pgGrUnits, int goodUnits) = GetRecoveryUnits(totalNotes);
 
+            // Assist Easy shares the Easy recovery and 0.8x damage values.
             int units = gauge switch
             {
-                IidxGaugeType.Easy => result switch
+                IidxGaugeType.Easy or IidxGaugeType.AssistEasy => result switch
                 {
                     HitResult.Perfect => pgGrUnits,
                     HitResult.Great => pgGrUnits,
@@ -102,7 +117,8 @@ namespace osu.Game.Rulesets.BMS.Scoring
                     HitResult.Poor => -100,
                     _ => 0,
                 },
-                IidxGaugeType.Hard => result switch
+                // Hazard shares the Hard recovery and empty POOR damage; BAD and missed POOR fail it outright (see ApplyJudgementUnits).
+                IidxGaugeType.Hard or IidxGaugeType.Hazard => result switch
                 {
                     HitResult.Perfect => 8,
                     HitResult.Great => 8,
@@ -160,11 +176,18 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// </summary>
         /// <remarks>
         /// The gauge is capped at 5000 (100%). A gauge at zero cannot recover. For Easy / Normal,
-        /// values below 100 are clamped to 100 (2%) and never fail. For Hard / Ex-Hard / DAN /
+        /// values below 100 are clamped to 100 (2%) and never fail. For Hard / Ex-Hard / Hazard / DAN /
         /// EX-DAN, values below 100 are zeroed and count as a failure.
         /// </remarks>
         public static int ApplyJudgementUnits(IidxGaugeType gauge, HitResult result, int currentUnits, int totalNotes, out bool failed)
         {
+            // Hazard is a survival gauge that drops straight to zero on BAD or missed POOR.
+            if (gauge == IidxGaugeType.Hazard && currentUnits > 0 && result is HitResult.Meh or HitResult.Miss)
+            {
+                failed = true;
+                return 0;
+            }
+
             int delta = GetHealthDeltaUnits(gauge, result, currentUnits, totalNotes);
             int next;
 

@@ -634,5 +634,145 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(processor.HasFailed, Is.False);
             Assert.That(failedEventFired, Is.False);
         }
+
+        private static BMSNoFailHealthProcessor createArcadeProcessor(BmsGaugeType gauge, int notes = 1000)
+        {
+            var beatmap = new BMSBeatmap { Total = 300, HasExplicitTotal = true };
+
+            for (int i = 0; i < notes; i++)
+                beatmap.HitObjects.Add(new BMSNote { StartTime = i * 10 });
+
+            var processor = new BMSNoFailHealthProcessor(0, gauge);
+            processor.ApplyBmsMode(BmsPlayMode.IIDX);
+            processor.ApplyBeatmap(beatmap);
+            return processor;
+        }
+
+        private static void applyJudgement(BMSNoFailHealthProcessor processor, BMSBeatmap beatmap, HitResult result)
+            => processor.ApplyResult(new JudgementResult(beatmap.HitObjects[0], new Judgement()) { Type = result });
+
+        [TestCase(BmsGaugeType.LightAssistEasy)]
+        [TestCase(BmsGaugeType.Assist)]
+        public void TestArcadeAssistEasyProcessorClearsAtSixtyPercent(BmsGaugeType gauge)
+        {
+            var processor = createArcadeProcessor(gauge);
+
+            Assert.That(processor.IsSurvivalGauge, Is.False);
+            Assert.That(processor.Health.Value, Is.EqualTo(0.22).Within(1e-10));
+
+            processor.Health.Value = 0.599;
+            Assert.That(processor.IsCleared, Is.False);
+
+            processor.Health.Value = 0.6;
+            Assert.That(processor.IsCleared, Is.True);
+
+            // Easy still clears at 80%.
+            var easy = createArcadeProcessor(BmsGaugeType.Easy);
+            easy.Health.Value = 0.6;
+            Assert.That(easy.IsCleared, Is.False);
+            easy.Health.Value = 0.8;
+            Assert.That(easy.IsCleared, Is.True);
+        }
+
+        [Test]
+        public void TestArcadeAssistEasyProcessorUsesEasyDamage()
+        {
+            var assist = createArcadeProcessor(BmsGaugeType.LightAssistEasy);
+            var easy = createArcadeProcessor(BmsGaugeType.Easy);
+            var beatmap = new BMSBeatmap();
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            applyJudgement(assist, beatmap, HitResult.Miss);
+            applyJudgement(easy, beatmap, HitResult.Miss);
+
+            // Missed POOR on Easy / Assist Easy: -240 units (-4.8%).
+            Assert.That(assist.Health.Value, Is.EqualTo(0.22 - 0.048).Within(1e-10));
+            Assert.That(assist.Health.Value, Is.EqualTo(easy.Health.Value).Within(1e-10));
+        }
+
+        [TestCase(HitResult.Meh)]
+        [TestCase(HitResult.Miss)]
+        public void TestArcadeHazardProcessorFailsImmediatelyOnBadOrMissedPoor(HitResult result)
+        {
+            var processor = createArcadeProcessor(BmsGaugeType.FullCombo);
+            var beatmap = new BMSBeatmap();
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            bool failedEventFired = false;
+            processor.Failed += () =>
+            {
+                failedEventFired = true;
+                return true;
+            };
+
+            Assert.That(processor.IsSurvivalGauge, Is.True);
+            Assert.That(processor.Health.Value, Is.EqualTo(1.0).Within(1e-10));
+
+            applyJudgement(processor, beatmap, result);
+
+            Assert.That(processor.Health.Value, Is.Zero);
+            Assert.That(processor.HasGaugeFailed, Is.True);
+            Assert.That(processor.HasFailed, Is.True);
+            Assert.That(failedEventFired, Is.True);
+            Assert.That(processor.IsCleared, Is.False);
+        }
+
+        [Test]
+        public void TestArcadeHazardProcessorSurvivesEmptyPoor()
+        {
+            var processor = createArcadeProcessor(BmsGaugeType.FullCombo);
+            var beatmap = new BMSBeatmap();
+            beatmap.HitObjects.Add(new BMSNote { StartTime = 0 });
+
+            bool failedEventFired = false;
+            processor.Failed += () =>
+            {
+                failedEventFired = true;
+                return true;
+            };
+
+            applyJudgement(processor, beatmap, HitResult.Poor);
+
+            // Empty POOR uses the Hard empty POOR damage (-250 units) without failing outright.
+            Assert.That(processor.Health.Value, Is.EqualTo(0.95).Within(1e-10));
+            Assert.That(processor.HasGaugeFailed, Is.False);
+            Assert.That(processor.HasFailed, Is.False);
+            Assert.That(failedEventFired, Is.False);
+            Assert.That(processor.IsCleared, Is.True);
+        }
+
+        // Damage tick: missed POOR is -300 units on Normal and -450 units on Hard.
+        // Recovery tick: PGREAT is +23 units on Normal (1000 notes) and +8 units on Hard.
+        [TestCase(BmsGaugeType.Normal, 0.22 - 0.06, 0.0046)]
+        [TestCase(BmsGaugeType.Hard, 1.0 - 0.09, 0.0016)]
+        public void TestArcadeHcnDamageTickUsesMissedPoorDamage(BmsGaugeType gauge, double expected, double recovery)
+        {
+            var processor = createArcadeProcessor(gauge);
+
+            processor.ApplyHcnBodyTick(isRecovery: false);
+            Assert.That(processor.Health.Value, Is.EqualTo(expected).Within(1e-10));
+
+            processor.ApplyHcnBodyTick(isRecovery: true);
+            Assert.That(processor.Health.Value, Is.EqualTo(expected + recovery).Within(1e-10));
+        }
+
+        [Test]
+        public void TestArcadeDanHcnDamageTickUsesMissedPoorDamage()
+        {
+            // Dan is not selectable from the gauge dropdown yet; verify the table value used by a damage tick.
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Dan, HitResult.Miss, 4000, 1000), Is.EqualTo(-125));
+        }
+
+        [Test]
+        public void TestArcadeHcnDamageTickFailsHazardLikeMissedPoor()
+        {
+            var processor = createArcadeProcessor(BmsGaugeType.FullCombo);
+
+            processor.ApplyHcnBodyTick(isRecovery: false);
+
+            Assert.That(processor.Health.Value, Is.Zero);
+            Assert.That(processor.HasGaugeFailed, Is.True);
+            Assert.That(processor.HasFailed, Is.True);
+        }
     }
 }

@@ -210,5 +210,75 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hard, HitResult.Perfect, 0, notes, out failed), Is.Zero);
             Assert.That(failed, Is.True);
         }
+
+        [Test]
+        public void TestAssistEasyUsesEasyDamageAndSixtyPercentClearBorder()
+        {
+            const int notes = 1000; // a=23 units, b=11 units.
+
+            Assert.That(BmsIidxGaugeRules.IsSurvivalGauge(IidxGaugeType.AssistEasy), Is.False);
+            Assert.That(BmsIidxGaugeRules.GetInitialUnits(IidxGaugeType.AssistEasy), Is.EqualTo(1100));
+            Assert.That(BmsIidxGaugeRules.GetMinimumUnits(IidxGaugeType.AssistEasy), Is.EqualTo(100));
+
+            // Same recovery and 0.8x damage as Easy.
+            foreach (HitResult result in new[] { HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Meh, HitResult.Miss, HitResult.Poor })
+            {
+                Assert.That(
+                    BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.AssistEasy, result, 1100, notes),
+                    Is.EqualTo(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Easy, result, 1100, notes)),
+                    $"Assist Easy delta for {result}");
+            }
+
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.AssistEasy, HitResult.Meh, 1100, notes), Is.EqualTo(-80));
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.AssistEasy, HitResult.Miss, 1100, notes), Is.EqualTo(-240));
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.AssistEasy, HitResult.Poor, 1100, notes), Is.EqualTo(-80));
+
+            // Assist Easy never fails and floors at 2%.
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.AssistEasy, HitResult.Miss, 100, notes, out bool failed), Is.EqualTo(100));
+            Assert.That(failed, Is.False);
+
+            // Clear border is 60% (3000 / 5000 units).
+            Assert.That(BmsIidxGaugeRules.GetClearBorder(IidxGaugeType.AssistEasy), Is.EqualTo(0.6));
+            Assert.That(BmsIidxGaugeRules.GetClearBorder(IidxGaugeType.Easy), Is.EqualTo(0.8));
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.AssistEasy, 0.6, false), Is.True);
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.AssistEasy, 0.599, false), Is.False);
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.AssistEasy, 3000 / 5000.0, false), Is.True);
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.AssistEasy, 2999 / 5000.0, false), Is.False);
+
+            // Easy still needs 80%.
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.Easy, 0.6, false), Is.False);
+        }
+
+        [Test]
+        public void TestHazardIsFullStartSurvivalGaugeFailingOnBadAndMissedPoor()
+        {
+            const int notes = 1000;
+
+            Assert.That(BmsIidxGaugeRules.IsSurvivalGauge(IidxGaugeType.Hazard), Is.True);
+            Assert.That(BmsIidxGaugeRules.GetInitialUnits(IidxGaugeType.Hazard), Is.EqualTo(5000));
+            Assert.That(BmsIidxGaugeRules.GetInitialHealth(IidxGaugeType.Hazard), Is.EqualTo(1.0));
+            Assert.That(BmsIidxGaugeRules.GetDeathThresholdUnits(IidxGaugeType.Hazard), Is.EqualTo(100));
+
+            // Recovery matches Hard.
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Hazard, HitResult.Perfect, 4000, notes), Is.EqualTo(8));
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Hazard, HitResult.Good, 4000, notes), Is.Zero);
+
+            // Empty POOR only damages the gauge and does not fail it from full health.
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Poor, 5000, notes, out bool failed), Is.EqualTo(4750));
+            Assert.That(failed, Is.False);
+
+            // BAD and missed POOR drop the gauge straight to zero.
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Meh, 5000, notes, out failed), Is.Zero);
+            Assert.That(failed, Is.True);
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Miss, 5000, notes, out failed), Is.Zero);
+            Assert.That(failed, Is.True);
+
+            // Empty POOR damage that drops the gauge below 2% still fails the survival gauge.
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Poor, 300, notes, out failed), Is.Zero);
+            Assert.That(failed, Is.True);
+
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.Hazard, 0.5, false), Is.True);
+            Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.Hazard, 0, true), Is.False);
+        }
     }
 }
