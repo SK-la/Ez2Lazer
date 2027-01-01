@@ -359,6 +359,7 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TOOLTIP = new BmsLocalisableString("打开难度表设置", "Open difficulty table settings");
 
         public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TITLE = new BmsLocalisableString("难度表设置", "Difficulty Table Settings");
+        public static readonly LocalisableString SONG_SELECT_TABLE_LEVELS_HEADER = new BmsLocalisableString("等级", "Levels");
         public static readonly LocalisableString SONG_SELECT_TABLE_POPUP_TITLE_TOOLTIP = new BmsLocalisableString("管理难度表分组、导入与等级勾选", "Manage difficulty table grouping, import, and level selection");
         public static readonly LocalisableString SONG_SELECT_TABLE_CLOSE_TOOLTIP = new BmsLocalisableString("关闭难度表设置", "Close difficulty table settings");
         public static readonly LocalisableString SONG_SELECT_TABLE_GROUPING_TOGGLE_TOOLTIP = new BmsLocalisableString("是否启用表分组：开启后，已勾选的难度表会显示在专用选歌列表中", "Enable table grouping: when on, selected difficulty tables appear in the dedicated song-select list");
