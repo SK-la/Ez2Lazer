@@ -308,7 +308,7 @@ def inspect():
         lines += ["", "**Analysis failure:** " + md(failure)]
     summary("\n".join(lines))
     print(f"ReSharper: {counts['error']} error(s), {counts['warning']} warning(s).", flush=True)
-    return 1 if ordered or failures else 0
+    return 1 if counts["error"] or failures else 0
 
 
 def main():
