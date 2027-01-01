@@ -245,11 +245,12 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             AddStep("push BmsDedicatedSongSelect with saved layout missing leaderboard", () =>
                 Game.ScreenStack.Push(dedicatedScreen = new BmsDedicatedSongSelect()));
-            AddUntilStep("dedicated song select loaded with 7 BMS HUD components", () =>
+            // Wait only for the screen and its HUD to finish loading; the behaviour under test is
+            // asserted below (the removed leaderboard must not stay, and it can be re-added).
+            AddUntilStep("dedicated song select reloaded with saved layout", () =>
                 dedicatedScreen.IsLoaded
                 && dedicatedScreen.IsCurrentScreen()
-                && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true
-                && dedicatedScreen.SongSelectHudContainer.Components.OfType<BmsDedicatedHudRegionComponent>().Count() == 7);
+                && dedicatedScreen.SongSelectHudContainer?.ComponentsLoaded == true);
             AddWaitStep("wait for HUD region attachment", 3);
 
             AddAssert("removed leaderboard panel does not stay fixed in shell", () =>
