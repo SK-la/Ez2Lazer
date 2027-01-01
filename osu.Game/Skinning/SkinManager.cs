@@ -253,6 +253,10 @@ namespace osu.Game.Skinning
             EzLegacySkinFolders.BindRoot(storage);
             RefreshLegacySkinCatalog();
             startLegacyFolderWatch();
+
+            // Config restore runs before LoadComplete, so the directory catalog must already be queryable.
+            if (ScriptedSkinsEnabled)
+                BeginScriptedSkinCatalogRefresh();
         }
 
         /// <summary>
@@ -414,6 +418,7 @@ namespace osu.Game.Skinning
             lock (scriptedCatalogLock)
                 scriptedSkinCatalog = scanScriptedSkinDirectories();
 
+            ensureCurrentScriptedSkinStillAvailable();
             scheduler.Add(() => ScriptedSkinsCatalogUpdated?.Invoke());
         }
 
@@ -474,7 +479,10 @@ namespace osu.Game.Skinning
             string scriptPath = getScriptPath(skinInfo);
 
             if (string.IsNullOrEmpty(scriptPath))
+            {
+                fallbackFromUnavailableScriptedSkin(skinInfo.ID);
                 return trianglesSkin;
+            }
 
             beginScriptedSkinLoad(skinInfo, scriptPath);
             return getScriptedSkinLoadingFallback();
@@ -519,6 +527,8 @@ namespace osu.Game.Skinning
 
                 if (task.Exception != null)
                     Logger.Log($"Failed to load scripted skin '{skinInfo.Name}': {task.Exception.GetBaseException().Message}", LoggingTarget.Runtime, LogLevel.Error);
+
+                fallbackFromUnavailableScriptedSkin(skinInfo.ID);
             }, TaskScheduler.Default);
         }
 
@@ -967,6 +977,15 @@ namespace osu.Game.Skinning
                 }
             }
 
+            lock (scriptedCatalogLock)
+            {
+                foreach (Live<SkinInfo> skin in scriptedSkinCatalog)
+                {
+                    if (skin.PerformRead(predicate))
+                        return skin;
+                }
+            }
+
             return null;
         }
 
@@ -1278,6 +1297,30 @@ namespace osu.Game.Skinning
                 scheduler.Add(BeginScriptedSkinCatalogRefresh);
 
             return reloaded;
+        }
+
+        private void ensureCurrentScriptedSkinStillAvailable()
+        {
+            if (!CurrentSkinInfo.Value.PerformRead(ScriptedSkinSupport.IsScriptedSkin))
+                return;
+
+            Guid currentId = CurrentSkinInfo.Value.ID;
+            bool present;
+
+            lock (scriptedCatalogLock)
+                present = scriptedSkinCatalog.Any(s => s.ID == currentId);
+
+            if (!present)
+                fallbackFromUnavailableScriptedSkin(currentId);
+        }
+
+        private void fallbackFromUnavailableScriptedSkin(Guid skinId)
+        {
+            scheduler.Add(() =>
+            {
+                if (CurrentSkinInfo.Value.ID == skinId)
+                    CurrentSkinInfo.Value = trianglesSkin.SkinInfo;
+            });
         }
 
         private static string findPrimaryScriptPath(string scriptDirectory) => ScriptedSkinSupport.FindPrimaryScriptPath(scriptDirectory);
