@@ -403,6 +403,10 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SONG_SELECT_FILTER_CLOSE_TOOLTIP = new BmsLocalisableString("关闭分类设置", "Close classification settings");
 
+        public static readonly LocalisableString SONG_SELECT_FILTER_SOURCE_GROUP = new BmsLocalisableString("来源", "Source");
+
+        public static readonly LocalisableString SONG_SELECT_FILTER_KEY_MODE_GROUP = new BmsLocalisableString("键型", "Key Mode");
+
         public static readonly LocalisableString SONG_SELECT_FILTER_SELECT_ALL = new BmsLocalisableString("全选", "Select all");
 
         public static readonly LocalisableString SONG_SELECT_FILTER_DESELECT_ALL = new BmsLocalisableString("取消全选", "Deselect all");
