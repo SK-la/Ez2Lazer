@@ -155,7 +155,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                                                     Content = new[]
                                                     {
                                                         new[] { createToolbar() },
-                                                        new Drawable[] { Empty() },
+                                                        [Empty()],
                                                         new Drawable[]
                                                         {
                                                             createColumnSurface(new GridContainer
@@ -348,7 +348,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         },
                         Content = new[]
                         {
-                            new Drawable[]
+                            new[]
                             {
                                 toolbarDropdown,
                                 Spacer(),
@@ -412,7 +412,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 CornerRadius = 2,
                 BorderThickness = 1,
                 BorderColour = column_border,
-                Children = new Drawable[]
+                Children = new[]
                 {
                     new Box
                     {
@@ -696,7 +696,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             base.Dispose(isDisposing);
         }
-
 
         private partial class FittedPanel : Container
         {

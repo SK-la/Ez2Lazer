@@ -94,6 +94,7 @@ ORDER BY custom.sha256;";
             connection?.Dispose();
             connection = null;
             builtRevision = null;
+
             try
             {
                 connection = new SqliteConnection("Data Source=:memory:");
