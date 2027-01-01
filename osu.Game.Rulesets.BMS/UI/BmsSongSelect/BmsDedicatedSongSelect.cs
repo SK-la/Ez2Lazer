@@ -532,6 +532,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return true;
             }
 
+            if (e.Key == Key.Escape && shell.FilterPopupVisible)
+            {
+                shell.HideFilterPanel();
+                return true;
+            }
+
             if (!typing && e.Key == Key.Number1)
             {
                 barContext.KeyModeFilter.CycleNext();

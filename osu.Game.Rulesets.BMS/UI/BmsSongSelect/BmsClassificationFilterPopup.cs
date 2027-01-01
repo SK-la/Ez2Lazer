@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -11,7 +12,10 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.UI;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -26,14 +30,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     /// <summary>
     /// Dedicated BMS song-select classification popup: source, lamp, key mode and numeric ranges.
     /// </summary>
-    internal partial class BmsClassificationFilterPopup : VisibilityContainer
+    internal partial class BmsClassificationFilterPopup : OsuFocusedOverlayContainer
     {
         private static readonly Colour4 overlay_colour = new Colour4(0f, 0f, 0f, 0.55f);
-        private static readonly Colour4 panel_colour = new Colour4(0.07f, 0.07f, 0.07f, 0.98f);
-        private static readonly Colour4 section_colour = new Colour4(0.12f, 0.10f, 0.06f, 0.96f);
+        private static readonly Colour4 panel_colour = new Colour4(0.173f, 0.208f, 0.196f, 0.96f);
+        private static readonly Colour4 section_colour = new Colour4(0.118f, 0.141f, 0.133f, 0.96f);
         private static readonly Colour4 chip_selected = new Colour4(0.93f, 0.78f, 0.12f, 1f);
-        private static readonly Colour4 chip_idle = new Colour4(0.22f, 0.22f, 0.22f, 1f);
-        private static readonly Colour4 range_box = new Colour4(0.16f, 0.16f, 0.16f, 1f);
+        private static readonly Colour4 chip_idle = new Colour4(0.200f, 0.255f, 0.235f, 1f);
+        private static readonly Colour4 range_box = new Colour4(0.118f, 0.141f, 0.133f, 1f);
+
+        private readonly Box classicBackground;
+        private readonly EzMaterialPanelBackground materialBackground;
 
         private BmsBarContext context;
         private Action onFilterChanged;
@@ -67,10 +74,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     RelativeSizeAxes = Axes.Both,
                     Size = new Vector2(0.72f, 0.86f),
                     Masking = true,
-                    CornerRadius = 2,
+                    CornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
                     Children = new Drawable[]
                     {
-                        new Box
+                        materialBackground = new EzMaterialPanelBackground(EzUIStyleV1.PanelVeil)
+                        {
+                            MaterialCornerRadius = EzUIStyleV1.CORNER_RADIUS_WEDGE,
+                        },
+                        classicBackground = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
                             Colour = panel_colour,
@@ -111,6 +122,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             SyncFromContext();
         }
 
+        protected override bool DimMainContent => false;
+
+        [BackgroundDependencyLoader]
+        private void load(Ez2ConfigManager ezConfig)
+        {
+            EzMaterialOverlayAlpha.BindExclusive(classicBackground, materialBackground, ezConfig.GetBindable<EzMaterialUiMode>(Ez2Setting.MaterialUiMode));
+        }
+
         public void Rebind(BmsBarContext newContext, Action newOnFilterChanged)
         {
             context = newContext;
@@ -148,9 +167,18 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
-        protected override void PopIn() => this.FadeIn(120, Easing.OutQuint);
+        protected override void PopIn()
+        {
+            materialBackground.MaterialCaptureVisible = true;
+            this.FadeIn(120, Easing.OutQuint);
+        }
 
-        protected override void PopOut() => this.FadeOut(100, Easing.OutQuint);
+        protected override void PopOut()
+        {
+            materialBackground.MaterialCaptureVisible = false;
+            this.FadeOut(100, Easing.OutQuint);
+            base.PopOut();
+        }
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
@@ -169,11 +197,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             Children = new Drawable[]
             {
                 new TitleLabel(),
-                new CloseButton(Hide)
+                new IconButton
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    Margin = new MarginPadding { Right = 12 },
+                    Icon = FontAwesome.Solid.Times,
+                    Scale = new Vector2(0.8f),
+                    Margin = new MarginPadding { Right = 10 },
+                    Action = Hide,
+                    TooltipText = BmsStrings.SONG_SELECT_FILTER_CLOSE_TOOLTIP,
                 },
             },
         };
@@ -326,7 +358,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Masking = true,
-                CornerRadius = 2,
+                CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
                 Children = new Drawable[]
                 {
                     new Box
@@ -409,31 +441,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     Colour = Colour4.White,
                     Text = BmsStrings.SONG_SELECT_FILTER_POPUP_TITLE,
                 };
-            }
-        }
-
-        private partial class CloseButton : CompositeDrawable, IHasTooltip
-        {
-            private readonly Action onClose;
-
-            public LocalisableString TooltipText => BmsStrings.SONG_SELECT_FILTER_CLOSE_TOOLTIP;
-
-            public CloseButton(Action onClose)
-            {
-                this.onClose = onClose;
-                AutoSizeAxes = Axes.Both;
-                InternalChild = new OsuSpriteText
-                {
-                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
-                    Colour = Colour4.White,
-                    Text = "ESC ×",
-                };
-            }
-
-            protected override bool OnClick(ClickEvent e)
-            {
-                onClose();
-                return true;
             }
         }
 
@@ -520,7 +527,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     AutoSizeAxes = Axes.Both,
                     Masking = true,
-                    CornerRadius = 2,
+                    CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP,
                     Children = children.ToArray(),
                 };
             }
@@ -649,7 +656,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 TooltipText = tooltip;
                 Size = new Vector2(132, 32);
                 Masking = true;
-                CornerRadius = 2;
+                CornerRadius = EzUIStyleV1.CORNER_RADIUS_CHIP;
 
                 InternalChildren = new Drawable[]
                 {

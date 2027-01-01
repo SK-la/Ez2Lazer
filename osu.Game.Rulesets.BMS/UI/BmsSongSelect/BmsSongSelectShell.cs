@@ -972,6 +972,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// <summary>Opens or closes the classification filter popup.</summary>
         internal void ToggleFilterPanel() => filterPopup.ToggleVisibility();
 
+        internal bool FilterPopupVisible => filterPopup.State.Value == Visibility.Visible;
+
+        internal void HideFilterPanel() => filterPopup.Hide();
+
         private void selectListOption(BmsSortMode mode)
         {
             BmsSongSelectListCatalog.ApplyListOption(context, mode);
@@ -1055,6 +1059,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             if (GetContainingInputManager()?.FocusedDrawable is TextBox)
                 return false;
+
+            if (e.Key == Key.Escape && FilterPopupVisible)
+            {
+                HideFilterPanel();
+                return true;
+            }
 
             switch (e.Key)
             {
