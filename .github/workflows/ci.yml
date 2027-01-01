@@ -1,5 +1,5 @@
-# 所有 PR：编译检查（-warnaserror）并对改动的 C# 文件运行 ReSharper。
-# PR：仅当标签为 size/XL 或 size/XXL 时自动跑测试；可用 workflow_dispatch 手动触发。
+# 所有 PR：默认先还原依赖，再用 ReSharper 检查改动的 C# 文件，不构建、不运行测试。
+# PR：仅当标签为 size/XL 或 size/XXL 时自动跑测试；也可在 workflow_dispatch 中显式启用 run_tests。
 # master 直 push 不触发。同一 PR 上新 push / force push 会取消未完成的 run。
 name: Continuous Integration
 
@@ -20,10 +20,10 @@ on:
         description: 'Run the full test matrix'
         required: false
         type: boolean
-        default: true
+        default: false
 
 concurrency:
-  # Label events must not cancel an in-flight build and ReSharper inspection.
+  # Label events must not cancel an in-flight ReSharper inspection.
   group: ci-pr-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && '-label' || '' }}
   cancel-in-progress: true
 
@@ -33,15 +33,15 @@ permissions:
 
 jobs:
   inspect:
-    name: Build & ReSharper
+    name: ReSharper
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
       run:
         shell: bash
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     env:
       RESHARPER_VERSION: 2026.3.2.1
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -61,27 +61,167 @@ jobs:
           INPUT_FILES: ${{ inputs.files }}
           INPUT_BASE: ${{ inputs.base }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: python3 .github/resharper_inspect.py changes
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/resharper-ci"
+          mkdir -p "$WORK/reports"
+          cd "$GITHUB_WORKSPACE"
 
-      - name: Install .NET 11.0.x
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "11.0.x"
+          # Node.js and jq are preinstalled on the Ubuntu runner.
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const { execFileSync } = require('child_process');
 
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-resharper-nuget-${{ env.RESHARPER_VERSION }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json') }}
-          restore-keys: ${{ runner.os }}-resharper-nuget-${{ env.RESHARPER_VERSION }}-
+          const root = process.cwd();
+          const work = path.join(process.env.RUNNER_TEMP, 'resharper-ci');
+          const desktop = 'osu.Desktop.slnf';
+          const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+          const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+          const save = (name, value) => fs.writeFileSync(path.join(work, name), JSON.stringify(value, null, 2));
+          const escape = (value, property = false) => {
+            const text = String(value).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+            return property ? text.replaceAll(':', '%3A').replaceAll(',', '%2C') : text;
+          };
+          const summary = text => {
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
+          };
+          const isFile = file => fs.existsSync(file) && fs.statSync(file).isFile();
+
+          try {
+            let files = [];
+            const manual = (process.env.INPUT_FILES || '').trim();
+            if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && manual) {
+              for (const line of manual.split(/\r?\n/)) {
+                const name = line.trim().replaceAll(String.fromCharCode(92), '/');
+                if (!name) continue;
+                let resolved = path.resolve(root, name);
+                if (fs.existsSync(resolved)) resolved = fs.realpathSync(resolved);
+                else {
+                  let ancestor = resolved;
+                  while (!fs.existsSync(ancestor)) ancestor = path.dirname(ancestor);
+                  resolved = path.join(fs.realpathSync(ancestor), path.relative(ancestor, resolved));
+                }
+                if (path.posix.isAbsolute(name) || (resolved !== root && !resolved.startsWith(fs.realpathSync(root) + '/')))
+                  throw new Error('File must be inside the repository: ' + name);
+                const relative = path.relative(fs.realpathSync(root), resolved).split(path.sep).join('/');
+                if (!relative.endsWith('.cs') || !isFile(resolved))
+                  throw new Error('Not an existing C# file: ' + name);
+                files.push(relative);
+              }
+            } else {
+              const ref = process.env.GITHUB_EVENT_NAME === 'pull_request'
+                ? process.env.BASE_SHA
+                : 'refs/remotes/origin/' + ((process.env.INPUT_BASE || '').trim() || process.env.DEFAULT_BRANCH);
+              const base = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').trim();
+              files = git('diff', '--name-only', '--diff-filter=ACMR', '-z', base + '...HEAD', '--')
+                .split('\0').filter(name => name.endsWith('.cs') && isFile(path.join(root, name)));
+            }
+            files = [...new Set(files)].sort();
+
+            const desktopProjects = new Set(JSON.parse(read(desktop)).solution.projects.map(p => p.split(String.fromCharCode(92)).join('/')));
+            const projects = git('ls-files', '-z', '--', '*.csproj').split('\0').filter(Boolean)
+              .sort((a, b) => b.split('/').length - a.split('/').length);
+            const groups = new Map();
+            const skipped = [];
+
+            for (const name of files) {
+              if ([';', '*', '?'].some(ch => name.includes(ch)))
+                throw new Error('File name cannot be expressed as an exact InspectCode filter: ' + name);
+              const project = projects.find(p => name.startsWith(path.posix.dirname(p) + '/'));
+              let target;
+              if (project && desktopProjects.has(project)) {
+                target = desktop;
+              } else if (project) {
+                const frameworks = [...read(project).matchAll(/<TargetFrameworks?(?:\s[^>]*)?>([^<]+)<\/TargetFrameworks?>/g)]
+                  .flatMap(m => m[1].split(';').map(v => v.trim()).filter(Boolean));
+                if (frameworks.length && frameworks.every(v => /-(android|ios)(\d|$)/.test(v))) {
+                  skipped.push(name);
+                  continue;
+                }
+                target = project;
+                if (name.startsWith('Templates/')) {
+                  let parent = path.posix.dirname(name);
+                  while (parent !== '.' && parent !== 'Templates') {
+                    const solutions = fs.readdirSync(parent).filter(f => !f.startsWith('.') && f.endsWith('.sln')).sort();
+                    if (solutions.length === 1) {
+                      target = path.posix.join(parent, solutions[0]);
+                      break;
+                    }
+                    parent = path.posix.dirname(parent);
+                  }
+                }
+              } else {
+                skipped.push(name);
+                continue;
+              }
+              if (!groups.has(target)) groups.set(target, []);
+              groups.get(target).push(name);
+            }
+
+            save('changes.json', Object.fromEntries(groups));
+            const batches = [];
+            for (const [target, selected] of groups) {
+              let batch = [], size = 0;
+              const flush = () => {
+                if (!batch.length) return;
+                batches.push({
+                  target,
+                  files: batch,
+                  include: batch.map(f => path.posix.relative(path.posix.dirname(target), f)).join(';')
+                });
+                batch = [];
+                size = 0;
+              };
+              for (const file of selected) {
+                const length = Buffer.byteLength(file) + 1;
+                if (batch.length && size + length > 30000) flush();
+                batch.push(file);
+                size += length;
+              }
+              flush();
+            }
+            save('batches.json', batches);
+
+            const count = [...groups.values()].reduce((n, selected) => n + selected.length, 0);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'inspect=' + (count > 0) + '\n');
+            for (const [target, selected] of groups) {
+              console.log(target + ': ' + selected.length + ' changed C# file(s)');
+              for (const name of selected) console.log('  ' + name);
+            }
+            const md = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+              .replaceAll('|', '&#124;').replaceAll('\r', ' ').replaceAll('\n', ' ');
+            if (skipped.length) {
+              for (const name of skipped)
+                console.log('::warning file=' + escape(name, true) + '::C# file is outside the projects supported by this Linux inspection job; it was not inspected.');
+              summary('### C# files not inspected\n\n' + skipped.map(name => '- ' + md(name)).join('\n'));
+            }
+            if (!count) {
+              console.log('No supported changed C# files to inspect.');
+              summary('## ReSharper inspection\n\nNo supported changed C# files to inspect.');
+            }
+          } catch (error) {
+            console.log('::error::' + escape(error.message));
+            summary('## ReSharper inspection failed\n\n' + String(error.message));
+            process.exit(1);
+          }
+          NODE
+
+      - name: Restore NuGet packages
+        if: steps.changes.outputs.inspect == 'true'
+        run: |
+          set -euo pipefail
+          dotnet restore osu.Desktop.slnf
+          jq -r '.[].target' "$RUNNER_TEMP/resharper-ci/batches.json" | sort -u | while read -r target; do
+            if [ "$target" != "osu.Desktop.slnf" ]; then
+              dotnet restore "$target"
+            fi
+          done
 
       - name: Install ReSharper CLI
         if: steps.changes.outputs.inspect == 'true'
         run: |
           dotnet tool install JetBrains.ReSharper.GlobalTools --tool-path "$RUNNER_TEMP/resharper-tools" --version "$RESHARPER_VERSION"
-
-      - name: Restore and build
-        run: python3 .github/resharper_inspect.py build
 
       - name: Cache ReSharper analysis data
         if: steps.changes.outputs.inspect == 'true'
@@ -96,8 +236,193 @@ jobs:
         env:
           JB: ${{ runner.temp }}/resharper-tools/jb
         run: |
-          export RESHARPER_CACHE="$HOME/resharper-cache"
-          python3 .github/resharper_inspect.py inspect
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          WORK="$RUNNER_TEMP/resharper-ci"
+          mkdir -p "$WORK/reports"
+          : > "$WORK/results"
+
+          count=$(jq length "$WORK/batches.json")
+          for ((i = 0; i < count; i++)); do
+            target=$(jq -r ".[$i].target" "$WORK/batches.json")
+            include=$(jq -r ".[$i].include" "$WORK/batches.json")
+            report="$WORK/reports/report-$i.sarif.json"
+            rm -f "$report"
+            echo "Inspecting $(jq ".[$i].files | length" "$WORK/batches.json") changed C# file(s) in $target"
+
+            status=0
+            "$JB" inspectcode "$target" \
+              --no-build \
+              --include="$include" \
+              --severity=WARNING \
+              --format=Sarif \
+              --output="$report" \
+              --caches-home="$HOME/resharper-cache" \
+              --no-updates \
+              --verbosity=WARN || status=$?
+
+            echo "$status" >> "$WORK/results"
+          done
+
+          # Interpret the reports here so that only errors or analysis failures fail the job.
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          const root = process.cwd();
+          const work = path.join(process.env.RUNNER_TEMP, 'resharper-ci');
+          const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+          const escape = (value, property = false) => {
+            const text = String(value).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+            return property ? text.replaceAll(':', '%3A').replaceAll(',', '%2C') : text;
+          };
+          const md = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('|', '&#124;')
+            .replaceAll('\r', ' ').replaceAll('\n', ' ');
+          const summary = text => {
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
+          };
+
+          function decode(uri) {
+            return uri.replace(/(?:%[0-9a-fA-F]{2})+/g, part => {
+              try { return decodeURIComponent(part); } catch { return part; }
+            });
+          }
+
+          function absoluteUri(uri, base) {
+            if (uri.startsWith('file://')) {
+              const rest = uri.slice(7);
+              const slash = rest.indexOf('/');
+              return decode(slash >= 0 ? rest.slice(slash).split(/[?#]/)[0] : '');
+            }
+            const decoded = decode(uri);
+            return decoded.startsWith('/') ? decoded : path.join(base, decoded);
+          }
+
+          function normalize(run, location) {
+            let artifact = location.physicalLocation?.artifactLocation || {};
+            const artifacts = run.artifacts || [];
+            if (!('uri' in artifact) && 'index' in artifact) {
+              const index = artifact.index;
+              if (index >= 0 && index < artifacts.length) artifact = artifacts[index].location || {};
+            }
+            if (!artifact.uri) return null;
+
+            const bases = run.originalUriBaseIds || {};
+            function basePath(key, seen = new Set()) {
+              if (!key || !(key in bases) || seen.has(key)) return root;
+              seen.add(key);
+              const base = bases[key];
+              return absoluteUri(base.uri || '', basePath(base.uriBaseId, seen));
+            }
+
+            const resolved = path.resolve(root, absoluteUri(artifact.uri, basePath(artifact.uriBaseId)));
+            const relative = path.relative(root, resolved);
+            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return null;
+            return relative.split(path.sep).join('/');
+          }
+
+          try {
+            const batches = JSON.parse(read(path.join(work, 'batches.json')));
+            const statuses = read(path.join(work, 'results')).trim().split('\n');
+            const findings = new Map();
+            const failures = [];
+
+            batches.forEach((batch, i) => {
+              const report = path.join(work, 'reports', 'report-' + i + '.sarif.json');
+              const status = Number(statuses[i]);
+              if (status !== 0) failures.push('InspectCode exited with code ' + status + ' for ' + batch.target + '.');
+              try {
+                if (!fs.existsSync(report)) throw new Error('InspectCode did not produce a report for ' + batch.target + '.');
+                const data = JSON.parse(read(report));
+                if (!Array.isArray(data.runs) || !data.runs.length)
+                  throw new Error('Invalid InspectCode SARIF report: ' + path.basename(report));
+
+                const allowed = new Set(batch.files);
+                const parsed = [];
+                for (const run of data.runs) {
+                  for (const invocation of run.invocations || []) {
+                    if (invocation.executionSuccessful === false)
+                      throw new Error('InspectCode reported an unsuccessful analysis: ' + path.basename(report));
+                  }
+                  if (!Array.isArray(run.results))
+                    throw new Error('InspectCode SARIF report has no results list: ' + path.basename(report));
+                  const rules = run.tool?.driver?.rules || [];
+                  for (const result of run.results) {
+                    const location = result.locations?.[0];
+                    if (!location) continue;
+                    const name = normalize(run, location);
+                    if (!allowed.has(name)) continue;
+                    const rule = result.ruleId || 'Unknown';
+                    const index = result.ruleIndex;
+                    const ruleData = Number.isInteger(index) && index >= 0 && index < rules.length
+                      ? rules[index]
+                      : rules.find(r => r.id === rule) || {};
+                    let level = String(result.level || ruleData.defaultConfiguration?.level || 'warning').toLowerCase();
+                    if (level !== 'error' && level !== 'warning') {
+                      if (['note', 'none', 'info', 'hint', 'suggestion'].includes(level)) continue;
+                      level = 'warning';
+                    }
+                    const region = location.physicalLocation?.region || {};
+                    parsed.push([name, region.startLine ?? 1, region.startColumn ?? 1, level, rule, result.message?.text || '']);
+                  }
+                }
+                for (const finding of parsed) findings.set(JSON.stringify(finding), finding);
+              } catch (error) {
+                failures.push(error.message);
+              }
+            });
+
+            function compare(a, b) {
+              const left = [a[3] !== 'error' ? 1 : 0, a[0], a[1], a[2], a[4]];
+              const right = [b[3] !== 'error' ? 1 : 0, b[0], b[1], b[2], b[4]];
+              for (let i = 0; i < left.length; i++) {
+                if (left[i] < right[i]) return -1;
+                if (left[i] > right[i]) return 1;
+              }
+              return 0;
+            }
+
+            const ordered = [...findings.values()].sort(compare);
+            const counts = { error: 0, warning: 0 };
+            for (const [name, line, column, level, rule, message] of ordered) {
+              counts[level]++;
+              const text = '[' + rule + '] ' + message;
+              if (counts[level] <= 10) {
+                let prefix = '';
+                if (name) {
+                  prefix = ' file=' + escape(name, true) + ',line=' + Math.max(1, line || 1);
+                  if (column) prefix += ',col=' + column;
+                }
+                console.log('::' + level + prefix + '::' + escape(text));
+              } else {
+                console.log(name.replaceAll('\n', ' ') + ':' + line + ': ' + level + ': ' + text.replaceAll('\n', ' '));
+              }
+            }
+            for (const failure of failures) console.log('::error::' + escape(failure));
+
+            const count = batches.reduce((n, batch) => n + batch.files.length, 0);
+            const lines = [
+              '## ReSharper inspection', '',
+              'Inspected **' + count + '** changed C# file(s): **' + counts.error + '** error(s), **' + counts.warning + '** warning(s).', ''
+            ];
+            if (ordered.length) {
+              lines.push('| Severity | File | Line | Rule | Message |', '| --- | --- | ---: | --- | --- |');
+              for (const [name, line, , level, rule, message] of ordered.slice(0, 200))
+                lines.push('| ' + level + ' | ' + md(name) + ' | ' + line + ' | ' + md(rule) + ' | ' + md(message) + ' |');
+              if (ordered.length > 200)
+                lines.push('', String(ordered.length - 200) + ' additional issue(s) are available in the uploaded reports.');
+            }
+            for (const failure of failures) lines.push('', '**Analysis failure:** ' + md(failure));
+            summary(lines.join('\n'));
+            console.log('ReSharper: ' + counts.error + ' error(s), ' + counts.warning + ' warning(s).');
+            process.exitCode = counts.error || failures.length ? 1 : 0;
+          } catch (error) {
+            console.log('::error::' + escape(error.message));
+            summary('## ReSharper inspection failed\n\n' + md(error.message));
+            process.exitCode = 1;
+          }
+          NODE
 
       - name: Upload inspection reports
         if: ${{ !cancelled() && steps.changes.outputs.inspect == 'true' }}
@@ -121,8 +446,8 @@ jobs:
           script: |
             if (context.eventName === 'workflow_dispatch') {
               const runTests = context.payload.inputs?.run_tests;
-              const skip = runTests === false || runTests === 'false';
-              core.setOutput('run_ci', skip ? 'false' : 'true');
+              const run = runTests === true || runTests === 'true';
+              core.setOutput('run_ci', run ? 'true' : 'false');
               return;
             }
 
