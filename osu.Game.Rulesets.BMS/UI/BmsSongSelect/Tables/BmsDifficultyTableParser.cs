@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using JetBrains.Annotations;
 using osu.Framework.Logging;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
@@ -232,6 +233,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             public List<TableFolderDto?>? Folder { get; set; }
         }
 
+        [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
         private sealed class TableFolderDto
         {
             public string? Name { get; set; }
@@ -251,6 +253,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
             }
         }
 
+        [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
         private sealed class TableSongDto
         {
             public string? Md5 { get; set; }

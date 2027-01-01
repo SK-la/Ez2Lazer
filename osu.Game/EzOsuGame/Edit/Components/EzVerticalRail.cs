@@ -42,7 +42,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         public readonly BindableInt SelectedIndex = new BindableInt();
 
         private readonly List<Item> items = new List<Item>();
-        private FillFlowContainer buttonFlow = null!;
+        private FillFlowContainer? buttonFlow;
 
         protected EzVerticalRail()
         {
@@ -95,8 +95,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             foreach (var (primary, secondary, visible) in next)
                 items.Add(new Item(primary, secondary, visible));
 
-            if (buttonFlow != null)
-                rebuildButtons();
+            rebuildButtons();
         }
 
         public void SetItemVisible(int index, bool visible)
@@ -111,6 +110,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void rebuildButtons()
         {
+            FillFlowContainer? buttonFlow = this.buttonFlow;
+            if (buttonFlow == null)
+                return;
+
             buttonFlow.Clear();
 
             for (int i = 0; i < items.Count; i++)
@@ -139,6 +142,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateButtonVisibility()
         {
+            FillFlowContainer? buttonFlow = this.buttonFlow;
+            if (buttonFlow == null)
+                return;
+
             int i = 0;
 
             foreach (var child in buttonFlow)
@@ -171,6 +178,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateActive()
         {
+            FillFlowContainer? buttonFlow = this.buttonFlow;
+            if (buttonFlow == null)
+                return;
+
             int i = 0;
 
             foreach (var child in buttonFlow)

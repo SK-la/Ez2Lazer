@@ -9,7 +9,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
     public sealed record EzQuickRotationPoolConstraints(
         double? StarRatingMin,
         HashSet<string>? CollectionMd5Hashes,
-        RulesetInfo Ruleset,
+        RulesetInfo? Ruleset,
         int? LockedKeyCount,
         bool CrossKeyMode)
     {

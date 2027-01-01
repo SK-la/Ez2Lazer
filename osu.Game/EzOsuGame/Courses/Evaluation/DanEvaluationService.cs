@@ -73,7 +73,7 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
                 return invalid(expectedTrackOrder, $"Beatmap identity mismatch at track {expectedTrackOrder}.");
 
             if (!string.IsNullOrWhiteSpace(trackEntry.RulesetShortName)
-                && !string.Equals(evidence.RulesetShortName?.Trim(), trackEntry.RulesetShortName.Trim(), StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(evidence.RulesetShortName.Trim(), trackEntry.RulesetShortName.Trim(), StringComparison.OrdinalIgnoreCase))
                 return invalid(expectedTrackOrder, $"Ruleset mismatch at track {expectedTrackOrder}.");
 
             if (Math.Abs(evidence.StartHealth - expectedStartHealth) > health_epsilon)
@@ -182,6 +182,7 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
                 consistencyErrors.Add("RuleVersion mismatch between run, definition, and Dan rule.");
 
             var evidenceByOrder = new Dictionary<int, DanScoreEvidence>();
+
             foreach (var ev in trackEvidences)
             {
                 if (!evidenceByOrder.TryAdd(ev.TrackOrder, ev))
@@ -305,11 +306,11 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
             string gradeCode = tier?.GradeCode ?? "Clear";
             int gradeRank = tier?.GradeRank ?? 1;
             string badgeSuffix = !string.IsNullOrWhiteSpace(tier?.BadgeIdSuffix)
-                ? tier!.BadgeIdSuffix
+                ? tier.BadgeIdSuffix
                 : gradeCode.ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
             string badgeId = $"dan:{definition.Id:N}:v{rule.RuleVersion}:{badgeSuffix}";
             string badgeDisplayName = !string.IsNullOrWhiteSpace(tier?.BadgeDisplayName)
-                ? tier!.BadgeDisplayName
+                ? tier.BadgeDisplayName
                 : $"{definition.Name} {gradeCode}";
 
             return new DanRunEvaluationResult
@@ -404,16 +405,16 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
             double finalHealth,
             int totalMisses)
         {
-            if (tiers == null || tiers.Count == 0)
+            if (tiers.Count == 0)
                 return null;
 
             return tiers
-                .Where(t => overallAccuracy + numeric_epsilon >= t.MinOverallAccuracy
-                            && finalHealth + health_epsilon >= t.MinFinalHealth
-                            && (!t.MaxTotalMissCount.HasValue || totalMisses <= t.MaxTotalMissCount.Value))
-                .OrderByDescending(t => t.GradeRank)
-                .ThenByDescending(t => t.MinOverallAccuracy)
-                .FirstOrDefault();
+                   .Where(t => overallAccuracy + numeric_epsilon >= t.MinOverallAccuracy
+                               && finalHealth + health_epsilon >= t.MinFinalHealth
+                               && (!t.MaxTotalMissCount.HasValue || totalMisses <= t.MaxTotalMissCount.Value))
+                   .OrderByDescending(t => t.GradeRank)
+                   .ThenByDescending(t => t.MinOverallAccuracy)
+                   .FirstOrDefault();
         }
 
         private static string? checkEnvironmentMatch(CourseEnvironmentSnapshot expected, CourseEnvironmentSnapshot? actual)
@@ -421,10 +422,10 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
             if (actual == null)
                 return "Frozen environment snapshot is missing.";
 
-            if (!string.Equals(expected.HitMode?.Trim() ?? string.Empty, actual.HitMode?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(expected.HitMode.Trim(), actual.HitMode.Trim(), StringComparison.OrdinalIgnoreCase))
                 return $"HitMode mismatch: expected '{expected.HitMode}', got '{actual.HitMode}'.";
 
-            if (!string.Equals(expected.HealthMode?.Trim() ?? string.Empty, actual.HealthMode?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(expected.HealthMode.Trim(), actual.HealthMode.Trim(), StringComparison.OrdinalIgnoreCase))
                 return $"HealthMode mismatch: expected '{expected.HealthMode}', got '{actual.HealthMode}'.";
 
             if (Math.Abs(expected.Rate - actual.Rate) > numeric_epsilon)

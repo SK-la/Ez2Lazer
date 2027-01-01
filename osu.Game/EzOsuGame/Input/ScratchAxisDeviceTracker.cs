@@ -52,7 +52,7 @@ namespace osu.Game.EzOsuGame.Input
 
         private Bindable<string> scratchAxisL = null!;
         private Bindable<string> scratchAxisR = null!;
-        private ManiaTurntableBindingStore turntableBindings = null!;
+        private ManiaTurntableBindingStore? turntableBindings;
 
         public static string ResolveDeviceKey(JoystickDeviceAxis axis) =>
             !string.IsNullOrEmpty(axis.DeviceKey) ? axis.DeviceKey
@@ -100,9 +100,14 @@ namespace osu.Game.EzOsuGame.Input
         /// </summary>
         private void updateContinuousAxes()
         {
+            ManiaTurntableBindingStore? currentTurntableBindings = turntableBindings;
+
+            if (currentTurntableBindings == null)
+                return;
+
             var sources = new[] { scratchAxisL.Value, scratchAxisR.Value }
                           .Select(ScratchAxisBinding.Parse)
-                          .Concat(turntableBindings.GetAllAxisBindings())
+                          .Concat(currentTurntableBindings.GetAllAxisBindings())
                           .Where(isValidAxis)
                           .Select(b => (JoystickAxisSource)b.AxisIndex)
                           .Distinct();
@@ -118,8 +123,8 @@ namespace osu.Game.EzOsuGame.Input
                 joystickHandler.DeviceButtonChanged -= onDeviceButtonChanged;
             }
 
-            if (isDisposing && turntableBindings != null)
-                turntableBindings.BindingsChanged -= updateContinuousAxes;
+            if (isDisposing && turntableBindings is { } currentTurntableBindings)
+                currentTurntableBindings.BindingsChanged -= updateContinuousAxes;
 
             base.Dispose(isDisposing);
         }

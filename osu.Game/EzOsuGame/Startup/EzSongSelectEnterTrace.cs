@@ -53,7 +53,7 @@ namespace osu.Game.EzOsuGame.Startup
         public static void RecordWarmUpFinished()
         {
             double now = EzStartupTrace.ElapsedMilliseconds;
-            double? fromStart = gameplayStartAt.HasValue ? now - gameplayStartAt.Value : null;
+            double? fromStart = now - gameplayStartAt;
             EzStartupTrace.Log($"EnterPath GameplayStart.gateReleased fromStart={fromStart}ms");
         }
 
@@ -61,7 +61,7 @@ namespace osu.Game.EzOsuGame.Startup
         public static void RecordPlayerEntered()
         {
             double now = EzStartupTrace.ElapsedMilliseconds;
-            double? fromStart = gameplayStartAt.HasValue ? now - gameplayStartAt.Value : null;
+            double? fromStart = now - gameplayStartAt;
             EzStartupTrace.Log($"EnterPath Player.Entered fromStart={fromStart}ms");
 
             gameplayStartAt = null;

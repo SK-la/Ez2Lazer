@@ -513,10 +513,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 if (keep.Contains(usage.Filename))
                     continue;
 
-                RealmFile? file = usage.File;
+                RealmFile file = usage.File;
                 set.Files.Remove(usage);
 
-                if (file.IsValid == true && !file.Usages.Any())
+                if (file.IsValid && !file.Usages.Any())
                     realm.Remove(file);
             }
         }

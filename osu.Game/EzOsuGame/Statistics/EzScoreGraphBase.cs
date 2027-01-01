@@ -329,7 +329,7 @@ namespace osu.Game.EzOsuGame.Statistics
         /// </remarks>
         protected virtual IReadOnlyList<float> ComputeHealthSeries(IReadOnlyList<HitEvent> sortedEvents)
         {
-            var healthValues = new float[sortedEvents.Count];
+            float[] healthValues = new float[sortedEvents.Count];
             double currentHealth = GetInitialHealth();
 
             for (int i = 0; i < sortedEvents.Count; i++)
@@ -690,9 +690,6 @@ namespace osu.Game.EzOsuGame.Statistics
         /// </summary>
         private void redrawScatterAndHealthWithOffset(double offset)
         {
-            if (graphContainer == null)
-                return;
-
             // 移除旧的 scatter 和血量 path（保留边界线）
             var toRemove = graphContainer.Children
                                          .Where(c => c is GirdPoints || c is Path)

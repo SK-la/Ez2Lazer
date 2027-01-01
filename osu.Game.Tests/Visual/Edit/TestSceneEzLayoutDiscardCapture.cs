@@ -189,10 +189,10 @@ namespace osu.Game.Tests.Visual.Edit
         }
 
         private static bool resultsLayoutHasPages(SkinLayoutInfo layout)
-            => layout.TryGetDrawableInfo(null, out var infos) && infos!.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Count > 0);
+            => layout.TryGetDrawableInfo(null, out var infos) && infos.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Count > 0);
 
         private static bool layoutHasChild(SkinLayoutInfo layout, Type childType)
             => layout.TryGetDrawableInfo(null, out var infos)
-               && infos!.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Any(child => child.Type == childType));
+               && infos.Any(info => info.Type == typeof(EzResultsV2Page) && info.Children.Any(child => child.Type == childType));
     }
 }

@@ -759,7 +759,7 @@ namespace osu.Game.Screens.Select
         private void applyHeldReadouts()
         {
             // 只画已经算出的结果，不画难度缓存的 NoMod 种子星。
-            if (starDifficultyBindable != null && starDifficultyBindable.Value.DifficultyAttributes != null)
+            if (starDifficultyBindable?.Value.DifficultyAttributes != null)
                 applyPanelDifficulty(starDifficultyBindable.Value);
 
             if (ezAnalysisBindable != null)

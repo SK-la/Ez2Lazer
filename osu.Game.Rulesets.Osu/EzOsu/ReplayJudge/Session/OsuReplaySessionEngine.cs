@@ -33,7 +33,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.ReplayJudge.Session
         private sealed class SpinnerRuntime
         {
             public Spinner Spinner = null!;
-            public SpinnerSpinHistory History = new SpinnerSpinHistory();
+            public readonly SpinnerSpinHistory History = new SpinnerSpinHistory();
             public float? LastAngle;
         }
 
@@ -154,8 +154,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.ReplayJudge.Session
 
                 float angleAtEnd = computeAngle(samples.PositionAt(sampleEnd), spinner.StackedPosition);
 
-                if (runtime.LastAngle == null)
-                    runtime.LastAngle = computeAngle(samples.PositionAt(sampleStart), spinner.StackedPosition);
+                runtime.LastAngle ??= computeAngle(samples.PositionAt(sampleStart), spinner.StackedPosition);
 
                 float angleAtStart = runtime.LastAngle.Value;
                 runtime.LastAngle = angleAtEnd;
@@ -180,6 +179,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.ReplayJudge.Session
         {
             if (a == null) return b;
             if (b == null) return a;
+
             return Math.Min(a.Value, b.Value);
         }
 

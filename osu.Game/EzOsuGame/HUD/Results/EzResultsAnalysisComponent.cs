@@ -230,8 +230,7 @@ namespace osu.Game.EzOsuGame.HUD.Results
                 loadCancellation?.Cancel();
                 loadCancellation?.Dispose();
 
-                if (score != null)
-                    score.ValueChanged -= reloadOnScoreChanged;
+                score.ValueChanged -= reloadOnScoreChanged;
 
                 if (backfillVersion != null)
                     backfillVersion.ValueChanged -= reloadOnBackfill;

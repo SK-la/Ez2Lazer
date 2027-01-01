@@ -62,7 +62,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
         private string resolveHudLayoutFile()
         {
-            string? candidate = SongSelectHudLayoutFile;
+            string candidate = SongSelectHudLayoutFile;
 
             if (string.IsNullOrWhiteSpace(candidate)
                 || string.Equals(candidate, EzLayoutFiles.SONG_SELECT, StringComparison.OrdinalIgnoreCase))

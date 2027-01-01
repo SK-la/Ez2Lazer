@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using osu.Game.EzOsuGame.Analysis;
@@ -48,7 +49,7 @@ namespace osu.Game.Beatmaps
         /// Whether <paramref name="beatmap"/> was returned from a shared playable cache and is therefore read-only.
         /// </summary>
         public static bool IsSharedPlayableInstance(IBeatmap beatmap)
-            => beatmap != null && shared_playable_markers.TryGetValue(beatmap, out _);
+            => shared_playable_markers.TryGetValue(beatmap, out _);
 
         /// <summary>
         /// Drops every cached playable entry on this working beatmap.
@@ -89,7 +90,7 @@ namespace osu.Game.Beatmaps
             Mod[] snapshot = EzModSignature.SnapshotForConversion(mods);
             var key = new PlayableCacheKey(BeatmapInfo.Hash, ruleset.ShortName, EzModSignature.Compute(snapshot), scope, snapshot);
 
-            if (tryGetPlayableEntry(key, out IBeatmap? cached) && cached != null)
+            if (tryGetPlayableEntry(key, out IBeatmap? cached))
             {
                 markIfShared(cached, scope);
                 publishGauges();
@@ -98,7 +99,7 @@ namespace osu.Game.Beatmaps
 
             lock (playableConversionGate)
             {
-                if (tryGetPlayableEntry(key, out cached) && cached != null)
+                if (tryGetPlayableEntry(key, out cached))
                 {
                     markIfShared(cached, scope);
                     publishGauges();
@@ -136,7 +137,7 @@ namespace osu.Game.Beatmaps
             return converted;
         }
 
-        private bool tryGetPlayableEntry(PlayableCacheKey key, out IBeatmap? beatmap)
+        private bool tryGetPlayableEntry(PlayableCacheKey key, [NotNullWhen(true)] out IBeatmap? beatmap)
         {
             lock (playableCacheGate)
             {

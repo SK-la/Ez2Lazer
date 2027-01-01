@@ -501,8 +501,8 @@ namespace osu.Game.Screens.Select
             /// </summary>
             private partial class BonusLines : CompositeDrawable
             {
-                private OsuSpriteText judgeText = null!;
-                private OsuSpriteText missText = null!;
+                private OsuSpriteText? judgeText;
+                private OsuSpriteText? missText;
                 private EzScoreBonusTracker? tracker;
 
                 [Resolved]
@@ -551,7 +551,10 @@ namespace osu.Game.Screens.Select
 
                 private void updateText()
                 {
-                    if (judgeText == null)
+                    OsuSpriteText? judgeText = this.judgeText;
+                    OsuSpriteText? missText = this.missText;
+
+                    if (judgeText == null || missText == null)
                         return;
 
                     bool shown = tracker?.Shown != false;
@@ -573,7 +576,7 @@ namespace osu.Game.Screens.Select
                     missText.Text = EzScoreBonusTracker.FormatSigned(bonus.ErrorMalus);
                 }
 
-                private static Container createLine(LocalisableString label, Color4 valueColour, out OsuSpriteText valueText)
+                private static Container createLine(LocalisableString label, Color4 valueColour, out OsuSpriteText? valueText)
                 {
                     var line = new Container
                     {

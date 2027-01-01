@@ -45,9 +45,6 @@ namespace osu.Game.Overlays.SkinEditor
         {
             rebuild();
 
-            if (component is IScopedSkinSettings scoped)
-                scoped.WatchSettingsScope(() => Scheduler.AddOnce(rebuild));
-
             foreach (var property in component.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
                 if (property.GetCustomAttribute<EzBuiltinEffectSourceAttribute>(true) == null)

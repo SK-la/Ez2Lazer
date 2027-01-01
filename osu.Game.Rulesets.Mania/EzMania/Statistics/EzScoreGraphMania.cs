@@ -400,7 +400,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
         /// <remarks>
         /// 成绩本身就是 StableClassic 时该请求与 Now 的缓存键完全一致，不会产生第二次计算。
         /// </remarks>
-        protected override ReplayRunRequest? CreateV1RunRequest(Score score)
+        protected override ReplayRunRequest CreateV1RunRequest(Score score)
             => new ReplayRunRequest(score, Beatmap, ReplayRunPurpose.ForLive)
             {
                 IncludeGlobalManiaOffset = true,
@@ -574,7 +574,10 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
             return simulateHealth(processor, new List<JudgementResult>(), sortedEvents, resolveResult);
         }
 
-        private static IReadOnlyList<float> simulateHealth(ManiaHealthProcessor processor, List<JudgementResult> appliedResults, IReadOnlyList<HitEvent> sortedEvents, Func<HitEvent, HitResult> resolveResult)
+        private static IReadOnlyList<float> simulateHealth(ManiaHealthProcessor processor,
+                                                           List<JudgementResult> appliedResults,
+                                                           IReadOnlyList<HitEvent> sortedEvents,
+                                                           Func<HitEvent, HitResult> resolveResult)
         {
             // 回滚上一轮结果，把处理器恢复到满血，避免重复跑 ApplyBeatmap。
             for (int i = appliedResults.Count - 1; i >= 0; i--)
@@ -582,7 +585,7 @@ namespace osu.Game.Rulesets.Mania.EzMania.Statistics
 
             appliedResults.Clear();
 
-            var healthValues = new float[sortedEvents.Count];
+            float[] healthValues = new float[sortedEvents.Count];
 
             for (int i = 0; i < sortedEvents.Count; i++)
             {

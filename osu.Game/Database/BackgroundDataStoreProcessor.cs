@@ -252,8 +252,6 @@ namespace osu.Game.Database
             {
                 try
                 {
-                    ensureEzRatingDataRecords();
-
                     if (forceAll)
                         clearEzRealmMetadata(scope);
 
@@ -268,28 +266,6 @@ namespace osu.Game.Database
                 if (!finishEzRealmMetadataBackfillOrTakeDeferred(out scope, out forceAll))
                     return;
             }
-        }
-
-        private void ensureEzRatingDataRecords()
-        {
-            int repairedCount = realmAccess.Write(r =>
-            {
-                int count = 0;
-
-                foreach (var beatmap in r.All<BeatmapInfo>())
-                {
-                    if (beatmap.EzRatingData != null)
-                        continue;
-
-                    beatmap.EzRatingData = new EzRatingData();
-                    count++;
-                }
-
-                return count;
-            });
-
-            if (repairedCount > 0)
-                Logger.Log($"Restored missing Ez rating data for {repairedCount} beatmaps.");
         }
 
         private void beginEzRealmMaintenancePrepNotification()

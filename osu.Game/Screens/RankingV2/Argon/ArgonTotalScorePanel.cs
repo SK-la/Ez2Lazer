@@ -627,9 +627,6 @@ namespace osu.Game.Screens.RankingV2.Argon
 
                 private ITexturedCharacterGlyph? lookupGlyph(FontUsage font, char character)
                 {
-                    if (fonts == null)
-                        return null;
-
                     return fonts.Get(font.FontName, character) ?? fonts.Get(font.FontNameNoFamily, character);
                 }
 

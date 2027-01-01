@@ -88,7 +88,7 @@ namespace osu.Game.Graphics.UserInterfaceV2
         ITooltip IHasCustomTooltip.GetCustomTooltip() => new MarkdownTooltip();
 
         ITooltip<LocalisableString> IHasCustomTooltip<LocalisableString>.GetCustomTooltip() => new MarkdownTooltip();
-        object? IHasCustomTooltip.TooltipContent => TooltipText;
+        object IHasCustomTooltip.TooltipContent => TooltipText;
 
         LocalisableString IHasCustomTooltip<LocalisableString>.TooltipContent => TooltipText;
     }

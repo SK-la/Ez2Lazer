@@ -1349,7 +1349,7 @@ namespace osu.Game.EzOsuGame.Edit
         {
             int keyMode = getCurrentKeyMode();
 
-            if (SkinIniSession == null || !EzSkinColourSkinIniWriter.TryWriteManiaColumnColours(keyMode, ezSkinConfig, SkinIniSession))
+            if (!EzSkinColourSkinIniWriter.TryWriteManiaColumnColours(keyMode, ezSkinConfig, SkinIniSession))
             {
                 postNotification(EzEditorStrings.NOTIFY_CANNOT_WRITE_SKIN_INI_COLOURS);
                 return;
@@ -1363,7 +1363,7 @@ namespace osu.Game.EzOsuGame.Edit
         {
             int keyMode = getCurrentKeyMode();
 
-            if (SkinIniSession == null || !EzSkinSizeSkinIniWriter.TryWriteManiaSizeSettings(keyMode, ezSkinConfig, SkinIniSession))
+            if (!EzSkinSizeSkinIniWriter.TryWriteManiaSizeSettings(keyMode, ezSkinConfig, SkinIniSession))
             {
                 postNotification(EzEditorStrings.NOTIFY_CANNOT_WRITE_SKIN_INI_SIZES);
                 return;

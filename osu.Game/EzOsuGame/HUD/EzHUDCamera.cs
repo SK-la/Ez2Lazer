@@ -208,8 +208,7 @@ namespace osu.Game.EzOsuGame.HUD
 
         protected override void Dispose(bool isDisposing)
         {
-            if (cameraEnabled != null)
-                cameraEnabled.ValueChanged -= onCameraEnabledChanged;
+            cameraEnabled.ValueChanged -= onCameraEnabledChanged;
 
             openGeneration++;
             opening = false;
@@ -487,8 +486,7 @@ namespace osu.Game.EzOsuGame.HUD
 
             protected override void Dispose(bool isDisposing)
             {
-                if (cameraEnabled != null)
-                    cameraEnabled.ValueChanged -= onCameraEnabledChanged;
+                cameraEnabled.ValueChanged -= onCameraEnabledChanged;
 
                 base.Dispose(isDisposing);
             }

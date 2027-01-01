@@ -215,7 +215,7 @@ namespace osu.Game.Rulesets.BMS.Audio
         /// </remarks>
         public void EnsureBackgroundSoundEvents(IReadOnlyList<BmsBackgroundSoundEvent> events)
         {
-            if (IsDisposed || events == null || events.Count == 0)
+            if (IsDisposed || events.Count == 0)
                 return;
 
             if (backgroundEvents.Count > 0)

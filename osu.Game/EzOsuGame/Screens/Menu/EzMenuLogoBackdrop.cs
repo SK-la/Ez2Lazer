@@ -20,10 +20,10 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         private readonly Box fill;
         private readonly EzMaterialContainer material;
 
-        private Bindable<EzLogoBackdropStyle> style = null!;
-        private Bindable<Colour4> solidColour = null!;
-        private Bindable<double> blur = null!;
-        private Bindable<double> opacity = null!;
+        private Bindable<EzLogoBackdropStyle>? style;
+        private Bindable<Colour4>? solidColour;
+        private Bindable<double>? blur;
+        private Bindable<double>? opacity;
         private Bindable<EzMaterialUiMode>? globalMaterialMode;
 
         // private Colour4 appliedLinked = EzLogoBackdropSampler.DefaultColour;
@@ -63,10 +63,10 @@ namespace osu.Game.EzOsuGame.Screens.Menu
         {
             base.LoadComplete();
 
-            style.BindValueChanged(_ => apply(), true);
-            solidColour.BindValueChanged(_ => apply());
-            blur.BindValueChanged(_ => apply());
-            opacity.BindValueChanged(_ => apply());
+            style?.BindValueChanged(_ => apply(), true);
+            solidColour?.BindValueChanged(_ => apply());
+            blur?.BindValueChanged(_ => apply());
+            opacity?.BindValueChanged(_ => apply());
             globalMaterialMode?.BindValueChanged(_ => apply());
         }
 
@@ -93,6 +93,12 @@ namespace osu.Game.EzOsuGame.Screens.Menu
 
         private void apply()
         {
+            Bindable<EzLogoBackdropStyle>? style = this.style;
+            Bindable<Colour4>? solidColour = this.solidColour;
+            Bindable<double>? blur = this.blur;
+            if (style == null || solidColour == null || blur == null)
+                return;
+
             // 亚克力风格是 logo 自己的设置。全局材质为默认（不干预）时据此保持亚克力，
             // 全局为亚克力/液态玻璃时由全局覆盖。单色与透明风格不涉及材质。
             material.OwnMode = EzMaterialUiMode.Acrylic;

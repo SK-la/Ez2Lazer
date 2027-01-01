@@ -351,9 +351,6 @@ namespace osu.Game.EzOsuGame.Analysis
         {
             var config = GlobalConfigStore.EzConfig;
 
-            if (config == null)
-                return null;
-
             string raw = config.Get<string>(Ez2Setting.AnalysisSystemSelection);
 
             if (string.IsNullOrEmpty(raw))
@@ -384,9 +381,6 @@ namespace osu.Game.EzOsuGame.Analysis
             ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
             var config = GlobalConfigStore.EzConfig;
-
-            if (config == null)
-                return;
 
             config.SetValue(Ez2Setting.AnalysisSystemSelection, write(rulesetOnlineId, id, config.Get<string>(Ez2Setting.AnalysisSystemSelection)));
         }

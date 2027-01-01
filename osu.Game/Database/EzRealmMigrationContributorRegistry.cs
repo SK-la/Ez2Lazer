@@ -54,7 +54,7 @@ namespace osu.Game.Database
 
                 foreach (var type in types)
                 {
-                    if (type == null || type.IsAbstract || type.IsInterface || !typeof(IEzRealmMigrationContributor).IsAssignableFrom(type))
+                    if (type.IsAbstract || type.IsInterface || !typeof(IEzRealmMigrationContributor).IsAssignableFrom(type))
                         continue;
 
                     try

@@ -561,7 +561,7 @@ namespace osu.Game.Rulesets.Mania.Tests.Mods
         /// </summary>
         private static bool isSameObject(HitObject judged, HitObject source)
         {
-            if (judged == null || judged.StartTime != source.StartTime)
+            if (judged.StartTime != source.StartTime)
                 return false;
 
             return source is HoldNote

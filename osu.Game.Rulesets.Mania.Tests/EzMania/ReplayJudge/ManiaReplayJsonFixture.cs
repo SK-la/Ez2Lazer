@@ -160,7 +160,7 @@ namespace osu.Game.Rulesets.Mania.Tests.EzMania.ReplayJudge
                 throw new InvalidDataException("ReplayJson columns must be >= 1");
 
             bool hasBeatmap = !string.IsNullOrWhiteSpace(document.BeatmapResource);
-            bool hasHitObjects = document.HitObjects != null && document.HitObjects.Count > 0;
+            bool hasHitObjects = document.HitObjects.Count > 0;
 
             if (!hasBeatmap && !hasHitObjects)
                 throw new InvalidDataException("ReplayJson requires hitObjects or beatmapResource");

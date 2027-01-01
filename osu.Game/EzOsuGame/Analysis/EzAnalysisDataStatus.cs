@@ -119,7 +119,7 @@ namespace osu.Game.EzOsuGame.Analysis
         /// The metadata tag columns of one ruleset. They carry no revision, so the only question the read path asks of
         /// them is whether they have been computed, and null is that question's answer.
         /// </summary>
-        private static EzFacetStatus? tagsFacetOf(IReadOnlyList<BeatmapInfo> charts)
+        private static EzFacetStatus tagsFacetOf(IReadOnlyList<BeatmapInfo> charts)
         {
             var filled = new Dictionary<string, EzFacetRowState>(charts.Count, StringComparer.Ordinal);
 

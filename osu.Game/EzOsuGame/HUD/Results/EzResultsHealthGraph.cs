@@ -272,9 +272,6 @@ namespace osu.Game.EzOsuGame.HUD.Results
             {
                 get
                 {
-                    if (graphContainer == null)
-                        return default;
-
                     Vector2 topLeft = graphContainer.ToScreenSpace(new Vector2(graphContainer.Padding.Left, graphContainer.Padding.Top));
                     Vector2 bottomRight = graphContainer.ToScreenSpace(graphContainer.DrawSize - new Vector2(graphContainer.Padding.Right, graphContainer.Padding.Bottom));
                     return new RectangleF(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);

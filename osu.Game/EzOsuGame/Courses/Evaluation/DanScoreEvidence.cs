@@ -61,23 +61,21 @@ namespace osu.Game.EzOsuGame.Courses.Evaluation
         {
             ArgumentNullException.ThrowIfNull(score);
 
-            var stats = score.Statistics != null
-                ? new Dictionary<HitResult, int>(score.Statistics)
-                : new Dictionary<HitResult, int>();
+            var stats = new Dictionary<HitResult, int>(score.Statistics);
 
             return new DanScoreEvidence
             {
                 ScoreId = score.ID,
-                ScoreHash = score.Hash ?? string.Empty,
+                ScoreHash = score.Hash,
                 IsDanMode = isDanMode,
                 TrackOrder = trackOrder,
                 BeatmapMd5 = score.BeatmapInfo?.MD5Hash ?? string.Empty,
-                RulesetShortName = score.Ruleset?.ShortName ?? string.Empty,
+                RulesetShortName = score.Ruleset.ShortName,
                 Accuracy = score.Accuracy,
                 MaxCombo = score.MaxCombo,
                 MissCount = stats.GetValueOrDefault(HitResult.Miss),
                 JudgementCounts = stats,
-                AppliedModAcronyms = score.Mods?.Where(m => m != null).Select(m => m.Acronym).ToArray() ?? Array.Empty<string>(),
+                AppliedModAcronyms = score.Mods.Select(m => m.Acronym).ToArray(),
                 FrozenEnvironment = frozenEnvironment,
                 StartHealth = startHealth,
                 EndHealth = endHealth,

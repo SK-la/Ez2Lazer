@@ -189,14 +189,14 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
                 BeatmapId = trackEntry.BeatmapId,
                 RulesetShortName = trackEntry.RulesetShortName,
                 ScoreId = input.ScoreId,
-                ScoreHash = input.ScoreHash ?? string.Empty,
+                ScoreHash = input.ScoreHash,
                 StartHealth = startHealth,
                 EndHealth = endHealth,
                 Status = failed ? CourseTrackEvaluationStatus.Failed : CourseTrackEvaluationStatus.Passed,
                 Accuracy = input.Accuracy,
                 MaxCombo = input.MaxCombo,
                 EnvironmentJson = FrozenEnvironmentJson,
-                EvidenceJson = input.EvidenceJson ?? string.Empty,
+                EvidenceJson = input.EvidenceJson,
             };
 
             completedTracks.Add(record);
@@ -274,8 +274,8 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
             }
 
             Status = evaluatedStatus;
-            AchievedGrade = achievedGrade ?? string.Empty;
-            InvalidReason = invalidReason ?? string.Empty;
+            AchievedGrade = achievedGrade;
+            InvalidReason = invalidReason;
         }
 
         public CourseRunRecord ToRunRecord() => new CourseRunRecord
@@ -321,14 +321,14 @@ namespace osu.Game.EzOsuGame.Courses.Gameplay
 
             return new CourseEnvironmentSnapshot
             {
-                HitMode = source.HitMode ?? string.Empty,
-                HealthMode = source.HealthMode ?? string.Empty,
+                HitMode = source.HitMode,
+                HealthMode = source.HealthMode,
                 InitialHealth = source.InitialHealth,
                 TimingOffsetMs = source.TimingOffsetMs,
                 Rate = source.Rate,
-                AllowedModAcronyms = source.AllowedModAcronyms?.ToArray() ?? Array.Empty<string>(),
+                AllowedModAcronyms = source.AllowedModAcronyms.ToArray(),
                 RuleVersion = Math.Max(1, source.RuleVersion),
-                ExtraJson = source.ExtraJson ?? string.Empty,
+                ExtraJson = source.ExtraJson,
             };
         }
     }

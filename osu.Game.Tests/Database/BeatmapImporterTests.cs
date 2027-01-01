@@ -102,7 +102,7 @@ namespace osu.Game.Tests.Database
                         // Nested RealmFile hashes must survive BeatmapInfo.Detach (MaxDepth).
                         // Otherwise WorkingBeatmap.Path is null and Mina/difficulty loads empty charts.
                         ClassicAssert.NotZero(detachedBeatmap.BeatmapSet!.Files.Count);
-                        ClassicAssert.IsTrue(detachedBeatmap.BeatmapSet.Files.All(f => f.File != null && !string.IsNullOrEmpty(f.File.Hash)));
+                        ClassicAssert.IsTrue(detachedBeatmap.BeatmapSet.Files.All(f => !string.IsNullOrEmpty(f.File.Hash)));
                         ClassicAssert.NotNull(detachedBeatmap.File);
                         ClassicAssert.NotNull(detachedBeatmap.Path);
                         ClassicAssert.AreEqual(live.Path, detachedBeatmap.Path);

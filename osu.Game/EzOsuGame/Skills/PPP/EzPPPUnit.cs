@@ -39,7 +39,7 @@ namespace osu.Game.EzOsuGame.Skills.PPP
         }
 
         /// <summary>CPU-only half of PPP maintenance.</summary>
-        public EzPppMaintenanceSection? TryCompute(BeatmapInfo beatmapInfo, IReadOnlyList<Mod>? mods = null)
+        public EzPppMaintenanceSection TryCompute(BeatmapInfo beatmapInfo, IReadOnlyList<Mod>? mods = null)
         {
             ArgumentNullException.ThrowIfNull(beatmapInfo);
 

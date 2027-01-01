@@ -146,9 +146,8 @@ namespace osu.Game.EzOsuGame.UI
 
         private static bool isDanBeatmap(BeatmapInfo info)
         {
-            return info.Metadata != null
-                   && info.Metadata.Title.Contains("Dan ", StringComparison.OrdinalIgnoreCase)
-                   && (string.Equals(info.Metadata.Artist, "Various Artists", StringComparison.OrdinalIgnoreCase));
+            return info.Metadata.Title.Contains("Dan ", StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(info.Metadata.Artist, "Various Artists", StringComparison.OrdinalIgnoreCase);
         }
 
         private Texture? tryLoadBadge(int keyCount, EzDanSide side, string? label)

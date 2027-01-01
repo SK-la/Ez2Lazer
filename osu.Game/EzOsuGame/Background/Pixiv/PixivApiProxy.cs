@@ -65,7 +65,7 @@ namespace osu.Game.EzOsuGame.Background.Pixiv
             if (string.IsNullOrWhiteSpace(url) || !hasSafeUrlText(url))
                 return null;
 
-            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri == null)
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
                 return null;
 
             if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
@@ -100,7 +100,7 @@ namespace osu.Game.EzOsuGame.Background.Pixiv
             if (string.IsNullOrEmpty(normalizedBase))
                 return false;
 
-            if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out Uri? proxyUri) || proxyUri == null)
+            if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out Uri? proxyUri))
                 return false;
 
             if (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps)

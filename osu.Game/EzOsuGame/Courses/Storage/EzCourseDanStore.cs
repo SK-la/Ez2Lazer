@@ -59,15 +59,15 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 Id = definition.Id,
                 Kind = definition.Kind,
                 Name = definition.Name.Trim(),
-                Description = definition.Description ?? string.Empty,
+                Description = definition.Description,
                 Tracks = normalisedTracks,
                 Environment = definition.Environment,
                 IntermissionPolicy = definition.IntermissionPolicy,
                 IntermissionCountdownSeconds = Math.Max(0, definition.IntermissionCountdownSeconds),
                 RuleVersion = Math.Max(1, definition.RuleVersion),
                 ContentVersion = contentVersion,
-                CoverBeatmapMd5 = (definition.CoverBeatmapMd5 ?? string.Empty).Trim().ToLowerInvariant(),
-                RequirementsJson = definition.RequirementsJson ?? string.Empty,
+                CoverBeatmapMd5 = definition.CoverBeatmapMd5.Trim().ToLowerInvariant(),
+                RequirementsJson = definition.RequirementsJson,
                 CreatedAtMs = createdAtMs,
                 UpdatedAtMs = updatedAtMs,
             };
@@ -270,19 +270,19 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 {
                     RunId = run.RunId,
                     TrackOrder = track.TrackOrder,
-                    BeatmapMd5 = (track.BeatmapMd5 ?? string.Empty).Trim().ToLowerInvariant(),
+                    BeatmapMd5 = track.BeatmapMd5.Trim().ToLowerInvariant(),
                     BeatmapId = track.BeatmapId,
-                    RulesetShortName = (track.RulesetShortName ?? string.Empty).Trim(),
+                    RulesetShortName = track.RulesetShortName.Trim(),
                     ScoreId = track.ScoreId,
-                    ScoreHash = (track.ScoreHash ?? string.Empty).Trim(),
+                    ScoreHash = track.ScoreHash.Trim(),
                     StartHealth = track.StartHealth,
                     EndHealth = track.EndHealth,
                     Status = track.Status,
                     Accuracy = track.Accuracy,
                     MaxCombo = track.MaxCombo,
-                    EnvironmentJson = track.EnvironmentJson ?? string.Empty,
-                    EvidenceJson = track.EvidenceJson ?? string.Empty,
-                    InvalidReason = track.InvalidReason ?? string.Empty,
+                    EnvironmentJson = track.EnvironmentJson,
+                    EvidenceJson = track.EvidenceJson,
+                    InvalidReason = track.InvalidReason,
                 });
             }
 
@@ -290,7 +290,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
             {
                 RunId = run.RunId,
                 DefinitionId = run.DefinitionId,
-                DefinitionContentVersion = (run.DefinitionContentVersion ?? string.Empty).Trim(),
+                DefinitionContentVersion = run.DefinitionContentVersion.Trim(),
                 RuleVersion = Math.Max(1, run.RuleVersion),
                 Status = run.Status,
                 StartedAtMs = run.StartedAtMs,
@@ -299,9 +299,9 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 InitialHealth = run.InitialHealth,
                 FinalHealth = run.FinalHealth,
                 OverallAccuracy = run.OverallAccuracy,
-                AchievedGrade = run.AchievedGrade ?? string.Empty,
-                EnvironmentJson = run.EnvironmentJson ?? string.Empty,
-                InvalidReason = run.InvalidReason ?? string.Empty,
+                AchievedGrade = run.AchievedGrade,
+                EnvironmentJson = run.EnvironmentJson,
+                InvalidReason = run.InvalidReason,
                 Tracks = orderedTracks,
             };
 
@@ -465,7 +465,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
                 sql.Append(" ORDER BY started_at_ms DESC, run_id ASC");
 
-                if (limit.HasValue && limit.Value > 0)
+                if (limit > 0)
                 {
                     sql.Append(" LIMIT $limit");
                     cmd.Parameters.AddWithValue("$limit", limit.Value);
@@ -606,7 +606,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 {
                     int count = Math.Min(chunk_size, unique.Length - offset);
                     using var cmd = connection.CreateCommand();
-                    var placeholders = new string[count];
+                    string[] placeholders = new string[count];
 
                     for (int i = 0; i < count; i++)
                     {
@@ -618,6 +618,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                     cmd.CommandText = $"SELECT DISTINCT score_id FROM dan_run_tracks WHERE score_id IN ({string.Join(",", placeholders)});";
 
                     using var reader = cmd.ExecuteReader();
+
                     while (reader.Read())
                     {
                         if (!reader.IsDBNull(0) && Guid.TryParse(reader.GetString(0), out var id))
@@ -693,6 +694,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
             ArgumentNullException.ThrowIfNull(scoreLookup);
 
             var run = GetRun(runId);
+
             if (run == null)
             {
                 return new CourseRunScoreVerification
@@ -782,12 +784,12 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 DefinitionId = progress.DefinitionId,
                 RuleVersion = Math.Max(1, progress.RuleVersion),
                 Unlocked = progress.Unlocked,
-                HighestGrade = progress.HighestGrade ?? string.Empty,
+                HighestGrade = progress.HighestGrade,
                 HighestGradeRank = progress.HighestGradeRank,
                 BestRunId = progress.BestRunId,
                 UnlockedAtMs = progress.UnlockedAtMs,
                 UpdatedAtMs = progress.UpdatedAtMs > 0 ? progress.UpdatedAtMs : nowMs,
-                BadgeId = progress.BadgeId ?? string.Empty,
+                BadgeId = progress.BadgeId,
             };
 
             database.Write((connection, transaction) =>
@@ -930,13 +932,13 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                 BadgeId = badge.BadgeId.Trim(),
                 PlayerKey = badge.PlayerKey.Trim(),
                 DefinitionId = badge.DefinitionId,
-                Grade = badge.Grade ?? string.Empty,
-                DisplayName = badge.DisplayName ?? string.Empty,
+                Grade = badge.Grade,
+                DisplayName = badge.DisplayName,
                 DisplayState = badge.DisplayState,
                 AwardedRunId = badge.AwardedRunId,
                 AwardedAtMs = badge.AwardedAtMs,
                 UpdatedAtMs = badge.UpdatedAtMs > 0 ? badge.UpdatedAtMs : nowMs,
-                MetadataJson = badge.MetadataJson ?? string.Empty,
+                MetadataJson = badge.MetadataJson,
             };
 
             database.Write((connection, transaction) =>
@@ -1061,7 +1063,6 @@ namespace osu.Game.EzOsuGame.Courses.Storage
 
         #region Helpers
 
-
         private static IReadOnlyList<CourseTrackEntry> normaliseTracks(IReadOnlyList<CourseTrackEntry> tracks)
         {
             if (tracks == null || tracks.Count == 0)
@@ -1073,7 +1074,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
             for (int i = 0; i < ordered.Length; i++)
             {
                 var source = ordered[i];
-                string md5 = (source.BeatmapMd5 ?? string.Empty).Trim().ToLowerInvariant();
+                string md5 = source.BeatmapMd5.Trim().ToLowerInvariant();
                 if (string.IsNullOrEmpty(md5))
                     throw new ArgumentException($"Track at index {i} must specify a non-empty BeatmapMd5.", nameof(tracks));
 
@@ -1082,14 +1083,14 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                     Order = i,
                     BeatmapMd5 = md5,
                     BeatmapId = source.BeatmapId,
-                    RulesetShortName = (source.RulesetShortName ?? string.Empty).Trim(),
-                    TitleSnapshot = source.TitleSnapshot ?? string.Empty,
-                    ArtistSnapshot = source.ArtistSnapshot ?? string.Empty,
-                    DifficultyNameSnapshot = source.DifficultyNameSnapshot ?? string.Empty,
-                    MapperSnapshot = source.MapperSnapshot ?? string.Empty,
+                    RulesetShortName = source.RulesetShortName.Trim(),
+                    TitleSnapshot = source.TitleSnapshot,
+                    ArtistSnapshot = source.ArtistSnapshot,
+                    DifficultyNameSnapshot = source.DifficultyNameSnapshot,
+                    MapperSnapshot = source.MapperSnapshot,
                     KeyCount = Math.Max(0, source.KeyCount),
                     MinAccuracy = source.MinAccuracy,
-                    ExtraRequirementsJson = source.ExtraRequirementsJson ?? string.Empty,
+                    ExtraRequirementsJson = source.ExtraRequirementsJson,
                 };
             }
 
@@ -1181,7 +1182,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
             {
                 int count = Math.Min(chunk_size, runIds.Length - offset);
                 using var cmd = connection.CreateCommand();
-                var placeholders = new string[count];
+                string[] placeholders = new string[count];
 
                 for (int i = 0; i < count; i++)
                 {
@@ -1200,6 +1201,7 @@ namespace osu.Game.EzOsuGame.Courses.Storage
                                    """;
 
                 using var reader = cmd.ExecuteReader();
+
                 while (reader.Read())
                 {
                     var track = new CourseRunTrackRecord
