@@ -304,6 +304,8 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
 
                 Assert.That(store.TryGetRecord(diffA.ID, out var merged), Is.True);
 
+                Assert.That(merged.MinBp, Is.EqualTo(4));
+
                 using (var repo = new BmsLampSqliteRepository(dbPath))
                     repo.Upsert(merged);
 
@@ -353,6 +355,28 @@ VALUES ($id, 5, 2, 20, 3, 1, 70, 96, 321);";
             Assert.That(context.BadCount, Is.EqualTo(3));
             Assert.That(context.IsFullCombo, Is.False);
             Assert.That(context.Bp, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void TestLampRecordStoresEmptyPoorInsideMinBp()
+        {
+            var beatmap = new BeatmapInfo { ID = Guid.NewGuid(), Hash = "hash_minbp_empty_poor" };
+            var store = new BmsLampStore();
+            var context = new BmsLampContext(
+                Cleared: false,
+                Gauge: BmsGaugeType.Normal,
+                MissCount: 2,
+                GreatCount: 10,
+                GoodCount: 3,
+                BadCount: 1,
+                PerfectGreatCount: 4,
+                TotalNotes: 20,
+                EmptyPoorCount: 3);
+
+            store.ReportPlay(beatmap, context);
+
+            Assert.That(store.TryGetRecord(beatmap.ID, out var record), Is.True);
+            Assert.That(record.MinBp, Is.EqualTo(6));
         }
 
         [Test]

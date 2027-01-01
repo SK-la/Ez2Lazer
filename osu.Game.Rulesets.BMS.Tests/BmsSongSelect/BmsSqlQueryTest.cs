@@ -10,6 +10,8 @@ using NUnit.Framework;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
@@ -71,6 +73,25 @@ VALUES ($sha, 90, 10, 0, 0, 100, 12, 18, 10, 140);";
                 }
 
                 var query = new BmsSqlSongQuery(filterPath, manager);
+
+                var stats = new Dictionary<HitResult, int>
+                {
+                    [HitResult.Meh] = 2,
+                    [HitResult.Miss] = 3,
+                    [HitResult.Poor] = 4,
+                };
+                Assert.That(BmsScoreSchemaBuilder.ComputeMinBp(stats), Is.EqualTo(9));
+                Assert.That(BmsScoreSchemaBuilder.ComputeMinBp(new Dictionary<HitResult, int>
+                {
+                    [HitResult.Miss] = 2,
+                }), Is.EqualTo(2));
+                Assert.That(BmsScoreSchemaBuilder.ComputeMinBp(new Dictionary<HitResult, int>
+                {
+                    [HitResult.Miss] = 2,
+                    [HitResult.Poor] = 0,
+                }), Is.EqualTo(2));
+                Assert.That(BmsScoreSchemaBuilder.GetCombo(new ScoreInfo { MaxCombo = 37 }), Is.EqualTo(37));
+                Assert.That(BmsScoreSchemaBuilder.GetCombo(null), Is.Zero);
 
                 Assert.That(query.Execute("score.clear >= 5"), Has.Count.EqualTo(1));
                 Assert.That(query.Execute("peakdensity >= 15 AND peakdensity < 20"), Has.Count.EqualTo(1));
