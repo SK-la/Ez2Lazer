@@ -110,7 +110,8 @@ UPDATE meta SET value = '4' WHERE key = 'schema_version';");
                 Assert.That(repository.GetChartSummaries(new BmsChartQuery(FolderPath: @"E:\bms\PACK", FolderRecursive: true), null, 10).Items.Select(i => i.FileName),
                     Is.EquivalentTo(new[] { "normal.bms", "hyper.bms" }), "siblings sharing a name prefix must not be included");
                 Assert.That(repository.GetChildFolders("e:/bms", null, 10).Select(f => f.Name), Is.EqualTo(new[] { "Pack", "Pack-x", "Pack2" }));
-                Assert.That(repository.GetChildFolders(@"E:\BMS\pack", null, 10).Select(f => f.FolderPath), Is.EqualTo(new[] { @"E:\BMS\Pack\Nested" }));
+                // The returned path identifies the nested folder regardless of which separator style it uses.
+                Assert.That(repository.GetChildFolders(@"E:\BMS\pack", null, 10).Select(f => f.FolderPath.Replace('\\', '/')), Is.EqualTo(new[] { "E:/BMS/Pack/Nested" }));
                 Assert.That(repository.GetFolderSubtree(@"e:\bms\pack", null).FolderPaths, Is.EquivalentTo(new[] { "E:/BMS/Pack", "E:/BMS/Pack/Nested" }));
             });
         }

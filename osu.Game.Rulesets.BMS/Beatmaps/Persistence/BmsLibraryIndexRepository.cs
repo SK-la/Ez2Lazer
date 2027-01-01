@@ -555,8 +555,8 @@ LIMIT 1;";
 
             while (reader.Read())
             {
-                string folderPath = reader.GetString(0).Replace('/', Path.DirectorySeparatorChar);
-                result.Add(new BmsFolderSummary(folderPath, Path.GetFileName(folderPath)));
+                string folderPath = BmsFolderKeys.NormaliseFolderPath(reader.GetString(0));
+                result.Add(new BmsFolderSummary(folderPath, BmsFolderKeys.GetFolderName(folderPath)));
             }
 
             return result;
