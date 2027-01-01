@@ -68,10 +68,12 @@ namespace osu.Game.Rulesets.BMS.Tests
                 return false;
             });
 
-            AddAssert("popup receives input at screen centre", () =>
+            AddStep("move mouse to popup centre", () =>
+                InputManager.MoveMouseTo(screen.ChildrenOfType<BmsClassificationFilterPopup>().Single().ScreenSpaceDrawQuad.Centre));
+
+            AddUntilStep("popup receives input at screen centre", () =>
             {
                 var popup = screen.ChildrenOfType<BmsClassificationFilterPopup>().Single();
-                InputManager.MoveMouseTo(popup.ScreenSpaceDrawQuad.Centre);
                 return InputManager.HoveredDrawables.Any(d => isUnder(d, popup));
             });
         }

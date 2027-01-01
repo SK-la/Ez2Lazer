@@ -615,9 +615,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     },
                 };
 
-                checkbox.Current.BindValueChanged(_ => emit());
-                minSpinner.ValueChanged = emit;
-                maxSpinner.ValueChanged = emit;
+                checkbox.Current.BindValueChanged(_ => emit(null));
+                minSpinner.ValueChanged = () => emit(true);
+                maxSpinner.ValueChanged = () => emit(false);
             }
 
             public void Sync(bool enabled, double min, double max)
@@ -629,12 +629,37 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 suppressing = false;
             }
 
-            private void emit()
+            private void emit(bool? changedMinimum)
             {
                 if (suppressing)
                     return;
 
-                onChanged(checkbox.Current.Value, minSpinner.Value, maxSpinner.Value);
+                double min = minSpinner.Value;
+                double max = maxSpinner.Value;
+
+                // Keep the committed range ordered. The edited bound stops at the opposite bound,
+                // so typing or nudging past it cannot leave the minimum above the maximum.
+                if (min > max)
+                {
+                    if (changedMinimum == true)
+                    {
+                        min = max;
+                        minSpinner.SetValue(min);
+                    }
+                    else if (changedMinimum == false)
+                    {
+                        max = min;
+                        maxSpinner.SetValue(max);
+                    }
+                    else
+                    {
+                        (min, max) = (max, min);
+                        minSpinner.SetValue(min);
+                        maxSpinner.SetValue(max);
+                    }
+                }
+
+                onChanged(checkbox.Current.Value, min, max);
             }
         }
 
