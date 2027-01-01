@@ -97,6 +97,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                     removeStaleReloadCopies(table, imported, url);
                     return BmsDifficultyTableParser.TryLoadFile(imported.SourcePath) ?? imported;
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     Logger.Log($"[BMS] Difficulty table reload failed ({url}): {ex.Message}", LoggingTarget.Network, LogLevel.Important);

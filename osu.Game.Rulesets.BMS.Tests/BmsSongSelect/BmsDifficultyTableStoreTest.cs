@@ -76,6 +76,33 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void ReloadTableAsyncRethrowsCancellationInsteadOfReturningNull()
+        {
+            var table = new BmsDifficultyTable
+            {
+                Name = "Cancel Table",
+                Url = "http://127.0.0.1:1/table.json",
+                SourcePath = Path.Combine(store.TablesDirectory, "cancel-table.json"),
+            };
+
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            bool cancelled = false;
+
+            try
+            {
+                store.ReloadTableAsync(table, cancellation.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+            }
+
+            Assert.That(cancelled, Is.True);
+        }
+
+        [Test]
         public void ReloadUrlImportedTableOverwritesHashedCacheInPlace()
         {
             using var server = TableHttpServer.Start("Remote Table v2");
