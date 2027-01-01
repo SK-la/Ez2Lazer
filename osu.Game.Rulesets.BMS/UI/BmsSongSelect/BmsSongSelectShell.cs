@@ -309,7 +309,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters)
             {
-                SourceSelectionChanged = () => FilterSourceSelectionChanged?.Invoke(),
+                SourceSelectionChanged = source => FilterSourceSelectionChanged?.Invoke(source),
             };
             AddInternal(filterPopup);
 
@@ -579,7 +579,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public event Action? RequestOpenDownload;
 
         /// <summary>Raised after the filter popup's source selection changes.</summary>
-        public event Action? FilterSourceSelectionChanged;
+        public event Action<BmsChartSourceKind?>? FilterSourceSelectionChanged;
 
         /// <summary>
         /// #417 step 1: refresh the bottom-left SCORE DATA panel from BMS local scores and the lamp store.

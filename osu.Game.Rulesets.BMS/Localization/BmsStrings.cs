@@ -385,6 +385,7 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SONG_SELECT_TABLE_REFRESH_FAILED = new BmsLocalisableString("难度表刷新失败。", "Difficulty table refresh failed.");
         public static readonly LocalisableString SONG_SELECT_TABLE_DELETE_FAILED = new BmsLocalisableString("无法删除该难度表。", "Could not delete this difficulty table.");
         public static readonly LocalisableString SONG_SELECT_ROOT_FOLDERS = new BmsLocalisableString("── 曲库文件夹 ──", "── Library folders ──");
+        public static readonly LocalisableString SONG_SELECT_BACKBEAT_LIBRARY_FOLDER = new BmsLocalisableString("全部谱面", "All charts");
         public static readonly LocalisableString SONG_SELECT_ROOT_TABLES = new BmsLocalisableString("── 难度表 ──", "── Difficulty tables ──");
         public static readonly LocalisableString SONG_SELECT_ROOT_MISC = new BmsLocalisableString("── 过滤 / 收藏 ──", "── Filters / favourites ──");
         public static readonly LocalisableString SONG_SELECT_ROOT_SEARCH_HISTORY = new BmsLocalisableString("── 搜索历史 ──", "── Search history ──");

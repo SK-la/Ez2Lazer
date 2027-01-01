@@ -6,6 +6,7 @@ using System.Text.Json;
 using osu.Framework.Logging;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Localization;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
 {
@@ -26,7 +27,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         public BmsBackbeatLibraryBar(string? searchText = null)
         {
             SearchText = searchText;
-            Title = string.IsNullOrWhiteSpace(searchText) ? "Backbeat" : $"Backbeat search: {searchText}";
+            Title = string.IsNullOrWhiteSpace(searchText) ? BmsStrings.SONG_SELECT_BACKBEAT_LIBRARY_FOLDER.ToString() : searchText.Trim();
         }
 
         public string? SearchText { get; }

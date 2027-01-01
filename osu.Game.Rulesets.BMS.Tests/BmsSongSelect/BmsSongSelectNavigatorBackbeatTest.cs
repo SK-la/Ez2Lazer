@@ -70,7 +70,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.Multiple(() =>
             {
                 Assert.That(navigator.SourceKind, Is.EqualTo(BmsSongSelectSourceKind.Backbeat));
-                Assert.That(navigator.Breadcrumb, Is.EqualTo("Backbeat"));
+                Assert.That(navigator.Breadcrumb, Is.EqualTo("全部谱面"));
                 Assert.That(navigator.ListBars, Has.Count.EqualTo(150));
                 Assert.That(navigator.ListBars.Cast<BmsSongBar>().All(song => song.BackbeatBundleId != null), Is.True);
                 Assert.That(navigator.HasNextListPage, Is.True);

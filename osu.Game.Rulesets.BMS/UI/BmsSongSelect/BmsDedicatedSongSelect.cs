@@ -430,28 +430,34 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             activeLibrarySource.Value = target;
         }
 
-        // The filter popup's source selection also chooses the library pool:
-        // Backbeat alone shows the Backbeat pool, and local sources (BMS, BMSON, Course) without Backbeat show the local pool.
-        // A mixed selection, or no source at all, keeps the current pool.
-        private void followFilterSourceSelection()
+        // The filter popup's source selection also chooses the library pool.
+        // Selecting Backbeat opens the Backbeat pool. Selecting a local source, or clearing Backbeat, returns to the local pool.
+        // Select-all and clearing every source leave the current pool unchanged.
+        private void followFilterSourceSelection(BmsChartSourceKind? changedSource)
         {
-            var sources = barContext.ClassificationFilter.Sources;
-            bool backbeat = sources.Contains(BmsChartSourceKind.Backbeat);
-            bool local = sources.Contains(BmsChartSourceKind.Bms)
-                         || sources.Contains(BmsChartSourceKind.Bmson)
-                         || sources.Contains(BmsChartSourceKind.Course);
+            if (changedSource == null)
+                return;
 
-            BmsLibrarySource? target = backbeat && !local
-                ? BmsLibrarySource.Backbeat
-                : local && !backbeat
-                    ? BmsLibrarySource.Local
-                    : null;
+            var sources = barContext.ClassificationFilter.Sources;
+            bool selected = sources.Contains(changedSource.Value);
+            BmsLibrarySource? target = null;
+
+            if (changedSource == BmsChartSourceKind.Backbeat)
+                target = selected ? BmsLibrarySource.Backbeat : BmsLibrarySource.Local;
+            else if (selected)
+                target = BmsLibrarySource.Local;
+            else if (!sources.Contains(BmsChartSourceKind.Bms)
+                     && !sources.Contains(BmsChartSourceKind.Bmson)
+                     && !sources.Contains(BmsChartSourceKind.Course)
+                     && sources.Contains(BmsChartSourceKind.Backbeat))
+                target = BmsLibrarySource.Backbeat;
 
             if (target == null || activeLibrarySource.Value == target.Value)
                 return;
 
             classificationFilterToRestore = barContext.ClassificationFilter.Clone();
             switchLibrarySource(target.Value);
+            classificationFilterToRestore = null;
         }
 
         private BmsClassificationFilter? classificationFilterToRestore;
