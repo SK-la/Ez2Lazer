@@ -273,8 +273,12 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Miss, 5000, notes, out failed), Is.Zero);
             Assert.That(failed, Is.True);
 
-            // Empty POOR damage that drops the gauge below 2% still fails the survival gauge.
-            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Poor, 300, notes, out failed), Is.Zero);
+            // Below 33.32% (1666 units) empty POOR damage is halved like Hard: -250 -> -125.
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Hazard, HitResult.Poor, 1666, notes), Is.EqualTo(-250));
+            Assert.That(BmsIidxGaugeRules.GetHealthDeltaUnits(IidxGaugeType.Hazard, HitResult.Poor, 1665, notes), Is.EqualTo(-125));
+
+            // Empty POOR damage that drops the gauge below 2% still fails the survival gauge (halved to -125 at low health).
+            Assert.That(BmsIidxGaugeRules.ApplyJudgementUnits(IidxGaugeType.Hazard, HitResult.Poor, 220, notes, out failed), Is.Zero);
             Assert.That(failed, Is.True);
 
             Assert.That(BmsIidxGaugeRules.IsCleared(IidxGaugeType.Hazard, 0.5, false), Is.True);

@@ -163,9 +163,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 _ => 0,
             };
 
-            // Hard and DAN: current gauge strictly below 33.32% halves damage.
+            // Hard, Hazard and DAN: current gauge strictly below 33.32% halves damage.
             // Ex-Hard applies its doubled damage directly and has no low-health correction.
-            if (units < 0 && gauge is IidxGaugeType.Hard or IidxGaugeType.Dan && currentUnits < HARD_LOW_HEALTH_THRESHOLD_UNITS)
+            if (units < 0 && gauge is IidxGaugeType.Hard or IidxGaugeType.Hazard or IidxGaugeType.Dan && currentUnits < HARD_LOW_HEALTH_THRESHOLD_UNITS)
                 units /= 2;
 
             return units;
