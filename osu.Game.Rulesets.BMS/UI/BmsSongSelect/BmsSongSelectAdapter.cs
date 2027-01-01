@@ -4,6 +4,7 @@
 using osu.Framework.Extensions;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
@@ -67,6 +68,20 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             TotalGauge = totalGauge;
         }
 
+        /// <summary>
+        /// Folder grouping and folder sorting use the folder that contains the chart's own folder (the chart pool),
+        /// because each chart normally lives in its own song folder.
+        /// </summary>
+        private static string chartPoolPath(string? folderPath)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath))
+                return string.Empty;
+
+            string normalised = BmsFolderKeys.NormaliseFolderPath(folderPath);
+            string parent = BmsFolderKeys.GetParentPath(normalised);
+            return string.IsNullOrEmpty(parent) ? normalised : parent;
+        }
+
         public static BmsSongSelectEntry FromBar(BmsBar bar) => bar switch
         {
             BmsSongBar song => FromSummary(song.Summary, song),
@@ -75,7 +90,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 pack.Difficulties[0],
                 pack.Title,
                 pack.Difficulties[0].Artist,
-                pack.FolderPath,
+                chartPoolPath(pack.FolderPath),
                 pack.Difficulties[0].PlayLevel,
                 pack.Difficulties[0].KeyCount,
                 isOwned: true,
@@ -112,7 +127,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             summary,
             summary.Title,
             summary.Artist,
-            summary.FolderPath,
+            chartPoolPath(summary.FolderPath),
             summary.PlayLevel,
             summary.KeyCount,
             isOwned: true,
@@ -126,7 +141,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             summary,
             summary?.Title ?? string.Empty,
             summary?.Artist ?? string.Empty,
-            summary?.FolderPath ?? string.Empty,
+            chartPoolPath(summary?.FolderPath),
             summary?.PlayLevel ?? 0,
             summary?.KeyCount ?? 0,
             isOwned: isOwned,

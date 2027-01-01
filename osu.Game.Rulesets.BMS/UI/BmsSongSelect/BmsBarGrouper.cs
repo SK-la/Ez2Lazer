@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Globalization;
+using System.Text;
 using osu.Framework.Extensions;
 using osu.Game.EzOsuGame.Screens.Select;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
@@ -83,8 +85,61 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (string.IsNullOrWhiteSpace(title))
                 return (int.MaxValue, "#");
 
-            char first = char.ToUpperInvariant(title.Trim()[0]);
-            return char.IsLetter(first) ? (first, first.ToString()) : (int.MaxValue - 1, "#");
+            string trimmed = title.Trim();
+
+            if (!Rune.TryGetRuneAt(trimmed, 0, out Rune first))
+                return (int.MaxValue - 1, "#");
+
+            if (first.IsAscii && char.IsAsciiLetter((char)first.Value))
+            {
+                char letter = char.ToUpperInvariant((char)first.Value);
+                return (letter, letter.ToString());
+            }
+
+            // Han titles join the Latin letter groups by their pinyin initial, independent of the UI language.
+            if (isHan(first) && tryGetPinyinInitial(first, out char initial))
+                return (initial, initial.ToString());
+
+            return (int.MaxValue - 1, "#");
+        }
+
+        private const string pinyin_initials = "ABCDEFGHJKLMNOPQRSTWXYZ";
+
+        // One character per initial, carrying the first pinyin syllable of that initial. The list stays ascending
+        // under the zh-CN collation, which the A-Z bucketing relies on.
+        private static readonly string[] pinyin_initial_probes =
+        {
+            "阿", "八", "擦", "搭", "婀", "发", "旮", "哈", "击", "喀", "拉",
+            "妈", "那", "哦", "趴", "七", "然", "撒", "他", "挖", "西", "压", "匝",
+        };
+
+        private static readonly CompareInfo pinyin_compare_info = CultureInfo.GetCultureInfo("zh-CN").CompareInfo;
+
+        private static bool tryGetPinyinInitial(Rune rune, out char letter)
+        {
+            string text = rune.ToString();
+            int matched = -1;
+
+            for (int i = 0; i < pinyin_initial_probes.Length; i++)
+            {
+                if (pinyin_compare_info.Compare(text, pinyin_initial_probes[i], CompareOptions.IgnoreCase) < 0)
+                    break;
+
+                matched = i;
+            }
+
+            letter = matched < 0 ? '\0' : pinyin_initials[matched];
+            return matched >= 0;
+        }
+
+        private static bool isHan(Rune rune)
+        {
+            int value = rune.Value;
+
+            return value is >= 0x3400 and <= 0x4DBF
+                   or >= 0x4E00 and <= 0x9FFF
+                   or >= 0xF900 and <= 0xFAFF
+                   or >= 0x20000 and <= 0x3FFFF;
         }
 
         private static (int Order, string Label) createTextKey(string value, string fallback)

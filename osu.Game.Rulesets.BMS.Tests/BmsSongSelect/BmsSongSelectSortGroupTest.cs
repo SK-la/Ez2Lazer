@@ -194,20 +194,114 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void FolderGroupingAndSortingUseChartPoolFolder()
+        {
+            var bars = new BmsBar[]
+            {
+                song("a.bms", "Alpha", "Ann", 3, 120, 400, 90000, 180, "D:/BMS/PoolB/SongA"),
+                song("b.bms", "Beta", "Zed", 8, 180, 900, 120000, 240, "D:/BMS/PoolA/SongB"),
+                song("c.bms", "Gamma", "Ann", 5, 150, 600, 100000, 200, "D:\\BMS\\PoolA\\SongC\\"),
+            };
+
+            Assert.That(BmsSongSelectEntry.FromBar(bars[0]).GroupPath, Is.EqualTo("D:/BMS/PoolB"));
+            Assert.That(BmsSongSelectEntry.FromBar(bars[2]).GroupPath, Is.EqualTo("D:/BMS/PoolA"));
+
+            var policy = new BmsSortPolicy();
+            policy.SetMode(BmsSortMode.Folder);
+            Assert.That(policy.Sort(bars).Select(b => b.Title), Is.EqualTo(new[] { "Beta", "Gamma", "Alpha" }));
+
+            string root = Path.Combine(Path.GetTempPath(), "bms-folder-group-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+
+            try
+            {
+                var context = createContext(root);
+                var groups = BmsBarGrouper.Group(policy.Sort(bars), BmsGroupMode.Folder, context);
+                Assert.That(groups.OfType<BmsSectionLabelBar>().Select(b => b.Title), Is.EqualTo(new[] { "D:/BMS/POOLA", "D:/BMS/POOLB" }));
+            }
+            finally
+            {
+                deleteDirectory(root);
+            }
+        }
+
+        [Test]
+        public void TitleGroupingUsesPinyinInitialsAlongsideLatinLetters()
+        {
+            var bars = new BmsBar[]
+            {
+                song("a.bms", "Apple", "Ann", 3, 120, 400, 90000, 180),
+                song("b.bms", "北京", "Ann", 3, 120, 400, 90000, 180),
+                song("c.bms", "上海", "Ann", 3, 120, 400, 90000, 180),
+                song("d.bms", "star", "Ann", 3, 120, 400, 90000, 180),
+                song("e.bms", "月亮", "Ann", 3, 120, 400, 90000, 180),
+                song("f.bms", "123", "Ann", 3, 120, 400, 90000, 180),
+            };
+
+            string root = Path.Combine(Path.GetTempPath(), "bms-title-group-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+
+            try
+            {
+                var context = createContext(root);
+
+                foreach (string culture in new[] { "zh-CN", "en-US" })
+                {
+                    System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo(culture);
+                    var groups = BmsBarGrouper.Group(bars, BmsGroupMode.Title, context);
+                    Assert.That(groups.OfType<BmsSectionLabelBar>().Select(b => b.Title), Is.EqualTo(new[] { "A", "B", "S", "Y", "#" }), culture);
+                }
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
+                deleteDirectory(root);
+            }
+        }
+
+        private static BmsBarContext createContext(string root)
+        {
+            var manager = new BMSBeatmapManager(root);
+
+            return new BmsBarContext
+            {
+                BeatmapManager = manager,
+                FolderTree = BmsFolderTree.Build(manager.RootPaths),
+                SqlQuery = new BmsSqlSongQuery(Path.Combine(root, "filter.db"), manager),
+                FilterDatabasePath = Path.Combine(root, "filter.db"),
+                Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
+                LampStore = new BmsLampStore(),
+                Realm = null!,
+            };
+        }
+
+        private static void deleteDirectory(string root)
+        {
+            try
+            {
+                Directory.Delete(root, true);
+            }
+            catch
+            {
+            }
+        }
+
+        [Test]
         public void CycleNextWalksDropdownOrder()
         {
             Assert.That(BmsSongSelectListCatalog.CycleNext(BmsSortMode.Title), Is.EqualTo(BmsSortMode.Artist));
             Assert.That(BmsSongSelectListCatalog.CycleNext(BmsSortMode.StarRating), Is.EqualTo(BmsSortMode.Title));
         }
 
-        private static BmsSongBar song(string fileName, string title, string artist, int level, double bpm, int notes, double duration, double totalGauge)
+        private static BmsSongBar song(string fileName, string title, string artist, int level, double bpm, int notes, double duration, double totalGauge, string folder = "/")
         {
             var summary = new BmsChartSummary(
                 Guid.NewGuid(),
                 Guid.NewGuid(),
                 fileName,
                 fileName,
-                "/",
+                folder,
                 fileName,
                 title,
                 artist,
