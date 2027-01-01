@@ -1301,10 +1301,12 @@ namespace osu.Game.Skinning
 
         private void ensureCurrentScriptedSkinStillAvailable()
         {
-            if (!CurrentSkinInfo.Value.PerformRead(ScriptedSkinSupport.IsScriptedSkin))
+            var current = CurrentSkinInfo.Value;
+
+            if (!current.PerformRead(ScriptedSkinSupport.IsScriptedSkin))
                 return;
 
-            Guid currentId = CurrentSkinInfo.Value.ID;
+            Guid currentId = current.ID;
             bool present;
 
             lock (scriptedCatalogLock)
