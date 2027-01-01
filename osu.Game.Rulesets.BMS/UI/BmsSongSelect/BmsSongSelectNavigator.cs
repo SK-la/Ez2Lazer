@@ -771,7 +771,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void RefreshFilters()
         {
             listFilterText = context.ListFilterText.Trim();
-            refreshList();
+
+            if (currentDirectory == null && ActiveTable == null && ActiveLevel == null)
+                rebuildSourceRoot();
+            else
+                refreshList();
+
             updateBreadcrumb();
             Changed?.Invoke();
         }
@@ -798,29 +803,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private void rebuildSourceRoot()
         {
-            var bars = new List<BmsBar>
-            {
-                new BmsSectionLabelBar("── 难度表 ──"),
-            };
-
-            var tables = tableProvider.GetTables();
-
-            if (tables.Count == 0)
-                bars.Add(new BmsPlaceholderHintBar("将 .bmt/.json 放入 EzBMS/tables，或使用「添加表 URL」"));
-            else
-                bars.AddRange(tables);
-
-            bars.AddRange(context.ActiveSource.BuildRootSourceBars(context));
-
-            if (searchHistory.Count > 0)
-            {
-                bars.Add(new BmsSectionLabelBar("── 搜索历史 ──"));
-
-                foreach (var search in searchHistory.OrderByDescending(s => s.AddedAt).Take(5))
-                    bars.Add(new BmsSearchBar(search.Query));
-            }
-
-            SourceBars = bars;
+            SourceBars = BmsSongSelectRootComposer.Compose(context, tableProvider, searchHistory);
             SourceIndex = findNearestSelectable(SourceBars, SourceIndex);
         }
 

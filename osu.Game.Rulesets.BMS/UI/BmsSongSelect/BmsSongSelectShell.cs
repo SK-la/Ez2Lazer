@@ -142,6 +142,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Container titleRegion;
         private readonly BmsSongHeaderPanel songHeaderPanel;
         private readonly BmsClassificationFilterPopup filterPopup;
+        private readonly BmsDifficultyTableSettingsPopup tablePopup;
+        private IBmsDifficultyTableProvider tableProvider;
         private readonly BmsBottomControlBar bottomControlBar;
 
         // Dedicated song select reparents this popup above the HUD layer.
@@ -301,8 +303,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             filterPopup = new BmsClassificationFilterPopup(context, navigator.RefreshFilters);
             AddInternal(filterPopup);
 
+            tableProvider = context.TableStore != null
+                ? new BmsDifficultyTableRegistry(context.TableStore)
+                : new BmsEmptyDifficultyTableProvider();
+            tablePopup = new BmsDifficultyTableSettingsPopup(context, tableProvider, navigator.ReloadPreservingLocation);
+            AddInternal(tablePopup);
+
             songHeaderPanel.OptionSelected += selectListOption;
-            songHeaderPanel.TableRequested += openDifficultyTables;
+            songHeaderPanel.TableRequested += ToggleTablePanel;
             songHeaderPanel.FilterRequested += ToggleFilterPanel;
             songHeaderPanel.DirectionToggleRequested += toggleSortDirection;
             GradeLampPanel.DifficultyActivated += selectDifficulty;
@@ -357,6 +365,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             context = newContext;
             navigator.Changed += refresh;
             filterPopup.Rebind(newContext, newNavigator.RefreshFilters);
+            tableProvider = newContext.TableStore != null
+                ? new BmsDifficultyTableRegistry(newContext.TableStore)
+                : new BmsEmptyDifficultyTableProvider();
+            tablePopup.Rebind(newContext, tableProvider, newNavigator.ReloadPreservingLocation);
             refresh();
         }
 
@@ -976,6 +988,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         internal void HideFilterPanel() => filterPopup.Hide();
 
+        /// <summary>Opens or closes the difficulty table settings popup.</summary>
+        internal void ToggleTablePanel() => tablePopup.ToggleVisibility();
+
         private void selectListOption(BmsSortMode mode)
         {
             BmsSongSelectListCatalog.ApplyListOption(context, mode);
@@ -986,11 +1001,6 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         {
             context.SortPolicy.ToggleDirection();
             navigator.ReloadPreservingLocation();
-        }
-
-        private void openDifficultyTables()
-        {
-            navigator.ShowTablesRoot();
         }
 
         /// <summary>Same as key 1 on the dedicated screen.</summary>
@@ -1399,7 +1409,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (isDisposing)
             {
                 songHeaderPanel.OptionSelected -= selectListOption;
-                songHeaderPanel.TableRequested -= openDifficultyTables;
+                songHeaderPanel.TableRequested -= ToggleTablePanel;
                 songHeaderPanel.FilterRequested -= ToggleFilterPanel;
                 songHeaderPanel.DirectionToggleRequested -= toggleSortDirection;
                 GradeLampPanel.DifficultyActivated -= selectDifficulty;

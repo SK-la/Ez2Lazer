@@ -6,6 +6,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Configuration;
+using osu.Game.Rulesets.BMS.Localization;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
@@ -37,14 +38,17 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public IReadOnlyList<BmsBar> BuildRootSourceBars(BmsBarContext context)
         {
+            var folders = folderTree.GetRootBars();
+
+            if (folders.Count == 0)
+                return Array.Empty<BmsBar>();
+
             var bars = new List<BmsBar>
             {
-                new BmsSectionLabelBar("── 曲库文件夹 ──"),
+                new BmsSectionLabelBar(BmsStrings.SONG_SELECT_ROOT_FOLDERS.ToString()),
             };
 
-            bars.AddRange(folderTree.GetRootBars());
-            bars.Add(new BmsSectionLabelBar("── 过滤 / 收藏 ──"));
-            bars.AddRange(BmsFolderConfigLoader.BuildRootCommandBars(context));
+            bars.AddRange(folders);
             return bars;
         }
 

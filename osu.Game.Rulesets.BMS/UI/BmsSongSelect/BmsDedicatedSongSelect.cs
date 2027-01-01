@@ -1136,7 +1136,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     BackbeatContentSource = backbeatSource.IsAvailable ? BackbeatContentService.INSTANCE : null,
                     BackbeatKeyCountLookup = backbeatSource.IsAvailable ? getBackbeatKeyCounts : null,
                     ActiveSource = backbeatSource,
+                    TableStore = tableStore,
+                    TableGroupingPath = BmsStoragePaths.GetTableGroupingPath(storage),
                 };
+                barContext.TableGrouping.Load(barContext.TableGroupingPath);
                 return;
             }
 
@@ -1154,7 +1157,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 BackbeatContentSource = null,
                 BackbeatKeyCountLookup = null,
                 ActiveSource = localSource,
+                TableStore = tableStore,
+                TableGroupingPath = BmsStoragePaths.GetTableGroupingPath(storage),
             };
+            barContext.TableGrouping.Load(barContext.TableGroupingPath);
         }
 
         private IReadOnlyDictionary<string, int> getBackbeatKeyCounts(IReadOnlyCollection<string> bundleIds)

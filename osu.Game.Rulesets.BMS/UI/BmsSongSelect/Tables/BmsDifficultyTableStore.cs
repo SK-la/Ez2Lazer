@@ -42,8 +42,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
                                              .Where(BmsFileExtensions.IsDifficultyTablePath)
                                              .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
-                // Skip Qwilight-style header companions named "#foo.json"
-                if (Path.GetFileName(path).StartsWith('#'))
+                // Skip header companions named "#foo.json" and grouping state files.
+                string fileName = Path.GetFileName(path);
+                if (fileName.StartsWith('#')
+                    || string.Equals(fileName, BmsStoragePaths.TABLE_GROUPING_FILE, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(fileName, "grouping.json", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var table = BmsDifficultyTableParser.TryLoadFile(path);
@@ -58,12 +61,43 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables
 
         public void Invalidate() => cached = Array.Empty<BmsDifficultyTable>();
 
+        public bool DeleteTable(BmsDifficultyTable table)
+        {
+            if (string.IsNullOrWhiteSpace(table.SourcePath) || !File.Exists(table.SourcePath))
+                return false;
+
+            try
+            {
+                File.Delete(table.SourcePath);
+                Invalidate();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"[BMS] Failed to delete difficulty table '{table.SourcePath}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                return false;
+            }
+        }
+
+        public async Task<BmsDifficultyTable?> ReloadTableAsync(BmsDifficultyTable table, CancellationToken cancellationToken = default)
+        {
+            if (!string.IsNullOrWhiteSpace(table.Url))
+                return await ImportFromUrlAsync(table.Url, cancellationToken).ConfigureAwait(false);
+
+            Invalidate();
+
+            if (!string.IsNullOrWhiteSpace(table.SourcePath))
+                return BmsDifficultyTableParser.TryLoadFile(table.SourcePath);
+
+            return GetTables(forceReload: true).FirstOrDefault(candidate =>
+                string.Equals(candidate.Name, table.Name, StringComparison.OrdinalIgnoreCase));
+        }
+
         public BmsDifficultyTable? ImportLocalFile(string sourcePath)
         {
             if (!File.Exists(sourcePath))
                 return null;
 
-            string ext = Path.GetExtension(sourcePath);
             string destName = Path.GetFileName(sourcePath);
 
             if (string.IsNullOrEmpty(destName))
