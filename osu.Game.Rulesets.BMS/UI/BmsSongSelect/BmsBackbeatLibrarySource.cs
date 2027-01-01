@@ -146,30 +146,40 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         /// <summary>Number of Backbeat charts in the active pool, honouring the key-mode filter.</summary>
         public int CountCharts(BmsBarContext context, bool applyKeyModeFilter = true)
+            => TryCountCharts(context, applyKeyModeFilter, out int count) ? count : 0;
+
+        // Enumeration failure returns false so the root list can stay visible without inventing a chart count.
+        internal bool TryCountCharts(BmsBarContext context, bool applyKeyModeFilter, out int count)
         {
+            count = 0;
+
             if (!IsAvailable)
-                return 0;
+                return true;
 
             IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = listBundles();
 
             if (bundles == null)
-                return 1;
+                return false;
 
             IReadOnlyCollection<int>? keyCounts = applyKeyModeFilter ? context.KeyModeFilter.ToKeyCounts() : null;
 
             if (keyCounts == null)
-                return bundles.Count;
+            {
+                count = bundles.Count;
+                return true;
+            }
 
             // Without the index, key counts come from the projected beatmaps, as the chart list itself does.
             IReadOnlyDictionary<string, int>? projected = IndexRepository is { BundleCount: > 0 }
                 ? null
                 : projectedKeyCounts(context, bundles);
 
-            return bundles.Count(bundle =>
+            count = bundles.Count(bundle =>
             {
                 int keyCount = projected != null && projected.TryGetValue(bundle.BundleId, out int found) ? found : bundle.KeyCount;
                 return keyCounts.Contains(keyCount);
             });
+            return true;
         }
 
         private readonly Dictionary<string, int> projectedKeyCountCache = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -197,12 +207,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     found = null;
                 }
 
-                foreach (string id in missing)
+                if (found != null)
                 {
-                    projectedKeyCountsLookedUp.Add(id);
+                    foreach (string id in missing)
+                    {
+                        projectedKeyCountsLookedUp.Add(id);
 
-                    if (found != null && found.TryGetValue(id, out int count))
-                        projectedKeyCountCache[id] = count;
+                        if (found.TryGetValue(id, out int count))
+                            projectedKeyCountCache[id] = count;
+                    }
                 }
             }
 

@@ -86,7 +86,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             var entries = sourceBars.Where(bar => bar is not BmsSectionLabelBar).ToList();
 
             if (context.ActiveSource.IsAvailable)
-                entries = entries.Where(bar => bar is not BmsBackbeatLibraryBar || context.ActiveSource is not BmsBackbeatLibrarySource backbeat || backbeat.CountCharts(context, applyKeyModeFilter: false) > 0).ToList();
+            {
+                entries = entries.Where(bar =>
+                {
+                    if (bar is not BmsBackbeatLibraryBar || context.ActiveSource is not BmsBackbeatLibrarySource backbeat)
+                        return true;
+
+                    // Enumeration failure is not an empty pool; keep the entry so the list can be retried.
+                    return !backbeat.TryCountCharts(context, applyKeyModeFilter: false, out int count) || count > 0;
+                }).ToList();
+            }
 
             if (entries.Count == 0)
                 return Array.Empty<BmsBar>();

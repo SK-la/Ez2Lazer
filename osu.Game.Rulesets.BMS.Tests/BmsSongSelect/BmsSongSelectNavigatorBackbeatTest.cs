@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -252,6 +253,80 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void TestFailedEnumerationReportsZeroChartsAndKeepsThePoolEntry()
+        {
+            var source = new FakeBackbeatSource { ThrowOnEnumerate = true };
+            BmsBarContext context = createContext(source);
+            var backbeat = (BmsBackbeatLibrarySource)context.ActiveSource;
+            BmsSongSelectNavigator navigator = navigate(context);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(backbeat.CountCharts(context), Is.EqualTo(0));
+                Assert.That(navigator.SourceBars.OfType<BmsBackbeatLibraryBar>().ToList(), Has.Count.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void TestFailedKeyCountLookupIsRetriedOnTheNextCount()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            int lookups = 0;
+            BmsBarContext context = createContext(source, keyCounts: ids =>
+            {
+                lookups++;
+
+                if (lookups == 1)
+                    throw new InvalidOperationException("projection pending");
+
+                return ids.ToDictionary(id => id, _ => 5, StringComparer.Ordinal);
+            });
+            context.KeyModeFilter.SetMode(BmsKeyMode.Keys5);
+            var backbeat = (BmsBackbeatLibrarySource)context.ActiveSource;
+
+            Assert.That(backbeat.CountCharts(context), Is.EqualTo(0), "a failed lookup falls back to the unprojected key count");
+            Assert.That(backbeat.CountCharts(context), Is.EqualTo(1));
+            Assert.That(lookups, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestDensityFilterRebuildsAfterAnalyticsUpdate()
+        {
+            var source = new FakeBackbeatSource();
+            source.Bundles.Add(bundle(1, "Alpha"));
+            BmsBarContext context = createContext(source);
+            var backbeat = (BmsBackbeatLibrarySource)context.ActiveSource;
+
+            Assert.That(backbeat.CountCommandMatches(context, "density >= 10", false), Is.EqualTo(0));
+
+            context.Analytics.Upsert(new BmsAnalyticsRecord
+            {
+                PathKey = $"backbeat:{bundleId(1)}",
+                AvgKps = 12,
+                MaxKps = 20,
+                SunnySR = 4,
+            });
+
+            Assert.That(backbeat.CountCommandMatches(context, "density >= 10", false), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestFailedCommandQueryRebuildDoesNotReuseThePreviousRevision()
+        {
+            BmsBarContext context = createContext(null);
+            var query = new BmsBackbeatCommandQuery();
+            BmsBackbeatIndexedBundle original = indexedBundle(1, "rev-a");
+            BmsBackbeatIndexedBundle updated = indexedBundle(1, "rev-b");
+            var first = new EnumerationProbeList([original]);
+            var failing = new EnumerationProbeList([updated]) { ThrowOnEnumeration = 2 };
+
+            Assert.That(query.Execute(first, "level >= 0", null, context), Has.Count.EqualTo(1));
+            Assert.Throws<InvalidOperationException>(() => query.Execute(failing, "level >= 0", null, context));
+            Assert.That(query.Execute([original], "level >= 0", null, context).Select(bundle => bundle.Revision), Is.EqualTo(["rev-a"]));
+        }
+
+        [Test]
         public void TestLocalFolderKeepsItsSingleWindowBehaviour()
         {
             string library = Path.Combine(root, "library");
@@ -336,6 +411,20 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
         private static BackbeatBundleEntry bundle(int index, string description) => new BackbeatBundleEntry(bundleId(index), description, "bms");
 
+        private static BmsBackbeatIndexedBundle indexedBundle(int index, string revision) => new BmsBackbeatIndexedBundle(
+            bundleId(index),
+            string.Empty,
+            $"Chart {index}",
+            string.Empty,
+            $"Chart {index}",
+            "bms",
+            7,
+            0,
+            string.Empty,
+            string.Empty,
+            revision,
+            0);
+
         private sealed class FakeBackbeatSource : IBackbeatContentSource
         {
             public List<BackbeatBundleEntry> Bundles { get; } = new List<BackbeatBundleEntry>();
@@ -346,6 +435,29 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 => ThrowOnEnumerate ? throw new InvalidOperationException("store offline") : Bundles;
 
             public BackbeatBmsChart? TryOpenChart(string bundleId) => null;
+        }
+
+        private sealed class EnumerationProbeList(IReadOnlyList<BmsBackbeatIndexedBundle> inner) : IReadOnlyList<BmsBackbeatIndexedBundle>
+        {
+            private int enumerations;
+
+            public int ThrowOnEnumeration { get; init; }
+
+            public int Count => inner.Count;
+
+            public BmsBackbeatIndexedBundle this[int index] => inner[index];
+
+            public IEnumerator<BmsBackbeatIndexedBundle> GetEnumerator()
+            {
+                enumerations++;
+
+                if (enumerations == ThrowOnEnumeration)
+                    throw new InvalidOperationException("projection failed");
+
+                return inner.GetEnumerator();
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 }

@@ -92,6 +92,8 @@ ORDER BY custom.sha256;";
                 return;
 
             connection?.Dispose();
+            connection = null;
+            builtRevision = null;
             connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();
             bundlesByKey.Clear();
@@ -209,6 +211,13 @@ VALUES ($sha256, $notes, 0, 0, 0, 0, $density, $peakdensity, $enddensity, $bpm);
                 {
                     hash.Add(lamp.Lamp);
                     hash.Add(lamp.UpdatedAtUnixMs);
+                }
+
+                if (context.Analytics.TryGet(summary.PathKey, out var analytics))
+                {
+                    hash.Add(analytics.AvgKps);
+                    hash.Add(analytics.MaxKps);
+                    hash.Add(analytics.SunnySR);
                 }
             }
 
