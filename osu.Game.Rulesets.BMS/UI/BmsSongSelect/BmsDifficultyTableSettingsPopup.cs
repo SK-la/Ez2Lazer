@@ -854,7 +854,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
+                                Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                                 Colour = light.Opacity(0.86f),
                                 Text = label,
                             },
