@@ -74,7 +74,6 @@ namespace osu.Game.Rulesets.BMS.UI
     internal partial class BmsLr2ManiaColumn : Column, IKeyBindingHandler<ManiaAction>
     {
         private BmsLr2DrawableManiaHoldNote? activeHold;
-        private double lastAcceptedPressTime = double.NaN;
 
         public BmsLr2ManiaColumn(int index, bool isSpecial)
             : base(index, isSpecial)
@@ -109,11 +108,6 @@ namespace osu.Game.Rulesets.BMS.UI
 
             double now = Time.Current;
             BmsPlayMode playMode = BmsPlayModeState.Current;
-
-            if (playMode == BmsPlayMode.IIDX && BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(now, lastAcceptedPressTime, BmsTimingProfileState.Current))
-                return true;
-
-            lastAcceptedPressTime = now;
 
             LaneCandidateSnapshot snapshot = collectLaneCandidates(now, playMode);
             BmsLr2DrawableManiaHoldNote? hold = findLongNoteCandidate(snapshot, now, playMode);

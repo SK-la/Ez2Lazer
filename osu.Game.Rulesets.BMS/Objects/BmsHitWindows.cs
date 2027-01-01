@@ -59,7 +59,7 @@ namespace osu.Game.Rulesets.BMS.Objects
             : BmsJudgementOverrideState.Current.ResolveJudgePercent(JudgePercent);
 
         public BmsJudgeWindows Windows => usesArcadeTiming
-            ? BmsArcadeJudgeWindowProvider.ForLane(LaneKind, BmsTimingProfileState.Current)
+            ? BmsArcadeJudgeWindowProvider.ForLane(LaneKind)
             : IsLongNoteEnd
                 ? BmsLr2JudgeWindowProvider.ForLongNoteEnd(EffectiveJudgePercent, BmsJudgeWindowRateState.Current)
                 : BmsLr2JudgeWindowProvider.ForNote(EffectiveJudgePercent, BmsJudgeWindowRateState.Current);

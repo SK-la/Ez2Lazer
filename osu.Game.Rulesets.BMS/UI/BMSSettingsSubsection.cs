@@ -38,7 +38,6 @@ namespace osu.Game.Rulesets.BMS.UI
         private Bindable<string> libraryPathsBindable = null!;
         private Bindable<string> legacyRootPathBindable = null!;
         private readonly BindableBool judgementSettingVisible = new BindableBool();
-        private readonly BindableBool timingProfileSettingVisible = new BindableBool();
 
         // private OsuTextFlowContainer pathDisplay = null!;
         private SettingsNote cacheStatusNote = null!;
@@ -92,11 +91,7 @@ namespace osu.Game.Rulesets.BMS.UI
             bmsConfig = (BMSRulesetConfigManager)Config;
             libraryPathsBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsLibraryPaths);
             legacyRootPathBindable = bmsConfig.GetBindable<string>(BMSRulesetSetting.BmsRootPath);
-            bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode).BindValueChanged(mode =>
-            {
-                judgementSettingVisible.Value = mode.NewValue != BmsPlayMode.IIDX;
-                timingProfileSettingVisible.Value = mode.NewValue == BmsPlayMode.IIDX;
-            }, true);
+            bmsConfig.GetBindable<BmsPlayMode>(BMSRulesetSetting.BmsPlayMode).BindValueChanged(mode => judgementSettingVisible.Value = mode.NewValue != BmsPlayMode.IIDX, true);
 
             bindManiaScrollSettings();
 
@@ -244,15 +239,6 @@ namespace osu.Game.Rulesets.BMS.UI
                 })
                 {
                     CanBeShown = { BindTarget = judgementSettingVisible },
-                },
-                new SettingsItemV2(new FormEnumDropdown<BmsTimingProfile>
-                {
-                    Caption = BmsStrings.SETTINGS_TIMING_PROFILE,
-                    HintText = BmsStrings.SETTINGS_TIMING_PROFILE_HINT,
-                    Current = bmsConfig.GetBindable<BmsTimingProfile>(BMSRulesetSetting.BmsTimingProfile),
-                })
-                {
-                    CanBeShown = { BindTarget = timingProfileSettingVisible },
                 },
                 new SettingsItemV2(new FormEnumDropdown<BmsGaugeSelection>
                 {

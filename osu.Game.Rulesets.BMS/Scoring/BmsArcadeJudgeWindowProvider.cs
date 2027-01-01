@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Game.Rulesets.BMS.Configuration;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BMS.Scoring
@@ -59,6 +58,9 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// <summary>Inclusive upper bound of the arcade candidate window in milliseconds (<c>-350 &lt; offset &lt;= 250</c>).</summary>
         public const double CANDIDATE_LATE_BOUND_MS = 250.0;
 
+        /// <summary>Base time after a note at which an unhit key note is treated as missed, in milliseconds.</summary>
+        public const double MISS_TIMEOUT_MS = 250.0;
+
         private static readonly int[] key_frame_thresholds = { -15, -7, -2, -1, 0, 1, 2, 7, 15 };
         private static readonly int[] sp_scratch_frame_thresholds = { -17, -9, -4, -1, 0, 1, 4, 9, 17 };
         private static readonly int[] dp_scratch_frame_thresholds = { -19, -11, -6, -1, 0, 1, 6, 11, 19 };
@@ -105,13 +107,12 @@ namespace osu.Game.Rulesets.BMS.Scoring
         };
 
         /// <summary>
-        /// Builds <see cref="BmsJudgeWindows"/> for the given lane kind and timing profile.
+        /// Builds <see cref="BmsJudgeWindows"/> for the given lane kind.
         /// </summary>
-        public static BmsJudgeWindows ForLane(BmsJudgeLaneKind laneKind, BmsTimingProfile profile = BmsTimingProfile.Arcade60Hz)
+        public static BmsJudgeWindows ForLane(BmsJudgeLaneKind laneKind)
         {
             ReadOnlySpan<float> t = GetThresholdsMs(laneKind);
-            double missTimeoutMs = profile.GetMissTimeoutMs();
-            double lateMissMs = Math.Max(missTimeoutMs, t[8]);
+            double lateMissMs = Math.Max(MISS_TIMEOUT_MS, t[8]);
 
             return new BmsJudgeWindows(
                 perfect: new BmsJudgeWindow(-t[3], t[5]),
@@ -205,18 +206,6 @@ namespace osu.Game.Rulesets.BMS.Scoring
         /// </summary>
         public static bool CanEmitEmptyPoor(bool emptyPoorEnabled, bool hasCandidate)
             => emptyPoorEnabled && hasCandidate;
-
-        /// <summary>
-        /// Returns whether a same-lane press should be suppressed by the profile's rapid-input guard.
-        /// </summary>
-        public static bool ShouldSuppressRapidInput(double currentTimeMs, double lastInputTimeMs, BmsTimingProfile profile)
-        {
-            if (!profile.HasRapidInputFilter() || double.IsNaN(lastInputTimeMs))
-                return false;
-
-            double elapsed = currentTimeMs - lastInputTimeMs;
-            return elapsed >= 0 && elapsed <= profile.GetRapidInputGuardMs();
-        }
 
         private static double scaleOffset(double inputOffsetMs, double rateCompensation)
             => rateCompensation > 0 ? inputOffsetMs / rateCompensation : inputOffsetMs;

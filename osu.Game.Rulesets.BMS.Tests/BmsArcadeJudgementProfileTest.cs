@@ -1,10 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using osu.Game.EzOsuGame.Configuration;
@@ -27,14 +25,12 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             config = new BMSRulesetConfigManager(null, new BMSRuleset().RulesetInfo);
             config.SetValue(BMSRulesetSetting.BmsPlayMode, BmsPlayMode.IIDX);
-            config.SetValue(BMSRulesetSetting.BmsTimingProfile, BmsTimingProfile.Arcade60Hz);
         }
 
         [TearDown]
         public void TearDown()
         {
             config.SetValue(BMSRulesetSetting.BmsPlayMode, BmsPlayMode.LR2);
-            config.SetValue(BMSRulesetSetting.BmsTimingProfile, BmsTimingProfile.Arcade60Hz);
             config.Dispose();
         }
 
@@ -141,50 +137,6 @@ namespace osu.Game.Rulesets.BMS.Tests
             // At +300 ms: SP Scratch is outside BAD (> 283.58 ms), DP Scratch is still BAD (<= 316.92 ms).
             Assert.That(spScratchWindows.ResultFor(300), Is.EqualTo(HitResult.None));
             Assert.That(dpScratchWindows.ResultFor(300), Is.EqualTo(HitResult.Meh));
-        }
-
-        [Test]
-        public void TestTimingProfileFrameScaledTimersAndRapidInputGuard()
-        {
-            Assert.That(BmsTimingProfile.Arcade60Hz.GetFrameRate(), Is.EqualTo(60));
-            Assert.That(BmsTimingProfile.Arcade60Hz.GetMissTimeoutFrames(), Is.EqualTo(15));
-            Assert.That(BmsTimingProfile.Arcade60Hz.GetMissTimeoutMs(), Is.EqualTo(250.0).Within(1e-6));
-            Assert.That(BmsTimingProfile.Arcade60Hz.GetHcnTickPeriodFrames(), Is.EqualTo(8));
-            Assert.That(BmsTimingProfile.Arcade60Hz.HasRapidInputFilter(), Is.False);
-
-            Assert.That(BmsTimingProfile.Arcade120Hz.GetFrameRate(), Is.EqualTo(120));
-            Assert.That(BmsTimingProfile.Arcade120Hz.GetMissTimeoutFrames(), Is.EqualTo(30));
-            Assert.That(BmsTimingProfile.Arcade120Hz.GetMissTimeoutMs(), Is.EqualTo(250.0).Within(1e-6));
-            Assert.That(BmsTimingProfile.Arcade120Hz.GetHcnTickPeriodFrames(), Is.EqualTo(16));
-            Assert.That(BmsTimingProfile.Arcade120Hz.HasRapidInputFilter(), Is.True);
-            Assert.That(BmsTimingProfile.Arcade120Hz.GetRapidInputGuardMs(), Is.EqualTo(4000.0 / 120.0).Within(1e-6));
-
-            Assert.That(BmsTimingProfile.Arcade120HzUnfiltered.GetFrameRate(), Is.EqualTo(120));
-            Assert.That(BmsTimingProfile.Arcade120HzUnfiltered.GetMissTimeoutFrames(), Is.EqualTo(30));
-            Assert.That(BmsTimingProfile.Arcade120HzUnfiltered.GetHcnTickPeriodFrames(), Is.EqualTo(16));
-            Assert.That(BmsTimingProfile.Arcade120HzUnfiltered.HasRapidInputFilter(), Is.False);
-
-            // Rapid-input guard suppresses <= 4 frames at 120 Hz (~33.33 ms) only on Arcade120Hz.
-            Assert.That(BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(1033.33, 1000.0, BmsTimingProfile.Arcade120Hz), Is.True);
-            Assert.That(BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(1033.34, 1000.0, BmsTimingProfile.Arcade120Hz), Is.False);
-            Assert.That(BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(1010.0, 1000.0, BmsTimingProfile.Arcade60Hz), Is.False);
-            Assert.That(BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(1010.0, 1000.0, BmsTimingProfile.Arcade120HzUnfiltered), Is.False);
-            Assert.That(BmsArcadeJudgeWindowProvider.ShouldSuppressRapidInput(990.0, 1000.0, BmsTimingProfile.Arcade120Hz), Is.False);
-        }
-
-        [Test]
-        public void TestHcnBodyStateRespectsActiveTimingProfileFramePeriod()
-        {
-            var hcn60 = new BmsIidxHcnBodyState(BmsTimingProfile.Arcade60Hz);
-            hcn60.Begin(startedHolding: true);
-            Assert.That(hcn60.FramePeriod, Is.EqualTo(8));
-            Assert.That(hcn60.StepFrame(8, keyHeld: true), Is.EqualTo(BmsHcnTickKind.Recovery));
-
-            var hcn120 = new BmsIidxHcnBodyState(BmsTimingProfile.Arcade120Hz);
-            hcn120.Begin(startedHolding: true);
-            Assert.That(hcn120.FramePeriod, Is.EqualTo(16));
-            Assert.That(hcn120.StepFrame(8, keyHeld: true), Is.EqualTo(BmsHcnTickKind.None));
-            Assert.That(hcn120.StepFrame(16, keyHeld: true), Is.EqualTo(BmsHcnTickKind.Recovery));
         }
 
         [Test]
@@ -299,23 +251,6 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             // -170 ms is GOOD on DP scratch (within -11 frames = -183.08 ms), promoting CN release to PGREAT.
             Assert.That(BmsLr2LongNoteRules.EvaluateChargeTailRelease(scratchTailWindows, -170), Is.EqualTo(HitResult.Perfect));
-        }
-
-        [Test]
-        public void TestTimingProfileConfigStateAndPlainEnglishDescriptions()
-        {
-            Assert.That(BmsTimingProfileState.Current, Is.EqualTo(BmsTimingProfile.Arcade60Hz));
-
-            config.SetValue(BMSRulesetSetting.BmsTimingProfile, BmsTimingProfile.Arcade120Hz);
-            Assert.That(BmsTimingProfileState.Current, Is.EqualTo(BmsTimingProfile.Arcade120Hz));
-
-            foreach (BmsTimingProfile value in Enum.GetValues<BmsTimingProfile>())
-            {
-                FieldInfo field = typeof(BmsTimingProfile).GetField(value.ToString())!;
-                System.ComponentModel.DescriptionAttribute? description = field.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>();
-                Assert.That(description, Is.Not.Null);
-                Assert.That(description!.Description, Is.Not.Empty);
-            }
         }
 
         private static BMSBeatmap decode(string chart)

@@ -19,7 +19,6 @@ namespace osu.Game.Rulesets.BMS.Localization
 
         public static readonly LocalisableString SETTINGS_OPEN_DEDICATED_SONG_SELECT =
             new BmsLocalisableString("BMS 选歌（本地曲库 + Backbeat）", "BMS song select (local library + Backbeat)");
-
         public static readonly LocalisableString SETTINGS_OPEN_CAROUSEL_SONG_SELECT = new BmsLocalisableString("标准 BMS 选歌（Carousel）", "Standard BMS song select (Carousel)");
         public static readonly LocalisableString SETTINGS_SELECT_BACKBEAT_STORE = new BmsLocalisableString("选择 Backbeat 曲库", "Select Backbeat store");
 
@@ -76,12 +75,6 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SETTINGS_JUDGEMENT_HINT =
             new BmsLocalisableString("“Chart rank”使用谱面配置。其他选项仅覆盖 LR2 的判定窗口。IIDX 保持其固定的判定窗口。", "Chart rank uses the chart configuration. Other options override only the LR2 judgement windows. IIDX keeps its fixed judgement windows.");
 
-        public static readonly LocalisableString SETTINGS_TIMING_PROFILE =
-            new BmsLocalisableString("BMS 判定时序档位", "BMS Timing Profile");
-
-        public static readonly LocalisableString SETTINGS_TIMING_PROFILE_HINT =
-            new BmsLocalisableString("选择固定判定模式使用的帧率时序与同轨连打过滤规则。", "Selects the frame-rate timing and same-lane rapid-input filter profile for the fixed judgement mode.");
-
         public static readonly LocalisableString SETTINGS_GAUGE =
             new BmsLocalisableString("BMS 血条", "BMS Gauge");
 
@@ -124,7 +117,6 @@ namespace osu.Game.Rulesets.BMS.Localization
         public static readonly LocalisableString SETTINGS_BACKBEAT_ENABLE_FIRST = new BmsLocalisableString("请先启动 Backbeat 曲库", "Start the Backbeat library before refreshing");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY = new BmsLocalisableString("Backbeat 曲库：", "Backbeat library:");
         public static readonly LocalisableString SETTINGS_BACKBEAT_DIRECTORY_NOT_FOUND = new BmsLocalisableString("未发现可用数据库", "No database found");
-
         public static readonly LocalisableString SETTINGS_BACKBEAT_DATABASE_INVALID =
             new BmsLocalisableString("所选文件不是有效的 backbeat.db", "The selected file is not a valid backbeat.db");
 

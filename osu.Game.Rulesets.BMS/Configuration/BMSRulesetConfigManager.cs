@@ -18,7 +18,6 @@ namespace osu.Game.Rulesets.BMS.Configuration
             BmsGaugeSelectionState.Attach(this);
             BmsJudgeWindowRateState.Attach(this);
             BmsLongNoteModeState.Attach(this);
-            BmsTimingProfileState.Attach(this);
         }
 
         protected override void InitialiseDefaults()
@@ -43,7 +42,6 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGreat, 100, 0, 400);
             SetDefault(BMSRulesetSetting.BmsJudgeWindowRateGood, 100, 0, 400);
             SetDefault(BMSRulesetSetting.BmsLongNoteMode, BmsLongNoteMode.LongNote);
-            SetDefault(BMSRulesetSetting.BmsTimingProfile, BmsTimingProfile.Arcade60Hz);
         }
 
         public static IReadOnlyList<string> ParseLibraryPaths(string? rawPaths, string? legacyRootPath = null)
@@ -146,13 +144,11 @@ namespace osu.Game.Rulesets.BMS.Configuration
         SongSelectModeFilter,
         BmsPlayMode,
         BmsJudgementOverride,
-
         /// <summary>Selected LR2 gauge, stored independently from chart judgement rank.</summary>
         BmsGaugeSelection,
         BmsJudgeWindowRatePGreat,
         BmsJudgeWindowRateGreat,
         BmsJudgeWindowRateGood,
         BmsLongNoteMode,
-        BmsTimingProfile,
     }
 }
