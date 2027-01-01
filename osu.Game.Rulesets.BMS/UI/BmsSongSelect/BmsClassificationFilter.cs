@@ -36,13 +36,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public double MinNps { get; set; }
 
-        public double MaxNps { get; set; }
+        public double MaxNps { get; set; } = 50;
 
         public bool PeakNpsRangeEnabled { get; set; }
 
         public double MinPeakNps { get; set; }
 
-        public double MaxPeakNps { get; set; }
+        public double MaxPeakNps { get; set; } = 100;
 
         public bool AreAllSourcesSelected => isFullSet(Sources, BmsChartClassification.AllSources);
 
@@ -114,10 +114,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             MaxBpm = 240;
             NpsRangeEnabled = false;
             MinNps = 0;
-            MaxNps = 0;
+            MaxNps = 50;
             PeakNpsRangeEnabled = false;
             MinPeakNps = 0;
-            MaxPeakNps = 0;
+            MaxPeakNps = 100;
         }
 
         public BmsClassificationFilter Clone()

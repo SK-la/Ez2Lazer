@@ -176,13 +176,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (courseChartKeysLoaded)
                 return;
 
-            courseChartKeysLoaded = true;
-
             if (BackbeatContentSource is not BackbeatContentService service)
                 return;
 
             if (!service.TryGetReader(out IBackbeatStoreReader? reader, out _) || reader == null)
                 return;
+
+            courseChartKeysLoaded = true;
 
             try
             {

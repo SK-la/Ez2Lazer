@@ -4,7 +4,9 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using System.Collections.Generic;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.UI.BmsSongSelect;
@@ -159,6 +161,68 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void DefaultNpsRangesStayNonDegenerateAndClearRestoresThem()
+        {
+            var filter = new BmsClassificationFilter();
+
+            Assert.That(filter.MinNps, Is.EqualTo(0));
+            Assert.That(filter.MaxNps, Is.EqualTo(50));
+            Assert.That(filter.MinPeakNps, Is.EqualTo(0));
+            Assert.That(filter.MaxPeakNps, Is.EqualTo(100));
+
+            var context = createContext();
+            var analysed = song("analysed.bms", "Analysed", 7, 8, 160, 10);
+            context.Analytics.Upsert(new BmsAnalyticsRecord { PathKey = analysed.PathKey, AvgKps = 12, MaxKps = 22 });
+
+            context.ClassificationFilter.NpsRangeEnabled = true;
+            context.ClassificationFilter.PeakNpsRangeEnabled = true;
+
+            Assert.That(context.ClassificationFilter.MatchesBar(analysed, context), Is.True);
+
+            context.ClassificationFilter.MaxNps = 1;
+            context.ClassificationFilter.MaxPeakNps = 1;
+            context.ClassificationFilter.Clear();
+
+            Assert.That(context.ClassificationFilter.MinNps, Is.EqualTo(0));
+            Assert.That(context.ClassificationFilter.MaxNps, Is.EqualTo(50));
+            Assert.That(context.ClassificationFilter.MinPeakNps, Is.EqualTo(0));
+            Assert.That(context.ClassificationFilter.MaxPeakNps, Is.EqualTo(100));
+            Assert.That(context.ClassificationFilter.NpsRangeEnabled, Is.False);
+            Assert.That(context.ClassificationFilter.PeakNpsRangeEnabled, Is.False);
+        }
+
+        [Test]
+        public void EnsureCourseChartKeysRetriesUntilBackbeatReaderIsAvailable()
+        {
+            int openCount = 0;
+            BackbeatContentService.SetManualStoreDirectory(Path.Combine(root, "course-store-reset"));
+            BackbeatContentService.SetManualStoreDirectory(Path.Combine(root, "course-store"));
+            Assert.That(BackbeatContentService.TrySetReaderFactory(_ =>
+            {
+                openCount++;
+                if (openCount == 1)
+                    throw new IOException("Backbeat store is not ready");
+
+                return new CourseStoreReader("course-chart");
+            }), Is.True);
+
+            try
+            {
+                var context = createContext(BackbeatContentService.INSTANCE);
+
+                context.EnsureCourseChartKeys();
+                Assert.That(context.CourseChartKeys, Is.Empty);
+
+                context.EnsureCourseChartKeys();
+                Assert.That(context.CourseChartKeys, Does.Contain("course-chart"));
+            }
+            finally
+            {
+                BackbeatContentService.SetManualStoreDirectory(null);
+            }
+        }
+
+        [Test]
         public void NumericRangesFilterLevelBpmNpsAndPeakNps()
         {
             var context = createContext();
@@ -239,7 +303,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             Assert.That(context.IsFilterOrMiscGroupingActive, Is.False);
         }
 
-        private BmsBarContext createContext()
+        private BmsBarContext createContext(IBackbeatContentSource? backbeatContentSource = null)
         {
             var manager = new BMSBeatmapManager(root);
             return new BmsBarContext
@@ -252,7 +316,48 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Analytics = new BmsAnalyticsSqliteRepository(Path.Combine(root, "analytics.db")),
                 LampStore = new BmsLampStore(),
                 Realm = null!,
+                BackbeatContentSource = backbeatContentSource,
             };
+        }
+
+        private sealed class CourseStoreReader : IBackbeatStoreReader
+        {
+            private readonly string chartId;
+
+            public CourseStoreReader(string chartId)
+            {
+                this.chartId = chartId;
+            }
+
+            public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles() => Array.Empty<BackbeatBundleEntry>();
+
+            public BackbeatBmsChart? TryOpenChart(string bundleId) => null;
+
+            public IReadOnlyList<BackbeatCollectionSummary> ListPacks(IReadOnlyDictionary<string, string>? filters = null) => Array.Empty<BackbeatCollectionSummary>();
+
+            public BackbeatPack? GetPack(string url) => null;
+
+            public IReadOnlyList<BackbeatCollectionSummary> ListCourses(IReadOnlyDictionary<string, string>? filters = null)
+                => new[] { new BackbeatCollectionSummary("course://test", "Test Course", "bms", string.Empty, new Dictionary<string, string>()) };
+
+            public BackbeatCourse? GetCourse(string url)
+            {
+                if (url != "course://test")
+                    return null;
+
+                return new BackbeatCourse(
+                    new BackbeatCollectionSummary(url, "Test Course", "bms", string.Empty, new Dictionary<string, string>()),
+                    Array.Empty<BackbeatCollectionAsset>(),
+                    new[] { new BackbeatChartEntry(0, chartId, string.Empty, new Dictionary<string, string>()) });
+            }
+
+            public IReadOnlyList<BackbeatCollectionSummary> ListDifficultyTables(IReadOnlyDictionary<string, string>? filters = null) => Array.Empty<BackbeatCollectionSummary>();
+
+            public BackbeatDifficultyTable? GetDifficultyTable(string url) => null;
+
+            public void Dispose()
+            {
+            }
         }
 
         private string writeChart(string fileName, int difficulty)
