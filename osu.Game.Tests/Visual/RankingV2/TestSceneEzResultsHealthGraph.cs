@@ -61,7 +61,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set fluctuating score", () => score.Value = createScore(fullHealth: false));
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -73,7 +73,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set full health score", () => score.Value = createScore(fullHealth: true));
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("full health curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("full health curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -85,7 +85,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set mania score", () => score.Value = createScore(fullHealth: false, mania: true));
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("mania health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("mania curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("mania curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -102,7 +102,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("simulated curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("simulated curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("simulated curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("stored health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("stored health curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("stored health curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -140,9 +140,9 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("dense curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("dense curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("dense curve visible inside graph", () => CurveVisibleInside(graph));
             AddAssert("health graph has no judgement partition", () => !graph.ChildrenOfType<EzResultsOffsetGraph>().Any()
-                                                                      && !graph.ChildrenOfType<EzResultsJudgementDistribution>().Any());
+                                                                       && !graph.ChildrenOfType<EzResultsJudgementDistribution>().Any());
         }
 
         [Test]
@@ -155,8 +155,8 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("default graph size is non-zero", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
-            AddAssert("percentage panel style visible", () => panelStyleVisible(graph));
-            AddAssert("curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("percentage panel style visible", () => PanelStyleVisible(graph));
+            AddAssert("curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -179,8 +179,8 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddUntilStep("preview curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("preview graph keeps default size", () => graph.DrawWidth == EzResultsGraphComponent.DEFAULT_WIDTH && graph.DrawHeight == EzResultsGraphComponent.DEFAULT_HEIGHT);
-            AddAssert("preview uses percentage panel style", () => panelStyleVisible(graph));
-            AddAssert("preview curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("preview uses percentage panel style", () => PanelStyleVisible(graph));
+            AddAssert("preview curve visible inside graph", () => CurveVisibleInside(graph));
             AddStep("disable preview", () => previewState.IsLayoutEditorPreview = false);
         }
 
@@ -193,12 +193,12 @@ namespace osu.Game.Tests.Visual.RankingV2
             AddStep("set fluctuating score", () => score.Value = createScore(fullHealth: false));
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("health curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("background visible by default", () => backgroundVisible(graph));
+            AddAssert("background visible by default", () => BackgroundVisible(graph));
             AddStep("hide background", () => graph.ShowBackground.Value = false);
-            AddAssert("background hidden", () => !backgroundVisible(graph));
-            AddAssert("curve remains visible", () => curveVisibleInside(graph));
+            AddAssert("background hidden", () => !BackgroundVisible(graph));
+            AddAssert("curve remains visible", () => CurveVisibleInside(graph));
             AddStep("show background", () => graph.ShowBackground.Value = true);
-            AddAssert("background visible again", () => backgroundVisible(graph));
+            AddAssert("background visible again", () => BackgroundVisible(graph));
         }
 
         [Test]
@@ -216,18 +216,18 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddStep("create health graph", () => Child = graph = createGraph());
             AddUntilStep("empty score leaves graph unavailable", () => graph.IsLoaded
-                                                                      && !graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
-                                                                      && graph.ChildrenOfType<EzResultsGraphPanel>().Any());
+                                                                       && !graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                                                                       && graph.ChildrenOfType<EzResultsGraphPanel>().Any());
             AddStep("load valid score", () => score.Value = createScore(fullHealth: false));
             AddUntilStep("curve reloads after unavailable", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("reloaded curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("reloaded curve visible inside graph", () => CurveVisibleInside(graph));
             AddAssert("panel remains after reload", () => graph.ChildrenOfType<EzResultsGraphPanel>().Any());
-            AddAssert("background visible after reload", () => backgroundVisible(graph));
+            AddAssert("background visible after reload", () => BackgroundVisible(graph));
             AddStep("hide background after reload", () => graph.ShowBackground.Value = false);
-            AddAssert("background toggle still hides panel", () => !backgroundVisible(graph));
-            AddAssert("curve remains visible with background hidden", () => curveVisibleInside(graph));
+            AddAssert("background toggle still hides panel", () => !BackgroundVisible(graph));
+            AddAssert("curve remains visible with background hidden", () => CurveVisibleInside(graph));
             AddStep("show background after reload", () => graph.ShowBackground.Value = true);
-            AddAssert("background toggle still shows panel", () => backgroundVisible(graph));
+            AddAssert("background toggle still shows panel", () => BackgroundVisible(graph));
         }
 
         [Test]
@@ -256,7 +256,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 scoreDataCache.NotifyBackfilled();
             });
             AddUntilStep("backfilled curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("backfilled curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("backfilled curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -286,8 +286,8 @@ namespace osu.Game.Tests.Visual.RankingV2
                 };
             });
             AddUntilStep("both graphs loaded empty", () => first.IsLoaded && second.IsLoaded
-                && !first.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
-                && !second.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
+                                                                          && !first.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any()
+                                                                          && !second.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddStep("dispose first graph", () => first.Expire());
             AddStep("backfill live score in place", () =>
             {
@@ -299,7 +299,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                 scoreDataCache.NotifyBackfilled();
             });
             AddUntilStep("remaining graph reloads", () => second.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
-            AddAssert("remaining curve visible inside graph", () => curveVisibleInside(second));
+            AddAssert("remaining curve visible inside graph", () => CurveVisibleInside(second));
         }
 
         [Test]
@@ -319,7 +319,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             });
             AddUntilStep("serialised curve loaded", () => graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().Any());
             AddAssert("serialised graph keeps size", () => graph.DrawWidth > 1 && graph.DrawHeight > 1);
-            AddAssert("serialised curve visible inside graph", () => curveVisibleInside(graph));
+            AddAssert("serialised curve visible inside graph", () => CurveVisibleInside(graph));
         }
 
         [Test]
@@ -357,7 +357,7 @@ namespace osu.Game.Tests.Visual.RankingV2
             return created;
         }
 
-        internal static bool curveVisibleInside(EzResultsHealthGraph graph)
+        internal static bool CurveVisibleInside(EzResultsHealthGraph graph)
         {
             var curve = graph.ChildrenOfType<EzResultsHealthGraph.HealthCurve>().FirstOrDefault();
             var path = curve?.ChildrenOfType<SmoothPath>().FirstOrDefault();
@@ -377,16 +377,16 @@ namespace osu.Game.Tests.Visual.RankingV2
             return drawableInside(graph, path) && labelsInside(graph);
         }
 
-        internal static bool backgroundVisible(EzResultsGraphComponent graph)
+        internal static bool BackgroundVisible(EzResultsGraphComponent graph)
         {
             var panel = graph.ChildrenOfType<EzResultsGraphPanel>().SingleOrDefault();
             var background = panel?.ChildrenOfType<Box>().SingleOrDefault();
             return background != null && background.Alpha > 0;
         }
 
-        internal static bool panelStyleVisible(EzResultsHealthGraph graph)
+        internal static bool PanelStyleVisible(EzResultsHealthGraph graph)
         {
-            var labels = graph.ChildrenOfType<SpriteText>().Select(text => text.Text.ToString()).ToArray();
+            string[] labels = graph.ChildrenOfType<SpriteText>().Select(text => text.Text.ToString()).ToArray();
             var grid = graph.ChildrenOfType<Circle>().ToArray();
 
             return labels.Any(text => text.Trim() == 1.ToLocalisableString(@"P0").ToString())
@@ -394,7 +394,7 @@ namespace osu.Game.Tests.Visual.RankingV2
                    && labels.Any(text => text.Trim() == 0.ToLocalisableString(@"P0").ToString())
                    && grid.Length >= 5
                    && graph.ChildrenOfType<Box>().Any()
-                   && curveVisibleInside(graph);
+                   && CurveVisibleInside(graph);
         }
 
         private static bool labelsInside(EzResultsHealthGraph graph)

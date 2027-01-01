@@ -226,7 +226,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
             if (!tracking || wasTracking || slider.ClassicSliderBehaviour)
                 return false;
 
-            bool judged = false;
+            bool judgeNestedObject = false;
 
             for (int i = 0; i < nestedInOrder.Count; i++)
             {
@@ -238,10 +238,10 @@ namespace osu.Game.Rulesets.Osu.EzOsu.Judgement
                 if (time < effectiveNestedDue(nested))
                     break;
 
-                judged |= tryJudgeNestedObject(nested, time);
+                judgeNestedObject |= tryJudgeNestedObject(nested, time);
             }
 
-            return judged;
+            return judgeNestedObject;
         }
 
         /// <summary>曲终兜底：把剩余目标一律结算，避免悬空。</summary>

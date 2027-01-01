@@ -13,8 +13,8 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
         int? LockedKeyCount,
         bool CrossKeyMode)
     {
-        public const int CrossKeyMin = 4;
+        public const int CROSS_KEY_MIN = 4;
 
-        public const int CrossKeyMax = 10;
+        public const int CROSS_KEY_MAX = 10;
     }
 }

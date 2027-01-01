@@ -110,11 +110,11 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void rebuildButtons()
         {
-            FillFlowContainer? buttonFlow = this.buttonFlow;
-            if (buttonFlow == null)
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
                 return;
 
-            buttonFlow.Clear();
+            flow.Clear();
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -133,7 +133,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 if (!items[i].Visible)
                     button.Hide();
 
-                buttonFlow.Add(button);
+                flow.Add(button);
             }
 
             updateButtonVisibility();
@@ -142,13 +142,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateButtonVisibility()
         {
-            FillFlowContainer? buttonFlow = this.buttonFlow;
-            if (buttonFlow == null)
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
                 return;
 
             int i = 0;
 
-            foreach (var child in buttonFlow)
+            foreach (var child in flow)
             {
                 if (child is not RailButton button)
                     continue;
@@ -178,13 +178,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         private void updateActive()
         {
-            FillFlowContainer? buttonFlow = this.buttonFlow;
-            if (buttonFlow == null)
+            FillFlowContainer? flow = buttonFlow;
+            if (flow == null)
                 return;
 
             int i = 0;
 
-            foreach (var child in buttonFlow)
+            foreach (var child in flow)
             {
                 if (child is RailButton button)
                     button.Active = i == SelectedIndex.Value;

@@ -53,7 +53,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep("select DT", () => SelectedMods.Value = new[] { doubleTime });
             AddStep("open mod overlay", () => InputManager.Key(Key.F1));
-            AddUntilStep("overlay visible", () => ModSelectOverlay.State.Value == Visibility.Visible);
+            AddUntilStep("overlay visible", () => modSelectOverlay.State.Value == Visibility.Visible);
 
             pressModClearRestoreShortcut();
             AddAssert("cleared in overlay", () => !SelectedMods.Value.Any());
@@ -70,8 +70,8 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep("select HD", () => SelectedMods.Value = new[] { new OsuModHidden() });
             AddStep("open mod overlay", () => InputManager.Key(Key.F1));
-            AddUntilStep("overlay visible", () => ModSelectOverlay.State.Value == Visibility.Visible);
-            AddStep("focus search", () => ModSelectOverlay.SearchTextBox.TakeFocus());
+            AddUntilStep("overlay visible", () => modSelectOverlay.State.Value == Visibility.Visible);
+            AddStep("focus search", () => modSelectOverlay.SearchTextBox.TakeFocus());
 
             pressModClearRestoreShortcut();
             AddAssert("cleared with search focused", () => !SelectedMods.Value.Any());
@@ -80,7 +80,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("restored with search focused", () => SelectedMods.Value.Single(), Is.TypeOf<OsuModHidden>);
         }
 
-        private ModSelectOverlay ModSelectOverlay => this.ChildrenOfType<EzUserModSelectOverlay>().Single();
+        private ModSelectOverlay modSelectOverlay => this.ChildrenOfType<EzUserModSelectOverlay>().Single();
 
         private void pressModClearRestoreShortcut() =>
             AddStep("press LAlt+1", () =>

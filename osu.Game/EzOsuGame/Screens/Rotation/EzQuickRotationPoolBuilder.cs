@@ -82,7 +82,7 @@ namespace osu.Game.EzOsuGame.Screens.Rotation
             int keyCount = (int)beatmap.Difficulty.CircleSize;
 
             if (constraints.CrossKeyMode)
-                return keyCount >= EzQuickRotationPoolConstraints.CrossKeyMin && keyCount <= EzQuickRotationPoolConstraints.CrossKeyMax;
+                return keyCount >= EzQuickRotationPoolConstraints.CROSS_KEY_MIN && keyCount <= EzQuickRotationPoolConstraints.CROSS_KEY_MAX;
 
             if (constraints.LockedKeyCount is int lockedKeyCount)
                 return keyCount == lockedKeyCount;

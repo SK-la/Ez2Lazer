@@ -41,10 +41,10 @@ namespace osu.Game.EzOsuGame.Analysis
     /// </remarks>
     public static class EzAnalysisDataStatus
     {
-        private const string PPP_FACET = "PPP";
-        private const string TAGS_FACET = "Tags";
-        private const string OFFICIAL_FACET = "Official";
-        private const string SUNNY_FACET = "Sunny";
+        private const string ppp_facet = "PPP";
+        private const string tags_facet = "Tags";
+        private const string official_facet = "Official";
+        private const string sunny_facet = "Sunny";
 
         public static IReadOnlyList<EzRulesetAnalysisStatus> Collect(Realm realm, DateTimeOffset measuredAt)
         {
@@ -131,7 +131,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
             return EzDataStateChecker.Count(new EzDataStateFacet
             {
-                Id = TAGS_FACET,
+                Id = tags_facet,
                 CurrentRevision = 0,
                 UniverseCount = charts.Count,
                 Rows = filled,
@@ -170,7 +170,7 @@ namespace osu.Game.EzOsuGame.Analysis
 
             return EzDataStateChecker.Count(new EzDataStateFacet
             {
-                Id = PPP_FACET,
+                Id = ppp_facet,
                 CurrentRevision = EzPPPEngine.VERSION,
                 UniverseCount = charts.Count,
                 Rows = states,
@@ -184,12 +184,12 @@ namespace osu.Game.EzOsuGame.Analysis
         /// </summary>
         private static IEnumerable<EzFacetStatus> ratingFacetsOf(int rulesetOnlineId, IReadOnlyList<BeatmapInfo> charts, IReadOnlySet<EzAnalysisSystem> expired)
         {
-            yield return columnFacet(OFFICIAL_FACET, charts, static b => b.StarRating, expired.Contains(EzAnalysisSystem.Official));
+            yield return columnFacet(official_facet, charts, static b => b.StarRating, expired.Contains(EzAnalysisSystem.Official));
 
             if (rulesetOnlineId != EzLocalProfileConstants.MANIA_RULESET_ID)
                 yield break;
 
-            yield return columnFacet(SUNNY_FACET, charts, static b => b.EzRatingData.SunnySR, expired.Contains(EzAnalysisSystem.SSR));
+            yield return columnFacet(sunny_facet, charts, static b => b.EzRatingData.SunnySR, expired.Contains(EzAnalysisSystem.SSR));
         }
 
         private static EzFacetStatus columnFacet(string id, IReadOnlyList<BeatmapInfo> charts, Func<BeatmapInfo, double> valueOf, bool isStale)

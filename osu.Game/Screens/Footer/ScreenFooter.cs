@@ -45,7 +45,7 @@ namespace osu.Game.Screens.Footer
 
         public const int HEIGHT = EzUIStyleV1.FOOTER_HEIGHT;
 
-        private static readonly Vector2 rightButtonSpacing = new Vector2(7, 0);
+        private static readonly Vector2 right_button_spacing = new Vector2(7, 0);
         private const int padding = 60;
         private const float delay_per_button = 30;
         private const double transition_duration = 500;
@@ -168,7 +168,7 @@ namespace osu.Game.Screens.Footer
                     Anchor = Anchor.BottomRight,
                     Origin = Anchor.BottomRight,
                     Direction = FillDirection.Horizontal,
-                    Spacing = rightButtonSpacing,
+                    Spacing = right_button_spacing,
                     AutoSizeAxes = Axes.Both,
                     Padding = new MarginPadding { Right = OsuGame.SCREEN_EDGE_MARGIN },
                 },
@@ -196,7 +196,7 @@ namespace osu.Game.Screens.Footer
                     Anchor = Anchor.BottomRight,
                     Origin = Anchor.BottomRight,
                     Direction = FillDirection.Horizontal,
-                    Spacing = rightButtonSpacing,
+                    Spacing = right_button_spacing,
                     AutoSizeAxes = Axes.Both,
                 },
                 (logoTrackingContainer = new LogoTrackingContainer

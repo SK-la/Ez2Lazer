@@ -91,9 +91,9 @@ namespace osu.Game.Tests.Visual.RankingV2
 
         private static bool offsetGraphComplete(EzResultsOffsetGraph graph)
             => offsetGraphHasUsableSize(graph)
-               && TestSceneEzResultsOffsetGraph.innerGraphFillsHost(graph)
-               && TestSceneEzResultsOffsetGraph.judgementLinesInside(graph)
-               && TestSceneEzResultsOffsetGraph.boundaryLabelsInside(graph)
-               && TestSceneEzResultsOffsetGraph.scatterVisibleInside(graph);
+               && TestSceneEzResultsOffsetGraph.InnerGraphFillsHost(graph)
+               && TestSceneEzResultsOffsetGraph.JudgementLinesInside(graph)
+               && TestSceneEzResultsOffsetGraph.BoundaryLabelsInside(graph)
+               && TestSceneEzResultsOffsetGraph.ScatterVisibleInside(graph);
     }
 }

@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
     public static class StableClassicNoteLock
     {
         /// <summary>结束时刻比较的额外宽容，抵消未对齐物件。</summary>
-        private const double END_TIME_TOLERANCE = 3;
+        private const double end_time_tolerance = 3;
 
         /// <summary>
         /// classic note lock 的可命中半径：以 miss 窗为界，Autopilot 下收窄 200 ms。
@@ -59,7 +59,7 @@ namespace osu.Game.Rulesets.Osu.EzOsu.StableClassic
                 if (entry.AllJudged)
                     continue;
 
-                if (entry.EndTime + END_TIME_TOLERANCE < targetStartTime)
+                if (entry.EndTime + end_time_tolerance < targetStartTime)
                     return ClickAction.Shake;
             }
 

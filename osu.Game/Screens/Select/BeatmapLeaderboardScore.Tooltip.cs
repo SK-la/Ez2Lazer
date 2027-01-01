@@ -551,10 +551,10 @@ namespace osu.Game.Screens.Select
 
                 private void updateText()
                 {
-                    OsuSpriteText? judgeText = this.judgeText;
-                    OsuSpriteText? missText = this.missText;
+                    OsuSpriteText? judgeTextDrawable = judgeText;
+                    OsuSpriteText? missTextDrawable = missText;
 
-                    if (judgeText == null || missText == null)
+                    if (judgeTextDrawable == null || missTextDrawable == null)
                         return;
 
                     bool shown = tracker?.Shown != false;
@@ -568,12 +568,12 @@ namespace osu.Game.Screens.Select
                     if (tracker?.Current.Value is not EzScoreBonusResult bonus)
                     {
                         string placeholder = tracker?.State.Value == EzScoreBonusState.Pending ? "\u2026" : "\u2014";
-                        judgeText.Text = missText.Text = placeholder;
+                        judgeTextDrawable.Text = missTextDrawable.Text = placeholder;
                         return;
                     }
 
-                    judgeText.Text = EzScoreBonusTracker.FormatSigned(bonus.JudgeBonus);
-                    missText.Text = EzScoreBonusTracker.FormatSigned(bonus.ErrorMalus);
+                    judgeTextDrawable.Text = EzScoreBonusTracker.FormatSigned(bonus.JudgeBonus);
+                    missTextDrawable.Text = EzScoreBonusTracker.FormatSigned(bonus.ErrorMalus);
                 }
 
                 private static Container createLine(LocalisableString label, Color4 valueColour, out OsuSpriteText? valueText)
