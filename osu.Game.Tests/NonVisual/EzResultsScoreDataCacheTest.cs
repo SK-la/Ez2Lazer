@@ -183,12 +183,12 @@ namespace osu.Game.Tests.NonVisual
             using var cancellation = new CancellationTokenSource();
             var load = cache.EnsureAsync(score, cancellation.Token);
 
-            await loader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellation.Token);
+            await loader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await cancellation.CancelAsync();
 
             try
             {
-                await load.WaitAsync(TimeSpan.FromSeconds(5), cancellation.Token);
+                await load.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
                 Assert.Fail("Expected the waiter to cancel.");
             }
             catch (OperationCanceledException)
@@ -196,7 +196,7 @@ namespace osu.Game.Tests.NonVisual
             }
 
             loader.Release.TrySetResult();
-            var snapshot = await cache.EnsureAsync(score, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), cancellation.Token);
+            var snapshot = await cache.EnsureAsync(score, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
 
             Assert.That(snapshot.HitEvents, Is.Not.Empty);
             Assert.That(cache.CurrentSnapshot, Is.Not.Null);

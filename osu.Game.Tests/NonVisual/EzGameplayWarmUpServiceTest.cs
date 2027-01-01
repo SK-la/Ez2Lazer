@@ -131,7 +131,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(warmUp.Started, Is.True);
             await cts.CancelAsync();
 
-            await Assert.CatchAsync<OperationCanceledException>(async () => await waitTask.WaitAsync(TimeSpan.FromSeconds(5), cts.Token));
+            await Assert.CatchAsync<OperationCanceledException>(async () => await waitTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         }
 
         [Test]
