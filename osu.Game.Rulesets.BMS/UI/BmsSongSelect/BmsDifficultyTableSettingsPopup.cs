@@ -1150,7 +1150,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             private readonly Action onClick;
             private bool allSelected;
 
-            public LocalisableString TooltipText => BmsStrings.SONG_SELECT_TABLE_SELECT_ALL_TOOLTIP;
+            public LocalisableString TooltipText => allSelected
+                ? BmsStrings.SONG_SELECT_TABLE_DESELECT_ALL_TOOLTIP
+                : BmsStrings.SONG_SELECT_TABLE_SELECT_ALL_TOOLTIP;
 
             public SelectAllButton(Action onClick)
             {
