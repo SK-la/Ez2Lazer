@@ -155,7 +155,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
 
         /// <summary>
         /// Applies an HCN body gauge tick without emitting a note judgement or changing combo / EX score.
-        /// LR2 uses 0.5x GREAT (recovery) or 0.5x BAD (damage); IIDX uses PGREAT (recovery) or empty-POOR/BAD (damage).
+        /// The default gauge rules use 0.5x GREAT (recovery) or 0.5x BAD (damage); the arcade gauge rules use PGREAT (recovery) or missed POOR (damage).
         /// </summary>
         public void ApplyHcnBodyTick(bool isRecovery)
         {
@@ -163,7 +163,7 @@ namespace osu.Game.Rulesets.BMS.Scoring
                 return;
 
             BmsGaugeUpdateResult update = BmsMode == BmsPlayMode.IIDX
-                ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), isRecovery ? HitResult.Perfect : HitResult.Poor, Health.Value, totalNotes)
+                ? BmsIidxGaugeRules.ApplyJudgement(toIidxGauge(GaugeType), isRecovery ? HitResult.Perfect : HitResult.Miss, Health.Value, totalNotes)
                 : BmsGaugeRules.ApplyJudgement(GaugeType, isRecovery ? HitResult.Great : HitResult.Meh, Health.Value, total, totalNotes, rate: 0.5);
 
             Health.Value = update.Health;
@@ -193,11 +193,12 @@ namespace osu.Game.Rulesets.BMS.Scoring
         private static IidxGaugeType toIidxGauge(BmsGaugeType gauge)
             => gauge switch
             {
-                BmsGaugeType.LightAssistEasy or BmsGaugeType.Assist => IidxGaugeType.Easy,
+                BmsGaugeType.LightAssistEasy or BmsGaugeType.Assist => IidxGaugeType.AssistEasy,
                 BmsGaugeType.Easy => IidxGaugeType.Easy,
                 BmsGaugeType.Hard or BmsGaugeType.PHard => IidxGaugeType.Hard,
                 BmsGaugeType.ExHard or BmsGaugeType.PExHard => IidxGaugeType.ExHard,
-                BmsGaugeType.FullCombo or BmsGaugeType.Class or BmsGaugeType.ExClass => IidxGaugeType.Hard,
+                BmsGaugeType.FullCombo => IidxGaugeType.Hazard,
+                BmsGaugeType.Class or BmsGaugeType.ExClass => IidxGaugeType.Hard,
                 BmsGaugeType.ExHardClass => IidxGaugeType.ExHard,
                 _ => IidxGaugeType.Normal,
             };

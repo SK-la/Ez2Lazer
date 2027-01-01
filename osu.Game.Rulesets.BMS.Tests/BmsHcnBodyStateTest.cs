@@ -96,16 +96,16 @@ namespace osu.Game.Rulesets.BMS.Tests
             lr2Hard.ApplyHcnBodyTick(isRecovery: true);
             Assert.That(lr2Hard.Health.Value, Is.EqualTo(0.9705).Within(1e-6));
 
-            // IIDX Hard: PG=+8u (+0.16%), BAD/empty-POOR=-250u (-5.0%).
+            // Arcade Hard: PGREAT=+8u (+0.16%), damage tick uses missed POOR=-450u (-9.0%).
             var iidxHard = new BMSNoFailHealthProcessor(0, BmsGaugeType.Hard);
             iidxHard.ApplyBmsMode(BmsPlayMode.IIDX);
             iidxHard.ApplyBeatmap(beatmap);
 
             iidxHard.ApplyHcnBodyTick(isRecovery: false);
-            Assert.That(iidxHard.Health.Value, Is.EqualTo(0.95).Within(1e-6));
+            Assert.That(iidxHard.Health.Value, Is.EqualTo(0.91).Within(1e-6));
 
             iidxHard.ApplyHcnBodyTick(isRecovery: true);
-            Assert.That(iidxHard.Health.Value, Is.EqualTo(0.9516).Within(1e-6));
+            Assert.That(iidxHard.Health.Value, Is.EqualTo(0.9116).Within(1e-6));
         }
     }
 }
