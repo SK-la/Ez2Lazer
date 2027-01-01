@@ -79,7 +79,11 @@ namespace osu.Game.EzOsuGame.Overlays.Preview
             if (durationMs <= 0)
                 durationMs = msPerMeasure;
 
-            int totalMeasures = Math.Max(1, (int)Math.Ceiling(durationMs / msPerMeasure));
+            double rawMeasures = Math.Ceiling(durationMs / msPerMeasure);
+            int maxMeasures = int.MaxValue / ManiaPreviewFixedLayout.ROWS_PER_MEASURE;
+            int totalMeasures = !double.IsFinite(rawMeasures) || rawMeasures >= maxMeasures
+                ? maxMeasures
+                : Math.Max(1, (int)rawMeasures);
 
             float viewportAspect = viewportWidth / Math.Max(1f, viewportHeight);
 
@@ -87,7 +91,15 @@ namespace osu.Game.EzOsuGame.Overlays.Preview
 
             float bestScore = float.MinValue;
 
-            for (int measuresPerColumn = 1; measuresPerColumn <= totalMeasures; measuresPerColumn++)
+            // A near-zero BPM section can stretch the stored duration into millions of measures.
+            // Scanning every split is linear in that count and freezes song select, so large charts
+            // sample the split candidates and always include the final split.
+            const int max_layout_search_steps = 512;
+            int searchStep = totalMeasures <= max_layout_search_steps
+                ? 1
+                : Math.Max(1, (int)Math.Ceiling(totalMeasures / (double)max_layout_search_steps));
+
+            for (int measuresPerColumn = 1; measuresPerColumn <= totalMeasures;)
             {
                 var layout = buildMeasureGridLayout(totalMeasures, measuresPerColumn);
                 float scale = computeFitScale(layout, viewportWidth, viewportHeight);
@@ -98,11 +110,17 @@ namespace osu.Game.EzOsuGame.Overlays.Preview
                 float trailingBlank = 1f - measuresInLastColumn / (float)measuresPerColumn;
                 float score = fillRatio - aspectPenalty * 0.18f - trailingBlank * 0.08f;
 
-                if (score <= bestScore)
-                    continue;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = layout with { FitScale = scale };
+                }
 
-                bestScore = score;
-                best = layout with { FitScale = scale };
+                if (measuresPerColumn == totalMeasures)
+                    break;
+
+                int next = measuresPerColumn + searchStep;
+                measuresPerColumn = next < measuresPerColumn || next > totalMeasures ? totalMeasures : next;
             }
 
             if (best.ColumnCount != 0)
