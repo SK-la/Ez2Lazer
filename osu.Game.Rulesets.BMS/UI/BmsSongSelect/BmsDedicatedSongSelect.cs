@@ -812,7 +812,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private void ensureBackbeatLibrarySynced(bool force = false)
         {
             if (barContext.BackbeatContentSource == null
-                || barContext.ActiveSource is BmsMergedLibrarySource { HasBackbeat: false })
+                || barContext.ActiveSource is BmsMultiSourceLibrarySource { HasBackbeat: false })
                 return;
 
             BmsBarContext context = barContext;
@@ -1137,7 +1137,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 enabled,
                 unavailableReason);
             var localSource = new BmsLocalLibrarySource(beatmapManager, folderTree, sqlQuery);
-            var mergedSource = new BmsMergedLibrarySource(localSource, backbeatSource);
+            var multiSource = new BmsMultiSourceLibrarySource(localSource, backbeatSource);
 
             barContext = new BmsBarContext
             {
@@ -1151,7 +1151,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 BackbeatIndexRepository = backbeatSource.IsAvailable ? backbeatIndex : null,
                 BackbeatContentSource = backbeatSource.IsAvailable ? BackbeatContentService.INSTANCE : null,
                 BackbeatKeyCountLookup = backbeatSource.IsAvailable ? getBackbeatKeyCounts : null,
-                ActiveSource = mergedSource,
+                ActiveSource = multiSource,
                 TableStore = tableStore,
                 TableGroupingPath = BmsStoragePaths.GetTableGroupingPath(storage),
             };

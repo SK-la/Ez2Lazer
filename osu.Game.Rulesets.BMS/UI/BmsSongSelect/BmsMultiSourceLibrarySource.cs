@@ -14,25 +14,25 @@ using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Tables;
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 {
     /// <summary>
-    /// Automatic merged library: local BMS and Backbeat are presented together without a manual source switch.
-    /// Whenever a chart's content hash (SHA-256) exists in the local BMS index, the local chart wins and the
-    /// duplicate Backbeat copy is hidden. Playback of any Backbeat row also re-checks local content first.
+    /// Multi-source query entry point: local plain BMS and Backbeat remain independent libraries and are never
+    /// merged into a combined catalogue table. Browsing folders queries one source at a time; difficulty-table
+    /// matching and filter/favourite results query per chart with local plain BMS preferred and Backbeat as fallback.
     /// Scores and lamps are keyed by content SHA-256 on both sides, so records carry over between sources.
     /// </summary>
-    public sealed class BmsMergedLibrarySource : IBmsLibrarySource
+    public sealed class BmsMultiSourceLibrarySource : IBmsLibrarySource
     {
         private readonly BmsLocalLibrarySource local;
         private readonly BmsBackbeatLibrarySource backbeat;
         private readonly Lock hashLock = new Lock();
         private HashSet<string>? localContentHashes;
 
-        public BmsMergedLibrarySource(BmsLocalLibrarySource local, BmsBackbeatLibrarySource backbeat)
+        public BmsMultiSourceLibrarySource(BmsLocalLibrarySource local, BmsBackbeatLibrarySource backbeat)
         {
             this.local = local ?? throw new ArgumentNullException(nameof(local));
             this.backbeat = backbeat ?? throw new ArgumentNullException(nameof(backbeat));
         }
 
-        public BmsLibrarySource Kind => BmsLibrarySource.Merged;
+        public BmsLibrarySource Kind => BmsLibrarySource.MultiSource;
 
         public bool IsAvailable => true;
 
@@ -51,92 +51,95 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
             bars.AddRange(folders);
 
-            if (HasBackbeat && CountBackbeatOnlyCharts(context) > 0)
-                bars.Add(new BmsMergedBackbeatOnlyBar(this));
+            if (HasBackbeat && backbeat.CountCharts(context) > 0)
+                bars.Add(new BmsBackbeatFolderBar(this));
 
             return bars;
         }
 
         public BmsBarPage Search(BmsBarContext context, string query, BmsBarPageCursor? after, int limit)
         {
-            var localItems = local.GetAllSearchMatches(context, query);
-            var combined = new List<BmsBar>(localItems.Count + 128);
+            var combined = new List<BmsBar>();
 
-            foreach (BmsChartSummary summary in localItems)
+            foreach (BmsChartSummary summary in local.GetAllSearchMatches(context, query))
                 combined.Add(new BmsSongBar(summary));
 
-            foreach (BmsBackbeatIndexedBundle bundle in getBackbeatOnlyBundles(context))
+            // Per-chart fallback: a Backbeat hit is only used when local plain BMS does not have that chart.
+            foreach (BmsBackbeatIndexedBundle bundle in backbeatSearchMatches(context, query))
             {
-                if (matchesSearch(bundle, query))
+                if (!existsLocally(bundle, context))
                     combined.Add(new BmsSongBar(bundle.ToChartSummary(), bundle.BundleId));
             }
 
-            int offset = Math.Clamp(getOffset(after), 0, combined.Count);
-            int take = Math.Max(1, limit);
-            var page = combined.Skip(offset).Take(take).ToList();
-            int? nextOffset = offset + page.Count < combined.Count ? offset + page.Count : null;
-
-            return new BmsBarPage(page, nextOffset.HasValue ? new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture)) : null);
-        }
-
-        private static bool matchesSearch(BmsBackbeatIndexedBundle bundle, string query)
-        {
-            string q = query?.Trim() ?? string.Empty;
-
-            if (q.Length == 0)
-                return true;
-
-            return bundle.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-                   || bundle.Artist.Contains(q, StringComparison.OrdinalIgnoreCase)
-                   || bundle.SubTitle.Contains(q, StringComparison.OrdinalIgnoreCase)
-                   || bundle.Genre.Contains(q, StringComparison.OrdinalIgnoreCase)
-                   || bundle.Description.Contains(q, StringComparison.OrdinalIgnoreCase)
-                   || bundle.BundleId.Contains(q, StringComparison.OrdinalIgnoreCase);
+            return pageOf(combined, after, limit);
         }
 
         public BmsChartSummary? GetRandomSearch(BmsBarContext context, string query, IReadOnlyDictionary<string, JsonElement>? filter)
         {
-            var summaries = local.GetAllSearchMatches(context, query)
-                                 .Concat(getBackbeatOnlyBundles(context).Where(b => matchesSearch(b, query))
-                                                        .Select(b => b.ToChartSummary()))
-                                 .ToList();
+            var candidates = new List<BmsChartSummary>();
 
-            return summaries.Count == 0 ? null : summaries[Random.Shared.Next(summaries.Count)];
+            foreach (BmsChartSummary summary in local.GetAllSearchMatches(context, query))
+                candidates.Add(summary);
+
+            foreach (BmsBackbeatIndexedBundle bundle in backbeatSearchMatches(context, query))
+            {
+                if (!existsLocally(bundle, context))
+                    candidates.Add(bundle.ToChartSummary());
+            }
+
+            return candidates.Count == 0 ? null : candidates[Random.Shared.Next(candidates.Count)];
         }
 
         public BmsBarPage ExecuteCommand(BmsBarContext context, string sql, bool showInvisible, BmsBarPageCursor? after, int limit)
         {
-            var localItems = local.GetAllCommandMatches(context, sql, showInvisible);
-            var localBars = localItems.Select(summary => (BmsBar)new BmsSongBar(summary));
-            var backbeatOnlyBars = getBackbeatOnlyCommandMatches(context, sql, showInvisible)
-                                   .Select(bundle => (BmsBar)new BmsSongBar(bundle.ToChartSummary(), bundle.BundleId));
+            var combined = new List<BmsBar>();
 
-            List<BmsBar> combined = localBars.Concat(backbeatOnlyBars).ToList();
-            int offset = Math.Clamp(getOffset(after), 0, combined.Count);
-            int take = Math.Max(1, limit);
-            var page = combined.Skip(offset).Take(take).ToList();
-            int? nextOffset = offset + page.Count < combined.Count ? offset + page.Count : null;
+            foreach (BmsChartSummary summary in local.GetAllCommandMatches(context, sql, showInvisible))
+                combined.Add(new BmsSongBar(summary));
 
-            return new BmsBarPage(page, nextOffset.HasValue ? new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture)) : null);
+            // Per-chart fallback for filters/favourites: local plain BMS rows take part in filtering and display;
+            // a Backbeat row is only used when that chart is absent from local plain BMS.
+            foreach (BmsBackbeatIndexedBundle bundle in backbeatCommandMatches(context, sql, showInvisible))
+            {
+                if (!existsLocally(bundle, context))
+                    combined.Add(new BmsSongBar(bundle.ToChartSummary(), bundle.BundleId));
+            }
+
+            return pageOf(combined, after, limit);
         }
 
         public int CountCommandMatches(BmsBarContext context, string sql, bool showInvisible)
-            => local.GetAllCommandMatches(context, sql, showInvisible).Count
-               + getBackbeatOnlyCommandMatches(context, sql, showInvisible).Count;
+        {
+            int count = local.GetAllCommandMatches(context, sql, showInvisible).Count;
+
+            foreach (BmsBackbeatIndexedBundle bundle in backbeatCommandMatches(context, sql, showInvisible))
+            {
+                if (!existsLocally(bundle, context))
+                    count++;
+            }
+
+            return count;
+        }
 
         public BmsChartSummary? GetRandomCommand(BmsBarContext context, string sql, bool showInvisible, IReadOnlyDictionary<string, JsonElement>? filter)
         {
-            var candidates = local.GetAllCommandMatches(context, sql, showInvisible)
-                                  .Concat(getBackbeatOnlyCommandMatches(context, sql, showInvisible)
-                                          .Select(bundle => bundle.ToChartSummary()))
-                                  .ToList();
+            var candidates = new List<BmsChartSummary>();
+
+            foreach (BmsChartSummary summary in local.GetAllCommandMatches(context, sql, showInvisible))
+                candidates.Add(summary);
+
+            foreach (BmsBackbeatIndexedBundle bundle in backbeatCommandMatches(context, sql, showInvisible))
+            {
+                if (!existsLocally(bundle, context))
+                    candidates.Add(bundle.ToChartSummary());
+            }
 
             return candidates.Count == 0 ? null : candidates[Random.Shared.Next(candidates.Count)];
         }
 
         public bool TryResolveDifficultyTableEntry(BmsTableEntry entry, out BmsSongBar? songBar)
         {
-            // Local plain BMS is always preferred when both sides match the table entry.
+            // Multi-source lookup: query local plain BMS first, then fall back to Backbeat.
             if (local.TryResolveDifficultyTableEntry(entry, out songBar) && songBar != null)
                 return true;
 
@@ -164,7 +167,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (!HasBackbeat)
                 return local.GetRandomChart(context);
 
-            // Two thirds local (to favour local charts when a large Backbeat store is present), one third Backbeat.
+            // Favour local plain BMS when present, otherwise fall back to Backbeat's full list.
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 if (Random.Shared.Next(3) > 0)
@@ -174,10 +177,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                         return localPick;
                 }
 
-                IReadOnlyList<BmsBackbeatIndexedBundle> backbeatOnly = getBackbeatOnlyBundles(context);
-
-                if (backbeatOnly.Count > 0)
-                    return backbeatOnly[Random.Shared.Next(backbeatOnly.Count)].ToChartSummary();
+                List<BmsBackbeatIndexedBundle> allBackbeat = getAllBackbeatBundles(context);
+                if (allBackbeat.Count > 0)
+                    return allBackbeat[Random.Shared.Next(allBackbeat.Count)].ToChartSummary();
             }
 
             return local.GetRandomChart(context);
@@ -213,38 +215,58 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return backbeat.TryResolvePlayback(song, realm, bmsRulesetInfo, out beatmapInfo, out chartPath, out chartCache, out resourceProvider);
         }
 
-        private IReadOnlyList<BmsBackbeatIndexedBundle> getBackbeatOnlyCommandMatches(BmsBarContext context, string sql, bool showInvisible)
-        {
-            if (!HasBackbeat)
-                return Array.Empty<BmsBackbeatIndexedBundle>();
+        private List<BmsBackbeatIndexedBundle> backbeatCommandMatches(BmsBarContext context, string sql, bool showInvisible)
+            => HasBackbeat
+                ? backbeat.QueryCommandsForMerge(context, sql, showInvisible).ToList()
+                : new List<BmsBackbeatIndexedBundle>();
 
-            return backbeat.QueryCommandsForMerge(context, sql, showInvisible)
-                           .Where(bundle => !existsLocally(bundle, context))
-                           .ToList();
-        }
-
-        private List<BmsBackbeatIndexedBundle> getBackbeatOnlyBundles(BmsBarContext context)
+        private List<BmsBackbeatIndexedBundle> backbeatSearchMatches(BmsBarContext context, string query)
         {
             if (!HasBackbeat)
                 return new List<BmsBackbeatIndexedBundle>();
 
             IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = backbeat.ListBundlesForMerge();
+            return bundles == null
+                ? new List<BmsBackbeatIndexedBundle>()
+                : bundles.Where(bundle => matchesSearch(bundle, query)).ToList();
+        }
 
+        private static bool matchesSearch(BmsBackbeatIndexedBundle bundle, string query)
+        {
+            string q = query?.Trim() ?? string.Empty;
+
+            if (q.Length == 0)
+                return true;
+
+            return bundle.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                   || bundle.Artist.Contains(q, StringComparison.OrdinalIgnoreCase)
+                   || bundle.SubTitle.Contains(q, StringComparison.OrdinalIgnoreCase)
+                   || bundle.Genre.Contains(q, StringComparison.OrdinalIgnoreCase)
+                   || bundle.Description.Contains(q, StringComparison.OrdinalIgnoreCase)
+                   || bundle.BundleId.Contains(q, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Backbeat folder content: pure Backbeat source only, never filtered against local hashes.
+        private List<BmsBackbeatIndexedBundle> getAllBackbeatBundles(BmsBarContext context)
+        {
+            if (!HasBackbeat)
+                return new List<BmsBackbeatIndexedBundle>();
+
+            IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = backbeat.ListBundlesForMerge();
             if (bundles == null)
                 return new List<BmsBackbeatIndexedBundle>();
 
             IReadOnlyCollection<int>? keyCounts = context.KeyModeFilter.ToKeyCounts();
-            IEnumerable<BmsBackbeatIndexedBundle> filtered = bundles.Where(bundle => !existsLocally(bundle, context));
-
-            if (keyCounts != null)
-                filtered = filtered.Where(bundle => keyCounts.Contains(bundle.KeyCount));
+            IEnumerable<BmsBackbeatIndexedBundle> filtered = keyCounts != null
+                ? bundles.Where(bundle => keyCounts.Contains(bundle.KeyCount))
+                : bundles;
 
             return filtered.ToList();
         }
 
-        internal BmsBarPage GetBackbeatOnlyPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
+        internal BmsBarPage GetBackbeatFolderPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
         {
-            List<BmsBackbeatIndexedBundle> all = getBackbeatOnlyBundles(context);
+            List<BmsBackbeatIndexedBundle> all = getAllBackbeatBundles(context);
             int offset = Math.Clamp(getOffset(after), 0, all.Count);
             int take = Math.Max(1, limit);
             var page = all.Skip(offset).Take(take)
@@ -255,14 +277,15 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return new BmsBarPage(page, nextOffset.HasValue ? new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture)) : null);
         }
 
-        internal int CountBackbeatOnlyCharts(BmsBarContext context) => getBackbeatOnlyBundles(context).Count;
+        internal int CountBackbeatFolderCharts(BmsBarContext context) => getAllBackbeatBundles(context).Count;
 
-        internal BmsChartSummary? GetRandomBackbeatOnly(BmsBarContext context)
+        internal BmsChartSummary? GetRandomBackbeatFolderChart(BmsBarContext context)
         {
-            List<BmsBackbeatIndexedBundle> all = getBackbeatOnlyBundles(context);
+            List<BmsBackbeatIndexedBundle> all = getAllBackbeatBundles(context);
             return all.Count == 0 ? null : all[Random.Shared.Next(all.Count)].ToChartSummary();
         }
 
+        // Per-chart lookup of whether local plain BMS has this chart (SHA-256 first, MD5 fallback point lookup).
         private bool existsLocally(BmsBackbeatIndexedBundle bundle, BmsBarContext context)
         {
             HashSet<string> hashes = getLocalContentHashes(context);
@@ -270,8 +293,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (!string.IsNullOrEmpty(bundle.Sha256) && hashes.Contains(bundle.Sha256))
                 return true;
 
-            if (string.IsNullOrEmpty(bundle.Sha256) && !string.IsNullOrEmpty(bundle.Md5)
-                && context.BeatmapManager.TryGetChartSummaryByContentHash(bundle.Md5, out _))
+            if (!string.IsNullOrEmpty(bundle.Md5) && context.BeatmapManager.TryGetChartSummaryByContentHash(bundle.Md5, out _))
                 return true;
 
             return false;
@@ -307,18 +329,28 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             }
         }
 
+        private static BmsBarPage pageOf(List<BmsBar> all, BmsBarPageCursor? after, int limit)
+        {
+            int offset = Math.Clamp(getOffset(after), 0, all.Count);
+            int take = Math.Max(1, limit);
+            List<BmsBar> page = all.Skip(offset).Take(take).ToList();
+            int? nextOffset = offset + page.Count < all.Count ? offset + page.Count : null;
+
+            return new BmsBarPage(page, nextOffset.HasValue ? new BmsBarPageCursor(null, nextOffset.Value.ToString(CultureInfo.InvariantCulture)) : null);
+        }
+
         private static int getOffset(BmsBarPageCursor? after)
             => after is { FilterCursor: string cursorText } && int.TryParse(cursorText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) && parsed >= 0
                 ? parsed
                 : 0;
     }
 
-    /// <summary>Root-list folder containing only Backbeat charts that are not already installed locally.</summary>
-    public sealed class BmsMergedBackbeatOnlyBar : BmsDirectoryBar
+    /// <summary>Standalone root folder listing the complete Backbeat library straight from the Backbeat source.</summary>
+    public sealed class BmsBackbeatFolderBar : BmsDirectoryBar
     {
-        private readonly BmsMergedLibrarySource owner;
+        private readonly BmsMultiSourceLibrarySource owner;
 
-        public BmsMergedBackbeatOnlyBar(BmsMergedLibrarySource owner)
+        public BmsBackbeatFolderBar(BmsMultiSourceLibrarySource owner)
         {
             this.owner = owner;
             Title = "Backbeat";
@@ -332,11 +364,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             => GetPage(context, null, 150).Bars;
 
         public override BmsBarPage GetPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
-            => owner.GetBackbeatOnlyPage(context, after, limit);
+            => owner.GetBackbeatFolderPage(context, after, limit);
 
         public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
-            => owner.GetRandomBackbeatOnly(context);
+            => owner.GetRandomBackbeatFolderChart(context);
 
-        public int CountMatches(BmsBarContext context) => owner.CountBackbeatOnlyCharts(context);
+        public int CountMatches(BmsBarContext context) => owner.CountBackbeatFolderCharts(context);
     }
 }

@@ -25,7 +25,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 case BmsCommandBar:
                 case BmsContainerBar:
                 case BmsBackbeatLibraryBar:
-                case BmsMergedBackbeatOnlyBar:
+                case BmsBackbeatFolderBar:
                 case BmsSearchBar:
                     return Count(bar, context);
 
@@ -51,12 +51,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return context.ActiveSource switch
                     {
                         BmsBackbeatLibrarySource backbeat => backbeat.CountCharts(context),
-                        BmsMergedLibrarySource merged => merged.CountBackbeatOnlyCharts(context),
+                        BmsMultiSourceLibrarySource multi => multi.CountBackbeatFolderCharts(context),
                         _ => 0,
                     };
 
-                case BmsMergedBackbeatOnlyBar mergedOnly:
-                    return mergedOnly.CountMatches(context);
+                case BmsBackbeatFolderBar backbeatFolder:
+                    return backbeatFolder.CountMatches(context);
 
                 case BmsContainerBar container:
                     return container.GetChildren(context).Sum(child => Count(child, context));

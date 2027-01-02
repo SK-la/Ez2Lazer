@@ -68,7 +68,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public void BuildBackbeatHashIndex()
         {
             BmsBackbeatLibrarySource? backbeatSource = ActiveSource as BmsBackbeatLibrarySource
-                                                      ?? (ActiveSource as BmsMergedLibrarySource)?.BackbeatSource;
+                                                      ?? (ActiveSource as BmsMultiSourceLibrarySource)?.BackbeatSource;
 
             if (backbeatSource == null || !backbeatSource.IsAvailable || BackbeatContentSource == null)
                 return;
@@ -130,7 +130,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         internal void SetBackbeatProjectionsForTesting(IEnumerable<BmsBackbeatChartProjection> projections)
         {
             BmsBackbeatLibrarySource? backbeatSource = ActiveSource as BmsBackbeatLibrarySource
-                                                      ?? (ActiveSource as BmsMergedLibrarySource)?.BackbeatSource;
+                                                      ?? (ActiveSource as BmsMultiSourceLibrarySource)?.BackbeatSource;
             backbeatSource?.SetFallbackProjectionsForTesting(projections);
         }
 

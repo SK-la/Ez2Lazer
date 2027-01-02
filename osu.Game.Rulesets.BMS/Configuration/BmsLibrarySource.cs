@@ -6,7 +6,7 @@ using System.ComponentModel;
 namespace osu.Game.Rulesets.BMS.Configuration
 {
     /// <summary>
-    /// Identifies a BMS library source. <see cref="Merged"/> is the automatic combined pool used by song select;
+    /// Identifies a BMS library source. <see cref="MultiSource"/> is the multi-source query entry point used by song select;
     /// <see cref="Local"/> and <see cref="Backbeat"/> remain for single-source helpers and tests.
     /// </summary>
     public enum BmsLibrarySource
@@ -17,7 +17,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
         [Description("Backbeat")]
         Backbeat,
 
-        [Description("Merged")]
-        Merged,
+        [Description("MultiSource")]
+        MultiSource,
     }
 }
