@@ -6,9 +6,13 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Track;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
+using osu.Game.Audio;
+using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Beatmaps.Drawables.Cards.Buttons;
 using osu.Game.Overlays;
@@ -17,12 +21,25 @@ using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Beatmaps
 {
-    public partial class TestSceneBeatmapCardThumbnail : OsuManualInputManagerTestScene
+    public partial class TestSceneBeatmapCardThumbnail : OsuManualInputManagerTestScene, IPreviewTrackOwner
     {
         private PlayButton playButton => this.ChildrenOfType<PlayButton>().Single();
 
+        private readonly TestPreviewTrackManager previewTrackManager = new TestPreviewTrackManager(new AudioAdjustments());
+
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.CacheAs<PreviewTrackManager>(previewTrackManager);
+            dependencies.CacheAs<IPreviewTrackOwner>(this);
+            return dependencies;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load() => Add(previewTrackManager);
 
         [Test]
         public void TestThumbnailPreview()
@@ -32,7 +49,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             AddStep("create thumbnail", () =>
             {
                 var beatmapSet = CreateAPIBeatmapSet(Ruleset.Value);
-                beatmapSet.OnlineID = 241526; // ID hardcoded to ensure that the preview track exists online.
+                beatmapSet.Covers = default;
 
                 Child = thumbnail = new BeatmapCardThumbnail(beatmapSet, beatmapSet)
                 {
@@ -82,5 +99,28 @@ namespace osu.Game.Tests.Visual.Beatmaps
         }
 
         private void iconIs(IconUsage usage) => AddUntilStep("icon is correct", () => playButton.ChildrenOfType<SpriteIcon>().Any(icon => icon.Icon.Equals(usage)));
+
+        private partial class TestPreviewTrackManager : PreviewTrackManager
+        {
+            public TestPreviewTrackManager(IAdjustableAudioComponent mainTrackAdjustments)
+                : base(mainTrackAdjustments)
+            {
+            }
+
+            protected override TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore) => new TestPreviewTrack(beatmapSetInfo, trackStore);
+
+            private partial class TestPreviewTrack : TrackManagerPreviewTrack
+            {
+                private readonly ITrackStore trackStore;
+
+                public TestPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore)
+                    : base(beatmapSetInfo, trackStore)
+                {
+                    this.trackStore = trackStore;
+                }
+
+                protected override Track GetTrack() => trackStore.GetVirtual(10_000);
+            }
+        }
     }
 }

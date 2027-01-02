@@ -8,10 +8,13 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Track;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Beatmaps.Drawables.Cards;
@@ -27,12 +30,11 @@ using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Beatmaps
 {
-    public partial class TestSceneBeatmapCard : OsuManualInputManagerTestScene
+    public partial class TestSceneBeatmapCard : OsuManualInputManagerTestScene, IPreviewTrackOwner
     {
-        /// <summary>
-        /// All cards on this scene use a common online ID to ensure that map download, preview tracks, etc. can be tested manually with online sources.
-        /// </summary>
         private const int online_id = 163112;
+
+        private readonly TestPreviewTrackManager previewTrackManager = new TestPreviewTrackManager(new AudioAdjustments());
 
         private DummyAPIAccess dummyAPI => (DummyAPIAccess)API;
 
@@ -46,6 +48,8 @@ namespace osu.Game.Tests.Visual.Beatmaps
         [BackgroundDependencyLoader]
         private void load()
         {
+            Add(previewTrackManager);
+
             var normal = CreateAPIBeatmapSet(Ruleset.Value);
             normal.HasVideo = true;
             normal.HasStoryboard = true;
@@ -134,7 +138,18 @@ namespace osu.Game.Tests.Visual.Beatmaps
             };
 
             foreach (var testCase in testCases)
+            {
                 testCase.OnlineID = online_id;
+                testCase.Covers = default;
+            }
+        }
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.CacheAs<PreviewTrackManager>(previewTrackManager);
+            dependencies.CacheAs<IPreviewTrackOwner>(this);
+            return dependencies;
         }
 
         private APIBeatmapSet getUndownloadableBeatmapSet() => new APIBeatmapSet
@@ -152,7 +167,6 @@ namespace osu.Game.Tests.Visual.Beatmaps
             {
                 DownloadDisabled = true,
             },
-            Preview = @"https://b.ppy.sh/preview/12345.mp3",
             PlayCount = 123,
             FavouriteCount = 456,
             BPM = 111,
@@ -339,6 +353,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             AddStep("create cards", () =>
             {
                 var singleRuleset = CreateAPIBeatmapSet(Ruleset.Value);
+                singleRuleset.Covers = default;
                 singleRuleset.HypeStatus = new BeatmapSetHypeStatus();
                 singleRuleset.NominationStatus = new BeatmapSetNominationStatus
                 {
@@ -381,6 +396,29 @@ namespace osu.Game.Tests.Visual.Beatmaps
             BeatmapCardNormal firstCard() => this.ChildrenOfType<BeatmapCardNormal>().ElementAt(1);
 
             BeatmapCardNormal secondCard() => this.ChildrenOfType<BeatmapCardNormal>().ElementAt(0);
+        }
+
+        private partial class TestPreviewTrackManager : PreviewTrackManager
+        {
+            public TestPreviewTrackManager(IAdjustableAudioComponent mainTrackAdjustments)
+                : base(mainTrackAdjustments)
+            {
+            }
+
+            protected override TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore) => new TestPreviewTrack(beatmapSetInfo, trackStore);
+
+            private partial class TestPreviewTrack : TrackManagerPreviewTrack
+            {
+                private readonly ITrackStore trackStore;
+
+                public TestPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore)
+                    : base(beatmapSetInfo, trackStore)
+                {
+                    this.trackStore = trackStore;
+                }
+
+                protected override Track GetTrack() => trackStore.GetVirtual(10_000);
+            }
         }
     }
 }

@@ -27,7 +27,7 @@ namespace osu.Game.Tests.Visual.UserInterface
         {
             AddStep("setup cover", () => Child = new UpdateableOnlineBeatmapSetCover(coverType)
             {
-                OnlineInfo = CreateAPIBeatmapSet(),
+                OnlineInfo = createBeatmap(1),
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
             });
@@ -43,7 +43,7 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("setup covers", () =>
             {
-                var beatmapSet = CreateAPIBeatmapSet();
+                var beatmapSet = createBeatmap(1);
 
                 FillFlowContainer fillFlow;
 
@@ -101,7 +101,7 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("setup cover", () => Child = updateableCover = new TestUpdateableOnlineBeatmapSetCover(400)
             {
-                OnlineInfo = CreateAPIBeatmapSet(),
+                OnlineInfo = createBeatmap(1),
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
             });
@@ -121,7 +121,7 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("setup cover", () => Child = updateableCover = new TestUpdateableOnlineBeatmapSetCover(0)
             {
-                OnlineInfo = createBeatmapWithCover("https://assets.ppy.sh/beatmaps/1189904/covers/cover.jpg"),
+                OnlineInfo = createBeatmap(1),
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
                 Alpha = 0.4f
@@ -132,13 +132,13 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddUntilStep("wait for fade complete", () => initialCover.Alpha == 1);
 
             AddStep("switch beatmap",
-                () => updateableCover.OnlineInfo = createBeatmapWithCover("https://assets.ppy.sh/beatmaps/1079428/covers/cover.jpg"));
+                () => updateableCover.OnlineInfo = createBeatmap(2));
             AddUntilStep("new cover loaded", () => updateableCover.ChildrenOfType<OnlineBeatmapSetCover>().Except(new[] { initialCover }).Any());
         }
 
-        private static APIBeatmapSet createBeatmapWithCover(string coverUrl) => new APIBeatmapSet
+        private static APIBeatmapSet createBeatmap(int onlineId) => new APIBeatmapSet
         {
-            Covers = new BeatmapSetOnlineCovers { Cover = coverUrl }
+            OnlineID = onlineId,
         };
 
         private partial class TestUpdateableOnlineBeatmapSetCover : UpdateableOnlineBeatmapSetCover
