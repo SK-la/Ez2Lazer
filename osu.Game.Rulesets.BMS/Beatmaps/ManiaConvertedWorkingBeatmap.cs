@@ -198,15 +198,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             var rulesetInstance = ruleset.CreateInstance();
 
-            foreach (var mod in mods.OfType<IApplicableToDifficulty>())
-            {
-                token.ThrowIfCancellationRequested();
-                mod.ApplyToDifficulty(playable.Difficulty);
-            }
-
             // 改写 note 的 mod 全部落在这一段里，它们的键音要在原时间继续发声。挂钩点必须早于本段，
             // 且样本时刻从物件本身读取，因此不依赖 ApplyDefaults 生成的嵌套物件。
-            DetachedSampleLedger? sampleLedger = mods.Any(m => m is IApplicableAfterBeatmapConversion)
+            DetachedSampleLedger? sampleLedger = mods.Any(m => m is IApplicableAfterBeatmapConversion or IApplicableToBeatmap)
                 ? DetachedSampleLedger.Capture(playable)
                 : null;
 
@@ -214,6 +208,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 token.ThrowIfCancellationRequested();
                 mod.ApplyToBeatmap(playable);
+            }
+
+            foreach (var mod in mods.OfType<IApplicableToDifficulty>())
+            {
+                token.ThrowIfCancellationRequested();
+                mod.ApplyToDifficulty(playable.Difficulty);
             }
 
             var processor = rulesetInstance.CreateBeatmapProcessor(playable);
@@ -232,8 +232,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 obj.ApplyDefaults(playable.ControlPointInfo, playable.Difficulty, token);
             }
 
-            processor?.PostProcess();
-
             foreach (var mod in mods.OfType<IApplicableToHitObject>())
             {
                 foreach (var obj in playable.HitObjects)
@@ -241,6 +239,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     token.ThrowIfCancellationRequested();
                     mod.ApplyToHitObject(obj);
                 }
+            }
+
+            processor?.PostProcess();
+
+            foreach (var mod in mods.OfType<IApplicableToBeatmap>())
+            {
+                token.ThrowIfCancellationRequested();
+                mod.ApplyToBeatmap(playable);
             }
 
             sampleLedger?.Settle(playable);
