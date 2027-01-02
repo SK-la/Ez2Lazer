@@ -117,12 +117,11 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                           ?? new BeatmapInfo(bmsRulesetInfo, new BeatmapDifficulty(), new BeatmapMetadata
                           {
                               Title = title,
-                              Source = "Backbeat",
+                              Source = "BMS",
                           })
                           {
                               ID = BackbeatVirtualLibrary.CreateBeatmapId(bundleId),
                               Hash = bundleId,
-                              DifficultyName = "Backbeat",
                           };
 
             BackbeatBmsChart? chart = backbeatSource.TryOpenChart(bundleId);
@@ -157,7 +156,11 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
             => TryResolveSource(beatmapManager, info, BackbeatContentService.INSTANCE, out chartPath, out chartCache, out resourceProvider);
 
-        public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, IBackbeatContentSource backbeatSource, out string chartPath, out BMSChartCache? chartCache,
+        public static bool TryResolveSource(BMSBeatmapManager beatmapManager,
+                                            BeatmapInfo info,
+                                            IBackbeatContentSource backbeatSource,
+                                            out string chartPath,
+                                            out BMSChartCache? chartCache,
                                             out IBmsChartResourceProvider? resourceProvider)
             => TryResolveSource(
                 beatmapManager,
@@ -172,8 +175,13 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         /// Resolves a beatmap strictly within <paramref name="expectedSource"/>.
         /// Local never falls back to Backbeat, and Backbeat never falls back to local disk paths.
         /// </summary>
-        public static bool TryResolveSource(BMSBeatmapManager beatmapManager, BeatmapInfo info, BmsLibrarySource expectedSource, IBackbeatContentSource? backbeatSource,
-                                            out string chartPath, out BMSChartCache? chartCache, out IBmsChartResourceProvider? resourceProvider)
+        public static bool TryResolveSource(BMSBeatmapManager beatmapManager,
+                                            BeatmapInfo info,
+                                            BmsLibrarySource expectedSource,
+                                            IBackbeatContentSource? backbeatSource,
+                                            out string chartPath,
+                                            out BMSChartCache? chartCache,
+                                            out IBmsChartResourceProvider? resourceProvider)
         {
             chartPath = string.Empty;
             chartCache = null;
