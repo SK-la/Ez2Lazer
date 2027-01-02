@@ -555,12 +555,13 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                                   .All(other => !string.Equals(other.ComponentId.Value?.Trim(), id, StringComparison.OrdinalIgnoreCase));
         }
 
-        public void WatchSettingsScope(Action onChange)
+        public IDisposable WatchSettingsScope(Action onChange)
         {
             if (onChange == null)
-                return;
+                return new InvokeOnDisposal(() => { });
 
             scopeWatchers.Add(onChange);
+            return new InvokeOnDisposal(() => scopeWatchers.Remove(onChange));
         }
 
         public bool IsSettingActive(PropertyInfo property)
@@ -691,8 +692,8 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                     return;
 
                 pushTransformIfChanged(force: true);
-                for (int i = 0; i < scopeWatchers.Count; i++)
-                    scopeWatchers[i].Invoke();
+                foreach (var watcher in scopeWatchers.ToArray())
+                    watcher.Invoke();
             });
         }
 

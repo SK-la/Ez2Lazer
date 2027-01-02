@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using osu.Framework.Allocation;
@@ -25,6 +27,7 @@ namespace osu.Game.Overlays.SkinEditor
         protected override Container<Drawable> Content { get; }
 
         private readonly Drawable component;
+        private readonly List<IDisposable> scopeSubscriptions = new List<IDisposable>();
         private SkinHudCommonSettings? commonSettings;
 
         public SkinSettingsToolbox(Drawable component)
@@ -47,7 +50,7 @@ namespace osu.Game.Overlays.SkinEditor
             rebuild();
 
             if (component is IScopedSkinSettings scoped)
-                scoped.WatchSettingsScope(() => Scheduler.AddOnce(rebuild));
+                scopeSubscriptions.Add(scoped.WatchSettingsScope(() => Scheduler.AddOnce(rebuild)));
 
             foreach (var property in component.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
@@ -55,7 +58,7 @@ namespace osu.Game.Overlays.SkinEditor
                     continue;
 
                 if (property.GetValue(component) is IScopedSkinSettings host)
-                    host.WatchSettingsScope(() => Scheduler.AddOnce(rebuild));
+                    scopeSubscriptions.Add(host.WatchSettingsScope(() => Scheduler.AddOnce(rebuild)));
             }
         }
 
@@ -89,6 +92,15 @@ namespace osu.Game.Overlays.SkinEditor
         {
             base.Update();
             commonSettings?.SyncFromComponent();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            foreach (var subscription in scopeSubscriptions)
+                subscription.Dispose();
+
+            scopeSubscriptions.Clear();
+            base.Dispose(isDisposing);
         }
     }
 }

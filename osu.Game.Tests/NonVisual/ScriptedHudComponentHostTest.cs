@@ -18,6 +18,8 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Extensions;
+using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Effects;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.Overlays.Settings;
@@ -55,9 +57,53 @@ namespace osu.Game.Tests.NonVisual
                 => Properties.TryGetValue(componentId, out var properties) ? properties : Array.Empty<ScriptedHudPropertyDescriptor>();
         }
 
-        [TearDown]
-        public void TearDown()
+        private readonly List<IDisposable> disposablesToCleanup = new List<IDisposable>();
+        private readonly List<string> tempDirectoriesToCleanup = new List<string>();
+
+        [TearDownSteps]
+        public void TearDownSteps()
         {
+            AddStep("cleanup test resources", () =>
+            {
+                Clear(disposeChildren: true);
+                cleanupResources();
+            });
+        }
+
+        [OneTimeTearDown]
+        public void OneTimeTearDown()
+        {
+            cleanupResources();
+        }
+
+        private void cleanupResources()
+        {
+            foreach (var disposable in disposablesToCleanup)
+            {
+                try
+                {
+                    disposable.Dispose();
+                }
+                catch
+                {
+                }
+            }
+
+            disposablesToCleanup.Clear();
+
+            foreach (string dir in tempDirectoriesToCleanup)
+            {
+                try
+                {
+                    if (Directory.Exists(dir))
+                        Directory.Delete(dir, true);
+                }
+                catch
+                {
+                }
+            }
+
+            tempDirectoriesToCleanup.Clear();
             ScriptedHudComponentRegistry.Clear();
         }
 
@@ -463,95 +509,102 @@ namespace osu.Game.Tests.NonVisual
             string tempDir = Path.Combine(Path.GetTempPath(), $"ez-scripted-hud-test-{Guid.NewGuid():N}");
             string scriptDir = Path.Combine(tempDir, "ScriptedSkin", "TestSkin");
             Directory.CreateDirectory(scriptDir);
+            tempDirectoriesToCleanup.Add(tempDir);
 
-            try
+            var skinInfo = new SkinInfo
             {
-                var skinInfo = new SkinInfo
-                {
-                    ID = Guid.NewGuid(),
-                    Name = "[Script] TestSkin",
-                    Hash = "TestSkin",
-                    InstantiationInfo = typeof(ScriptedSkinWrapper).GetInvariantInstantiationInfo(),
-                };
-                var skin = new TestLayoutSkin(skinInfo);
+                ID = Guid.NewGuid(),
+                Name = "[Script] TestSkin",
+                Hash = "TestSkin",
+                InstantiationInfo = typeof(ScriptedSkinWrapper).GetInvariantInstantiationInfo(),
+            };
+            var skin = new TestLayoutSkin(skinInfo);
+            disposablesToCleanup.Add(skin);
 
-                // Emit a real dynamic Submission# type implementing ISerialisableDrawable.
-                var asmName = new AssemblyName("Submission#0");
-                var asmBuilder = AssemblyBuilder.DefineDynamicAssembly(asmName, AssemblyBuilderAccess.Run);
-                var modBuilder = asmBuilder.DefineDynamicModule("Main");
-                var typeBuilder = modBuilder.DefineType("Submission#0+FakeScriptRoot", TypeAttributes.Public | TypeAttributes.Class, typeof(CompositeDrawable), new[] { typeof(ISerialisableDrawable) });
-                var propBuilder = typeBuilder.DefineProperty("UsesFixedAnchor", PropertyAttributes.None, typeof(bool), null);
-                var getter = typeBuilder.DefineMethod("get_UsesFixedAnchor", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig, typeof(bool), Type.EmptyTypes);
-                var getterIl = getter.GetILGenerator();
-                getterIl.Emit(OpCodes.Ldc_I4_1);
-                getterIl.Emit(OpCodes.Ret);
-                var setter = typeBuilder.DefineMethod("set_UsesFixedAnchor", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig, null, new[] { typeof(bool) });
-                setter.GetILGenerator().Emit(OpCodes.Ret);
-                propBuilder.SetGetMethod(getter);
-                propBuilder.SetSetMethod(setter);
-                var dynamicType = typeBuilder.CreateType();
+            // Emit a real dynamic Submission# type implementing ISerialisableDrawable.
+            var asmName = new AssemblyName("Submission#0");
+            var asmBuilder = AssemblyBuilder.DefineDynamicAssembly(asmName, AssemblyBuilderAccess.Run);
+            var modBuilder = asmBuilder.DefineDynamicModule("Main");
+            var typeBuilder = modBuilder.DefineType("Submission#0+FakeScriptRoot", TypeAttributes.Public | TypeAttributes.Class, typeof(CompositeDrawable), new[] { typeof(ISerialisableDrawable) });
+            var propBuilder = typeBuilder.DefineProperty("UsesFixedAnchor", PropertyAttributes.None, typeof(bool), null);
+            var getter = typeBuilder.DefineMethod("get_UsesFixedAnchor", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig, typeof(bool), Type.EmptyTypes);
+            var getterIl = getter.GetILGenerator();
+            getterIl.Emit(OpCodes.Ldc_I4_1);
+            getterIl.Emit(OpCodes.Ret);
+            var setter = typeBuilder.DefineMethod("set_UsesFixedAnchor", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig, null, new[] { typeof(bool) });
+            setter.GetILGenerator().Emit(OpCodes.Ret);
+            propBuilder.SetGetMethod(getter);
+            propBuilder.SetSetMethod(setter);
+            var dynamicType = typeBuilder.CreateType();
 
-                var container = new SkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.SongSelect));
-                var dynamicDrawable = (ISerialisableDrawable)Activator.CreateInstance(dynamicType)!;
-                var stableHost = new ScriptedHudComponentHost(new ScriptedHudComponentDescriptor("mascot", "Mascot", new Vector2(10, 20), new Vector2(300, 400)));
-                var wrapper = new SkinSourceHost(skin, container);
+            var container = new SkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.SongSelect));
+            var dynamicDrawable = (ISerialisableDrawable)Activator.CreateInstance(dynamicType)!;
+            var stableHost = new ScriptedHudComponentHost(new ScriptedHudComponentDescriptor("mascot", "Mascot", new Vector2(10, 20), new Vector2(300, 400)));
+            var wrapper = new SkinSourceHost(skin, container);
 
-                AddStep("mount skinnable container", () => Add(wrapper));
-                AddUntilStep("wait wrapper loaded", () => container.IsLoaded);
-                AddStep("reload mixed dynamic and stable children", () =>
-                {
-                    container.Reload(new Container
-                    {
-                        Children = new Drawable[] { (Drawable)dynamicDrawable, stableHost },
-                    });
-                });
-                AddUntilStep("wait container loaded", () => container.ComponentsLoaded);
-                AddStep("update and save layout", () =>
-                {
-                    try
-                    {
-                        skin.UpdateDrawableTarget(container);
-                        bool saved = ScriptedSkinSupport.SaveLayoutToScriptDirectory(skin, tempDir);
-                        Assert.That(saved, Is.True);
-
-                        string jsonPath = Path.Combine(scriptDir, "SongSelect.json");
-                        Assert.That(File.Exists(jsonPath), Is.True);
-                        Assert.That(File.Exists(jsonPath + ".tmp"), Is.False);
-
-                        string json = File.ReadAllText(jsonPath);
-                        Assert.That(json, Does.Contain(nameof(ScriptedHudComponentHost)));
-                        Assert.That(json, Does.Not.Contain("Submission#"));
-                        Assert.That(json, Does.Not.Contain("FakeScriptRoot"));
-                    }
-                    finally
-                    {
-                        Remove(wrapper, true);
-                        skin.Dispose();
-
-                        try
-                        {
-                            if (Directory.Exists(tempDir))
-                                Directory.Delete(tempDir, true);
-                        }
-                        catch
-                        {
-                        }
-                    }
-                });
-            }
-            catch
+            AddStep("mount skinnable container", () => Add(wrapper));
+            AddUntilStep("wait wrapper loaded", () => container.IsLoaded);
+            AddStep("reload mixed dynamic and stable children", () =>
             {
-                try
+                container.Reload(new Container
                 {
-                    if (Directory.Exists(tempDir))
-                        Directory.Delete(tempDir, true);
-                }
-                catch
-                {
-                }
+                    Children = new Drawable[] { (Drawable)dynamicDrawable, stableHost },
+                });
+            });
+            AddUntilStep("wait container loaded", () => container.ComponentsLoaded);
+            AddStep("update and save layout", () =>
+            {
+                skin.UpdateDrawableTarget(container);
+                bool saved = ScriptedSkinSupport.SaveLayoutToScriptDirectory(skin, tempDir);
+                Assert.That(saved, Is.True);
 
-                throw;
-            }
+                string jsonPath = Path.Combine(scriptDir, "SongSelect.json");
+                Assert.That(File.Exists(jsonPath), Is.True);
+                Assert.That(File.Exists(jsonPath + ".tmp"), Is.False);
+
+                string json = File.ReadAllText(jsonPath);
+                Assert.That(json, Does.Contain(nameof(ScriptedHudComponentHost)));
+                Assert.That(json, Does.Not.Contain("Submission#"));
+                Assert.That(json, Does.Not.Contain("FakeScriptRoot"));
+            });
+        }
+
+        [Test]
+        public void TestScopeWatcherStopsFiringAfterSubscriptionDisposed()
+        {
+            var host = new ScriptedHudComponentHost(new ScriptedHudComponentDescriptor("mascot", "Mascot", Vector2.Zero, new Vector2(200, 200)));
+            var provider = new FakeScriptedHudProvider(new ScriptedHudComponentDescriptor("mascot", "Mascot", Vector2.Zero, new Vector2(200, 200)));
+            int hostNotifications = 0;
+            IDisposable? hostSubscription = null;
+
+            AddStep("mount host and subscribe", () =>
+            {
+                Add(host);
+                hostSubscription = host.WatchSettingsScope(() => hostNotifications++);
+            });
+            AddStep("register provider", () => ScriptedHudComponentRegistry.Register(provider));
+            AddUntilStep("initial scope notification fired", () => hostNotifications == 1);
+            AddStep("dispose subscription and unregister provider", () =>
+            {
+                hostSubscription?.Dispose();
+                ScriptedHudComponentRegistry.Unregister(provider);
+            });
+            AddWaitStep("wait for scheduled callbacks", 2);
+            AddAssert("disposed host subscription receives no further callbacks", () => hostNotifications == 1);
+
+            AddStep("verify builtin effect host subscription disposal", () =>
+            {
+                var effectHost = EzBuiltinEffectHost.ForTitle();
+                int effectNotifications = 0;
+                var effectSubscription = effectHost.WatchSettingsScope(() => effectNotifications++);
+
+                effectHost.EffectType.Value = EzEffectType.Bounce;
+                Assert.That(effectNotifications, Is.EqualTo(1));
+
+                effectSubscription.Dispose();
+                effectHost.EffectType.Value = EzEffectType.Scale;
+                Assert.That(effectNotifications, Is.EqualTo(1));
+            });
         }
 
         private partial class SkinSourceHost : Container, ISkinSource
