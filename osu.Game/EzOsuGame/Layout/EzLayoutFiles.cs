@@ -42,5 +42,15 @@ namespace osu.Game.EzOsuGame.Layout
                 ? new GlobalSkinnableContainerLookup(known, ruleset)
                 : null;
         }
+
+        public static string? GetDefaultFile(GlobalSkinnableContainers target) => target switch
+        {
+            GlobalSkinnableContainers.SongSelect => SONG_SELECT,
+            GlobalSkinnableContainers.MainHUDComponents => MAIN_HUD,
+            GlobalSkinnableContainers.Playfield => PLAYFIELD,
+            GlobalSkinnableContainers.Results => RESULTS,
+            GlobalSkinnableContainers.MusicPlayer => MUSIC_PLAYER,
+            _ => null,
+        };
     }
 }

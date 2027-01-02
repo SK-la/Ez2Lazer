@@ -3,6 +3,7 @@
 
 using System;
 using System.Reflection;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Game.Configuration;
@@ -97,7 +98,12 @@ namespace osu.Game.EzOsuGame.Effects
 
         public bool IsSettingActive(PropertyInfo property) => EzEffectSettingAttribute.IsActive(property, EffectType.Value);
 
-        public void WatchSettingsScope(Action onChange) => EffectType.BindValueChanged(_ => onChange());
+        public IDisposable WatchSettingsScope(Action onChange)
+        {
+            void handler(ValueChangedEvent<EzEffectType> _) => onChange();
+            EffectType.ValueChanged += handler;
+            return new InvokeOnDisposal(() => EffectType.ValueChanged -= handler);
+        }
 
         public void Play(Drawable target, bool wasIncrease, bool wasMiss)
         {

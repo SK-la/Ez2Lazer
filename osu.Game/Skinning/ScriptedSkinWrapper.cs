@@ -2,18 +2,22 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
+using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.IO;
 using osu.Game.Rulesets;
+using osuTK;
 
 namespace osu.Game.Skinning
 {
@@ -103,13 +107,91 @@ namespace osu.Game.Skinning
         {
             try
             {
-                return scriptedSkin.GetDrawableComponent(lookup);
+                Drawable? drawable = scriptedSkin.GetDrawableComponent(lookup);
+
+                if (lookup is GlobalSkinnableContainerLookup containerLookup && drawable != null)
+                {
+                    IScriptedHudProvider? provider = drawable as IScriptedHudProvider
+                                                     ?? drawable.ChildrenOfType<IScriptedHudProvider>().FirstOrDefault();
+
+                    if (provider != null)
+                        return attachSavedScriptedHudHosts(drawable, provider, containerLookup);
+                }
+
+                return drawable;
             }
             catch (Exception ex)
             {
                 Logger.Log($"Error in scripted skin GetDrawableComponent: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
                 return null;
             }
+        }
+
+        private Container attachSavedScriptedHudHosts(Drawable drawable, IScriptedHudProvider provider, GlobalSkinnableContainerLookup lookup)
+        {
+            Container hostContainer;
+
+            if (provider.DesignCanvasSize is Vector2 designSize && designSize.X > 0 && designSize.Y > 0)
+            {
+                hostContainer = new ScriptedHudFitContainer(designSize);
+
+                if (drawable is Container wrapper && drawable is not IScriptedHudProvider)
+                {
+                    var children = wrapper.Children.ToArray();
+                    wrapper.Clear(disposeChildren: false);
+                    hostContainer.AddRange(children);
+                }
+                else
+                {
+                    hostContainer.Add(drawable);
+                }
+            }
+            else if (drawable is Container existingContainer && drawable is not IScriptedHudProvider)
+            {
+                hostContainer = existingContainer;
+            }
+            else
+            {
+                hostContainer = new Container { RelativeSizeAxes = Axes.Both };
+                hostContainer.Add(drawable);
+            }
+
+            if (LayoutInfos.TryGetValue(lookup.Lookup, out var layout)
+                && layout.TryGetDrawableInfo(lookup.Ruleset, out var drawables))
+            {
+                foreach (var info in drawables)
+                {
+                    if (info.Type != typeof(ScriptedHudComponentHost))
+                        continue;
+
+                    if (info.CreateInstance() is not ScriptedHudComponentHost host)
+                        continue;
+
+                    if (host.Target.Value != lookup.Lookup
+                        || !string.Equals(
+                            string.IsNullOrWhiteSpace(host.RulesetShortName.Value) ? null : host.RulesetShortName.Value.Trim(),
+                            lookup.Ruleset?.ShortName,
+                            StringComparison.OrdinalIgnoreCase)
+                        || host.LayoutSource.Value == ScriptedHudLayoutSource.Ez
+                        || !string.IsNullOrWhiteSpace(host.LayoutFile.Value))
+                    {
+                        host.Dispose();
+                        continue;
+                    }
+
+                    try
+                    {
+                        host.ApplyToProvider(provider);
+                    }
+                    catch
+                    {
+                    }
+
+                    hostContainer.Add(host);
+                }
+            }
+
+            return hostContainer;
         }
 
         public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)

@@ -163,7 +163,8 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
             var type = scriptedSkin.GetType();
             return type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                       .Where(p => p.GetCustomAttribute<SkinConfigAttribute>() != null);
+                       .Where(p => p.GetCustomAttribute<SkinConfigAttribute>() != null
+                                   && p.GetCustomAttribute<ObsoleteAttribute>() == null);
         }
 
         private Container createNoSkinMessage()

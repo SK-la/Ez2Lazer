@@ -2,13 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -131,7 +130,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                              ?? metadata.DefaultValue as string
                              ?? string.Empty;
 
-            var items = buildDropdownItems(metadata.Options, ref initial);
+            var items = SettingSourceExtensions.BuildDropdownItems(metadata.Options, ref initial);
             var bindable = new Bindable<string>(initial);
             bindable.ValueChanged += e => onValueChanged(e.NewValue);
 
@@ -149,7 +148,7 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                              ?? metadata.DefaultValue?.ToString()
                              ?? string.Empty;
 
-            var items = buildDropdownItems(metadata.Options ?? Enum.GetNames(metadata.PropertyType), ref initial);
+            var items = SettingSourceExtensions.BuildDropdownItems(metadata.Options ?? Enum.GetNames(metadata.PropertyType), ref initial);
             var bindable = new Bindable<string>(initial);
             bindable.ValueChanged += e =>
             {
@@ -163,34 +162,6 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
                 Items = items,
                 Current = bindable,
             };
-        }
-
-        private static List<string> buildDropdownItems(IReadOnlyList<string>? sourceOptions, ref string currentValue)
-        {
-            string target = currentValue;
-            var items = sourceOptions != null
-                ? sourceOptions.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-                : new List<string>();
-
-            int existing = items.FindIndex(i => string.Equals(i, target, StringComparison.OrdinalIgnoreCase));
-
-            if (existing >= 0)
-            {
-                currentValue = items[existing];
-                return items;
-            }
-
-            if (!string.IsNullOrEmpty(currentValue))
-            {
-                items.Insert(0, currentValue);
-                return items;
-            }
-
-            if (items.Count == 0)
-                items.Add(string.Empty);
-
-            currentValue = items[0];
-            return items;
         }
 
         private static OsuTextBox createTextBox(ConfigMetadata metadata, Action<object?> onValueChanged)

@@ -82,7 +82,7 @@ namespace osu.Game.Overlays.SkinEditor
                         },
                         label = new OsuSpriteText
                         {
-                            Text = Item.GetType().Name,
+                            Text = Item.ShowBlueprintLabel ? (Item.EditorDisplayName ?? Item.GetType().Name) : string.Empty,
                             Font = OsuFont.Default.With(size: 10, weight: FontWeight.Bold),
                             Alpha = 0,
                             Anchor = Anchor.BottomRight,

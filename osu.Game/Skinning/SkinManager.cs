@@ -623,6 +623,9 @@ namespace osu.Game.Skinning
                 if (EzLegacySkinFolders.TryGetDirectory(s, out _))
                     return false;
 
+                if (ScriptedSkinSupport.IsScriptedSkin(s))
+                    return false;
+
                 if (!s.Protected)
                     return false;
 
@@ -670,7 +673,7 @@ namespace osu.Game.Skinning
             if (EzSkinEditorHostScope.TransitionInProgress)
                 return false;
 
-            if (ScriptedSkinSupport.IsScriptedSkin(skin.SkinInfo))
+            if (skin is ScriptedSkinWrapper || ScriptedSkinSupport.IsScriptedSkin(skin.SkinInfo))
                 return SaveScriptedSkinLayout(skin);
 
             return skin.SkinInfo.PerformRead(info =>

@@ -268,7 +268,44 @@ namespace osu.Game.Skinning
             if (!LayoutInfos.TryGetValue(targetContainer.Lookup.Lookup, out var layoutInfo))
                 layoutInfos[targetContainer.Lookup.Lookup] = layoutInfo = new SkinLayoutInfo();
 
-            layoutInfo.Update(targetContainer.Lookup.Ruleset, ((ISerialisableDrawableContainer)targetContainer).CreateSerialisedInfo().ToArray());
+            var infos = ((ISerialisableDrawableContainer)targetContainer)
+                        .CreateSerialisedInfo()
+                        .Where(isPersistableDrawable)
+                        .Select(stripDynamicChildren)
+                        .ToArray();
+
+            layoutInfo.Update(targetContainer.Lookup.Ruleset, infos);
+        }
+
+        private static bool isPersistableDrawable(SerialisedDrawableInfo info)
+        {
+            Type type = info.Type;
+            if (type.Assembly.IsDynamic)
+                return false;
+
+            if (type.FullName?.Contains("Submission#", StringComparison.Ordinal) == true)
+                return false;
+
+            if (type.Assembly.FullName?.Contains("ℛ*", StringComparison.Ordinal) == true)
+                return false;
+
+            return true;
+        }
+
+        private static SerialisedDrawableInfo stripDynamicChildren(SerialisedDrawableInfo info)
+        {
+            if (info.Children.Count == 0)
+                return info;
+
+            for (int i = info.Children.Count - 1; i >= 0; i--)
+            {
+                if (!isPersistableDrawable(info.Children[i]))
+                    info.Children.RemoveAt(i);
+                else
+                    stripDynamicChildren(info.Children[i]);
+            }
+
+            return info;
         }
 
         public virtual Drawable? GetDrawableComponent(ISkinComponentLookup lookup)

@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Framework.Threading;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Screens;
@@ -126,6 +127,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         private int discardReloadWaitCount;
         private int discardReloadGeneration;
         private ScheduledDelegate? discardReloadClearDelegate;
+        private readonly HashSet<GlobalSkinnableContainerLookup> dirtySkinTargets = new HashSet<GlobalSkinnableContainerLookup>();
 
         /// <summary>
         /// Pending skin HUD layout writes not yet flushed to disk.
@@ -291,6 +293,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             foreach (var target in enumerateBlueprintTargets())
             {
+                ensureScriptedHudProxiesPlaced(target);
+
                 GlobalSkinnableContainerLookup? lookup = (target as SkinnableContainer)?.Lookup ?? ActiveTarget?.Lookup;
 
                 if (lookup != null)
@@ -411,12 +415,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (dirtySkinId != Guid.Empty && skin.SkinInfo.Value.ID != dirtySkinId)
                 return false;
 
-            if (!skin.SkinInfo.IsManaged && !legacySkinFolder(skin))
+            if (!skin.SkinInfo.IsManaged && !legacySkinFolder(skin) && !scriptedSkin(skin))
                 return false;
 
             bool saved = skins.Save(skin);
             HasPendingSkinLayoutSave = false;
             dirtySkinId = Guid.Empty;
+            dirtySkinTargets.Clear();
             return saved;
         }
 
@@ -424,6 +429,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         {
             HasPendingSkinLayoutSave = false;
             dirtySkinId = Guid.Empty;
+            dirtySkinTargets.Clear();
         }
 
         /// <summary>
@@ -577,6 +583,49 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 persistTarget(target);
         }
 
+        private void ensureScriptedHudProxiesPlaced(ISerialisableDrawableContainer target)
+        {
+            var providers = target.Components.OfType<IScriptedHudProvider>().Where(p => p.GetEditableHudComponents().Count > 0).ToArray();
+            if (providers.Length == 0)
+                return;
+
+            if (ActiveTarget is not { } activeTarget)
+                return;
+
+            GlobalSkinnableContainerLookup lookup = activeTarget.Lookup;
+            string? layoutFile = (activeTarget as EzLayoutContainer)?.LayoutFile;
+            ScriptedHudLayoutSource layoutSource = EzSkinEditorLayerOptions.UsesEzLayoutStore(layer) ? ScriptedHudLayoutSource.Ez : ScriptedHudLayoutSource.Skin;
+            var descriptors = ScriptedHudComponentRegistry.GetDescriptors(lookup, layoutFile, layoutSource);
+            if (descriptors.Count == 0)
+                return;
+
+            bool usesDesignCanvas = providers.Any(p => p.DesignCanvasSize is { X: > 0, Y: > 0 });
+
+            var existingIds = new HashSet<string>(
+                target.Components.OfType<ScriptedHudComponentHost>()
+                      .Select(h => h.ComponentId.Value?.Trim() ?? string.Empty)
+                      .Where(id => id.Length > 0),
+                StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < descriptors.Count; i++)
+            {
+                var descriptor = descriptors[i];
+                if (existingIds.Contains(descriptor.Id))
+                    continue;
+
+                var host = new ScriptedHudComponentHost(descriptor)
+                {
+                    TracksDescriptorDefaults = !usesDesignCanvas,
+                };
+                host.LayoutSource.Value = layoutSource;
+
+                if (EzSkinEditorContainerPlacement.TryPlace(target, host, applyDefaults: false))
+                    existingIds.Add(descriptor.Id);
+                else
+                    host.Dispose();
+            }
+        }
+
         /// <summary>
         /// Whether there is anything in the Ez clipboard to paste.
         /// </summary>
@@ -601,7 +650,10 @@ namespace osu.Game.EzOsuGame.Edit.Components
             ChangeHandler?.BeginChange();
 
             foreach (var item in selectedComponents.ToArray())
+            {
+                item.OnRemovedFromEditor();
                 target.Remove(item, true);
+            }
 
             ChangeHandler?.EndChange();
 
@@ -677,7 +729,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (!HasPendingSkinLayoutSave || liveScreen is not { IsLoaded: true })
                 return;
 
-            foreach (var container in liveScreen.ChildrenOfType<SkinnableContainer>().Where(c => c is not EzLayoutContainer))
+            foreach (var container in liveScreen.ChildrenOfType<SkinnableContainer>()
+                                                .Where(c => c is not EzLayoutContainer && dirtySkinTargets.Contains(c.Lookup)))
                 persistSkinTarget(container);
         }
 
@@ -706,10 +759,14 @@ namespace osu.Game.EzOsuGame.Edit.Components
             skins.CurrentSkin.Value.UpdateDrawableTarget(target);
             HasPendingSkinLayoutSave = true;
             dirtySkinId = skins.CurrentSkinInfo.Value.ID;
+            dirtySkinTargets.Add(target.Lookup);
         }
 
         private static bool legacySkinFolder(Skin skin) =>
             EzLegacySkinFolders.TryGetDirectory(skin.SkinInfo.Value, out _);
+
+        private static bool scriptedSkin(Skin skin) =>
+            skin is ScriptedSkinWrapper || ScriptedSkinSupport.IsScriptedSkin(skin.SkinInfo);
 
         /// <summary>
         /// The container currently being edited (the active layer's only target), or null when the
@@ -865,6 +922,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
         {
             base.Dispose(isDisposing);
 
+            dirtySkinTargets.Clear();
             unbindObservedTargetComponents();
             disposeChangeHandler();
             clearAwaitingLoadTarget();

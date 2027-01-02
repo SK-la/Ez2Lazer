@@ -81,10 +81,14 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
         /// <returns>Whether any file content changed.</returns>
         public static bool SaveLayoutToScriptDirectory(Skin skin, string scriptBasePath)
         {
-            if (!IsScriptedSkin(skin.SkinInfo.Value))
+            if (skin is not ScriptedSkinWrapper && !IsScriptedSkin(skin.SkinInfo.Value))
                 return false;
 
-            string? directory = GetScriptDirectory(skin.SkinInfo.Value, scriptBasePath);
+            string? directory = null;
+            if (skin is ScriptedSkinWrapper wrapper && !string.IsNullOrEmpty(wrapper.ScriptPath))
+                directory = Path.GetDirectoryName(wrapper.ScriptPath);
+
+            directory ??= GetScriptDirectory(skin.SkinInfo.Value, scriptBasePath);
 
             if (string.IsNullOrEmpty(directory))
             {
@@ -106,11 +110,23 @@ namespace osu.Game.EzOsuGame.ScriptedSkin
 
                 try
                 {
-                    File.WriteAllText(path, json, EzLegacySkinFolders.UTF8_NO_BOM);
+                    string tempPath = path + ".tmp";
+                    File.WriteAllText(tempPath, json, EzLegacySkinFolders.UTF8_NO_BOM);
+                    File.Move(tempPath, path, overwrite: true);
                     hadChanges = true;
                 }
                 catch (Exception ex)
                 {
+                    try
+                    {
+                        string tempPath = path + ".tmp";
+                        if (File.Exists(tempPath))
+                            File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                    }
+
                     Logger.Log($"Failed to write scripted skin layout file '{filename}': {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
                 }
             }

@@ -11,7 +11,7 @@ namespace osu.Game.Configuration
     /// </summary>
     public interface IScopedSkinSettings
     {
-        void WatchSettingsScope(Action onChange);
+        IDisposable WatchSettingsScope(Action onChange);
 
         bool IsSettingActive(PropertyInfo property);
     }

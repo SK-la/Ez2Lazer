@@ -127,7 +127,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return base.OnKeyDown(e);
             }
 
-            Vector2? screenDelta = e.Key switch
+            Vector2? requestedDelta = e.Key switch
             {
                 Key.Left => new Vector2(-1, 0),
                 Key.Right => new Vector2(1, 0),
@@ -136,7 +136,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 _ => null,
             };
 
-            if (screenDelta == null)
+            if (requestedDelta == null)
                 return base.OnKeyDown(e);
 
             var firstBlueprint = SelectionHandler.SelectedBlueprints.FirstOrDefault();
@@ -145,7 +145,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 return base.OnKeyDown(e);
 
             var drawable = (Drawable)firstBlueprint.Item;
-            Vector2 parentDelta = drawable.ScreenSpaceDeltaToParentSpace(screenDelta.Value);
+            var parent = drawable.Parent;
+
+            if (parent == null)
+                return base.OnKeyDown(e);
+
+            Vector2 screenDelta = parent.ToScreenSpace(requestedDelta.Value) - parent.ToScreenSpace(Vector2.Zero);
+            Vector2 parentDelta = drawable.ScreenSpaceDeltaToParentSpace(screenDelta);
             parentDelta = SkinHudSnapHelper.ApplySnap(
                 targetContainer,
                 SelectedItems.Cast<Drawable>().ToList(),
@@ -168,7 +174,13 @@ namespace osu.Game.EzOsuGame.Edit.Components
             if (firstBlueprint == null)
                 return;
 
-            delta = firstBlueprint.ToScreenSpace(delta) - firstBlueprint.ToScreenSpace(Vector2.Zero);
+            var drawable = (Drawable)firstBlueprint.Item;
+            var parent = drawable.Parent;
+
+            if (parent == null)
+                return;
+
+            delta = parent.ToScreenSpace(delta) - parent.ToScreenSpace(Vector2.Zero);
 
             SelectionHandler.HandleMovement(new MoveSelectionEvent<ISerialisableDrawable>(firstBlueprint, delta));
         }
