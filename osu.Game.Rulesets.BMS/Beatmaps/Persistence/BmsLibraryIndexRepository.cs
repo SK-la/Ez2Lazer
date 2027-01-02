@@ -1331,7 +1331,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
             {
                 ordinal = reader.GetOrdinal(column);
             }
-            catch (IndexOutOfRangeException)
+            catch (Exception e) when (e is ArgumentOutOfRangeException or IndexOutOfRangeException)
             {
                 return string.Empty;
             }
@@ -1347,7 +1347,7 @@ ON CONFLICT(chart_path) DO UPDATE SET
             {
                 ordinal = reader.GetOrdinal(column);
             }
-            catch (IndexOutOfRangeException)
+            catch (Exception e) when (e is ArgumentOutOfRangeException or IndexOutOfRangeException)
             {
                 return 0;
             }
@@ -1392,6 +1392,16 @@ WHERE folder_path NOT IN (SELECT DISTINCT folder_path FROM {table_charts});";
                     Directory.CreateDirectory(directory);
 
                 using var connection = openConnection();
+
+                // Fast path: a database already at the current schema needs no write transaction. This runs on
+                // every screen build / refresh; writing PRAGMAs or meta rows here would contend with background
+                // writers (scans, Backbeat sync) and block callers behind SQLite's busy timeout.
+                if (readExistingSchemaVersion(connection) == schema_version)
+                {
+                    ensureLegacyChartColumns(connection);
+                    initialized = true;
+                    return;
+                }
 
                 using (var pragma = connection.CreateCommand())
                 {
@@ -1457,8 +1467,70 @@ CREATE TABLE IF NOT EXISTS {table_songs} (
                 if (existingVersion < 5)
                     migrateVersion4To5(connection);
 
+                // Some databases report the current schema_version while missing a column that a previous
+                // version added without bumping schema_version (e.g. end_time_object_count was added in a
+                // version that kept schema_version unchanged). Every read path selects *, so a missing column
+                // only surfaces later as ArgumentOutOfRangeException from GetOrdinal. Repair them up front.
+                ensureLegacyChartColumns(connection);
+
                 writeMeta(connection, "schema_version", schema_version.ToString(CultureInfo.InvariantCulture));
                 initialized = true;
+            }
+        }
+
+        private static int readExistingSchemaVersion(SqliteConnection connection)
+        {
+            try
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = $"SELECT value FROM {table_meta} WHERE key = 'schema_version';";
+                object? result = cmd.ExecuteScalar();
+
+                return result is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int version)
+                    ? version
+                    : 0;
+            }
+            catch (SqliteException)
+            {
+                // meta table is missing on a brand new (or partially initialised) database.
+                return 0;
+            }
+        }
+
+        private static void ensureLegacyChartColumns(SqliteConnection connection)
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            using (var info = connection.CreateCommand())
+            {
+                info.CommandText = $"PRAGMA table_info({table_charts});";
+
+                using var reader = info.ExecuteReader();
+
+                while (reader.Read())
+                    existing.Add(reader.GetString(1));
+            }
+
+            if (existing.Count == 0)
+                return;
+
+            (string Name, string Definition)[] columns =
+            {
+                ("end_time_object_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("content_md5", "TEXT NOT NULL DEFAULT ''"),
+                ("content_sha256", "TEXT NOT NULL DEFAULT ''"),
+                ("folder_key", "TEXT NOT NULL DEFAULT ''"),
+                ("parent_key", "TEXT NOT NULL DEFAULT ''"),
+            };
+
+            foreach ((string name, string definition) in columns)
+            {
+                if (existing.Contains(name))
+                    continue;
+
+                using var alter = connection.CreateCommand();
+                alter.CommandText = $"ALTER TABLE {table_charts} ADD COLUMN {name} {definition};";
+                alter.ExecuteNonQuery();
             }
         }
 

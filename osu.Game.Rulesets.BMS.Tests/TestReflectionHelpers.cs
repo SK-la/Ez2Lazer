@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.BMS.Tests
 #pragma warning restore SYSLIB0050
 
             SetField(manager, "keySoundCache", new Dictionary<string, ISample>());
+            SetField(manager, "activeChannels", new List<SampleChannel>());
             SetField(manager, "syncRoot", new Lock());
             SetField(manager, "backgroundEvents", new List<BmsBackgroundSoundEvent>());
             SetField(manager, "sampleVolume", 1d);

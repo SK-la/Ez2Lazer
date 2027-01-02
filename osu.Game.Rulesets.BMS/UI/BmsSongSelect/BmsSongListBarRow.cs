@@ -62,6 +62,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Colour4 titleColour;
         private readonly string? artworkChartPath;
         private readonly string? artworkFolderPath;
+        private readonly string? artworkBackbeatBundleId;
         private readonly string? lr2LampScoreText;
         private readonly string? iidxLampScoreText;
         private readonly Action onActivate;
@@ -98,7 +99,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             string? lr2LampScoreText = null,
             string? iidxLampScoreText = null,
             BmsClearLamp lampState = BmsClearLamp.NoPlay,
-            string? groupCountText = null)
+            string? groupCountText = null,
+            string? artworkBackbeatBundleId = null)
         {
             this.kind = kind;
             this.selected = selected;
@@ -115,6 +117,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             this.onActivate = onActivate;
             this.doubleActivate = doubleActivate;
             this.groupCountText = groupCountText;
+            this.artworkBackbeatBundleId = artworkBackbeatBundleId;
 
             RelativeSizeAxes = Axes.X;
         }
@@ -360,12 +363,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (kind == BmsSongListBarKind.Folder || thumbnail == null || bubble == null || bubbleSprite == null)
                 return;
 
-            string? path = BmsSongListArtwork.ResolveArtworkPath(artworkChartPath, artworkFolderPath);
-
-            if (path == null || artworkTextures == null)
+            if (artworkTextures == null)
                 return;
 
-            LoadComponentAsync(new ArtworkLoader(artworkTextures, path), loader =>
+            string? chartPath = artworkChartPath;
+            string? folderPath = artworkFolderPath;
+            string? bundleId = artworkBackbeatBundleId;
+
+            LoadComponentAsync(new ArtworkLoader(artworkTextures, chartPath, folderPath, bundleId), loader =>
             {
                 Texture? texture = loader.TakeTexture();
 
@@ -378,7 +383,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 if (selected)
                 {
                     // Each sprite disposes the texture it is given, so the bubble needs its own reference.
-                    Texture? bubbleTexture = artworkTextures.Get(path);
+                    Texture? bubbleTexture = artworkTextures.GetArtwork(chartPath, folderPath, bundleId);
 
                     if (bubbleTexture != null)
                     {
@@ -484,22 +489,26 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private partial class ArtworkLoader : Component
         {
             private readonly BmsSongListArtworkTextures textures;
-            private readonly string path;
+            private readonly string? chartPath;
+            private readonly string? folderPath;
+            private readonly string? bundleId;
             private readonly Lock textureLock = new Lock();
 
             private Texture? texture;
             private bool disposed;
 
-            public ArtworkLoader(BmsSongListArtworkTextures textures, string path)
+            public ArtworkLoader(BmsSongListArtworkTextures textures, string? chartPath, string? folderPath, string? bundleId)
             {
                 this.textures = textures;
-                this.path = path;
+                this.chartPath = chartPath;
+                this.folderPath = folderPath;
+                this.bundleId = bundleId;
             }
 
             [BackgroundDependencyLoader]
             private void load()
             {
-                Texture? loaded = textures.Get(path);
+                Texture? loaded = textures.GetArtwork(chartPath, folderPath, bundleId);
 
                 lock (textureLock)
                 {

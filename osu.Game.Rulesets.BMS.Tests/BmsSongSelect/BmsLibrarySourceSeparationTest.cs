@@ -24,7 +24,7 @@ using osu.Game.Rulesets.BMS.UI.SongSelect;
 namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
-    public class BmsLibrarySourceSeparationTest
+    public partial class BmsLibrarySourceSeparationTest
     {
         private const string shared_chart = "#TITLE Shared Anthem\n#ARTIST Shared Artist\n#WAV01 hit.wav\n#00111:01\n#00116:01\n";
         private const string local_only_chart = "#TITLE Local Exclusive\n#ARTIST Local Artist\n#WAV01 hit.wav\n#00111:01\n";
@@ -209,7 +209,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var backbeatInfo = new BeatmapInfo(bmsRuleset, new BeatmapDifficulty(), new BeatmapMetadata
             {
                 Title = "Backbeat Exclusive",
-                Source = "Backbeat",
+                Source = "BMS",
                 Tags = BackbeatVirtualLibrary.CreateTag(bb_only_bundle_id, 7, null),
             })
             {
@@ -244,7 +244,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var backbeatBeatmap = new BeatmapInfo(bmsRuleset, new BeatmapDifficulty(), new BeatmapMetadata
             {
                 Title = "Backbeat Chart",
-                Source = "Backbeat",
+                Source = "BMS",
                 Tags = BackbeatVirtualLibrary.CreateTag(bb_only_bundle_id, 7, null),
             })
             {

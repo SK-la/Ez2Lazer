@@ -66,6 +66,50 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestMigratesV1SchemaInPlaceWithoutClearingRows()
+        {
+            string path = Path.Combine(root, $"legacy-v1-{Guid.NewGuid():N}.sqlite");
+
+            using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                connection.Open();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = $@"
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE bundles (
+    bundle_id TEXT PRIMARY KEY, store_identity TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL,
+    description TEXT NOT NULL, extension TEXT NOT NULL, key_count INTEGER NOT NULL, play_level INTEGER NOT NULL,
+    sha256 TEXT NOT NULL, md5 TEXT NOT NULL, revision TEXT NOT NULL, updated_utc_ticks INTEGER NOT NULL);
+INSERT INTO meta VALUES ('schema_version', '1'), ('store_identity', 'store-A');
+INSERT INTO bundles VALUES ('{bundle_a}', 'store-A', 'Old', 'Backbeat', 'Old', 'bms', 7, 1, '', '', 'Old|bms', 1);";
+                cmd.ExecuteNonQuery();
+            }
+
+            var repo = new BmsBackbeatIndexRepository(path);
+            Assert.That(repo.BundleCount, Is.EqualTo(1));
+            Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle row), Is.True);
+            Assert.That(row.Title, Is.EqualTo("Old"));
+            Assert.That(row.FeatureTags, Is.Empty);
+
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_seven_v1));
+            repo.ReplaceStoreSnapshot("store-A", new[]
+            {
+                new BmsBackbeatIndexedBundle(bundle_a, "store-A", "Alpha Song Lv.10", "SOMON", "Alpha Song Lv.10", "bms",
+                    8, 10, hashes.Sha256, hashes.Md5, "Alpha Song Lv.10|bms", 2,
+                    "[DP]", "TRANCE", 3, 145, 120000, 3, 0, "title.bmp", "bms key8"),
+            });
+
+            Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle upgraded), Is.True);
+            Assert.Multiple(() =>
+            {
+                Assert.That(upgraded.Artist, Is.EqualTo("SOMON"));
+                Assert.That(upgraded.Bpm, Is.EqualTo(145));
+                Assert.That(upgraded.BackgroundFile, Is.EqualTo("title.bmp"));
+                Assert.That(upgraded.FeatureTags, Is.EqualTo("bms key8"));
+            });
+        }
+
+        [Test]
         public void TestSchemaAndSnapshotUpsertAndContentHashLookup()
         {
             string dbPath = BmsStoragePaths.GetBackbeatIndexDatabasePath(storage);
@@ -262,9 +306,34 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(result.Failures, Is.EqualTo(1));
                 Assert.That(repo.BundleCount, Is.EqualTo(2));
                 Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle deduped), Is.True);
-                Assert.That(deduped.Title, Is.EqualTo("Duplicate New"));
+                Assert.That(deduped.Title, Is.EqualTo("Alpha Song Lv.10"), "title comes from the decoded chart header");
+                Assert.That(deduped.Description, Is.EqualTo("Duplicate New"));
                 Assert.That(repo.TryGetByBundleId(bundle_b, out BmsBackbeatIndexedBundle unreadable), Is.True);
                 Assert.That(unreadable.Sha256, Is.Empty);
+            });
+        }
+
+        [Test]
+        public void TestReplaceStoreSnapshotOnlyRewritesChangedRowsAndRecordsSyncVersion()
+        {
+            var repo = new BmsBackbeatIndexRepository(BmsStoragePaths.GetBackbeatIndexDatabasePath(storage));
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_seven_v1));
+            var first = new BmsBackbeatIndexedBundle(bundle_a, "store-1", "Alpha", "Backbeat", "Alpha", "bms", 8, 10, hashes.Sha256, hashes.Md5, "Alpha|bms", 111);
+            var second = new BmsBackbeatIndexedBundle(bundle_b, "store-1", "Beta", "Backbeat", "Beta", "bms", 5, 5, hashes.Sha256, hashes.Md5, "Beta|bms", 222);
+
+            repo.ReplaceStoreSnapshot("store-1", new[] { first }, syncAlgorithmVersion: 3);
+
+            // Re-sending unchanged rows with a newer tick must not rewrite them; only the added row is written.
+            repo.ReplaceStoreSnapshot("store-1", new[] { first with { UpdatedUtcTicks = 999 }, second with { UpdatedUtcTicks = 333 } }, syncAlgorithmVersion: 3);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(repo.SyncAlgorithmVersion, Is.EqualTo(3));
+                Assert.That(repo.BundleCount, Is.EqualTo(2));
+                Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle existing), Is.True);
+                Assert.That(existing.UpdatedUtcTicks, Is.EqualTo(111), "unchanged rows must keep their original timestamp");
+                Assert.That(repo.TryGetByBundleId(bundle_b, out BmsBackbeatIndexedBundle added), Is.True);
+                Assert.That(added.UpdatedUtcTicks, Is.EqualTo(333));
             });
         }
 

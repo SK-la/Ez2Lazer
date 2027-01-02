@@ -28,19 +28,39 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap == null)
                 return false;
 
-            string? tag = beatmap.Metadata.Tags.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                 .FirstOrDefault(t => t.StartsWith(bundle_tag_prefix, StringComparison.Ordinal));
-            if (tag != null && tryValidateBundleId(tag[bundle_tag_prefix.Length..], out bundleId))
-                return true;
+            // Scan the tag list in place: this runs for every beatmap during library cleanup and selection filtering,
+            // so splitting the string into an array per row would allocate heavily.
+            ReadOnlySpan<char> remaining = beatmap.Metadata.Tags.AsSpan();
+
+            while (!remaining.IsEmpty)
+            {
+                int separator = remaining.IndexOf(' ');
+                ReadOnlySpan<char> token = separator < 0 ? remaining : remaining[..separator];
+
+                if (token.StartsWith(bundle_tag_prefix, StringComparison.Ordinal)
+                    && tryValidateBundleId(token[bundle_tag_prefix.Length..], out bundleId))
+                    return true;
+
+                if (separator < 0)
+                    break;
+
+                remaining = remaining[(separator + 1)..];
+            }
 
             if (beatmap.BeatmapSet != null && TryGetBundleId(beatmap.BeatmapSet, out bundleId))
                 return true;
 
-            return tryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source == "Backbeat";
+            return false;
         }
 
-        public static string CreateTag(string bundleId, int keyCount, string? marker)
-            => $"{bundle_tag_prefix}{bundleId} backbeat key{keyCount}{(marker == null ? string.Empty : $" {marker}")}";
+        /// <summary>
+        /// Uses the same leading <c>bms keyN</c> + feature tag convention as locally imported charts,
+        /// plus the <c>backbeat-bundle:</c> identity marker that distinguishes Backbeat entries.
+        /// </summary>
+        public static string CreateTag(string bundleId, int keyCount, string? marker, string? featureTags = null)
+            => $"bms key{Math.Max(1, keyCount)} {bundle_tag_prefix}{bundleId}"
+               + (string.IsNullOrWhiteSpace(featureTags) ? string.Empty : $" {featureTags}")
+               + (marker == null ? string.Empty : $" {marker}");
 
         // Retained for callers/tests from the pre-standalone implementation; no synchronizer path creates sets.
         public static bool TryGetBundleId(BeatmapSetInfo? beatmapSet, out string bundleId)
@@ -80,12 +100,15 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         public static string CreateSetHash(Storage storage, string bundleId) => GetContentRoot(storage, bundleId);
 
         private static bool tryValidateBundleId(string? value, out string bundleId)
+            => tryValidateBundleId(value.AsSpan(), out bundleId);
+
+        private static bool tryValidateBundleId(ReadOnlySpan<char> value, out string bundleId)
         {
             bundleId = string.Empty;
-            if (value == null || value.Length != 66 || !value.StartsWith(BUNDLE_ID_PREFIX, StringComparison.Ordinal) || value.AsSpan(2).IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
+            if (value.Length != 66 || !value.StartsWith(BUNDLE_ID_PREFIX, StringComparison.Ordinal) || value[2..].IndexOfAnyExcept("0123456789abcdef".AsSpan()) >= 0)
                 return false;
 
-            bundleId = value;
+            bundleId = value.ToString();
             return true;
         }
 

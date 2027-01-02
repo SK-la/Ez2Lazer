@@ -67,7 +67,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// </summary>
         public void BuildBackbeatHashIndex()
         {
-            if (ActiveSource is not BmsBackbeatLibrarySource backbeatSource || !backbeatSource.IsAvailable || BackbeatContentSource == null)
+            BmsBackbeatLibrarySource? backbeatSource = ActiveSource as BmsBackbeatLibrarySource
+                                                      ?? (ActiveSource as BmsMultiSourceLibrarySource)?.BackbeatSource;
+
+            if (backbeatSource == null || !backbeatSource.IsAvailable || BackbeatContentSource == null)
                 return;
 
             // When index-Backbeat.sqlite is already populated, table lookups read directly from SQLite.
@@ -126,8 +129,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         internal void SetBackbeatProjectionsForTesting(IEnumerable<BmsBackbeatChartProjection> projections)
         {
-            if (ActiveSource is BmsBackbeatLibrarySource backbeatSource)
-                backbeatSource.SetFallbackProjectionsForTesting(projections);
+            BmsBackbeatLibrarySource? backbeatSource = ActiveSource as BmsBackbeatLibrarySource
+                                                      ?? (ActiveSource as BmsMultiSourceLibrarySource)?.BackbeatSource;
+            backbeatSource?.SetFallbackProjectionsForTesting(projections);
         }
 
         /// <summary>
@@ -155,6 +159,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         /// <summary>Chart identifiers that belong to a Course collection.</summary>
         public HashSet<string> CourseChartKeys { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private BmsPlayStatsSnapshot? playStats;
+
+        /// <summary>
+        /// Play statistics snapshot shared by every table progress calculation in this context, instead of
+        /// scanning Realm once per difficulty table.
+        /// </summary>
+        public BmsPlayStatsSnapshot GetPlayStats() => playStats ??= BmsPlayStatsSnapshot.Load(Realm);
 
         private bool courseChartKeysLoaded;
 

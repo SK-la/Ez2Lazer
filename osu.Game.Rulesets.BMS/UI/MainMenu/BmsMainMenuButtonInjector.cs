@@ -262,8 +262,7 @@ namespace osu.Game.Rulesets.BMS.UI.MenuEntry
             try
             {
                 if (rulesetConfigCache.GetConfigFor(new BMSRuleset()) is not BMSRulesetConfigManager config
-                    || !config.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled)
-                    || config.Get<BmsLibrarySource>(BMSRulesetSetting.ActiveLibrarySource) != BmsLibrarySource.Backbeat)
+                    || !config.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
                     return;
             }
             catch

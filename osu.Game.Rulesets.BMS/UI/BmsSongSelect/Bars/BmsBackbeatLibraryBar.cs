@@ -221,7 +221,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
                 string.Empty,
                 BackbeatVirtualLibrary.GetChartFilename(bundle.BundleId, bundle.Extension),
                 title,
-                "Backbeat",
+                string.Empty,
                 ParseLevel(title),
                 keyCount,
                 0,
