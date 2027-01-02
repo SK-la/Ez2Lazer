@@ -134,32 +134,30 @@ namespace osu.Game.Rulesets.BMS.Mods
 
         public void ApplyToBeatmap(IBeatmap beatmap)
         {
-            var topLevel = beatmap.HitObjects.OfType<BMSHitObject>().ToList();
-            if (topLevel.Count == 0)
-                return;
-
-            int totalColumns = topLevel.Max(h => h.Column) + 1;
-            var scratchCols = topLevel.Where(h => h.IsScratch).Select(h => h.Column).Distinct().ToList();
+            int totalColumns = BMSStageModHelper.GetTotalColumns(beatmap);
+            IReadOnlyList<int> scratchCols = BMSStageModHelper.GetScratchColumns(beatmap);
 
             if (totalColumns != 8 || scratchCols.Count != 1 || scratchCols[0] != 0)
                 return;
 
             foreach (var ho in beatmap.HitObjects)
-                remapScratchRightRecursive(ho);
+                remapScratchRightRecursive(ho, scratchCols[0]);
         }
 
-        private static void remapScratchRightRecursive(HitObject hitObject)
+        private static void remapScratchRightRecursive(HitObject hitObject, int scratchColumn)
         {
-            if (hitObject is BMSHitObject bms)
+            if (BMSStageModHelper.HasColumn(hitObject))
             {
-                if (bms.IsScratch)
-                    bms.Column = 7;
-                else if (bms.Column >= 1 && bms.Column <= 7)
-                    bms.Column = bms.Column - 1;
+                int column = BMSStageModHelper.GetColumn(hitObject);
+
+                if (column == scratchColumn)
+                    BMSStageModHelper.SetColumn(hitObject, 7);
+                else if (column >= 1 && column <= 7)
+                    BMSStageModHelper.SetColumn(hitObject, column - 1);
             }
 
             foreach (var nested in hitObject.NestedHitObjects)
-                remapScratchRightRecursive(nested);
+                remapScratchRightRecursive(nested, scratchColumn);
         }
     }
 
@@ -171,9 +169,9 @@ namespace osu.Game.Rulesets.BMS.Mods
     {
         public static IEnumerable<int[]> GetRegularLaneGroups(IBeatmap beatmap)
         {
-            var scratchColumns = collectScratchColumns(beatmap);
+            var scratchColumns = GetScratchColumns(beatmap);
 
-            int totalColumns = getTotalColumns(beatmap);
+            int totalColumns = GetTotalColumns(beatmap);
 
             if (scratchColumns.Count == 0)
             {
@@ -197,39 +195,45 @@ namespace osu.Game.Rulesets.BMS.Mods
                 yield return Enumerable.Range(start, totalColumns - start).ToArray();
         }
 
-        private static List<int> collectScratchColumns(IBeatmap beatmap)
+        public static IReadOnlyList<int> GetScratchColumns(IBeatmap beatmap)
         {
             var set = new HashSet<int>();
 
             foreach (var ho in beatmap.HitObjects)
                 collectScratchColumnsRecursive(ho, set);
 
-            return set.OrderBy(c => c).ToList();
+            return set.OrderBy(c => c).ToArray();
         }
 
         private static void collectScratchColumnsRecursive(HitObject hitObject, HashSet<int> set)
         {
-            if (isScratchObject(hitObject))
+            if (IsScratch(hitObject))
                 set.Add(GetColumn(hitObject));
 
             foreach (var nested in hitObject.NestedHitObjects)
                 collectScratchColumnsRecursive(nested, set);
         }
 
-        private static int getTotalColumns(IBeatmap beatmap)
+        public static int GetTotalColumns(IBeatmap beatmap)
         {
             if (beatmap is ManiaBeatmap mb)
                 return mb.TotalColumns;
 
-            if (beatmap.HitObjects.Count == 0)
-                return 0;
+            int declaredColumns = beatmap is BMSBeatmap bmsBeatmap
+                ? bmsBeatmap.TotalColumns
+                : Math.Max(0, (int)Math.Round(beatmap.Difficulty.CircleSize));
 
+            return Math.Max(declaredColumns, maxColumn(beatmap) + 1);
+        }
+
+        private static int maxColumn(IBeatmap beatmap)
+        {
             int max = -1;
 
             foreach (var ho in beatmap.HitObjects)
                 max = Math.Max(max, maxColumnRecursive(ho));
 
-            return max + 1;
+            return max;
         }
 
         private static int maxColumnRecursive(HitObject hitObject)
@@ -242,7 +246,7 @@ namespace osu.Game.Rulesets.BMS.Mods
             return m;
         }
 
-        private static bool isScratchObject(HitObject hitObject) => hitObject switch
+        public static bool IsScratch(HitObject hitObject) => hitObject switch
         {
             BMSHitObject b => b.IsScratch,
             BmsManiaNote n => n.IsScratch,
