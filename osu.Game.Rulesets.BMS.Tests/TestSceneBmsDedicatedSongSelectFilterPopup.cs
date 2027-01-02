@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -78,6 +79,63 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
         }
 
+        [Test]
+        public void TestEscapeClosesDifficultyTablePopupBeforeExitingSongSelect()
+        {
+            openScreen();
+
+            AddStep("click difficulty table button", () =>
+            {
+                var button = screen.ChildrenOfType<Drawable>()
+                                   .OfType<IHasTooltip>()
+                                   .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_POPUP_TOOLTIP);
+                InputManager.MoveMouseTo((Drawable)button);
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("difficulty table popup visible", () =>
+                screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single().State.Value == Visibility.Visible);
+
+            AddStep("open URL prompt and focus its text box", () =>
+            {
+                var popup = screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single();
+                var button = popup.ChildrenOfType<Drawable>()
+                                  .OfType<IHasTooltip>()
+                                  .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP);
+                InputManager.MoveMouseTo((Drawable)button);
+                InputManager.Click(MouseButton.Left);
+
+                var textBox = popup.ChildrenOfType<TextBox>().Single();
+                InputManager.MoveMouseTo(textBox);
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("URL prompt visible", () =>
+            {
+                var popup = screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single();
+                return popup.ChildrenOfType<VisibilityContainer>()
+                            .Any(container => !ReferenceEquals(container, popup) && container.State.Value == Visibility.Visible);
+            });
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("URL prompt closes first", () =>
+            {
+                var popup = screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single();
+                return popup.State.Value == Visibility.Visible
+                       && popup.ChildrenOfType<VisibilityContainer>()
+                               .All(container => ReferenceEquals(container, popup) || container.State.Value == Visibility.Hidden);
+            });
+            AddAssert("song select remains open with table popup", () => screen.IsCurrentScreen());
+
+            AddStep("press escape to close table popup", () => InputManager.Key(Key.Escape));
+            AddUntilStep("difficulty table popup closes", () =>
+                screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single().State.Value == Visibility.Hidden);
+            AddAssert("song select still remains open", () => screen.IsCurrentScreen());
+
+            AddStep("press escape to exit song select", () => InputManager.Key(Key.Escape));
+            AddUntilStep("return to main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
+        }
+
         private void openScreen()
         {
             AddUntilStep("wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu { IsLoaded: true });
@@ -103,8 +161,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
             AddUntilStep("wait for dedicated song select", () =>
                 screen.IsLoaded && screen.IsCurrentScreen()
-                && screen.SongSelectHudContainer?.ComponentsLoaded == true
-                && screen.ChildrenOfType<BmsSongHeaderHudComponent>().Any(c => c.IsLoaded));
+                                && screen.SongSelectHudContainer?.ComponentsLoaded == true
+                                && screen.ChildrenOfType<BmsSongHeaderHudComponent>().Any(c => c.IsLoaded));
             AddWaitStep("wait for HUD regions", 5);
         }
 

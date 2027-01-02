@@ -614,6 +614,21 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
+            if (e.Action == GlobalAction.Back)
+            {
+                if (shell.FilterPopupVisible)
+                {
+                    shell.HideFilterPanel();
+                    return true;
+                }
+
+                if (shell.TablePopupVisible)
+                {
+                    shell.HideTablePanelOrPrompt();
+                    return true;
+                }
+            }
+
             if (e.Action != GlobalAction.Select)
                 return false;
 
@@ -1258,5 +1273,3 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
     {
     }
 }
-
-
