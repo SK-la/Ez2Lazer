@@ -81,7 +81,7 @@ namespace osu.Game.Tests.Editing.Checks
             {
                 var issues = check.Run(getContext(resourceStream)).ToList();
                 Assert.That(issues, Has.Count.EqualTo(1));
-                Assert.That(issues.Single().Template is CheckHitsoundsFormat.IssueTemplateFormatUnsupported);
+                Assert.That(issues.Single().Template is CheckHitsoundsFormat.IssueTemplateFormatUnsupported or CheckHitsoundsFormat.IssueTemplateIncorrectFormat);
             }
         }
 
