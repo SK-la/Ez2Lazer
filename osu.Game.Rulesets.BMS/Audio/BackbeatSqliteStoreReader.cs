@@ -82,12 +82,12 @@ namespace osu.Game.Rulesets.BMS.Audio
                 using SqliteConnection connection = openConnection();
                 using SqliteCommand command = connection.CreateCommand();
                 command.CommandText = $"""
-                                      SELECT id, description, extension
-                                      FROM bundle
-                                      WHERE lower(extension) IN ({chart_extension_sql})
-                                      ORDER BY COALESCE(description, ''), id
-                                      LIMIT $limit OFFSET $offset;
-                                      """;
+                                       SELECT id, description, extension, chart_sha256
+                                       FROM bundle
+                                       WHERE lower(extension) IN ({chart_extension_sql})
+                                       ORDER BY COALESCE(description, ''), id
+                                       LIMIT $limit OFFSET $offset;
+                                       """;
                 for (int i = 0; i < chart_extension_parameters.Length; i++)
                     command.Parameters.AddWithValue(chart_extension_parameters[i], BmsFileExtensions.CHART_EXTENSIONS_WITHOUT_DOT[i]);
 
@@ -98,7 +98,8 @@ namespace osu.Game.Rulesets.BMS.Audio
 
                 while (reader.Read())
                 {
-                    result.Add(new BackbeatBundleEntry(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
+                    result.Add(new BackbeatBundleEntry(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                        reader.IsDBNull(3) ? string.Empty : reader.GetString(3)));
                     count++;
                 }
 

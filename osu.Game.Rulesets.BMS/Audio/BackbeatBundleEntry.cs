@@ -3,5 +3,5 @@
 
 namespace osu.Game.Rulesets.BMS.Audio
 {
-    public sealed record BackbeatBundleEntry(string BundleId, string Description, string Extension);
+    public sealed record BackbeatBundleEntry(string BundleId, string Description, string Extension, string ChartSha256 = "");
 }

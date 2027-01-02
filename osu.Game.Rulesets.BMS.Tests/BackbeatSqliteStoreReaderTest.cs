@@ -56,7 +56,9 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             using (var reader = new BackbeatSqliteStoreReader(databasePath))
             {
-                Assert.That(reader.EnumerateBmsBundles().Select(entry => entry.BundleId), Is.EqualTo(new[] { bundle_id }));
+                var bundles = reader.EnumerateBmsBundles();
+                Assert.That(bundles.Select(entry => entry.BundleId), Is.EqualTo(new[] { bundle_id }));
+                Assert.That(bundles[0].ChartSha256, Is.EqualTo(sha256(chartBytes)));
                 BackbeatBmsChart chart = reader.TryOpenChart(bundle_id)!;
                 Assert.That(chart.ChartData.ToArray(), Is.EqualTo(chartBytes));
 
