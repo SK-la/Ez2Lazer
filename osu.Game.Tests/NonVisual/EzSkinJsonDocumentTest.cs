@@ -49,6 +49,22 @@ namespace osu.Game.Tests.NonVisual
             var document = EzSkinJsonDocument.Parse(input);
             Assert.That(document.Settings.ContainsKey("FutureSetting"), Is.True);
         }
+
+        [Test]
+        public void TestMergeOverlayOverridesMatchingSettingsAndKeepsRootDefaults()
+        {
+            var baseDocument = EzSkinJsonDocument.Parse("""
+                                                        { "settings": { "ColumnWidth": "64", "HitPosition": "180" } }
+                                                        """);
+            var overlay = EzSkinJsonDocument.Parse("""
+                                                   { "settings": { "ColumnWidth": "82" } }
+                                                   """);
+
+            var merged = EzSkinJsonDocument.Merge(baseDocument, overlay);
+
+            Assert.That(merged.Settings[nameof(Ez2Setting.ColumnWidth)], Is.EqualTo("82"));
+            Assert.That(merged.Settings[nameof(Ez2Setting.HitPosition)], Is.EqualTo("180"));
+        }
     }
 
     [TestFixture]

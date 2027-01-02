@@ -27,6 +27,7 @@ namespace osu.Game.Skinning
     public class ScriptedSkinWrapper : Skin
     {
         private readonly IScriptedSkin scriptedSkin;
+        private readonly LegacySkin? legacyConfigurationSkin;
 
         /// <param name="skinSource">皮肤源（用于回退）。</param>
         /// <param name="resources">资源提供者。</param>
@@ -43,6 +44,9 @@ namespace osu.Game.Skinning
             : base(createInfoForScriptedSkin(scriptedSkin, skinInfo), resources, createScriptDirectoryStore(scriptPath))
         {
             this.scriptedSkin = scriptedSkin;
+            if (scriptedSkin is not SkinScriptedSkinAdapter { UnderlyingSkin: LegacySkin })
+                legacyConfigurationSkin = new LegacySkin(SkinInfo.Value, null, createScriptDirectoryStore(scriptPath));
+
             ScriptRunner = scriptRunner ?? new SandboxedScriptRunner();
             ScriptPath = scriptPath;
 
@@ -151,6 +155,78 @@ namespace osu.Game.Skinning
             }
         }
 
+        internal Texture? GetTextureForKeyCount(string componentName, int keyCount, WrapMode wrapModeS, WrapMode wrapModeT)
+        {
+            if (scriptedSkin is SkinScriptedSkinAdapter adapter && adapter.UnderlyingSkin is LegacySkin legacySkin)
+                return legacySkin.GetTextureForKeyCount(componentName, keyCount, wrapModeS, wrapModeT);
+
+            return Textures?.Get($"{keyCount}k/{componentName}", wrapModeS, wrapModeT)
+                   ?? GetTexture(componentName, wrapModeS, wrapModeT)
+                   ?? Textures?.Get(componentName, wrapModeS, wrapModeT);
+        }
+
+        internal ISample? GetSampleForKeyCount(ISampleInfo sampleInfo, int keyCount)
+        {
+            if (scriptedSkin is SkinScriptedSkinAdapter adapter && adapter.UnderlyingSkin is LegacySkin legacySkin)
+                return legacySkin.GetSampleForKeyCount(sampleInfo, keyCount);
+
+            foreach (string lookup in sampleInfo.LookupNames)
+            {
+                ISample? sample = GetSampleFromSkinFiles(keyCount, lookup, sampleInfo.IsHitsound);
+
+                if (sample != null)
+                    return sample;
+
+                int separatorIndex = lookup.LastIndexOf('/');
+                string fallbackName = separatorIndex < 0 ? lookup : lookup[(separatorIndex + 1)..];
+                if (fallbackName == lookup)
+                    continue;
+
+                sample = GetSampleFromSkinFiles(keyCount, fallbackName, sampleInfo.IsHitsound);
+
+                if (sample != null)
+                    return sample;
+            }
+
+            ISample? scriptedSample = GetSample(sampleInfo);
+
+            if (scriptedSample != null)
+                return scriptedSample;
+
+            foreach (string lookup in sampleInfo.LookupNames)
+            {
+                ISample? sample = GetSampleFromSkinFiles(lookup, sampleInfo.IsHitsound);
+
+                if (sample != null)
+                    return sample;
+
+                int separatorIndex = lookup.LastIndexOf('/');
+                string fallbackName = separatorIndex < 0 ? lookup : lookup[(separatorIndex + 1)..];
+                if (fallbackName == lookup)
+                    continue;
+
+                sample = GetSampleFromSkinFiles(fallbackName, sampleInfo.IsHitsound);
+
+                if (sample != null)
+                    return sample;
+            }
+
+            return null;
+        }
+
+        internal IBindable<TValue>? GetConfigForKeyCount<TLookup, TValue>(TLookup lookup, int keyCount)
+            where TLookup : notnull
+            where TValue : notnull
+        {
+            if (scriptedSkin is SkinScriptedSkinAdapter adapter && adapter.UnderlyingSkin is LegacySkin legacySkin)
+                return legacySkin.GetConfigForKeyCount<TLookup, TValue>(lookup, keyCount);
+
+            if (legacyConfigurationSkin is { } legacyConfiguration && legacyConfiguration.HasKeyCountScopedConfig(lookup, keyCount))
+                return legacyConfiguration.GetConfigForKeyCount<TLookup, TValue>(lookup, keyCount);
+
+            return GetConfig<TLookup, TValue>(lookup) ?? legacyConfigurationSkin?.GetConfigForKeyCount<TLookup, TValue>(lookup, keyCount);
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
@@ -163,6 +239,8 @@ namespace osu.Game.Skinning
                 {
                     Logger.Log($"Error disposing scripted skin: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
                 }
+
+                legacyConfigurationSkin?.Dispose();
             }
 
             base.Dispose(isDisposing);

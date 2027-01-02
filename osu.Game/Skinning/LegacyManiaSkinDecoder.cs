@@ -14,13 +14,25 @@ namespace osu.Game.Skinning
 {
     public class LegacyManiaSkinDecoder : LegacyDecoder<List<LegacyManiaSkinConfiguration>>
     {
+        private readonly IReadOnlyDictionary<int, LegacyManiaSkinConfiguration> baseConfigurations;
+        private readonly Dictionary<int, HashSet<string>> explicitConfigurationKeys = new Dictionary<int, HashSet<string>>();
+
         public LegacyManiaSkinDecoder()
             : base(1)
         {
         }
 
+        internal LegacyManiaSkinDecoder(IReadOnlyDictionary<int, LegacyManiaSkinConfiguration> baseConfigurations)
+            : base(1)
+        {
+            this.baseConfigurations = baseConfigurations;
+        }
+
         private readonly List<string> pendingLines = new List<string>();
         private LegacyManiaSkinConfiguration currentConfig;
+        private bool currentConfigAccepted;
+
+        internal IReadOnlyDictionary<int, HashSet<string>> ExplicitConfigurationKeys => explicitConfigurationKeys;
 
         protected override void OnBeginNewSection(Section section)
         {
@@ -29,6 +41,7 @@ namespace osu.Game.Skinning
             // If a new section is reached with pending lines remaining, they can all be discarded as there isn't a valid configuration to parse them into.
             pendingLines.Clear();
             currentConfig = null;
+            currentConfigAccepted = false;
         }
 
         protected override void ParseLine(List<LegacyManiaSkinConfiguration> output, Section section, string line, bool isPrimaryStream)
@@ -41,11 +54,23 @@ namespace osu.Game.Skinning
                     switch (pair.Key)
                     {
                         case "Keys":
-                            currentConfig = new LegacyManiaSkinConfiguration(int.Parse(pair.Value, CultureInfo.InvariantCulture));
+                            int keys = int.Parse(pair.Value, CultureInfo.InvariantCulture);
+                            currentConfig = output.Any(c => c.Keys == keys)
+                                ? new LegacyManiaSkinConfiguration(keys)
+                                : baseConfigurations != null && baseConfigurations.TryGetValue(keys, out var baseConfiguration)
+                                    ? baseConfiguration.CreateCopy()
+                                    : new LegacyManiaSkinConfiguration(keys);
 
                             // Silently ignore duplicate configurations.
-                            if (output.All(c => c.Keys != currentConfig.Keys))
+                            currentConfigAccepted = output.All(c => c.Keys != currentConfig.Keys);
+
+                            if (currentConfigAccepted)
+                            {
                                 output.Add(currentConfig);
+
+                                foreach (string pendingLine in pendingLines)
+                                    addExplicitConfigurationKey(keys, SplitKeyVal(pendingLine).Key);
+                            }
 
                             // All existing lines can be flushed now that we have a valid configuration.
                             flushPendingLines();
@@ -56,12 +81,25 @@ namespace osu.Game.Skinning
 
                             // Hold all lines until a "Keys" item is found.
                             if (currentConfig != null)
+                            {
+                                if (currentConfigAccepted)
+                                    addExplicitConfigurationKey(currentConfig.Keys, pair.Key);
+
                                 flushPendingLines();
+                            }
                             break;
                     }
 
                     break;
             }
+        }
+
+        private void addExplicitConfigurationKey(int keys, string key)
+        {
+            if (!explicitConfigurationKeys.TryGetValue(keys, out var configKeys))
+                explicitConfigurationKeys[keys] = configKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            configKeys.Add(key);
         }
 
         private void flushPendingLines()
@@ -205,7 +243,8 @@ namespace osu.Game.Skinning
 
                 if (!float.TryParse(values[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedValue))
                     // some skins may provide incorrect entries in array values. to match stable behaviour, read such entries as zero.
-                    // see: https://github.com/ppy/osu/issues/26464, stable code: https://github.com/peppy/osu-stable-reference/blob/3ea48705eb67172c430371dcfc8a16a002ed0d3d/osu!/Graphics/Skinning/Components/Section.cs#L134-L137
+                    // see: https://github.com/ppy/osu/issues/26464, stable code:
+                    // https://github.com/peppy/osu-stable-reference/blob/3ea48705eb67172c430371dcfc8a16a002ed0d3d/osu!/Graphics/Skinning/Components/Section.cs#L134-L137
                     parsedValue = 0;
 
                 if (applyScaleFactor)

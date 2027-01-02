@@ -78,5 +78,32 @@ namespace osu.Game.Skinning
         public Dictionary<string, Color4> CustomColours { get; } = new Dictionary<string, Color4>();
 
         public readonly Dictionary<string, string> ConfigDictionary = new Dictionary<string, string>();
+
+        internal SkinConfiguration CreateCopy()
+        {
+            var copy = new SkinConfiguration
+            {
+                LegacyVersion = LegacyVersion,
+                IsLatestVersion = IsLatestVersion,
+                AllowDefaultComboColoursFallback = AllowDefaultComboColoursFallback,
+                SkinInfo =
+                {
+                    Name = SkinInfo.Name,
+                    Creator = SkinInfo.Creator,
+                },
+            };
+
+            copy.DefaultComboColours.Clear();
+            copy.DefaultComboColours.AddRange(DefaultComboColours);
+            copy.CustomComboColours.AddRange(CustomComboColours);
+
+            foreach (var pair in CustomColours)
+                copy.CustomColours[pair.Key] = pair.Value;
+
+            foreach (var pair in ConfigDictionary)
+                copy.ConfigDictionary[pair.Key] = pair.Value;
+
+            return copy;
+        }
     }
 }

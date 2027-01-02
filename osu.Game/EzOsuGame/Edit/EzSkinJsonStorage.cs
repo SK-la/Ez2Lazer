@@ -8,6 +8,7 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Game.IO;
 using osu.Game.Skinning;
 
@@ -15,15 +16,48 @@ namespace osu.Game.EzOsuGame.Edit
 {
     public static class EzSkinJsonStorage
     {
-        public static string? TryReadJson(SkinManager skinManager, SkinInfo skin)
+        public static string? TryReadJson(SkinManager skinManager, SkinInfo skin, int? keyCount = null)
         {
-            if (EzLegacySkinFolders.TryGetDirectory(skin, out string directory))
+            string? baseJson = tryReadRootJson(skinManager, skin);
+
+            if (!keyCount.HasValue)
+                return baseJson;
+
+            string? overlayJson = tryReadKeyCountJson(skinManager, skin, keyCount.Value);
+
+            if (overlayJson == null)
+                return baseJson;
+
+            return EzSkinJsonDocument.Merge(EzSkinJsonDocument.Parse(baseJson), EzSkinJsonDocument.Parse(overlayJson)).Serialize();
+        }
+
+        private static string? tryReadRootJson(SkinManager skinManager, SkinInfo skin)
+        {
+            if (tryGetOnDiskSkinDirectory(skin, out string directory))
             {
                 string path = Path.Combine(directory, EzSkinJsonDocument.FILENAME);
                 return File.Exists(path) ? File.ReadAllText(path) : null;
             }
 
-            var existingFile = skin.GetFile(EzSkinJsonDocument.FILENAME);
+            return tryReadManagedSkinFile(skinManager, skin, EzSkinJsonDocument.FILENAME);
+        }
+
+        private static string? tryReadKeyCountJson(SkinManager skinManager, SkinInfo skin, int keyCount)
+        {
+            string filename = $"{keyCount}k/{EzSkinJsonDocument.FILENAME}";
+
+            if (tryGetOnDiskSkinDirectory(skin, out string directory))
+            {
+                string path = Path.Combine(directory, filename.Replace('/', Path.DirectorySeparatorChar));
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            }
+
+            return tryReadManagedSkinFile(skinManager, skin, filename);
+        }
+
+        private static string? tryReadManagedSkinFile(SkinManager skinManager, SkinInfo skin, string filename)
+        {
+            var existingFile = skin.GetFile(filename);
 
             if (existingFile == null)
                 return null;
@@ -38,6 +72,27 @@ namespace osu.Game.EzOsuGame.Edit
                 using (var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true))
                     return reader.ReadToEnd();
             }
+        }
+
+        private static bool tryGetOnDiskSkinDirectory(SkinInfo skin, out string directory)
+        {
+            if (EzLegacySkinFolders.TryGetDirectory(skin, out directory))
+                return true;
+
+            if (ScriptedSkinSupport.IsScriptedSkin(skin))
+            {
+                string scriptBasePath = Path.GetFullPath(EzModifyPath.RESOURCES_PATH);
+                string? scriptDirectory = ScriptedSkinSupport.GetScriptDirectory(skin, scriptBasePath);
+
+                if (scriptDirectory != null)
+                {
+                    directory = scriptDirectory;
+                    return true;
+                }
+            }
+
+            directory = string.Empty;
+            return false;
         }
 
         public static string ExportToStorage(Storage exportStorage, Ez2ConfigManager config, string skinName)
