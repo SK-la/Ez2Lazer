@@ -2,9 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -56,11 +58,12 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             using (var reader = new BackbeatSqliteStoreReader(databasePath))
             {
-                var bundles = reader.EnumerateBmsBundles();
+                IReadOnlyList<BackbeatBundleEntry> bundles = reader.EnumerateBmsBundles();
                 Assert.That(bundles.Select(entry => entry.BundleId), Is.EqualTo(new[] { bundle_id }));
-                Assert.That(bundles[0].ChartSha256, Is.EqualTo(sha256(chartBytes)));
+                Assert.That(bundles[0].ChartSha256, Is.EqualTo(sha256(chartBytes)), "enumeration must expose the stored chart content hash");
                 BackbeatBmsChart chart = reader.TryOpenChart(bundle_id)!;
                 Assert.That(chart.ChartData.ToArray(), Is.EqualTo(chartBytes));
+                Assert.That(chart.GetAvailableResources(), Is.EquivalentTo(new[] { "file.wav", "folder/file.wav", "inline.wav" }));
 
                 using Stream? inline = chart.OpenStream("inline.wav");
                 Assert.That(readAll(inline!), Is.EqualTo(inlineAsset));
@@ -81,6 +84,51 @@ namespace osu.Game.Rulesets.BMS.Tests
             }
 
             Assert.That(hashDatabaseAndAssets(), Is.EqualTo(before), "all reader operations must be read-only");
+        }
+
+        [Test]
+        public void TestTryOpenChartReturnsNullWhenChartSha256IsNull()
+        {
+            using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = @"
+DROP TABLE bundle;
+CREATE TABLE bundle (id TEXT PRIMARY KEY NOT NULL, chart_sha256 TEXT, filename TEXT NOT NULL, extension TEXT COLLATE NOCASE, combined_assets_id TEXT NOT NULL, description TEXT NOT NULL) STRICT;
+INSERT INTO bundle VALUES ($id, NULL, 'demo.bms', 'bms', 'assets-id', 'Demo');";
+                command.Parameters.AddWithValue("$id", bundle_id);
+                command.ExecuteNonQuery();
+            }
+
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            Assert.That(reader.TryOpenChart(bundle_id), Is.Null);
+        }
+
+        [Test]
+        public void TestChartContentIsCachedBySha256WithMd5Alias()
+        {
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+
+            BackbeatBmsChart first = reader.TryOpenChart(bundle_id)!;
+            Assert.That(first.Sha256, Is.EqualTo(sha256(chartBytes)));
+            Assert.That(first.Md5, Is.EqualTo(md5(chartBytes)));
+
+            byte[]? bySha = reader.TryGetCachedChartData(first.Sha256, null);
+            byte[]? byMd5 = reader.TryGetCachedChartData(null, first.Md5);
+
+            Assert.That(bySha, Is.EqualTo(chartBytes));
+            Assert.That(byMd5, Is.SameAs(bySha), "MD5 must alias the same cached entry as SHA-256");
+
+            // SHA-256 wins whenever both are supplied, even if the MD5 value disagrees.
+            Assert.That(reader.TryGetCachedChartData(first.Sha256, new string('0', 32)), Is.SameAs(bySha));
+            Assert.That(reader.TryGetCachedChartData(null, new string('0', 32)), Is.Null);
+
+            BackbeatBmsChart second = reader.TryOpenChart(bundle_id)!;
+            Assert.That(second.Sha256, Is.EqualTo(first.Sha256));
+            Assert.That(second.Md5, Is.EqualTo(first.Md5));
+            Assert.That(MemoryMarshal.TryGetArray<byte>(second.ChartData, out ArraySegment<byte> cachedSegment), Is.True);
+            Assert.That(cachedSegment.Array, Is.SameAs(bySha), "repeated opens must reuse the resident chart bytes");
         }
 
         [Test]
@@ -285,6 +333,8 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         private static string sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+        private static string md5(byte[] bytes) => Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
 
         private static byte[] readAll(Stream stream)
         {
