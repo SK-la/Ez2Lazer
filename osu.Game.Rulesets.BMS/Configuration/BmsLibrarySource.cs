@@ -6,8 +6,8 @@ using System.ComponentModel;
 namespace osu.Game.Rulesets.BMS.Configuration
 {
     /// <summary>
-    /// Selects the single active BMS library source loaded into song select.
-    /// Local and Backbeat libraries are isolated at load time and never mixed into one pool.
+    /// Identifies a BMS library source. <see cref="MultiSource"/> is the multi-source query entry point used by song select;
+    /// <see cref="Local"/> and <see cref="Backbeat"/> remain for single-source helpers and tests.
     /// </summary>
     public enum BmsLibrarySource
     {
@@ -16,5 +16,8 @@ namespace osu.Game.Rulesets.BMS.Configuration
 
         [Description("Backbeat")]
         Backbeat,
+
+        [Description("MultiSource")]
+        MultiSource,
     }
 }

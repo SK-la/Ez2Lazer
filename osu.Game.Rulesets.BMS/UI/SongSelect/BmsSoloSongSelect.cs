@@ -381,8 +381,7 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
         private void ensureBackbeatLibrarySynced()
         {
             if (bmsConfig == null
-                || !bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled)
-                || bmsConfig.Get<BmsLibrarySource>(BMSRulesetSetting.ActiveLibrarySource) != BmsLibrarySource.Backbeat)
+                || !bmsConfig.Get<bool>(BMSRulesetSetting.BackbeatLibraryEnabled))
                 return;
 
             _ = Task.Run(async () =>

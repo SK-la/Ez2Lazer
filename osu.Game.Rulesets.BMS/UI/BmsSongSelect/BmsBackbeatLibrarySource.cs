@@ -150,6 +150,11 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public int CountCommandMatches(BmsBarContext context, string sql, bool showInvisible)
             => queryCommands(context, sql, showInvisible).Count;
 
+        internal IReadOnlyList<BmsBackbeatIndexedBundle>? ListBundlesForMerge() => listBundles();
+
+        internal IReadOnlyList<BmsBackbeatIndexedBundle> QueryCommandsForMerge(BmsBarContext context, string sql, bool showInvisible)
+            => queryCommands(context, sql, showInvisible);
+
         /// <summary>Number of Backbeat charts in the active pool, honouring the key-mode filter.</summary>
         public int CountCharts(BmsBarContext context, bool applyKeyModeFilter = true)
             => TryCountCharts(context, applyKeyModeFilter, out int count) ? count : 0;
