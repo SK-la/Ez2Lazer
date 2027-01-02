@@ -16,7 +16,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     {
         private readonly byte[] chartData;
         private readonly Func<string, Stream?> openAsset;
-        private readonly IReadOnlyList<string> availableResources;
+        private readonly IEnumerable<string>? availableResources;
+        private IReadOnlyList<string>? materializedResources;
 
         public BackbeatBmsChart(string bundleId, string description, string extension, byte[] chartData, Func<string, Stream?> openAsset, IEnumerable<string>? availableResources = null)
         {
@@ -25,12 +26,24 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             Extension = extension;
             this.chartData = chartData;
             this.openAsset = openAsset;
-            this.availableResources = availableResources?.ToArray() ?? Array.Empty<string>();
+            this.availableResources = availableResources;
         }
 
         public string BundleId { get; }
         public string Description { get; }
         public string Extension { get; }
+
+        /// <summary>
+        /// SHA-256 of the raw chart bytes, verified against the store metadata when opened from the Backbeat store.
+        /// This is the primary content identity used by chart caching. Empty when constructed without content hashes.
+        /// </summary>
+        public string Sha256 { get; init; } = string.Empty;
+
+        /// <summary>
+        /// MD5 of the raw chart bytes (difficulty-table identity). It is an alias of the same cached content as
+        /// <see cref="Sha256"/> and is only a fallback lookup key when SHA-256 is unavailable.
+        /// </summary>
+        public string Md5 { get; init; } = string.Empty;
 
         /// <summary>
         /// Raw chart bytes as stored in the bundle (already decompressed by the Backbeat SDK).
@@ -40,7 +53,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
         public Stream OpenChartStream() => new MemoryStream(chartData, writable: false);
         public Stream? OpenStream(string path) => openAsset(path);
-        public IReadOnlyList<string> GetAvailableResources() => availableResources;
+        public IReadOnlyList<string> GetAvailableResources()
+            => materializedResources ??= availableResources as IReadOnlyList<string> ?? availableResources?.ToArray() ?? Array.Empty<string>();
     }
 
     /// <summary>

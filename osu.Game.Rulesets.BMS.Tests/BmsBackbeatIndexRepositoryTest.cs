@@ -268,6 +268,30 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
         }
 
+        [Test]
+        public void TestReplaceStoreSnapshotOnlyRewritesChangedRowsAndRecordsSyncVersion()
+        {
+            var repo = new BmsBackbeatIndexRepository(BmsStoragePaths.GetBackbeatIndexDatabasePath(storage));
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart_seven_v1));
+            var first = new BmsBackbeatIndexedBundle(bundle_a, "store-1", "Alpha", "Backbeat", "Alpha", "bms", 8, 10, hashes.Sha256, hashes.Md5, "Alpha|bms", 111);
+            var second = new BmsBackbeatIndexedBundle(bundle_b, "store-1", "Beta", "Backbeat", "Beta", "bms", 5, 5, hashes.Sha256, hashes.Md5, "Beta|bms", 222);
+
+            repo.ReplaceStoreSnapshot("store-1", new[] { first }, syncAlgorithmVersion: 3);
+
+            // Re-sending unchanged rows with a newer tick must not rewrite them; only the added row is written.
+            repo.ReplaceStoreSnapshot("store-1", new[] { first with { UpdatedUtcTicks = 999 }, second with { UpdatedUtcTicks = 333 } }, syncAlgorithmVersion: 3);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(repo.SyncAlgorithmVersion, Is.EqualTo(3));
+                Assert.That(repo.BundleCount, Is.EqualTo(2));
+                Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle existing), Is.True);
+                Assert.That(existing.UpdatedUtcTicks, Is.EqualTo(111), "unchanged rows must keep their original timestamp");
+                Assert.That(repo.TryGetByBundleId(bundle_b, out BmsBackbeatIndexedBundle added), Is.True);
+                Assert.That(added.UpdatedUtcTicks, Is.EqualTo(333));
+            });
+        }
+
         private sealed class FakeBackbeatSource : IBackbeatContentSource
         {
             private readonly List<BackbeatBundleEntry> entries;

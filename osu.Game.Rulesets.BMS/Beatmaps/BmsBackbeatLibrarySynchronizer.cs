@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public static class BmsBackbeatLibrarySynchronizer
     {
         private const int batch_size = 200;
+        private const int sync_algorithm_version = 2;
         private const string key_count_marker = "kcv2";
         private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
@@ -249,6 +250,20 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 ? new Dictionary<string, BmsBackbeatIndexedBundle>(StringComparer.Ordinal)
                 : indexRepository.GetAll().ToDictionary(b => b.BundleId, StringComparer.Ordinal);
 
+            // Steady-state fast path: when the store still points at the same location, the stored snapshot was
+            // produced by this sync algorithm and every bundle still has the same description/extension/content
+            // hash, there is nothing to project or repair. This mirrors LR2oraja's incremental catalog check
+            // (0 rows returned => nothing to do) instead of rewriting the whole library on every launch.
+            if (!storeChanged
+                && !string.IsNullOrEmpty(previousStoreIdentity)
+                && string.Equals(previousStoreIdentity, normalizedStoreIdentity, StringComparison.OrdinalIgnoreCase)
+                && indexRepository.SyncAlgorithmVersion >= sync_algorithm_version
+                && isIndexSnapshotCurrent(desired, cachedByBundleId))
+            {
+                reportProgress?.Invoke(1);
+                return BackbeatSyncResult.None;
+            }
+
             realm.Write(r =>
             {
                 foreach (BeatmapSetInfo set in getLegacyBackbeatSets(r))
@@ -275,12 +290,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 List<BackbeatBundleEntry> batch = desired.Values.Skip(start).Take(batch_size).ToList();
-                HashSet<string> alreadyCounted = storeChanged
-                    ? new HashSet<string>(StringComparer.Ordinal)
-                    : findBundlesWithKeyCountMarker(realm, batch);
-                Dictionary<string, BmsContentHashes> projectedHashes = storeChanged
-                    ? new Dictionary<string, BmsContentHashes>(StringComparer.Ordinal)
-                    : findProjectedScoreHashes(realm, batch);
+                findBatchRealmState(realm, batch, storeChanged, out HashSet<string> alreadyCounted, out Dictionary<string, BmsContentHashes> projectedHashes);
                 Dictionary<string, BundleProjection> projections = resolveBundleProjections(
                     source,
                     batch,
@@ -308,7 +318,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 reportProgress?.Invoke(total == 0 ? 1 : Math.Min(1, (double)(start + batch.Count) / total));
             }
 
-            indexRepository.ReplaceStoreSnapshot(normalizedStoreIdentity, indexedBundles);
+            indexRepository.ReplaceStoreSnapshot(normalizedStoreIdentity, indexedBundles, failures == 0 ? sync_algorithm_version : null);
 
             if (failures > 0)
                 Logger.Log($"[BMS] Backbeat sync could not read chart data for {failures} bundle(s); existing cached values were kept.", LoggingTarget.Runtime, LogLevel.Debug);
@@ -399,13 +409,60 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
         }
 
-        private static Dictionary<string, BmsContentHashes> findProjectedScoreHashes(RealmAccess realm, IReadOnlyList<BackbeatBundleEntry> bundles)
-            => realm.Run(r => bundles
-                              .Select(bundle => (bundle.BundleId, Beatmap: r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId))))
-                              .Where(entry => entry.Beatmap?.Metadata.Tags.Contains(score_hash_marker, StringComparison.Ordinal) == true
-                                              && BmsContentHash.LooksLikeSha256(entry.Beatmap.Hash))
-                              .ToDictionary(entry => entry.BundleId,
-                                  entry => new BmsContentHashes(entry.Beatmap!.MD5Hash, entry.Beatmap.Hash), StringComparer.Ordinal));
+        private static bool isIndexSnapshotCurrent(IReadOnlyDictionary<string, BackbeatBundleEntry> desired,
+                                                   IReadOnlyDictionary<string, BmsBackbeatIndexedBundle> cached)
+        {
+            if (desired.Count != cached.Count)
+                return false;
+
+            foreach (KeyValuePair<string, BackbeatBundleEntry> pair in desired)
+            {
+                BackbeatBundleEntry entry = pair.Value;
+
+                if (!BmsContentHash.LooksLikeSha256(entry.ChartSha256))
+                    return false;
+
+                if (!cached.TryGetValue(pair.Key, out BmsBackbeatIndexedBundle? existing))
+                    return false;
+
+                if (!string.Equals(existing.Sha256, entry.ChartSha256, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(existing.Revision, BmsBackbeatIndexedBundle.ComputeRevision(entry), StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static void findBatchRealmState(RealmAccess realm, IReadOnlyList<BackbeatBundleEntry> batch, bool storeChanged,
+                                                out HashSet<string> alreadyCounted, out Dictionary<string, BmsContentHashes> projectedHashes)
+        {
+            var counted = new HashSet<string>(StringComparer.Ordinal);
+            var hashes = new Dictionary<string, BmsContentHashes>(StringComparer.Ordinal);
+
+            if (!storeChanged)
+            {
+                realm.Run(r =>
+                {
+                    foreach (BackbeatBundleEntry bundle in batch)
+                    {
+                        BeatmapInfo? beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle.BundleId));
+
+                        if (beatmap == null)
+                            continue;
+
+                        if (hasKeyCountMarker(beatmap))
+                            counted.Add(bundle.BundleId);
+
+                        if (beatmap.Metadata.Tags.Contains(score_hash_marker, StringComparison.Ordinal)
+                            && BmsContentHash.LooksLikeSha256(beatmap.Hash))
+                            hashes[bundle.BundleId] = new BmsContentHashes(beatmap.MD5Hash, beatmap.Hash);
+                    }
+                });
+            }
+
+            alreadyCounted = counted;
+            projectedHashes = hashes;
+        }
 
         private static BeatmapSetInfo[] getLegacyBackbeatSets(Realm realm)
             => realm.All<BeatmapSetInfo>().ToArray()
@@ -568,12 +625,6 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             }
         }
 
-        private static HashSet<string> findBundlesWithKeyCountMarker(RealmAccess realm, IReadOnlyList<BackbeatBundleEntry> batch)
-            => realm.Run(r => batch
-                              .Where(b => hasKeyCountMarker(r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(b.BundleId))))
-                              .Select(b => b.BundleId)
-                              .ToHashSet(StringComparer.Ordinal));
-
         private static bool hasKeyCountMarker(BeatmapInfo? beatmap)
             => beatmap?.Metadata.Tags.Contains(key_count_marker, StringComparison.Ordinal) == true;
 
@@ -594,12 +645,27 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 cancellationToken.ThrowIfCancellationRequested();
 
                 string currentRevision = BmsBackbeatIndexedBundle.ComputeRevision(bundle);
-                bool hasMatchingCache = cachedByBundleId.TryGetValue(bundle.BundleId, out BmsBackbeatIndexedBundle? cached)
-                                        && string.Equals(cached.Revision, currentRevision, StringComparison.Ordinal);
-
-                bool keyCountWasCounted = alreadyCounted.Contains(bundle.BundleId)
-                                          || (hasMatchingCache && cached!.KeyCount > 0 && BmsContentHash.LooksLikeSha256(cached.Sha256));
+                bool hasCacheEntry = cachedByBundleId.TryGetValue(bundle.BundleId, out BmsBackbeatIndexedBundle? cached);
                 bool hasProjectedHashes = projectedHashes.TryGetValue(bundle.BundleId, out BmsContentHashes projected);
+                bool storeShaKnown = BmsContentHash.LooksLikeSha256(bundle.ChartSha256);
+
+                // A cached or projected hash that disagrees with the store's current content hash belongs to an
+                // older revision of the same bundle id. Neither the cached hashes nor the "key count counted"
+                // marker describe the current content, so the chart must be opened and counted again.
+                bool contentReplaced = storeShaKnown
+                                       && (hasCacheEntry && BmsContentHash.LooksLikeSha256(cached!.Sha256)
+                                           && !string.Equals(cached.Sha256, bundle.ChartSha256, StringComparison.OrdinalIgnoreCase)
+                                           || hasProjectedHashes && BmsContentHash.LooksLikeSha256(projected.Sha256)
+                                           && !string.Equals(projected.Sha256, bundle.ChartSha256, StringComparison.OrdinalIgnoreCase));
+
+                if (contentReplaced)
+                    hasProjectedHashes = false;
+
+                bool hasMatchingCache = hasCacheEntry && !contentReplaced
+                                        && string.Equals(cached!.Revision, currentRevision, StringComparison.Ordinal);
+                bool keyCountWasCounted = !contentReplaced
+                                          && (alreadyCounted.Contains(bundle.BundleId)
+                                              || (hasMatchingCache && cached!.KeyCount > 0 && BmsContentHash.LooksLikeSha256(cached.Sha256)));
                 string? cachedSha256 = hasMatchingCache && BmsContentHash.LooksLikeSha256(cached!.Sha256) ? cached.Sha256 : null;
                 string? cachedMd5 = hasMatchingCache && BmsContentHash.LooksLikeMd5(cached!.Md5) ? cached.Md5 : null;
 
@@ -639,9 +705,19 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
                     if (!chart.ChartData.IsEmpty && (!hasSha256 || !hasMd5))
                     {
-                        BmsContentHashes actualHashes = BmsContentHash.ComputeBytes(chart.ChartData.Span);
-                        scoreHash ??= actualHashes.Sha256;
-                        md5Hash ??= actualHashes.Md5;
+                        // Real store charts carry verified content hashes; only sources without them (test fakes)
+                        // need the bytes hashed again.
+                        if (BmsContentHash.LooksLikeSha256(chart.Sha256) && BmsContentHash.LooksLikeMd5(chart.Md5))
+                        {
+                            scoreHash ??= chart.Sha256.ToLowerInvariant();
+                            md5Hash ??= chart.Md5.ToLowerInvariant();
+                        }
+                        else
+                        {
+                            BmsContentHashes actualHashes = BmsContentHash.ComputeBytes(chart.ChartData.Span);
+                            scoreHash ??= actualHashes.Sha256;
+                            md5Hash ??= actualHashes.Md5;
+                        }
                     }
 
                     result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, BmsContentHash.LooksLikeSha256(scoreHash));
@@ -679,11 +755,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             string scoreHash = projection.ScoreHash ?? (isNew ? bundle.BundleId : previousHash);
             bool keyCountWasCounted = hasKeyCountMarker(beatmap);
             bool scoreHashWasProjected = beatmap.Metadata.Tags.Contains(score_hash_marker, StringComparison.Ordinal);
+            bool scoreHashChanged = isNew || previousHash != scoreHash || !scoreHashWasProjected;
+            int keyCount = projection.KeyCount ?? (isNew ? BmsChartKeyCounter.FALLBACK_KEY_COUNT : (int)beatmap.Difficulty.CircleSize);
 
-            beatmap.Ruleset = ruleset;
-            beatmap.BeatmapSet = null;
-
-            if (isNew || previousHash != scoreHash || !scoreHashWasProjected)
+            if (scoreHashChanged)
             {
                 if (scoreHashWasProjected)
                     rekeyScores(realm, beatmap, scoreHash);
@@ -691,41 +766,92 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     rekeyScores(realm, beatmap, scoreHash, bundle.BundleId);
             }
 
+            // Only mutate properties whose value actually differs. During a full pass over a large library most
+            // rows are already correct; leaving them untouched keeps Realm from marking every row as modified when
+            // a single bundle changed.
+            if (!ReferenceEquals(beatmap.Ruleset, ruleset))
+                beatmap.Ruleset = ruleset;
+
+            if (beatmap.BeatmapSet != null)
+                beatmap.BeatmapSet = null;
+
             if (projection.Md5Hash != null || isNew)
-                beatmap.MD5Hash = projection.Md5Hash ?? string.Empty;
+            {
+                string targetMd5 = projection.Md5Hash ?? string.Empty;
 
-            beatmap.OnlineID = -1;
-            beatmap.Status = BeatmapOnlineStatus.LocallyModified;
-            beatmap.DifficultyName = string.IsNullOrWhiteSpace(bundle.Extension) ? "Backbeat" : bundle.Extension.ToUpperInvariant();
+                if (beatmap.MD5Hash != targetMd5)
+                    beatmap.MD5Hash = targetMd5;
+            }
 
-            if (projection.KeyCount.HasValue)
-                beatmap.Difficulty.CircleSize = projection.KeyCount.Value;
-            else if (isNew)
-                beatmap.Difficulty.CircleSize = BmsChartKeyCounter.FALLBACK_KEY_COUNT;
+            if (beatmap.OnlineID != -1)
+                beatmap.OnlineID = -1;
 
-            var markers = new List<string>();
+            if (beatmap.Status != BeatmapOnlineStatus.LocallyModified)
+                beatmap.Status = BeatmapOnlineStatus.LocallyModified;
+
+            string difficultyName = string.IsNullOrWhiteSpace(bundle.Extension) ? "Backbeat" : bundle.Extension.ToUpperInvariant();
+
+            if (beatmap.DifficultyName != difficultyName)
+                beatmap.DifficultyName = difficultyName;
+
+            if ((int)beatmap.Difficulty.CircleSize != keyCount)
+                beatmap.Difficulty.CircleSize = keyCount;
+
+            var markers = new List<string>(2);
+
             if (projection.KeyCount.HasValue || keyCountWasCounted)
                 markers.Add(key_count_marker);
+
             if (projection.HasContentHash)
                 markers.Add(score_hash_marker);
-            beatmap.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, (int)beatmap.Difficulty.CircleSize,
-                markers.Count == 0 ? null : string.Join(" ", markers));
 
-            beatmap.BPM = 0;
-            beatmap.Length = 0;
-            beatmap.TotalObjectCount = -1;
-            beatmap.EndTimeObjectCount = -1;
+            string tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, keyCount, markers.Count == 0 ? null : string.Join(" ", markers));
+
+            if (beatmap.Metadata.Tags != tags)
+                beatmap.Metadata.Tags = tags;
+
+            if (beatmap.BPM != 0)
+                beatmap.BPM = 0;
+
+            if (beatmap.Length != 0)
+                beatmap.Length = 0;
+
+            if (scoreHashChanged)
+            {
+                // Statistics are only invalidated when the projected content identity changed. Resetting them on
+                // every pass made the background processor recompute the whole library after each launch.
+                beatmap.TotalObjectCount = -1;
+                beatmap.EndTimeObjectCount = -1;
+            }
+
             string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
-            beatmap.Metadata.Title = title;
-            beatmap.Metadata.TitleUnicode = title;
-            beatmap.Metadata.Artist = "Backbeat";
-            beatmap.Metadata.ArtistUnicode = "Backbeat";
-            beatmap.Metadata.Source = "Backbeat";
-            beatmap.Metadata.AudioFile = string.Empty;
-            beatmap.Metadata.BackgroundFile = string.Empty;
-            beatmap.Metadata.PreviewTime = -1;
+            BeatmapMetadata metadata = beatmap.Metadata;
 
-            return (int)beatmap.Difficulty.CircleSize;
+            if (metadata.Title != title)
+                metadata.Title = title;
+
+            if (metadata.TitleUnicode != title)
+                metadata.TitleUnicode = title;
+
+            if (metadata.Artist != "Backbeat")
+                metadata.Artist = "Backbeat";
+
+            if (metadata.ArtistUnicode != "Backbeat")
+                metadata.ArtistUnicode = "Backbeat";
+
+            if (metadata.Source != "Backbeat")
+                metadata.Source = "Backbeat";
+
+            if (metadata.AudioFile != string.Empty)
+                metadata.AudioFile = string.Empty;
+
+            if (metadata.BackgroundFile != string.Empty)
+                metadata.BackgroundFile = string.Empty;
+
+            if (metadata.PreviewTime != -1)
+                metadata.PreviewTime = -1;
+
+            return keyCount;
         }
 
         private static int removeStaleBeatmaps(Realm realm, IReadOnlyDictionary<string, BackbeatBundleEntry> desired)

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -29,9 +30,21 @@ namespace osu.Game.Rulesets.BMS.Audio
             "difftable_chart"
         };
 
+        private const long max_cached_chart_bytes = 64L * 1024 * 1024;
+
+        private const int max_cached_asset_maps = 512;
+
         private readonly string assetDirectory;
         private readonly string connectionString;
         private volatile bool disposed;
+
+        private readonly object cacheGate = new object();
+        private readonly Dictionary<string, CachedChartContent> contentBySha256 = new Dictionary<string, CachedChartContent>(StringComparer.Ordinal);
+        private readonly Dictionary<string, CachedChartContent> contentByMd5 = new Dictionary<string, CachedChartContent>(StringComparer.Ordinal);
+        private readonly LinkedList<CachedChartContent> contentLru = new LinkedList<CachedChartContent>();
+        private long cachedContentBytes;
+        private readonly Dictionary<string, (AssetHashMap Map, LinkedListNode<string> Node)> assetMapsById = new Dictionary<string, (AssetHashMap, LinkedListNode<string>)>(StringComparer.Ordinal);
+        private readonly LinkedList<string> assetMapLru = new LinkedList<string>();
 
         public BackbeatSqliteStoreReader(string databasePath)
         {
@@ -47,7 +60,7 @@ namespace osu.Game.Rulesets.BMS.Audio
                 DataSource = DatabasePath,
                 Mode = SqliteOpenMode.ReadOnly,
                 Cache = SqliteCacheMode.Shared,
-                Pooling = false,
+                Pooling = true,
             }.ToString();
 
             validateSchema();
@@ -73,40 +86,34 @@ namespace osu.Game.Rulesets.BMS.Audio
 
         public IReadOnlyList<BackbeatBundleEntry> EnumerateBmsBundles()
         {
+            using SqliteConnection connection = openConnection();
+            using SqliteCommand command = connection.CreateCommand();
+
+            // Read the whole result set in a single pass. Paging with OFFSET re-sorts the bundle table for every
+            // page, which dominated start-up sync time. ORDER BY stays so callers keep the same display order.
+            command.CommandText = $"""
+                                  SELECT id, description, extension, chart_sha256
+                                  FROM bundle
+                                  WHERE lower(extension) IN ({chart_extension_sql})
+                                  ORDER BY COALESCE(description, ''), id;
+                                  """;
+            for (int i = 0; i < chart_extension_parameters.Length; i++)
+                command.Parameters.AddWithValue(chart_extension_parameters[i], BmsFileExtensions.CHART_EXTENSIONS_WITHOUT_DOT[i]);
+
             var result = new List<BackbeatBundleEntry>();
-            const int page_size = 500;
-            int offset = 0;
+            using SqliteDataReader reader = command.ExecuteReader();
 
-            while (true)
+            while (reader.Read())
             {
-                using SqliteConnection connection = openConnection();
-                using SqliteCommand command = connection.CreateCommand();
-                command.CommandText = $"""
-                                      SELECT id, description, extension
-                                      FROM bundle
-                                      WHERE lower(extension) IN ({chart_extension_sql})
-                                      ORDER BY COALESCE(description, ''), id
-                                      LIMIT $limit OFFSET $offset;
-                                      """;
-                for (int i = 0; i < chart_extension_parameters.Length; i++)
-                    command.Parameters.AddWithValue(chart_extension_parameters[i], BmsFileExtensions.CHART_EXTENSIONS_WITHOUT_DOT[i]);
-
-                command.Parameters.AddWithValue("$limit", page_size);
-                command.Parameters.AddWithValue("$offset", offset);
-                using SqliteDataReader reader = command.ExecuteReader();
-                int count = 0;
-
-                while (reader.Read())
-                {
-                    result.Add(new BackbeatBundleEntry(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
-                    count++;
-                }
-
-                if (count < page_size)
-                    return result;
-
-                offset += count;
+                string? sha256 = reader.IsDBNull(3) ? null : reader.GetString(3);
+                result.Add(new BackbeatBundleEntry(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                    BmsContentHash.LooksLikeSha256(sha256) ? sha256!.ToLowerInvariant() : string.Empty));
             }
+
+            return result;
         }
 
         public BackbeatBmsChart? TryOpenChart(string bundleId)
@@ -114,22 +121,18 @@ namespace osu.Game.Rulesets.BMS.Audio
             validateBundleId(bundleId);
 
             using SqliteConnection connection = openConnection();
+
             string extension;
             string description;
-            byte[] compressed;
-            long expectedSize;
-            string hash;
+            string chartSha256;
             string combinedAssetsId;
 
             using (SqliteCommand command = connection.CreateCommand())
             {
                 command.CommandText = """
-                                      SELECT b.filename, b.extension, b.description,
-                                             c.gzip_data, c.uncompressed_size, c.sha256, b.combined_assets_id,
-                                             length(c.gzip_data)
-                                      FROM bundle b
-                                      JOIN chart_data c ON c.sha256 = b.chart_sha256
-                                      WHERE b.id = $bundleId;
+                                      SELECT filename, extension, description, chart_sha256, combined_assets_id
+                                      FROM bundle
+                                      WHERE id = $bundleId;
                                       """;
                 command.Parameters.AddWithValue("$bundleId", bundleId);
 
@@ -141,24 +144,26 @@ namespace osu.Game.Rulesets.BMS.Audio
                 string filename = reader.GetString(0);
                 extension = reader.IsDBNull(1) ? Path.GetExtension(filename).TrimStart('.') : reader.GetString(1);
                 description = reader.GetString(2);
-                expectedSize = reader.GetInt64(4);
-                if (expectedSize < 0 || expectedSize > max_chart_bytes)
-                    throw new InvalidDataException("Backbeat chart size is outside the supported limit.");
-
-                long compressedSize = reader.GetInt64(7);
-                if (compressedSize > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
-                    throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
-
-                compressed = (byte[])reader[3];
-                hash = reader.GetString(5);
-                combinedAssetsId = reader.GetString(6);
+                chartSha256 = reader.GetString(3).ToLowerInvariant();
+                combinedAssetsId = reader.GetString(4);
             }
 
-            byte[] chartData = decompressChart(compressed, expectedSize, hash);
-            AssetHashMap assetHashes = loadAssetHashes(connection, combinedAssetsId);
+            validateSha256(chartSha256);
 
-            return new BackbeatBmsChart(bundleId, description, extension, chartData,
-                path => openAsset(assetHashes, path), assetHashes.Paths);
+            // Chart bytes are cached by content identity (SHA-256 primary, MD5 alias of the same entry), so a
+            // re-published bundle with unchanged content is served without touching chart_data. Asset maps stay
+            // keyed per bundle asset set: two bundles can share chart bytes while binding different assets, and
+            // they are loaded on first asset access so opening a chart for metadata or key counting never pays for
+            // the asset list.
+            CachedChartContent content = getOrLoadContent(connection, chartSha256);
+            var assetMap = new Lazy<AssetHashMap>(() => getOrLoadAssetMap(combinedAssetsId), LazyThreadSafetyMode.ExecutionAndPublication);
+
+            return new BackbeatBmsChart(bundleId, description, extension, content.Data,
+                path => openAsset(assetMap.Value, path), new LazyAssetPaths(assetMap))
+            {
+                Sha256 = content.Sha256,
+                Md5 = content.Md5,
+            };
         }
 
         public IReadOnlyList<BackbeatCollectionSummary> ListPacks(IReadOnlyDictionary<string, string>? filters = null)
@@ -225,7 +230,26 @@ namespace osu.Game.Rulesets.BMS.Audio
             return new BackbeatDifficultyTable(summary, assets, symbol, levels);
         }
 
-        public void Dispose() => disposed = true;
+        public void Dispose()
+        {
+            if (disposed)
+                return;
+
+            disposed = true;
+
+            lock (cacheGate)
+            {
+                contentBySha256.Clear();
+                contentByMd5.Clear();
+                contentLru.Clear();
+                cachedContentBytes = 0;
+                assetMapsById.Clear();
+                assetMapLru.Clear();
+            }
+
+            // Pooled read-only handles keep the store file open until the pool for this connection string is cleared.
+            SqliteConnection.ClearPool(new SqliteConnection(connectionString));
+        }
 
         private List<BackbeatTableLevel> readTableLevels(SqliteConnection connection, string url)
         {
@@ -396,16 +420,194 @@ namespace osu.Game.Rulesets.BMS.Audio
         private static string? findAssetHash(AssetHashMap assetHashes, string path)
             => assetHashes.TryGetValue(path, out string? hash) ? hash : null;
 
+        /// <summary>
+        /// Exposes the in-memory chart content cache for verification. SHA-256 is checked first; MD5 is only
+        /// consulted when no SHA-256 is supplied. Both keys resolve to the same cached bytes.
+        /// </summary>
+        internal byte[]? TryGetCachedChartData(string? sha256, string? md5)
+        {
+            lock (cacheGate)
+                return tryGetCachedContentLocked(sha256, md5, out CachedChartContent? content) ? content!.Data : null;
+        }
+
+        private CachedChartContent getOrLoadContent(SqliteConnection connection, string sha256)
+        {
+            lock (cacheGate)
+            {
+                if (tryGetCachedContentLocked(sha256, null, out CachedChartContent? cached))
+                    return cached!;
+            }
+
+            CachedChartContent loaded = readChartContent(connection, sha256);
+
+            lock (cacheGate)
+            {
+                if (tryGetCachedContentLocked(sha256, null, out CachedChartContent? cached))
+                    return cached!;
+
+                cacheContentLocked(loaded);
+                return loaded;
+            }
+        }
+
+        /// <summary>
+        /// Looks up cached chart bytes by content identity. SHA-256 is always preferred; MD5 is only consulted
+        /// when no valid SHA-256 was supplied, and both keys point at the same cached entry.
+        /// </summary>
+        private bool tryGetCachedContentLocked(string? sha256, string? md5, out CachedChartContent? content)
+        {
+            if (!string.IsNullOrEmpty(sha256) && contentBySha256.TryGetValue(sha256, out content))
+            {
+                promoteLocked(content);
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(md5) && contentByMd5.TryGetValue(md5, out content))
+            {
+                promoteLocked(content);
+                return true;
+            }
+
+            content = null;
+            return false;
+        }
+
+        private void promoteLocked(CachedChartContent content)
+        {
+            if (content.LruNode?.List != null)
+            {
+                contentLru.Remove(content.LruNode);
+                contentLru.AddFirst(content.LruNode);
+            }
+        }
+
+        private void cacheContentLocked(CachedChartContent content)
+        {
+            if (content.Data.LongLength > max_cached_chart_bytes)
+                return;
+
+            if (contentBySha256.ContainsKey(content.Sha256))
+                return;
+
+            contentBySha256[content.Sha256] = content;
+
+            // MD5 is only an alias of the SHA-256 entry. A colliding MD5 must never replace a different identity.
+            if (!string.IsNullOrEmpty(content.Md5))
+                contentByMd5.TryAdd(content.Md5, content);
+
+            content.LruNode = contentLru.AddFirst(content);
+            cachedContentBytes += content.Data.LongLength;
+
+            while (cachedContentBytes > max_cached_chart_bytes && contentLru.Last != null)
+            {
+                CachedChartContent evicted = contentLru.Last.Value;
+                contentLru.RemoveLast();
+                cachedContentBytes -= evicted.Data.LongLength;
+                evicted.LruNode = null;
+
+                if (contentBySha256.TryGetValue(evicted.Sha256, out CachedChartContent? bySha) && ReferenceEquals(bySha, evicted))
+                    contentBySha256.Remove(evicted.Sha256);
+
+                if (!string.IsNullOrEmpty(evicted.Md5) && contentByMd5.TryGetValue(evicted.Md5, out CachedChartContent? byMd5) && ReferenceEquals(byMd5, evicted))
+                    contentByMd5.Remove(evicted.Md5);
+            }
+        }
+
+        private CachedChartContent readChartContent(SqliteConnection connection, string sha256)
+        {
+            byte[] compressed;
+            long expectedSize;
+
+            using (SqliteCommand command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT gzip_data, uncompressed_size, length(gzip_data) FROM chart_data WHERE sha256 = $sha256;";
+                command.Parameters.AddWithValue("$sha256", sha256);
+                using SqliteDataReader reader = command.ExecuteReader();
+
+                if (!reader.Read())
+                    throw new InvalidDataException("Backbeat chart data is missing for the bundle's chart hash.");
+
+                expectedSize = reader.GetInt64(1);
+                if (expectedSize < 0 || expectedSize > max_chart_bytes)
+                    throw new InvalidDataException("Backbeat chart size is outside the supported limit.");
+
+                long compressedSize = reader.GetInt64(2);
+                if (compressedSize < 0 || compressedSize > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
+                    throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
+
+                if (reader.IsDBNull(0))
+                    throw new InvalidDataException("Backbeat chart data is missing for the bundle's chart hash.");
+
+                compressed = (byte[])reader[0];
+            }
+
+            byte[] chartData = decompressChart(compressed, expectedSize, sha256, out string md5);
+            return new CachedChartContent(chartData, sha256, md5);
+        }
+
+        private AssetHashMap getOrLoadAssetMap(string combinedAssetsId)
+        {
+            lock (cacheGate)
+            {
+                if (assetMapsById.TryGetValue(combinedAssetsId, out (AssetHashMap Map, LinkedListNode<string> Node) cached))
+                {
+                    assetMapLru.Remove(cached.Node);
+                    assetMapLru.AddFirst(cached.Node);
+                    return cached.Map;
+                }
+            }
+
+            AssetHashMap loaded;
+
+            using (SqliteConnection connection = openConnection())
+                loaded = loadAssetHashes(connection, combinedAssetsId);
+
+            lock (cacheGate)
+            {
+                if (assetMapsById.TryGetValue(combinedAssetsId, out (AssetHashMap Map, LinkedListNode<string> Node) cached))
+                    return cached.Map;
+
+                LinkedListNode<string> node = assetMapLru.AddFirst(combinedAssetsId);
+                assetMapsById[combinedAssetsId] = (loaded, node);
+
+                while (assetMapsById.Count > max_cached_asset_maps && assetMapLru.Last != null)
+                {
+                    LinkedListNode<string> last = assetMapLru.Last;
+                    assetMapLru.RemoveLast();
+                    assetMapsById.Remove(last.Value);
+                }
+
+                return loaded;
+            }
+        }
+
+        private sealed class CachedChartContent
+        {
+            public CachedChartContent(byte[] data, string sha256, string md5)
+            {
+                Data = data;
+                Sha256 = sha256;
+                Md5 = md5;
+            }
+
+            public byte[] Data { get; }
+            public string Sha256 { get; }
+            public string Md5 { get; }
+            public LinkedListNode<CachedChartContent>? LruNode { get; set; }
+        }
+
         private sealed class AssetHashMap
         {
             private readonly IReadOnlyDictionary<string, string> exactPaths;
             private readonly IReadOnlyDictionary<string, string?> caseInsensitivePaths;
+            private readonly string[] paths;
 
-            public IReadOnlyList<string> Paths => exactPaths.Keys.ToArray();
+            public IReadOnlyList<string> Paths => paths;
 
             public AssetHashMap(IReadOnlyDictionary<string, string> exactPaths)
             {
                 this.exactPaths = exactPaths;
+                paths = exactPaths.Keys.ToArray();
                 var caseInsensitive = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
                 foreach ((string path, string hash) in exactPaths)
@@ -431,6 +633,24 @@ namespace osu.Game.Rulesets.BMS.Audio
                 hash = null;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Asset path list that materialises the bundle's asset map only when first enumerated or indexed.
+        /// </summary>
+        private sealed class LazyAssetPaths : IReadOnlyList<string>
+        {
+            private readonly Lazy<AssetHashMap> assetMap;
+
+            public LazyAssetPaths(Lazy<AssetHashMap> assetMap)
+            {
+                this.assetMap = assetMap;
+            }
+
+            public string this[int index] => assetMap.Value.Paths[index];
+            public int Count => assetMap.Value.Paths.Count;
+            public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)assetMap.Value.Paths).GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private Stream? openStoredAsset(string hash)
@@ -482,7 +702,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             return new MemoryStream(bytes, writable: false);
         }
 
-        private static byte[] decompressChart(byte[] compressed, long expectedSize, string expectedHash)
+        private static byte[] decompressChart(byte[] compressed, long expectedSize, string expectedHash, out string md5)
         {
             if (compressed.LongLength > BackbeatLimits.MAX_COMPRESSED_CHART_BYTES)
                 throw new InvalidDataException("Backbeat compressed chart exceeds the supported limit.");
@@ -507,6 +727,7 @@ namespace osu.Game.Rulesets.BMS.Audio
             if (offset != chart.Length || gzip.ReadByte() != -1 || !matchesSha256(chart, expectedHash))
                 throw new InvalidDataException("Backbeat chart does not match its size/hash metadata.");
 
+            md5 = Convert.ToHexString(MD5.HashData(chart)).ToLowerInvariant();
             return chart;
         }
 

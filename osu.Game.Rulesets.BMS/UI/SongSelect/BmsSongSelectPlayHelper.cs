@@ -134,7 +134,9 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                 beatmapInfo.Metadata.Tags = BackbeatVirtualLibrary.CreateTag(bundleId, (int)beatmapInfo.Difficulty.CircleSize, null);
 
             if (!chart.ChartData.IsEmpty)
-                beatmapInfo.Hash = BmsContentHash.ComputeBytes(chart.ChartData.Span).PreferredScoreHash;
+                beatmapInfo.Hash = BmsContentHash.LooksLikeSha256(chart.Sha256)
+                    ? chart.Sha256
+                    : BmsContentHash.ComputeBytes(chart.ChartData.Span).PreferredScoreHash;
             chartPath = BackbeatVirtualLibrary.GetVirtualChartPath(bundleId, chart.Extension);
             resourceProvider = chart;
             return true;
