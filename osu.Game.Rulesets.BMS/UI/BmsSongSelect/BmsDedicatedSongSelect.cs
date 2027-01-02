@@ -729,7 +729,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 setSelectedWorkingBeatmap(working);
                 chartBackground.SetFromWorking(working);
-                previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
+                previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : null;
                 if (previewPlayer.StartPreview(working))
                     musicController?.SetPreviewPlaybackSource(previewPlayer);
             }
@@ -801,7 +801,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     out IBmsChartResourceProvider? resourceProvider))
                 return null;
 
-            previewTime = chartCache?.PreviewTime ?? -1;
+            previewTime = chartCache?.PreviewTime ?? beatmapInfo?.Metadata.PreviewTime ?? -1;
             return new BMSWorkingBeatmap(chartPath, audioManager, renderer, chartCache, beatmapInfo, resourceProvider, null);
         }
 

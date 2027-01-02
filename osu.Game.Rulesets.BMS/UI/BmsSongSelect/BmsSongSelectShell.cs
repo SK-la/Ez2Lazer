@@ -871,6 +871,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             int numericLevel = 0;
             string? chartPath = null;
             string? folderPath = null;
+            string? backbeatBundleId = null;
             string? lr2LampScoreText = null;
             string? iidxLampScoreText = null;
 
@@ -878,6 +879,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 chartPath = song.Summary.ChartPath;
                 folderPath = song.Summary.FolderPath;
+                backbeatBundleId = song.BackbeatBundleId;
                 numericLevel = song.Summary.PlayLevel;
                 BmsLampRecord? lr2Lamp = getLampRecord(song, song.Summary.ContentHash, BmsPlayMode.LR2);
                 BmsLampRecord? iidxLamp = getLampRecord(song, song.Summary.ContentHash, BmsPlayMode.IIDX);
@@ -917,7 +919,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             int? groupCount = kind == BmsSongListBarKind.Folder ? BmsSongSelectGroupCount.TryCount(bar, context) : null;
 
             return new BmsSongListBarRow(kind, selected, levelLabel, levelColour, lampStripColour, title, textColour, chartPath, folderPath, onActivate, doubleActivate, lr2LampScoreText,
-                iidxLampScoreText, lampState, groupCount?.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                iidxLampScoreText, lampState, groupCount?.ToString(System.Globalization.CultureInfo.InvariantCulture), backbeatBundleId)
             {
                 Height = song_list_bar_height,
             };
