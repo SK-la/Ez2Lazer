@@ -29,6 +29,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         private readonly Lock projectionLock = new Lock();
         private Dictionary<string, BmsBackbeatChartProjection>? fallbackProjectionBySha256;
         private Dictionary<string, BmsBackbeatChartProjection>? fallbackProjectionByMd5;
+        private readonly Lock bundleCacheLock = new Lock();
+        private IReadOnlyList<BmsBackbeatIndexedBundle>? cachedBundles;
+        private IReadOnlyList<BmsBackbeatIndexedBundle>? fallbackBundles;
+        private long cachedBundlesSyncRevision = -1;
+        private Dictionary<string, BmsBackbeatIndexedBundle>? bundleByContentHash;
+        private long bundleByContentHashRevision = -1;
 
         public BmsBackbeatLibrarySource(
             BMSBeatmapManager beatmapManager,
@@ -242,32 +248,67 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         private IReadOnlyList<BmsBackbeatIndexedBundle>? listBundles()
         {
-            if (IndexRepository is { BundleCount: > 0 })
-                return IndexRepository.GetAll();
+            if (IndexRepository != null)
+            {
+                IReadOnlyList<BmsBackbeatIndexedBundle>? cached = cachedBundles;
+                long currentRevision = IndexRepository.SyncRevision;
+
+                if (cached != null && cachedBundlesSyncRevision == currentRevision)
+                    return cached;
+
+                lock (bundleCacheLock)
+                {
+                    currentRevision = IndexRepository.SyncRevision;
+
+                    if (cachedBundlesSyncRevision == currentRevision && cachedBundles == null && fallbackBundles != null)
+                        return fallbackBundles;
+
+                    if (cachedBundles != null && cachedBundlesSyncRevision == currentRevision)
+                        return cachedBundles;
+
+                    // A sync replaced the snapshot: refresh the shared bundle list and drop stale lookups.
+                    cachedBundles = null;
+                    cachedBundlesSyncRevision = currentRevision;
+                    fallbackBundles = null;
+                    invalidateBundleContentHashIndex();
+
+                    if (IndexRepository.BundleCount > 0)
+                        cachedBundles = IndexRepository.GetAll();
+                }
+
+                if (cachedBundles != null)
+                    return cachedBundles;
+            }
+
+            if (fallbackBundles != null)
+                return fallbackBundles;
 
             if (contentSource == null)
                 return Array.Empty<BmsBackbeatIndexedBundle>();
 
             try
             {
-                return contentSource.EnumerateBmsBundles()
-                                    .Where(bundle => !string.IsNullOrWhiteSpace(bundle.BundleId))
-                                    .GroupBy(bundle => bundle.BundleId, StringComparer.Ordinal)
-                                    .Select(group => group.Last())
-                                    .Select(bundle => new BmsBackbeatIndexedBundle(
-                                        bundle.BundleId,
-                                        string.Empty,
-                                        bundle.Description,
-                                        string.Empty,
-                                        bundle.Description,
-                                        bundle.Extension,
-                                        BmsChartKeyCounter.FALLBACK_KEY_COUNT,
-                                        0,
-                                        string.Empty,
-                                        string.Empty,
-                                        string.Empty,
-                                        0))
-                                    .ToList();
+                var enumerated = contentSource.EnumerateBmsBundles()
+                                               .Where(bundle => !string.IsNullOrWhiteSpace(bundle.BundleId))
+                                               .GroupBy(bundle => bundle.BundleId, StringComparer.Ordinal)
+                                               .Select(group => group.Last())
+                                               .Select(bundle => new BmsBackbeatIndexedBundle(
+                                                   bundle.BundleId,
+                                                   string.Empty,
+                                                   bundle.Description,
+                                                   string.Empty,
+                                                   bundle.Description,
+                                                   bundle.Extension,
+                                                   BmsChartKeyCounter.FALLBACK_KEY_COUNT,
+                                                   0,
+                                                   string.Empty,
+                                                   string.Empty,
+                                                   string.Empty,
+                                                   0))
+                                               .ToList();
+
+                lock (bundleCacheLock)
+                    return fallbackBundles ??= enumerated;
             }
             catch (Exception ex)
             {
@@ -391,19 +432,73 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (IndexRepository == null)
                 return false;
 
-            if (!string.IsNullOrEmpty(entry.Sha256) && IndexRepository.TryGetByContentHash(entry.Sha256, out BmsBackbeatIndexedBundle bySha))
+            Dictionary<string, BmsBackbeatIndexedBundle>? byHash = ensureBundleContentHashIndex();
+
+            if (byHash == null)
+                return false;
+
+            if (!string.IsNullOrEmpty(entry.Sha256) && byHash.TryGetValue(entry.Sha256, out BmsBackbeatIndexedBundle? bySha))
             {
                 bundle = bySha;
                 return true;
             }
 
-            if (!string.IsNullOrEmpty(entry.Md5) && IndexRepository.TryGetByContentHash(entry.Md5, out BmsBackbeatIndexedBundle byMd5))
+            if (!string.IsNullOrEmpty(entry.Md5) && byHash.TryGetValue(entry.Md5, out BmsBackbeatIndexedBundle? byMd5))
             {
                 bundle = byMd5;
                 return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Builds a one-off sha256/md5 → bundle lookup from the cached Backbeat index snapshot so difficulty
+        /// table matching does not hit SQLite once per entry.
+        /// </summary>
+        private Dictionary<string, BmsBackbeatIndexedBundle>? ensureBundleContentHashIndex()
+        {
+            IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = listBundles();
+
+            if (bundles == null)
+                return null;
+
+            lock (bundleCacheLock)
+            {
+                if (bundleByContentHash != null && bundleByContentHashRevision == cachedBundlesSyncRevision)
+                    return bundleByContentHash;
+            }
+
+            var index = new Dictionary<string, BmsBackbeatIndexedBundle>(bundles.Count * 2, StringComparer.OrdinalIgnoreCase);
+
+            foreach (BmsBackbeatIndexedBundle bundle in bundles)
+            {
+                if (!string.IsNullOrEmpty(bundle.Sha256))
+                    index.TryAdd(bundle.Sha256, bundle);
+
+                if (!string.IsNullOrEmpty(bundle.Md5))
+                    index.TryAdd(bundle.Md5, bundle);
+            }
+
+            lock (bundleCacheLock)
+            {
+                if (bundleByContentHash != null && bundleByContentHashRevision == cachedBundlesSyncRevision)
+                    return bundleByContentHash;
+
+                if (!ReferenceEquals(bundles, cachedBundles) && !ReferenceEquals(bundles, fallbackBundles))
+                    return index;
+
+                bundleByContentHash = index;
+                bundleByContentHashRevision = cachedBundlesSyncRevision;
+                return index;
+            }
+        }
+
+        // Caller must hold bundleCacheLock.
+        private void invalidateBundleContentHashIndex()
+        {
+            bundleByContentHash = null;
+            bundleByContentHashRevision = -1;
         }
 
         private bool tryLookupFallbackProjection(BmsTableEntry entry, out BmsBackbeatChartProjection projection)

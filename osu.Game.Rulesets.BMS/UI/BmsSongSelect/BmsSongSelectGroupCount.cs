@@ -53,7 +53,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     return container.GetChildren(context).Sum(child => Count(child, context));
 
                 case BmsCommandBar command:
-                    return countPages(command, context);
+                    return command.CountMatches(context);
 
                 case BmsDirectoryBar directory:
                     return countPages(directory, context);

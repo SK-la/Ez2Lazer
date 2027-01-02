@@ -26,6 +26,10 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics
         private readonly Lock writeLock = new Lock();
         private readonly Dictionary<string, BmsAnalyticsRecord?> lookupCache = new Dictionary<string, BmsAnalyticsRecord?>(StringComparer.OrdinalIgnoreCase);
         private readonly Lock lookupCacheLock = new Lock();
+        private int version;
+
+        /// <summary>Incremented on every persisted change so consumers can tell when cached projections are stale.</summary>
+        public int Version => Volatile.Read(ref version);
 
         public BmsAnalyticsSqliteRepository(string databasePath)
         {
@@ -95,6 +99,8 @@ LIMIT 1;";
 
                 lock (lookupCacheLock)
                     lookupCache[record.PathKey] = persisted;
+
+                Interlocked.Increment(ref version);
             }
         }
 
