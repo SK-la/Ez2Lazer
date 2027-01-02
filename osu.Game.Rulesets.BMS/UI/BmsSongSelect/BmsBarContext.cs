@@ -156,6 +156,14 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         /// <summary>Chart identifiers that belong to a Course collection.</summary>
         public HashSet<string> CourseChartKeys { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        private BmsPlayStatsSnapshot? playStats;
+
+        /// <summary>
+        /// Play statistics snapshot shared by every table progress calculation in this context, instead of
+        /// scanning Realm once per difficulty table.
+        /// </summary>
+        public BmsPlayStatsSnapshot GetPlayStats() => playStats ??= BmsPlayStatsSnapshot.Load(Realm);
+
         private bool courseChartKeysLoaded;
 
         /// <summary>Whether any classification, lamp, key-mode or range criterion is restricting the list.</summary>

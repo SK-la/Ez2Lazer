@@ -165,7 +165,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public BmsSongSelectProviders(BmsBarContext context, BmsPlayStatsSnapshot? playStats = null)
         {
             this.context = context;
-            this.playStats = playStats ?? BmsPlayStatsSnapshot.Load(context.Realm);
+            this.playStats = playStats ?? context.GetPlayStats();
         }
 
         public EzSongSelectMetrics GetMetrics(BmsSongSelectEntry item)

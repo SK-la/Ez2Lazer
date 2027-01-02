@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using Microsoft.Data.Sqlite;
+
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 {
     /// <summary>
@@ -92,6 +94,13 @@ CREATE TABLE IF NOT EXISTS information (
     enddensity REAL,
     mainbpm REAL
 );";
+
+        public static bool HasRequiredTables(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('song', 'score', 'scorelog', 'information');";
+            return Convert.ToInt32(command.ExecuteScalar()) == 4;
+        }
 
         /// <summary>
         /// Mirrors beatoraja song database accessor join shape.

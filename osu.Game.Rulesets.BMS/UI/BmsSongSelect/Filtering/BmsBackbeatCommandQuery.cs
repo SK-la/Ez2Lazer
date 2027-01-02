@@ -7,6 +7,7 @@ using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Rulesets.BMS.Scoring.Lamp;
 using osu.Game.Rulesets.BMS.Scoring.Lamp.Persistence;
+using osu.Game.Rulesets.BMS.UI.BmsSongSelect.Analytics;
 
 namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
 {
@@ -21,6 +22,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
         private readonly Dictionary<string, BmsBackbeatIndexedBundle> bundlesByKey = new Dictionary<string, BmsBackbeatIndexedBundle>(StringComparer.OrdinalIgnoreCase);
         private SqliteConnection? connection;
         private string? builtRevision;
+        private IReadOnlyList<BmsBackbeatIndexedBundle>? builtBundles;
 
         /// <summary>Returns the Backbeat charts matching <paramref name="whereClause"/>, ordered by content key.</summary>
         public IReadOnlyList<BmsBackbeatIndexedBundle> Execute(IReadOnlyList<BmsBackbeatIndexedBundle> bundles, string whereClause, IReadOnlyCollection<int>? keyCounts, BmsBarContext context)
@@ -88,12 +90,13 @@ ORDER BY custom.sha256;";
         {
             string revision = computeRevision(bundles, context);
 
-            if (connection != null && revision == builtRevision)
+            if (connection != null && ReferenceEquals(builtBundles, bundles) && revision == builtRevision)
                 return;
 
             connection?.Dispose();
             connection = null;
             builtRevision = null;
+            builtBundles = null;
 
             try
             {
@@ -125,6 +128,17 @@ ORDER BY custom.sha256;";
                 infoCmd.CommandText = @"
     INSERT OR REPLACE INTO information (sha256, n, ln, s, ls, total, density, peakdensity, enddensity, mainbpm)
     VALUES ($sha256, $notes, 0, 0, 0, 0, $density, $peakdensity, $enddensity, $bpm);";
+
+                IReadOnlyDictionary<string, BmsAnalyticsRecord> analyticsByPathKey;
+
+                try
+                {
+                    analyticsByPathKey = context.Analytics.LoadAll();
+                }
+                catch
+                {
+                    analyticsByPathKey = new Dictionary<string, BmsAnalyticsRecord>(StringComparer.OrdinalIgnoreCase);
+                }
 
                 foreach (BmsBackbeatIndexedBundle bundle in bundles)
                 {
@@ -167,7 +181,7 @@ ORDER BY custom.sha256;";
                     double peakDensity = 0;
                     double endDensity = 0;
 
-                    if (context.Analytics.TryGet(summary.PathKey, out var analytics))
+                    if (analyticsByPathKey.TryGetValue(summary.PathKey, out BmsAnalyticsRecord? analytics))
                     {
                         density = analytics.AvgKps ?? 0;
                         peakDensity = analytics.MaxKps ?? 0;
@@ -186,12 +200,15 @@ ORDER BY custom.sha256;";
 
                 transaction.Commit();
                 builtRevision = revision;
+                builtBundles = bundles;
             }
             catch
             {
                 // Drop the incomplete projection so a failed rebuild does not keep a half-built database alive.
                 connection?.Dispose();
                 connection = null;
+                builtRevision = null;
+                builtBundles = null;
                 bundlesByKey.Clear();
                 throw;
             }
@@ -209,32 +226,7 @@ ORDER BY custom.sha256;";
         }
 
         private static string computeRevision(IReadOnlyList<BmsBackbeatIndexedBundle> bundles, BmsBarContext context)
-        {
-            var hash = new HashCode();
-            hash.Add(bundles.Count);
-
-            foreach (BmsBackbeatIndexedBundle bundle in bundles)
-            {
-                hash.Add(bundle.BundleId, StringComparer.Ordinal);
-                hash.Add(bundle.Revision, StringComparer.Ordinal);
-                BmsChartSummary summary = bundle.ToChartSummary();
-
-                if (context.LampStore.TryGetRecord(summary.BeatmapId, out BmsLampRecord lamp))
-                {
-                    hash.Add(lamp.Lamp);
-                    hash.Add(lamp.UpdatedAtUnixMs);
-                }
-
-                if (context.Analytics.TryGet(summary.PathKey, out var analytics))
-                {
-                    hash.Add(analytics.AvgKps);
-                    hash.Add(analytics.MaxKps);
-                    hash.Add(analytics.SunnySR);
-                }
-            }
-
-            return hash.ToHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
+            => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bundles.Count}:{context.LampStore.Version}:{context.Analytics.Version}");
 
         private void execute(string sql)
         {
