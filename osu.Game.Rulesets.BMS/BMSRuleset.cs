@@ -45,6 +45,7 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.Scoring.Legacy;
 using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
+using osu.Game.Storyboards;
 using osu.Game.Rulesets.BMS.UI.SongSelect;
 using osu.Game.Screens.Select;
 using osu.Game.Screens;
@@ -121,7 +122,16 @@ namespace osu.Game.Rulesets.BMS
 
         public override HealthProcessor CreateHealthProcessor(double drainStartTime) => new BMSNoFailHealthProcessor(drainStartTime);
 
-        public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => new BMSBeatmapConverter(beatmap, this);
+        public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => new BMSBeatmapEditorConverter(beatmap);
+
+        public override HitObjectComposer? CreateHitObjectComposer() => new ManiaHitObjectComposer(new ManiaRuleset());
+
+        public override void AugmentEditorStoryboard(Storyboard storyboard, IBeatmap beatmap)
+        {
+            if (beatmap is BMSBeatmap bmsBeatmap)
+                BmsStoryboardPreviewAugment.Augment(storyboard, bmsBeatmap.BackgroundSoundEvents);
+        }
+
         public override PerformanceCalculator CreatePerformanceCalculator() => new ManiaPerformanceCalculator();
 
         public override IBeatmapVerifier CreateBeatmapVerifier() => new ManiaBeatmapVerifier();
@@ -557,6 +567,10 @@ namespace osu.Game.Rulesets.BMS
 
     public class BMSNativeRuleset : BMSRuleset
     {
+        public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => new BMSBeatmapConverter(beatmap, this);
+
+        public override HitObjectComposer? CreateHitObjectComposer() => null;
+
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         {
             BmsRuntimeAudioContext.PreferNativeAutoplayReplay = true;

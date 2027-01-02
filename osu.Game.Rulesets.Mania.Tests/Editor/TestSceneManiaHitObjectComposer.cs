@@ -19,11 +19,13 @@ using osu.Game.Rulesets.Mania.Edit.Blueprints.Components;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Mania.Skinning.Default;
+using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Database;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
+using osu.Game.Storyboards;
 using osu.Game.Tests.Visual;
 using osuTK;
 using osuTK.Input;
@@ -90,6 +92,23 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
             AddAssert("hitobjects not moved columns", () => composer.EditorBeatmap.HitObjects.All(h => ((ManiaHitObject)h).Column == 0));
             AddAssert("hitobjects moved downwards", () => lastObject.DrawPosition.Y - originalPosition.Y > 0);
             AddAssert("hitobject has moved time", () => lastObject.HitObject.StartTime == originalTime + 125);
+        }
+
+        [Test]
+        public void TestStoryboardSamplesLoadWithoutChangeHandler()
+        {
+            AddStep("load composer with storyboard sample", () =>
+            {
+                Child = composer = new TestComposer(true) { RelativeSizeAxes = Axes.Both };
+            });
+
+            AddUntilStep("wait for composer", () => composer.Composer.IsLoaded);
+            AddAssert("sample appears in extension columns", () =>
+            {
+                var column = composer.Composer.PlayfieldContent!.ColumnSet.Columns[1];
+                return column.Notes.Single().Time == 1000
+                       && ((ConvertHitObjectParser.FileHitSampleInfo)column.Notes.Single().Samples.Single()).Filename == "background.wav";
+            });
         }
 
         [Test]
@@ -341,14 +360,19 @@ namespace osu.Game.Rulesets.Mania.Tests.Editor
 
             public readonly ManiaHitObjectComposer Composer;
 
-            public TestComposer()
+            public TestComposer(bool includeStoryboardSample = false)
             {
+                var storyboard = new Storyboard();
+
+                if (includeStoryboardSample)
+                    storyboard.GetLayer("Background").Add(new StoryboardSampleInfo(StoryboardElementSource.Beatmap, "background.wav", 1000, 100));
+
                 InternalChildren = new Drawable[]
                 {
                     EditorBeatmap = new EditorBeatmap(new ManiaBeatmap(new StageDefinition(4))
                     {
                         BeatmapInfo = { Ruleset = new ManiaRuleset().RulesetInfo }
-                    }),
+                    }, storyboard: storyboard),
                     Composer = new ManiaHitObjectComposer(new ManiaRuleset())
                 };
 
