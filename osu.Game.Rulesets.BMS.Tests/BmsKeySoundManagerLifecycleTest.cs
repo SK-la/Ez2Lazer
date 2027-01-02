@@ -3,7 +3,9 @@
 
 using System;
 using System.Collections.Generic;
+using Moq;
 using NUnit.Framework;
+using osu.Framework.Audio.Sample;
 using osu.Game.Rulesets.BMS.Beatmaps;
 using osu.Game.Rulesets.Objects;
 
@@ -30,6 +32,55 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.DoesNotThrow(() => manager.Update(1000));
             Assert.DoesNotThrow(() => manager.TriggerKeySound("a.wav"));
             Assert.DoesNotThrow(() => manager.Prepare(Array.Empty<HitObject>()));
+        }
+
+        [Test]
+        public void TestStopSoundsStopsTrackedChannelsAndKeepsSampleCache()
+        {
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
+            var (sample, channel) = createPlayableSample();
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
+            cache["bgm.ogg"] = sample.Object;
+
+            manager.TriggerKeySound("bgm.ogg");
+
+            channel.Verify(c => c.Play(), Times.Once, "the BGM event should start its sample channel");
+
+            manager.StopSounds();
+
+            channel.Verify(c => c.Stop(), Times.Once, "exiting gameplay must stop the still-playing BGM channel");
+            Assert.That(TestReflectionHelpers.GetField<List<SampleChannel>>(manager, "activeChannels"), Is.Empty,
+                "stopped channels must not stay tracked");
+            Assert.That(cache.ContainsKey("bgm.ogg"), Is.True, "stopping playback must keep the decoded sample cached");
+
+            manager.TriggerKeySound("bgm.ogg");
+            channel.Verify(c => c.Play(), Times.Exactly(2), "a later attempt should be able to replay the cached sample");
+        }
+
+        [Test]
+        public void TestDisposeStopsTrackedChannels()
+        {
+            var manager = TestReflectionHelpers.CreateUninitialisedBmsKeySoundManager();
+            var (sample, channel) = createPlayableSample();
+            var cache = TestReflectionHelpers.GetField<Dictionary<string, ISample>>(manager, "keySoundCache");
+            cache["bgm.ogg"] = sample.Object;
+
+            manager.TriggerKeySound("bgm.ogg");
+            manager.Dispose();
+
+            channel.Verify(c => c.Stop(), Times.Once);
+        }
+
+        private static (Mock<ISample> sample, Mock<SampleChannel> channel) createPlayableSample()
+        {
+            var channel = new Mock<SampleChannel>("bgm.ogg") { CallBase = false };
+            channel.SetupGet(c => c.Playing).Returns(true);
+            channel.Setup(c => c.Play());
+
+            var sample = new Mock<ISample>();
+            sample.Setup(s => s.GetChannel()).Returns(channel.Object);
+
+            return (sample, channel);
         }
     }
 }

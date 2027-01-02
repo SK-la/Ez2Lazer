@@ -37,6 +37,14 @@ namespace osu.Game.Rulesets.BMS.Audio
         private readonly Lock syncRoot = new Lock();
 
         private readonly Dictionary<string, ISample> keySoundCache = new Dictionary<string, ISample>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Channels started by <see cref="TriggerKeySound"/> (BGM stream, mine/hidden sounds). BGM samples are
+        /// often full-length tracks, so they have to be stopped explicitly when gameplay exits; disposing the
+        /// sample alone is not enough and the cached sample must stay reusable for the next attempt.
+        /// </summary>
+        private readonly List<SampleChannel> activeChannels = new List<SampleChannel>();
+
         private BmsFolderSampleIndex? folderIndex;
         private CancellationTokenSource? preloadCancellation;
         private Task? preloadTask;
@@ -262,14 +270,87 @@ namespace osu.Game.Rulesets.BMS.Audio
                 return;
             }
 
+            SampleChannel? channel = null;
+
             try
             {
-                var channel = sample.Play();
+                channel = sample.GetChannel();
                 channel.Volume.Value = sampleVolume;
+                channel.Play();
             }
             catch (Exception ex)
             {
+                disposeChannel(channel);
                 Logger.Log($"[BMS] Failed to play keySound {filename}: {ex.Message}", LoggingTarget.Runtime, LogLevel.Error);
+                return;
+            }
+
+            lock (syncRoot)
+            {
+                pruneActiveChannelsLocked();
+                activeChannels.Add(channel);
+            }
+        }
+
+        /// <summary>
+        /// Stops every channel started by this manager while keeping the decoded sample cache intact.
+        /// Called when gameplay exits: long BGM samples must not keep sounding in song select or over the
+        /// next attempt, but the samples stay cached for reuse.
+        /// </summary>
+        public void StopSounds()
+        {
+            SampleChannel[] channels;
+
+            lock (syncRoot)
+            {
+                if (activeChannels.Count == 0)
+                    return;
+
+                channels = activeChannels.ToArray();
+                activeChannels.Clear();
+            }
+
+            foreach (SampleChannel channel in channels)
+            {
+                try
+                {
+                    channel.Stop();
+                }
+                catch
+                {
+                    // The audio thread may have already disposed the channel.
+                }
+
+                disposeChannel(channel);
+            }
+        }
+
+        private void pruneActiveChannelsLocked()
+        {
+            for (int i = activeChannels.Count - 1; i >= 0; i--)
+            {
+                SampleChannel channel = activeChannels[i];
+
+                if (!channel.IsDisposed && channel.Playing)
+                    continue;
+
+                disposeChannel(channel);
+                activeChannels.RemoveAt(i);
+            }
+        }
+
+        private static void disposeChannel(SampleChannel? channel)
+        {
+            if (channel == null || channel.IsDisposed || channel.ManualFree)
+                return;
+
+            try
+            {
+                channel.Dispose();
+            }
+            catch
+            {
+                // The audio thread may have already disposed the channel.
             }
         }
 
@@ -339,6 +420,8 @@ namespace osu.Game.Rulesets.BMS.Audio
                 return;
 
             IsDisposed = true;
+
+            StopSounds();
 
             lock (syncRoot)
             {
