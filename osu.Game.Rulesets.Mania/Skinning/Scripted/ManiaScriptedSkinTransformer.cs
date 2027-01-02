@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Mania.Beatmaps;
 using osu.Game.Skinning;
 using osuTK.Graphics;
 
@@ -20,16 +21,16 @@ namespace osu.Game.Rulesets.Mania.Skinning.Scripted
     /// </summary>
     public class ManiaScriptedSkinTransformer : SkinTransformer
     {
-        private readonly ISkin sourceSkin;
+        private readonly ISkin keyCountScopedSkin;
         private readonly ScriptedSkinWrapper? scriptedWrapper;
         private readonly IBeatmap beatmap;
         private SkinTransformer? maniaTransformer;
         private bool maniaTransformerLoadAttempted;
 
         public ManiaScriptedSkinTransformer(ISkin skin, IBeatmap beatmap)
-            : base(skin)
+            : base(new KeyCountScopedSkin(skin, ((ManiaBeatmap)beatmap).TotalColumns))
         {
-            sourceSkin = skin;
+            keyCountScopedSkin = Skin;
             this.beatmap = beatmap;
             scriptedWrapper = skin as ScriptedSkinWrapper;
         }
@@ -73,7 +74,7 @@ namespace osu.Game.Rulesets.Mania.Skinning.Scripted
                     return null;
 
                 Logger.Log($"发现 Mania Transformer: {Path.GetFileName(maniaTransformerPath)}", LoggingTarget.Information);
-                return Task.Run(() => wrapper.ScriptRunner.LoadScriptAsync<SkinTransformer>(maniaTransformerPath, sourceSkin, beatmap)).GetAwaiter().GetResult();
+                return Task.Run(() => wrapper.ScriptRunner.LoadScriptAsync<SkinTransformer>(maniaTransformerPath, keyCountScopedSkin, beatmap)).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {

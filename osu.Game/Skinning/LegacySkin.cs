@@ -48,6 +48,9 @@ namespace osu.Game.Skinning
 
         internal readonly Dictionary<int, LegacyManiaSkinConfiguration> ManiaConfigurations = new Dictionary<int, LegacyManiaSkinConfiguration>();
 
+        private readonly Dictionary<int, ScopedSkinConfiguration> scopedConfigurations = new Dictionary<int, ScopedSkinConfiguration>();
+        private readonly object scopedConfigurationLock = new object();
+
         [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
         public LegacySkin(SkinInfo skin, IStorageResourceProvider resources)
             : this(skin, resources, null)
@@ -86,6 +89,19 @@ namespace osu.Game.Skinning
 
         [SuppressMessage("ReSharper", "RedundantAssignment")] // for `wasHit` assignments used in `finally` debug logic
         public override IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)
+            => getConfig<TLookup, TValue>(lookup, Configuration, ManiaConfigurations);
+
+        internal IBindable<TValue>? GetConfigForKeyCount<TLookup, TValue>(TLookup lookup, int keyCount)
+            where TLookup : notnull
+            where TValue : notnull
+        {
+            ScopedSkinConfiguration scoped = getScopedConfiguration(keyCount);
+            return getConfig<TLookup, TValue>(lookup, scoped.Configuration, scoped.ManiaConfigurations);
+        }
+
+        private IBindable<TValue>? getConfig<TLookup, TValue>(TLookup lookup, SkinConfiguration configuration, IDictionary<int, LegacyManiaSkinConfiguration> maniaConfigurations)
+            where TLookup : notnull
+            where TValue : notnull
         {
             bool wasHit = true;
 
@@ -97,39 +113,39 @@ namespace osu.Game.Skinning
                         switch (colour)
                         {
                             case GlobalSkinColours.ComboColours:
-                                var comboColours = Configuration.ComboColours;
+                                var comboColours = configuration.ComboColours;
                                 if (comboColours != null)
                                     return SkinUtils.As<TValue>(new Bindable<IReadOnlyList<Color4>>(comboColours));
 
                                 break;
 
                             default:
-                                return SkinUtils.As<TValue>(getCustomColour(Configuration, colour.ToString()));
+                                return SkinUtils.As<TValue>(getCustomColour(configuration, colour.ToString()));
                         }
 
                         break;
 
                     case SkinComboColourLookup comboColour:
-                        return SkinUtils.As<TValue>(GetComboColour(Configuration, comboColour.ColourIndex, comboColour.Combo));
+                        return SkinUtils.As<TValue>(GetComboColour(configuration, comboColour.ColourIndex, comboColour.Combo));
 
                     case SkinCustomColourLookup customColour:
-                        return SkinUtils.As<TValue>(getCustomColour(Configuration, customColour.Lookup.ToString() ?? string.Empty));
+                        return SkinUtils.As<TValue>(getCustomColour(configuration, customColour.Lookup.ToString() ?? string.Empty));
 
                     case LegacyManiaSkinConfigurationLookup maniaLookup:
                         if (!AllowManiaConfigLookups)
                             break;
 
-                        var result = lookupForMania<TValue>(maniaLookup);
+                        var result = lookupForMania<TValue>(maniaLookup, maniaConfigurations, configuration);
                         if (result != null)
                             return result;
 
                         break;
 
                     case SkinConfiguration.LegacySetting legacy:
-                        return legacySettingLookup<TValue>(legacy);
+                        return legacySettingLookup<TValue>(legacy, configuration);
 
                     default:
-                        return genericLookup<TLookup, TValue>(lookup);
+                        return genericLookup<TLookup, TValue>(lookup, configuration);
                 }
 
                 wasHit = false;
@@ -141,10 +157,12 @@ namespace osu.Game.Skinning
             }
         }
 
-        private IBindable<TValue>? lookupForMania<TValue>(LegacyManiaSkinConfigurationLookup maniaLookup)
+        private IBindable<TValue>? lookupForMania<TValue>(LegacyManiaSkinConfigurationLookup maniaLookup,
+                                                          IDictionary<int, LegacyManiaSkinConfiguration> maniaConfigurations,
+                                                          SkinConfiguration configuration)
         {
-            if (!ManiaConfigurations.TryGetValue(maniaLookup.TotalColumns, out var existing))
-                ManiaConfigurations[maniaLookup.TotalColumns] = existing = new LegacyManiaSkinConfiguration(maniaLookup.TotalColumns);
+            if (!maniaConfigurations.TryGetValue(maniaLookup.TotalColumns, out var existing))
+                maniaConfigurations[maniaLookup.TotalColumns] = existing = new LegacyManiaSkinConfiguration(maniaLookup.TotalColumns);
 
             switch (maniaLookup.Lookup)
             {
@@ -207,7 +225,7 @@ namespace osu.Game.Skinning
                     if (existing.NoteBodyStyle != null)
                         return SkinUtils.As<TValue>(new Bindable<LegacyManiaSkinConfiguration.LegacyNoteBodyStyle>(existing.NoteBodyStyle.Value));
 
-                    if (GetConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version)?.Value < 2.5m)
+                    if (getConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version, configuration, maniaConfigurations)?.Value < 2.5m)
                         return SkinUtils.As<TValue>(new Bindable<LegacyManiaSkinConfiguration.LegacyNoteBodyStyle>());
 
                     return SkinUtils.As<TValue>(new Bindable<LegacyManiaSkinConfiguration.LegacyNoteBodyStyle>(LegacyManiaSkinConfiguration.LegacyNoteBodyStyle.RepeatBottom));
@@ -293,7 +311,7 @@ namespace osu.Game.Skinning
                 case LegacyManiaSkinConfigurationLookups.ExplosionScale:
                     Debug.Assert(maniaLookup.ColumnIndex != null);
 
-                    if (GetConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version)?.Value < 2.5m)
+                    if (getConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version, configuration, maniaConfigurations)?.Value < 2.5m)
                         return SkinUtils.As<TValue>(new Bindable<float>(1));
 
                     if (existing.ExplosionWidth[maniaLookup.ColumnIndex.Value] != 0)
@@ -304,7 +322,7 @@ namespace osu.Game.Skinning
                 case LegacyManiaSkinConfigurationLookups.HoldNoteLightScale:
                     Debug.Assert(maniaLookup.ColumnIndex != null);
 
-                    if (GetConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version)?.Value < 2.5m)
+                    if (getConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version, configuration, maniaConfigurations)?.Value < 2.5m)
                         return SkinUtils.As<TValue>(new Bindable<float>(1));
 
                     if (existing.HoldNoteLightWidth[maniaLookup.ColumnIndex.Value] != 0)
@@ -334,29 +352,29 @@ namespace osu.Game.Skinning
         private IBindable<string>? getManiaImage(LegacyManiaSkinConfiguration source, string lookup)
             => source.ImageLookups.TryGetValue(lookup, out string? image) ? new Bindable<string>(image) : null;
 
-        private IBindable<TValue>? legacySettingLookup<TValue>(SkinConfiguration.LegacySetting legacySetting)
+        private IBindable<TValue>? legacySettingLookup<TValue>(SkinConfiguration.LegacySetting legacySetting, SkinConfiguration configuration)
             where TValue : notnull
         {
             switch (legacySetting)
             {
                 case SkinConfiguration.LegacySetting.Version:
-                    return SkinUtils.As<TValue>(new Bindable<decimal>(Configuration.LegacyVersion ?? SkinConfiguration.LATEST_VERSION));
+                    return SkinUtils.As<TValue>(new Bindable<decimal>(configuration.LegacyVersion ?? SkinConfiguration.LATEST_VERSION));
 
                 case SkinConfiguration.LegacySetting.InputOverlayText:
-                    return SkinUtils.As<TValue>(new Bindable<Colour4>(Configuration.CustomColours.TryGetValue(@"InputOverlayText", out var colour) ? colour : Colour4.Black));
+                    return SkinUtils.As<TValue>(new Bindable<Colour4>(configuration.CustomColours.TryGetValue(@"InputOverlayText", out var colour) ? colour : Colour4.Black));
 
                 default:
-                    return genericLookup<SkinConfiguration.LegacySetting, TValue>(legacySetting);
+                    return genericLookup<SkinConfiguration.LegacySetting, TValue>(legacySetting, configuration);
             }
         }
 
-        private IBindable<TValue>? genericLookup<TLookup, TValue>(TLookup lookup)
+        private IBindable<TValue>? genericLookup<TLookup, TValue>(TLookup lookup, SkinConfiguration configuration)
             where TLookup : notnull
             where TValue : notnull
         {
             try
             {
-                if (Configuration.ConfigDictionary.TryGetValue(lookup.ToString() ?? string.Empty, out string? val))
+                if (configuration.ConfigDictionary.TryGetValue(lookup.ToString() ?? string.Empty, out string? val))
                 {
                     // special case for handling skins which use 1 or 0 to signify a boolean state.
                     // ..or in some cases 2 (https://github.com/ppy/osu/issues/18579).
@@ -378,6 +396,225 @@ namespace osu.Game.Skinning
             }
 
             return null;
+        }
+
+        internal Texture? GetTextureForKeyCount(string componentName, int keyCount, WrapMode wrapModeS, WrapMode wrapModeT)
+            => GetTexture($"{keyCount}k/{componentName}", wrapModeS, wrapModeT) ?? GetTexture(componentName, wrapModeS, wrapModeT);
+
+        internal ISample? GetSampleForKeyCount(ISampleInfo sampleInfo, int keyCount)
+        {
+            IEnumerable<string> lookupNames = sampleInfo is HitSampleInfo hitSample
+                ? getLegacyLookupNames(hitSample)
+                : sampleInfo.LookupNames.SelectMany(getFallbackSampleNames);
+
+            foreach (string lookup in lookupNames)
+            {
+                ISample? sample = GetSampleFromSkinFiles(keyCount, lookup, sampleInfo.IsHitsound);
+
+                if (sample != null)
+                    return sample;
+            }
+
+            return GetSample(sampleInfo);
+        }
+
+        internal bool HasKeyCountScopedConfig<TLookup>(TLookup lookup, int keyCount)
+            where TLookup : notnull
+        {
+            ScopedSkinConfiguration scoped = getScopedConfiguration(keyCount);
+
+            if (lookup is LegacyManiaSkinConfigurationLookup maniaLookup)
+            {
+                if (maniaLookup.TotalColumns != keyCount || !scoped.ManiaOverlayKeys.TryGetValue(keyCount, out var keys))
+                    return false;
+
+                return getManiaConfigurationKeys(maniaLookup).Any(keys.Contains);
+            }
+
+            SkinConfiguration overlay = scoped.ConfigurationOverlay;
+
+            return lookup switch
+            {
+                GlobalSkinColours.ComboColours => overlay.CustomComboColours.Count > 0,
+                GlobalSkinColours colour => overlay.CustomColours.ContainsKey(colour.ToString()),
+                SkinComboColourLookup => overlay.CustomComboColours.Count > 0,
+                SkinCustomColourLookup customColour => overlay.CustomColours.ContainsKey(customColour.Lookup.ToString() ?? string.Empty),
+                SkinConfiguration.LegacySetting.Version => overlay.LegacyVersion.HasValue,
+                SkinConfiguration.LegacySetting.InputOverlayText => overlay.CustomColours.ContainsKey("InputOverlayText"),
+                _ => overlay.ConfigDictionary.ContainsKey(lookup.ToString() ?? string.Empty),
+            };
+        }
+
+        private static IEnumerable<string> getManiaConfigurationKeys(LegacyManiaSkinConfigurationLookup lookup)
+        {
+            switch (lookup.Lookup)
+            {
+                case LegacyManiaSkinConfigurationLookups.ColumnWidth:
+                case LegacyManiaSkinConfigurationLookups.MinimumColumnWidth:
+                    return new[] { "ColumnWidth" };
+
+                case LegacyManiaSkinConfigurationLookups.LeftColumnSpacing:
+                case LegacyManiaSkinConfigurationLookups.RightColumnSpacing:
+                    return new[] { "ColumnSpacing" };
+
+                case LegacyManiaSkinConfigurationLookups.LeftLineWidth:
+                case LegacyManiaSkinConfigurationLookups.RightLineWidth:
+                    return new[] { "ColumnLineWidth" };
+
+                case LegacyManiaSkinConfigurationLookups.BarLineHeight:
+                    return new[] { "BarlineHeight" };
+
+                case LegacyManiaSkinConfigurationLookups.ShowJudgementLine:
+                    return new[] { "JudgementLine" };
+
+                case LegacyManiaSkinConfigurationLookups.ExplosionImage:
+                    return new[] { "LightingN" };
+
+                case LegacyManiaSkinConfigurationLookups.HoldNoteLightImage:
+                    return new[] { "LightingL" };
+
+                case LegacyManiaSkinConfigurationLookups.KeyImage:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"KeyImage{lookup.ColumnIndex.Value}" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.KeyImageDown:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"KeyImage{lookup.ColumnIndex.Value}D" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.NoteImage:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"NoteImage{lookup.ColumnIndex.Value}" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.HoldNoteHeadImage:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"NoteImage{lookup.ColumnIndex.Value}H" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.HoldNoteTailImage:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"NoteImage{lookup.ColumnIndex.Value}T" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.HoldNoteBodyImage:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"NoteImage{lookup.ColumnIndex.Value}L" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.ColumnLineColour:
+                    return new[] { "ColourColumnLine" };
+
+                case LegacyManiaSkinConfigurationLookups.JudgementLineColour:
+                    return new[] { "ColourJudgementLine" };
+
+                case LegacyManiaSkinConfigurationLookups.ColumnBackgroundColour:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"Colour{lookup.ColumnIndex.Value + 1}" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.ColumnLightColour:
+                    return lookup.ColumnIndex.HasValue ? new[] { $"ColourLight{lookup.ColumnIndex.Value + 1}" } : Array.Empty<string>();
+
+                case LegacyManiaSkinConfigurationLookups.ComboBreakColour:
+                    return new[] { "ColourBreak" };
+
+                case LegacyManiaSkinConfigurationLookups.BarLineColour:
+                    return new[] { "ColourBarline" };
+
+                case LegacyManiaSkinConfigurationLookups.LeftStageImage:
+                    return new[] { "StageLeft" };
+
+                case LegacyManiaSkinConfigurationLookups.RightStageImage:
+                    return new[] { "StageRight" };
+
+                case LegacyManiaSkinConfigurationLookups.BottomStageImage:
+                    return new[] { "StageBottom" };
+
+                case LegacyManiaSkinConfigurationLookups.LightImage:
+                    return new[] { "StageLight" };
+
+                case LegacyManiaSkinConfigurationLookups.HitTargetImage:
+                    return new[] { "StageHint" };
+
+                case LegacyManiaSkinConfigurationLookups.ExplosionScale:
+                    return new[] { "LightingNWidth", "ColumnWidth" };
+
+                case LegacyManiaSkinConfigurationLookups.HoldNoteLightScale:
+                    return new[] { "LightingLWidth", "ColumnWidth" };
+
+                case LegacyManiaSkinConfigurationLookups.StagePaddingTop:
+                case LegacyManiaSkinConfigurationLookups.StagePaddingBottom:
+                    return Array.Empty<string>();
+
+                default:
+                    return new[] { lookup.Lookup.ToString() };
+            }
+        }
+
+        private ScopedSkinConfiguration getScopedConfiguration(int keyCount)
+        {
+            lock (scopedConfigurationLock)
+            {
+                if (scopedConfigurations.TryGetValue(keyCount, out var existing))
+                    return existing;
+
+                SkinConfiguration configuration = Configuration.CreateCopy();
+                var configurationOverlay = new SkinConfiguration();
+                Dictionary<int, LegacyManiaSkinConfiguration> maniaConfigurations = ManiaConfigurations.ToDictionary(pair => pair.Key, pair => pair.Value.CreateCopy());
+                string filename = $"{keyCount}k/skin.ini";
+
+                using (Stream? stream = GetStream(filename))
+                {
+                    if (stream != null)
+                    {
+                        using (var reader = new LineBufferedReader(stream, true))
+                            new LegacySkinDecoder().DecodeInto(reader, configurationOverlay);
+
+                        configuration.LegacyVersion = configurationOverlay.LegacyVersion ?? configuration.LegacyVersion;
+                        if (configurationOverlay.LegacyVersion.HasValue)
+                            configuration.IsLatestVersion = configurationOverlay.IsLatestVersion;
+
+                        foreach (var pair in configurationOverlay.ConfigDictionary)
+                            configuration.ConfigDictionary[pair.Key] = pair.Value;
+
+                        foreach (var pair in configurationOverlay.CustomColours)
+                            configuration.CustomColours[pair.Key] = pair.Value;
+
+                        if (configurationOverlay.CustomComboColours.Count > 0)
+                        {
+                            configuration.CustomComboColours.Clear();
+                            configuration.CustomComboColours.AddRange(configurationOverlay.CustomComboColours);
+                        }
+                    }
+                }
+
+                IReadOnlyDictionary<int, HashSet<string>> maniaOverlayKeys = new Dictionary<int, HashSet<string>>();
+
+                using (Stream? stream = GetStream(filename))
+                {
+                    if (stream != null)
+                    {
+                        using var reader = new LineBufferedReader(stream, true);
+                        var decoder = new LegacyManiaSkinDecoder(maniaConfigurations);
+
+                        foreach (LegacyManiaSkinConfiguration maniaConfiguration in decoder.Decode(reader))
+                            maniaConfigurations[maniaConfiguration.Keys] = maniaConfiguration;
+
+                        maniaOverlayKeys = decoder.ExplicitConfigurationKeys;
+                    }
+                }
+
+                var result = new ScopedSkinConfiguration(configuration, configurationOverlay, maniaConfigurations, maniaOverlayKeys);
+                scopedConfigurations[keyCount] = result;
+                return result;
+            }
+        }
+
+        private sealed class ScopedSkinConfiguration
+        {
+            public SkinConfiguration Configuration { get; }
+            public SkinConfiguration ConfigurationOverlay { get; }
+            public Dictionary<int, LegacyManiaSkinConfiguration> ManiaConfigurations { get; }
+            public IReadOnlyDictionary<int, HashSet<string>> ManiaOverlayKeys { get; }
+
+            public ScopedSkinConfiguration(SkinConfiguration configuration,
+                                           SkinConfiguration configurationOverlay,
+                                           Dictionary<int, LegacyManiaSkinConfiguration> maniaConfigurations,
+                                           IReadOnlyDictionary<int, HashSet<string>> maniaOverlayKeys)
+            {
+                Configuration = configuration;
+                ConfigurationOverlay = configurationOverlay;
+                ManiaConfigurations = maniaConfigurations;
+                ManiaOverlayKeys = maniaOverlayKeys;
+            }
         }
 
         public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)

@@ -53,6 +53,9 @@ namespace osu.Game.Skinning
 
         protected internal ISample? GetSampleFromSkinFiles(string lookup, bool isHitsound) => (isHitsound ? hitSamples : samples)?.Get(lookup);
 
+        protected internal ISample? GetSampleFromSkinFiles(int keyCount, string lookup, bool isHitsound)
+            => (isHitsound ? hitSamples : samples)?.Get($"{keyCount}k/{lookup}");
+
         protected internal ISample? GetSampleFromResourceFiles(string lookup, bool isHitsound) => (isHitsound ? resourceHitSamples : resources?.AudioManager?.Samples)?.Get(lookup);
 
         public readonly Live<SkinInfo> SkinInfo;
@@ -63,6 +66,9 @@ namespace osu.Game.Skinning
 
         private readonly Dictionary<GlobalSkinnableContainers, SkinLayoutInfo> layoutInfos =
             new Dictionary<GlobalSkinnableContainers, SkinLayoutInfo>();
+
+        private readonly Dictionary<int, Dictionary<GlobalSkinnableContainers, SkinLayoutInfo>> keyCountLayoutInfos = new Dictionary<int, Dictionary<GlobalSkinnableContainers, SkinLayoutInfo>>();
+        private readonly object keyCountLayoutInfosLock = new object();
 
         public abstract ISample? GetSample(ISampleInfo sampleInfo);
 
@@ -272,6 +278,12 @@ namespace osu.Game.Skinning
         }
 
         public virtual Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
+            => getDrawableComponent(lookup, LayoutInfos);
+
+        internal virtual Drawable? GetDrawableComponentForKeyCount(ISkinComponentLookup lookup, int keyCount)
+            => getDrawableComponent(lookup, getLayoutInfosForKeyCount(keyCount)) ?? GetDrawableComponent(lookup);
+
+        private Drawable? getDrawableComponent(ISkinComponentLookup lookup, IDictionary<GlobalSkinnableContainers, SkinLayoutInfo> layoutInfoSource)
         {
             switch (lookup)
             {
@@ -285,7 +297,7 @@ namespace osu.Game.Skinning
                         case GlobalSkinnableContainerLookup containerLookup:
                             // It is important to return null if the user has not configured this yet.
                             // This allows skin transformers the opportunity to provide default components.
-                            if (!LayoutInfos.TryGetValue(containerLookup.Lookup, out var layoutInfo)) return null;
+                            if (!layoutInfoSource.TryGetValue(containerLookup.Lookup, out var layoutInfo)) return null;
                             if (!layoutInfo.TryGetDrawableInfo(containerLookup.Ruleset, out var drawableInfos)) return null;
 
                             return new Container
@@ -300,6 +312,48 @@ namespace osu.Game.Skinning
 
             return null;
         }
+
+        private Dictionary<GlobalSkinnableContainers, SkinLayoutInfo> getLayoutInfosForKeyCount(int keyCount)
+        {
+            lock (keyCountLayoutInfosLock)
+            {
+                if (keyCountLayoutInfos.TryGetValue(keyCount, out var existing))
+                    return existing;
+
+                var result = LayoutInfos.ToDictionary(pair => pair.Key, pair => copyLayoutInfo(pair.Value));
+
+                foreach (GlobalSkinnableContainers target in Enum.GetValues<GlobalSkinnableContainers>())
+                {
+                    using Stream? stream = GetStream($"{keyCount}k/{target}.json");
+
+                    if (stream == null)
+                        continue;
+
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    SkinLayoutInfo? overlay = parseLayoutInfo(reader.ReadToEnd(), target);
+
+                    if (overlay == null)
+                        continue;
+
+                    if (!result.TryGetValue(target, out SkinLayoutInfo? layoutInfo))
+                        result[target] = overlay;
+                    else
+                    {
+                        foreach (var pair in overlay.DrawableInfo)
+                            layoutInfo.DrawableInfo[pair.Key] = pair.Value;
+                    }
+                }
+
+                keyCountLayoutInfos[keyCount] = result;
+                return result;
+            }
+        }
+
+        private static SkinLayoutInfo copyLayoutInfo(SkinLayoutInfo source) => new SkinLayoutInfo
+        {
+            Version = source.Version,
+            DrawableInfo = new Dictionary<string, SerialisedDrawableInfo[]>(source.DrawableInfo, StringComparer.Ordinal),
+        };
 
         #region Deserialisation & Migration
 

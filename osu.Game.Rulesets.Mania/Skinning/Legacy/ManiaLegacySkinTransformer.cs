@@ -68,7 +68,7 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
         private readonly bool isBeatmapConverted;
 
         public ManiaLegacySkinTransformer(ISkin skin, IBeatmap beatmap)
-            : base(skin)
+            : base(new KeyCountScopedSkin(skin, ((ManiaBeatmap)beatmap).TotalColumns))
         {
             this.beatmap = (ManiaBeatmap)beatmap;
             isBeatmapConverted = !beatmap.BeatmapInfo.Ruleset.Equals(new ManiaRuleset().RulesetInfo);

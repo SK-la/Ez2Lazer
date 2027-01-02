@@ -73,6 +73,49 @@ namespace osu.Game.Skinning
             ColumnWidth.AsSpan().Fill(DEFAULT_COLUMN_SIZE);
         }
 
+        internal LegacyManiaSkinConfiguration CreateCopy()
+        {
+            var copy = new LegacyManiaSkinConfiguration(Keys)
+            {
+                WidthForNoteHeightScale = WidthForNoteHeightScale,
+                HitPosition = HitPosition,
+                LightPosition = LightPosition,
+                ComboPosition = ComboPosition,
+                ScorePosition = ScorePosition,
+                BarLineHeight = BarLineHeight,
+                ShowJudgementLine = ShowJudgementLine,
+                KeysUnderNotes = KeysUnderNotes,
+                LightFramePerSecond = LightFramePerSecond,
+                NoteBodyStyle = NoteBodyStyle,
+                SpecialStyle = SpecialStyle,
+                ColumnStart = ColumnStart,
+                ColumnRight = ColumnRight,
+                UpsideDown = UpsideDown,
+                SeparateScore = SeparateScore,
+                SplitStages = SplitStages,
+                StageSeparation = StageSeparation,
+                ComboBurstStyle = ComboBurstStyle,
+            };
+
+            ColumnLineWidth.CopyTo(copy.ColumnLineWidth, 0);
+            ColumnSpacing.CopyTo(copy.ColumnSpacing, 0);
+            ColumnWidth.CopyTo(copy.ColumnWidth, 0);
+            ExplosionWidth.CopyTo(copy.ExplosionWidth, 0);
+            HoldNoteLightWidth.CopyTo(copy.HoldNoteLightWidth, 0);
+            Array.Copy(ColumnNoteBodyStyles, copy.ColumnNoteBodyStyles, ColumnNoteBodyStyles.Length);
+
+            foreach (var pair in CustomColours)
+                copy.CustomColours[pair.Key] = pair.Value;
+
+            foreach (var pair in ImageLookups)
+                copy.ImageLookups[pair.Key] = pair.Value;
+
+            foreach (var pair in FlipSettings)
+                copy.FlipSettings[pair.Key] = pair.Value;
+
+            return copy;
+        }
+
         public float MinimumColumnWidth => ColumnWidth.Min();
 
         /// <seealso href="https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/osu!/Graphics/Skinning/SkinMania.cs#L321-L326"/>
