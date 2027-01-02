@@ -328,7 +328,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             BmsBackbeatIndexedBundle original = indexedBundle(1, "rev-a");
             BmsBackbeatIndexedBundle updated = indexedBundle(1, "rev-b");
             var first = new EnumerationProbeList([original]);
-            var failing = new EnumerationProbeList([updated]) { ThrowOnEnumeration = 2 };
+            // The revision check no longer enumerates the bundle list, so the first (and only) enumeration is the failed build.
+            var failing = new EnumerationProbeList([updated]) { ThrowOnEnumeration = 1 };
 
             Assert.That(query.Execute(first, "level >= 0", null, context), Has.Count.EqualTo(1));
             Assert.Throws<InvalidOperationException>(() => query.Execute(failing, "level >= 0", null, context));

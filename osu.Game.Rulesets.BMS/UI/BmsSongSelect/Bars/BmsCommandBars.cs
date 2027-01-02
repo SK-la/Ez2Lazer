@@ -47,6 +47,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Bars
         public override BmsBarPage GetPage(BmsBarContext context, BmsBarPageCursor? after, int limit)
             => context.ActiveSource.ExecuteCommand(context, sql, showInvisible, after, limit);
 
+        public int CountMatches(BmsBarContext context)
+            => context.ActiveSource.CountCommandMatches(context, sql, showInvisible);
+
         public override BmsChartSummary? GetRandom(BmsBarContext context, IReadOnlyDictionary<string, JsonElement>? filter)
             => context.ActiveSource.GetRandomCommand(context, sql, showInvisible, filter);
     }

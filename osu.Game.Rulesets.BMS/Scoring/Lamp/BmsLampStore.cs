@@ -24,6 +24,11 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
         private IBmsLampRepository? repository;
 
         /// <summary>
+        /// Incremented whenever the in-memory records change, so derived projections can skip rebuilding.
+        /// </summary>
+        public int Version { get; private set; }
+
+        /// <summary>
         /// Wire up a persistence backend. Loads every persisted record into memory synchronously.
         /// </summary>
         /// <remarks>
@@ -57,6 +62,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                     repository = repo;
                     bestByBeatmap = recordsByBeatmap;
                     bestByContentHash = recordsByContentHash;
+                    Version++;
 
                     Logger.Log($"[BMS] Lamp store attached: loaded {recordsByBeatmap.Count} record(s).", LoggingTarget.Database, LogLevel.Debug);
                 }
@@ -176,6 +182,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
                 bestByBeatmap[key] = stored;
                 updateContentHashIndex(playMode, previousHash, stored.ContentHash);
                 repo = repository;
+                Version++;
             }
 
             if (repo != null)
@@ -210,6 +217,7 @@ namespace osu.Game.Rulesets.BMS.Scoring.Lamp
 
                 bestByBeatmap.Clear();
                 bestByContentHash.Clear();
+                Version++;
             }
         }
 

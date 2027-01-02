@@ -95,6 +95,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             return new BmsBarPage(bars, next);
         }
 
+        public int CountCommandMatches(BmsBarContext context, string sql, bool showInvisible)
+            => sqlQuery.Count(sql, showInvisible ? null : context.KeyModeFilter.ToKeyCounts());
+
         public BmsChartSummary? GetRandomCommand(BmsBarContext context, string sql, bool showInvisible, IReadOnlyDictionary<string, JsonElement>? filter)
             => sqlQuery.GetRandom(sql, showInvisible ? null : context.KeyModeFilter.ToKeyCounts(), filter);
 

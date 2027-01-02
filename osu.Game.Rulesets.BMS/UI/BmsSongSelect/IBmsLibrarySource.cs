@@ -32,6 +32,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         BmsBarPage ExecuteCommand(BmsBarContext context, string sql, bool showInvisible, BmsBarPageCursor? after, int limit);
 
+        int CountCommandMatches(BmsBarContext context, string sql, bool showInvisible);
+
         BmsChartSummary? GetRandomCommand(BmsBarContext context, string sql, bool showInvisible, IReadOnlyDictionary<string, JsonElement>? filter);
 
         bool TryResolveDifficultyTableEntry(BmsTableEntry entry, out BmsSongBar? songBar);
