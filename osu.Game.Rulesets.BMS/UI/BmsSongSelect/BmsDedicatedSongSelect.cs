@@ -714,7 +714,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
                 setSelectedWorkingBeatmap(working);
                 chartBackground.SetFromWorking(working);
-                previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : 0;
+                previewPlayer.OverridePreviewStartTime = previewTime >= 0 ? previewTime : null;
                 if (previewPlayer.StartPreview(working))
                     musicController?.SetPreviewPlaybackSource(previewPlayer);
             }

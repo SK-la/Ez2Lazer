@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public static class BmsBackbeatLibrarySynchronizer
     {
         private const int batch_size = 200;
-        private const int sync_algorithm_version = 3;
+        private const int sync_algorithm_version = 4;
         private const string key_count_marker = "kcv2";
         private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
@@ -376,7 +376,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 TotalNotes: metadata?.TotalNotes ?? 0,
                 EndTimeObjectCount: metadata?.EndTimeObjectCount ?? 0,
                 BackgroundFile: metadata?.BackgroundFile ?? string.Empty,
-                FeatureTags: metadata?.BuildFeatureTags() ?? string.Empty);
+                FeatureTags: metadata?.BuildFeatureTags() ?? string.Empty,
+                PreviewTime: metadata?.PreviewTime ?? -1);
         }
 
         private static int parseLevel(string title)
@@ -893,8 +894,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (metadata.BackgroundFile != backgroundFile)
                 metadata.BackgroundFile = backgroundFile;
 
-            if (metadata.PreviewTime != -1)
-                metadata.PreviewTime = -1;
+            int targetPreviewTime = chartMetadata?.PreviewTime ?? -1;
+            if (metadata.PreviewTime != targetPreviewTime)
+                metadata.PreviewTime = targetPreviewTime;
 
             return keyCount;
         }

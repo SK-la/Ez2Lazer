@@ -28,12 +28,13 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         bool HasLongNotes,
         bool HasStopSequence,
         bool HasScrollChanges,
-        bool HasBgaLayer)
+        bool HasBgaLayer,
+        int PreviewTime = -1)
     {
         public static BmsChartMetadata Empty { get; } = new(
             string.Empty, string.Empty, string.Empty, string.Empty,
             0, 2, 0, 0, BmsChartKeyCounter.FALLBACK_KEY_COUNT, 0, 0,
-            string.Empty, string.Empty, false, false, false, false, false);
+            string.Empty, string.Empty, false, false, false, false, false, -1);
 
         public static BmsChartMetadata FromDecoded(BMSBeatmap decoded)
         {
@@ -60,7 +61,8 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 HasLongNotes: decoded.HitObjects.OfType<BMSHoldNote>().Any(),
                 HasStopSequence: decoded.StopEvents.Count > 0,
                 HasScrollChanges: decoded.ScrollEvents.Count > 0,
-                HasBgaLayer: decoded.BgaEvents.Count > 0);
+                HasBgaLayer: decoded.BgaEvents.Count > 0,
+                PreviewTime: decoded.BeatmapInfo.Metadata.PreviewTime);
         }
 
         /// <summary>Matches <c>BMSBeatmapManager.formatDifficultyName</c> for locally imported charts.</summary>

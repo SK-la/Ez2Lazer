@@ -14,10 +14,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
     /// </summary>
     public sealed class BmsBackbeatIndexRepository
     {
-        private const int schema_version = 2;
+        private const int schema_version = 3;
         private const string bundle_columns =
             "bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks, "
-            + "subtitle, genre, rank, bpm, duration, total_notes, end_time_object_count, background_file, feature_tags";
+            + "subtitle, genre, rank, bpm, duration, total_notes, end_time_object_count, background_file, feature_tags, preview_time";
         private const string table_meta = "meta";
         private const string table_bundles = "bundles";
         private const string meta_schema_version = "schema_version";
@@ -329,7 +329,7 @@ INSERT INTO {table_bundles}
 ({bundle_columns})
 VALUES
 ($bundle_id, $store_identity, $title, $artist, $description, $extension, $key_count, $play_level, $sha256, $md5, $revision, $updated_utc_ticks,
- $subtitle, $genre, $rank, $bpm, $duration, $total_notes, $end_time_object_count, $background_file, $feature_tags)
+ $subtitle, $genre, $rank, $bpm, $duration, $total_notes, $end_time_object_count, $background_file, $feature_tags, $preview_time)
 ON CONFLICT(bundle_id) DO UPDATE SET
     store_identity = excluded.store_identity,
     title = excluded.title,
@@ -350,7 +350,8 @@ ON CONFLICT(bundle_id) DO UPDATE SET
     total_notes = excluded.total_notes,
     end_time_object_count = excluded.end_time_object_count,
     background_file = excluded.background_file,
-    feature_tags = excluded.feature_tags;";
+    feature_tags = excluded.feature_tags,
+    preview_time = excluded.preview_time;";
 
                     SqliteParameter pBundleId = upsertCmd.Parameters.Add("$bundle_id", SqliteType.Text);
                     SqliteParameter pStoreIdentity = upsertCmd.Parameters.Add("$store_identity", SqliteType.Text);
@@ -373,6 +374,7 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                     SqliteParameter pEndTimeObjectCount = upsertCmd.Parameters.Add("$end_time_object_count", SqliteType.Integer);
                     SqliteParameter pBackgroundFile = upsertCmd.Parameters.Add("$background_file", SqliteType.Text);
                     SqliteParameter pFeatureTags = upsertCmd.Parameters.Add("$feature_tags", SqliteType.Text);
+                    SqliteParameter pPreviewTime = upsertCmd.Parameters.Add("$preview_time", SqliteType.Integer);
 
                     foreach (BmsBackbeatIndexedBundle bundle in deduped.Values)
                     {
@@ -400,6 +402,7 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                         pEndTimeObjectCount.Value = bundle.EndTimeObjectCount;
                         pBackgroundFile.Value = bundle.BackgroundFile;
                         pFeatureTags.Value = bundle.FeatureTags;
+                        pPreviewTime.Value = bundle.PreviewTime;
                         upsertCmd.ExecuteNonQuery();
                     }
                 }
@@ -468,7 +471,8 @@ FROM {table_bundles};";
                && stored.TotalNotes == incoming.TotalNotes
                && stored.EndTimeObjectCount == incoming.EndTimeObjectCount
                && string.Equals(stored.BackgroundFile, incoming.BackgroundFile, StringComparison.Ordinal)
-               && string.Equals(stored.FeatureTags, incoming.FeatureTags, StringComparison.Ordinal);
+               && string.Equals(stored.FeatureTags, incoming.FeatureTags, StringComparison.Ordinal)
+               && stored.PreviewTime == incoming.PreviewTime;
 
         public void Clear()
         {
@@ -554,7 +558,8 @@ FROM {table_bundles};";
             TotalNotes: reader.GetInt32(17),
             EndTimeObjectCount: reader.GetInt32(18),
             BackgroundFile: reader.GetString(19),
-            FeatureTags: reader.GetString(20));
+            FeatureTags: reader.GetString(20),
+            PreviewTime: reader.GetInt32(21));
 
         private void ensureInitialized()
         {
@@ -618,7 +623,8 @@ CREATE TABLE IF NOT EXISTS {table_bundles} (
     total_notes INTEGER NOT NULL DEFAULT 0,
     end_time_object_count INTEGER NOT NULL DEFAULT 0,
     background_file TEXT NOT NULL DEFAULT '',
-    feature_tags TEXT NOT NULL DEFAULT ''
+    feature_tags TEXT NOT NULL DEFAULT '',
+    preview_time INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX IF NOT EXISTS idx_bundles_sha256 ON {table_bundles}(sha256);
 CREATE INDEX IF NOT EXISTS idx_bundles_md5 ON {table_bundles}(md5);
@@ -651,6 +657,7 @@ CREATE INDEX IF NOT EXISTS idx_bundles_title ON {table_bundles}(title COLLATE NO
                              "end_time_object_count INTEGER NOT NULL DEFAULT 0",
                              "background_file TEXT NOT NULL DEFAULT ''",
                              "feature_tags TEXT NOT NULL DEFAULT ''",
+                             "preview_time INTEGER NOT NULL DEFAULT -1",
                          })
                 {
                     string name = column.Split(' ', 2)[0];
@@ -678,7 +685,7 @@ CREATE INDEX IF NOT EXISTS idx_bundles_title ON {table_bundles}(title COLLATE NO
                 cmd.CommandText = $@"
 SELECT (SELECT value FROM {table_meta} WHERE key = $version LIMIT 1),
        EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $bundles),
-       EXISTS(SELECT 1 FROM pragma_table_info($bundles) WHERE name = 'feature_tags');";
+       EXISTS(SELECT 1 FROM pragma_table_info($bundles) WHERE name = 'preview_time');";
                 cmd.Parameters.AddWithValue("$version", meta_schema_version);
                 cmd.Parameters.AddWithValue("$bundles", table_bundles);
 
@@ -768,7 +775,8 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
         int TotalNotes = 0,
         int EndTimeObjectCount = 0,
         string BackgroundFile = "",
-        string FeatureTags = "")
+        string FeatureTags = "",
+        int PreviewTime = -1)
     {
         public BackbeatBundleEntry ToBundleEntry() => new BackbeatBundleEntry(BundleId, Description, Extension, Sha256);
 
@@ -779,7 +787,8 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
             FeatureTags.Contains("ln", StringComparison.Ordinal),
             FeatureTags.Contains("stop", StringComparison.Ordinal),
             FeatureTags.Contains("scroll", StringComparison.Ordinal),
-            FeatureTags.Contains("bga", StringComparison.Ordinal));
+            FeatureTags.Contains("bga", StringComparison.Ordinal),
+            PreviewTime);
 
         public BmsChartSummary ToChartSummary() => new BmsChartSummary(
             BackbeatVirtualLibrary.CreateBeatmapId(BundleId),
@@ -794,7 +803,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
             KeyCount,
             Bpm,
             TotalNotes,
-            -1,
+            PreviewTime,
             !string.IsNullOrEmpty(Sha256) ? Sha256 : Md5,
             Duration);
 
