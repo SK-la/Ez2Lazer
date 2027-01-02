@@ -47,6 +47,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 
                 // Root shows local plain BMS folders plus a standalone Backbeat folder listing ALL Backbeat songs (no dedup).
                 IReadOnlyList<BmsBar> rootBars = multiSource.BuildRootSourceBars(context);
+                Assert.That(rootBars.OfType<BmsFolderBar>(), Is.Not.Empty);
                 Assert.That(rootBars.OfType<BmsFolderBar>().All(folder => folder.FullPath == Path.Combine(root, "library")), Is.True);
                 Assert.That(rootBars.OfType<BmsBackbeatFolderBar>().Count(), Is.EqualTo(1));
 

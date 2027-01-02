@@ -52,6 +52,14 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
         }
 
         [Test]
+        public void TestEmptyDeclaredStageBackgroundFallsBackToChartHeaders()
+        {
+            var provider = createProvider("#STAGEFILE stage.png\n", ("stage.png", 1));
+
+            Assert.That(BmsArtworkResolver.ResolveStageBackground(provider, " "), Is.EqualTo("stage.png"));
+        }
+
+        [Test]
         public void TestStageBackgroundFallsBackToBannerWhenOnlyBannerExists()
         {
             var provider = createProvider("#BANNER cover.png\n",

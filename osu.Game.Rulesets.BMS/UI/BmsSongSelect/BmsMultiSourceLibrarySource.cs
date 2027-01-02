@@ -225,10 +225,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (!HasBackbeat)
                 return new List<BmsBackbeatIndexedBundle>();
 
-            IReadOnlyList<BmsBackbeatIndexedBundle>? bundles = backbeat.ListBundlesForMerge();
-            return bundles == null
-                ? new List<BmsBackbeatIndexedBundle>()
-                : bundles.Where(bundle => matchesSearch(bundle, query)).ToList();
+            return getAllBackbeatBundles(context).Where(bundle => matchesSearch(bundle, query)).ToList();
         }
 
         private static bool matchesSearch(BmsBackbeatIndexedBundle bundle, string query)

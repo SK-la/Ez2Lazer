@@ -144,6 +144,10 @@ namespace osu.Game.Rulesets.BMS.Audio
                 string filename = reader.GetString(0);
                 extension = reader.IsDBNull(1) ? Path.GetExtension(filename).TrimStart('.') : reader.GetString(1);
                 description = reader.GetString(2);
+
+                if (reader.IsDBNull(3))
+                    return null;
+
                 chartSha256 = reader.GetString(3).ToLowerInvariant();
                 combinedAssetsId = reader.GetString(4);
             }

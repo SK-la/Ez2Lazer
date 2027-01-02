@@ -88,6 +88,25 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestTryOpenChartReturnsNullWhenChartSha256IsNull()
+        {
+            using (var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadWrite"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = @"
+DROP TABLE bundle;
+CREATE TABLE bundle (id TEXT PRIMARY KEY NOT NULL, chart_sha256 TEXT, filename TEXT NOT NULL, extension TEXT COLLATE NOCASE, combined_assets_id TEXT NOT NULL, description TEXT NOT NULL) STRICT;
+INSERT INTO bundle VALUES ($id, NULL, 'demo.bms', 'bms', 'assets-id', 'Demo');";
+                command.Parameters.AddWithValue("$id", bundle_id);
+                command.ExecuteNonQuery();
+            }
+
+            using var reader = new BackbeatSqliteStoreReader(databasePath);
+            Assert.That(reader.TryOpenChart(bundle_id), Is.Null);
+        }
+
+        [Test]
         public void TestChartContentIsCachedBySha256WithMd5Alias()
         {
             using var reader = new BackbeatSqliteStoreReader(databasePath);

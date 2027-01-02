@@ -108,7 +108,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 return null;
 
             string fullChart = Path.GetFullPath(chartPath);
-            string localSourceKey = "local:" + (Path.GetDirectoryName(fullChart) ?? folder);
+            string localSourceKey = "local:" + fullChart;
             IBmsChartResourceProvider localProvider = getOrCreateProvider(localSourceKey, () => new BmsFolderChartResourceProvider(fullChart))!;
             string? localRelative = BmsArtworkResolver.ResolveListArtwork(localProvider);
 
@@ -129,8 +129,13 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     // Keep bounded so browsing thousands of bundles never pins unbounded provider instances.
                     if (providers.Count >= 1024)
                     {
-                        foreach (string staleKey in providers.Keys.Take(256).ToArray())
+                        var stale = new HashSet<string>(providers.Keys.Take(256), StringComparer.Ordinal);
+
+                        foreach (string staleKey in stale)
                             providers.Remove(staleKey);
+
+                        foreach (string key in resolvedArtwork.Where(kv => kv.Value is { } v && stale.Contains(v.SourceKey)).Select(kv => kv.Key).ToArray())
+                            resolvedArtwork.Remove(key);
                     }
 
                     providers[sourceKey] = created;

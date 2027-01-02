@@ -115,7 +115,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                     break;
 
                 all.AddRange(page);
-                string? nextSha = page[^1].ContentHash;
+                string? nextSha = page[^1].PathKey;
 
                 if (string.IsNullOrEmpty(nextSha) || string.Equals(nextSha, afterSha, StringComparison.Ordinal) || page.Count < 200)
                     break;

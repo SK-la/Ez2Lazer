@@ -89,7 +89,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
             BmsAnalyticsSqliteRepository? analytics = null,
             CancellationToken cancellationToken = default)
         {
-            if (!DatabaseExists)
+            if (!DatabaseExists || !hasFilterSchema())
             {
                 Rebuild(beatmapManager, lampRepository, realm, analytics, cancellationToken);
                 return beatmapManager.ChartCount;
@@ -113,6 +113,12 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
                 Logger.Log($"[BMS] BMS filter DB delta applied: {applied} charts.", LoggingTarget.Database);
 
             return applied;
+        }
+
+        private bool hasFilterSchema()
+        {
+            using var connection = openConnection();
+            return BmsFilterSchema.HasRequiredTables(connection);
         }
 
         private int applyChanges(

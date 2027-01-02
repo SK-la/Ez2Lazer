@@ -18,10 +18,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         private static readonly string[] banner_stems = { "banner", "bn" };
         private static readonly string[] background_stems = { "stagefile", "stage", "bg", "backbmp", "back" };
 
-        private static readonly IReadOnlyList<string> image_extensions = new[]
-        {
-            ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tga",
-        };
+        private static readonly IReadOnlyList<string> image_extensions = BmsFileExtensions.BGA_IMAGE_EXTENSIONS;
 
         public static BmsChartImageHeaders ReadImageHeaders(Stream chartStream)
         {
@@ -74,8 +71,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
         /// </summary>
         public static string? ResolveStageBackground(IBmsChartResourceProvider provider, string? declaredBackgroundFile = null)
         {
-            BmsChartImageHeaders headers = declaredBackgroundFile == null ? readHeaders(provider) : default;
-            string? stage = declaredBackgroundFile ?? headers.StageFile;
+            bool hasDeclared = !string.IsNullOrWhiteSpace(declaredBackgroundFile);
+            BmsChartImageHeaders headers = hasDeclared ? default : readHeaders(provider);
+            string? stage = hasDeclared ? declaredBackgroundFile : headers.StageFile;
             IReadOnlyList<string> paths = provider.GetAvailableResources();
 
             return findDeclaredImage(paths, stage)

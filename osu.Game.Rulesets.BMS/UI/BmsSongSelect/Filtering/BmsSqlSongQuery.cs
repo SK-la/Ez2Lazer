@@ -27,10 +27,16 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect.Filtering
         /// </summary>
         public int Count(string whereClause, IReadOnlyCollection<int>? keyCounts)
         {
+            if (!File.Exists(databasePath))
+                return 0;
+
             try
             {
                 using var connection = new SqliteConnection($"Data Source={databasePath}");
                 connection.Open();
+
+                if (!BmsFilterSchema.HasRequiredTables(connection))
+                    return 0;
 
                 using var cmd = connection.CreateCommand();
                 var keyCondition = new List<string>();
@@ -71,12 +77,18 @@ WHERE 1 = 1
 
         public IReadOnlyList<BmsChartSummary> ExecutePage(string whereClause, string? afterPathKey, int limit, IReadOnlyCollection<int>? keyCounts)
         {
+            if (!File.Exists(databasePath))
+                return Array.Empty<BmsChartSummary>();
+
             var keys = new List<string>();
 
             try
             {
                 using var connection = new SqliteConnection($"Data Source={databasePath}");
                 connection.Open();
+
+                if (!BmsFilterSchema.HasRequiredTables(connection))
+                    return Array.Empty<BmsChartSummary>();
 
                 using var cmd = connection.CreateCommand();
                 var keyCondition = new List<string>();
@@ -134,10 +146,17 @@ LIMIT $limit;";
             IReadOnlyDictionary<string, object?>? queryParameters = null,
             ulong? randomValue = null)
         {
+            if (!File.Exists(databasePath))
+                return null;
+
             try
             {
                 using var connection = new SqliteConnection($"Data Source={databasePath}");
                 connection.Open();
+
+                if (!BmsFilterSchema.HasRequiredTables(connection))
+                    return null;
+
                 string randomKey = BmsPathKeys.CreateRandomStartKey(randomValue);
                 string? pathKey = tryGetPathKeyAtOrAfter(connection, whereClause, keyCounts, filter, queryParameters, randomKey)
                                   ?? tryGetPathKeyAtOrAfter(connection, whereClause, keyCounts, filter, queryParameters, null);

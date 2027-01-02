@@ -265,6 +265,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 {
                     currentRevision = IndexRepository.SyncRevision;
 
+                    if (cachedBundlesSyncRevision == currentRevision && cachedBundles == null && fallbackBundles != null)
+                        return fallbackBundles;
+
                     if (cachedBundles != null && cachedBundlesSyncRevision == currentRevision)
                         return cachedBundles;
 
@@ -486,6 +489,9 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             {
                 if (bundleByContentHash != null && bundleByContentHashRevision == cachedBundlesSyncRevision)
                     return bundleByContentHash;
+
+                if (!ReferenceEquals(bundles, cachedBundles) && !ReferenceEquals(bundles, fallbackBundles))
+                    return index;
 
                 bundleByContentHash = index;
                 bundleByContentHashRevision = cachedBundlesSyncRevision;
