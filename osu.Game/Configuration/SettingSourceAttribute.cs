@@ -241,7 +241,7 @@ namespace osu.Game.Configuration
         {
             string target = currentValue;
             var items = sourceOptions != null
-                ? sourceOptions.Where(o => o != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                ? sourceOptions.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : new List<string>();
 
             int existing = items.FindIndex(i => string.Equals(i, target, StringComparison.OrdinalIgnoreCase));

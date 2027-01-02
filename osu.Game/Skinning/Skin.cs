@@ -279,8 +279,8 @@ namespace osu.Game.Skinning
 
         private static bool isPersistableDrawable(SerialisedDrawableInfo info)
         {
-            Type? type = info.Type;
-            if (type == null || type.Assembly.IsDynamic)
+            Type type = info.Type;
+            if (type.Assembly.IsDynamic)
                 return false;
 
             if (type.FullName?.Contains("Submission#", StringComparison.Ordinal) == true)
