@@ -11,17 +11,34 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics.Containers;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Tests.Resources;
 using osuTK;
 
 namespace osu.Game.Tests.Visual.UserInterface
 {
     public partial class TestSceneUpdateableBeatmapSetCover : OsuTestScene
     {
+        private TestTextureStore textureStore;
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            textureStore = new TestTextureStore(parent.Get<IRenderer>());
+            dependencies.CacheAs<LargeTextureStore>(textureStore);
+            return dependencies;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(LargeTextureStore wrappedStore) => textureStore.AddStore(wrappedStore);
+
         [Test]
         public void TestLocal([Values] BeatmapSetCoverType coverType)
         {
@@ -33,6 +50,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             });
 
             AddUntilStep("wait for load", () => this.ChildrenOfType<OnlineBeatmapSetCover>().SingleOrDefault()?.IsLoaded ?? false);
+            AddAssert("texture loaded from local resource", () => this.ChildrenOfType<OnlineBeatmapSetCover>().Single().Texture != null);
         }
 
         [Test]
@@ -87,11 +105,20 @@ namespace osu.Game.Tests.Visual.UserInterface
                 }
             });
 
-            var loadedCovers = covers.Where(c => c.ChildrenOfType<OnlineBeatmapSetCover>().SingleOrDefault()?.IsLoaded ?? false);
+            UpdateableOnlineBeatmapSetCover firstCover = null;
 
-            AddUntilStep("some loaded", loadedCovers.Any);
+            AddStep("store boundary covers", () =>
+            {
+                firstCover = covers.First();
+            });
+            AddUntilStep("first texture loaded", () => getTexture(firstCover) != null);
             AddStep("scroll to end", () => scroll.ScrollToEnd());
-            AddUntilStep("all unloaded", loadedCovers.Any, () => Is.False);
+            AddUntilStep("first texture unloaded", () => getTexture(firstCover) == null);
+            AddUntilStep("all textures unloaded", () => covers.All(cover => getTexture(cover) == null));
+            AddStep("scroll to start", () => scroll.ScrollToStart(false));
+            AddUntilStep("first texture reloaded", () => getTexture(firstCover) != null);
+
+            Texture getTexture(UpdateableOnlineBeatmapSetCover cover) => cover.ChildrenOfType<OnlineBeatmapSetCover>().SingleOrDefault()?.Texture;
         }
 
         [Test]
@@ -130,16 +157,31 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddUntilStep("cover loaded", () => updateableCover.ChildrenOfType<OnlineBeatmapSetCover>().Any());
             AddStep("store initial cover", () => initialCover = updateableCover.ChildrenOfType<OnlineBeatmapSetCover>().Single());
             AddUntilStep("wait for fade complete", () => initialCover.Alpha == 1);
+            AddAssert("initial texture loaded", () => initialCover.Texture != null);
 
             AddStep("switch beatmap",
                 () => updateableCover.OnlineInfo = createBeatmap(2));
-            AddUntilStep("new cover loaded", () => updateableCover.ChildrenOfType<OnlineBeatmapSetCover>().Except(new[] { initialCover }).Any());
+            AddUntilStep("new cover and texture loaded", () => updateableCover.ChildrenOfType<OnlineBeatmapSetCover>().Except(new[] { initialCover }).Any(cover => cover.Texture != null));
         }
 
         private static APIBeatmapSet createBeatmap(int onlineId) => new APIBeatmapSet
         {
             OnlineID = onlineId,
+            Covers = new BeatmapSetOnlineCovers
+            {
+                Cover = "test-image",
+                Card = "test-image",
+                List = "test-image",
+            },
         };
+
+        private class TestTextureStore : LargeTextureStore
+        {
+            public TestTextureStore(IRenderer renderer)
+                : base(renderer, new TextureLoaderStore(new NamespacedResourceStore<byte[]>(TestResources.GetStore(), "Resources/Textures")))
+            {
+            }
+        }
 
         private partial class TestUpdateableOnlineBeatmapSetCover : UpdateableOnlineBeatmapSetCover
         {

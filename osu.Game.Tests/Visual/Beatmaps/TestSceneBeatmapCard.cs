@@ -12,7 +12,10 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
@@ -25,6 +28,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
+using osu.Game.Tests.Resources;
 using osuTK;
 using osuTK.Input;
 
@@ -35,6 +39,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
         private const int online_id = 163112;
 
         private readonly TestPreviewTrackManager previewTrackManager = new TestPreviewTrackManager(new AudioAdjustments());
+        private TestTextureStore textureStore;
 
         private DummyAPIAccess dummyAPI => (DummyAPIAccess)API;
 
@@ -46,8 +51,9 @@ namespace osu.Game.Tests.Visual.Beatmaps
         #region Test case generation
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(LargeTextureStore wrappedStore)
         {
+            textureStore.AddStore(wrappedStore);
             Add(previewTrackManager);
 
             var normal = CreateAPIBeatmapSet(Ruleset.Value);
@@ -140,7 +146,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             foreach (var testCase in testCases)
             {
                 testCase.OnlineID = online_id;
-                testCase.Covers = default;
+                testCase.Covers = localCovers;
             }
         }
 
@@ -149,6 +155,8 @@ namespace osu.Game.Tests.Visual.Beatmaps
             var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
             dependencies.CacheAs<PreviewTrackManager>(previewTrackManager);
             dependencies.CacheAs<IPreviewTrackOwner>(this);
+            textureStore = new TestTextureStore(parent.Get<IRenderer>());
+            dependencies.CacheAs<LargeTextureStore>(textureStore);
             return dependencies;
         }
 
@@ -353,7 +361,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             AddStep("create cards", () =>
             {
                 var singleRuleset = CreateAPIBeatmapSet(Ruleset.Value);
-                singleRuleset.Covers = default;
+                singleRuleset.Covers = localCovers;
                 singleRuleset.HypeStatus = new BeatmapSetHypeStatus();
                 singleRuleset.NominationStatus = new BeatmapSetNominationStatus
                 {
@@ -418,6 +426,21 @@ namespace osu.Game.Tests.Visual.Beatmaps
                 }
 
                 protected override Track GetTrack() => trackStore.GetVirtual(10_000);
+            }
+        }
+
+        private static BeatmapSetOnlineCovers localCovers => new BeatmapSetOnlineCovers
+        {
+            Cover = "test-image",
+            Card = "test-image",
+            List = "test-image",
+        };
+
+        private class TestTextureStore : LargeTextureStore
+        {
+            public TestTextureStore(IRenderer renderer)
+                : base(renderer, new TextureLoaderStore(new NamespacedResourceStore<byte[]>(TestResources.GetStore(), "Resources/Textures")))
+            {
             }
         }
     }

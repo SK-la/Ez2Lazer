@@ -9,13 +9,18 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Drawables;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Beatmaps.Drawables.Cards.Buttons;
 using osu.Game.Overlays;
+using osu.Game.Tests.Resources;
 using osuTK;
 using osuTK.Input;
 
@@ -26,6 +31,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
         private PlayButton playButton => this.ChildrenOfType<PlayButton>().Single();
 
         private readonly TestPreviewTrackManager previewTrackManager = new TestPreviewTrackManager(new AudioAdjustments());
+        private TestTextureStore textureStore;
 
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -35,11 +41,17 @@ namespace osu.Game.Tests.Visual.Beatmaps
             var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
             dependencies.CacheAs<PreviewTrackManager>(previewTrackManager);
             dependencies.CacheAs<IPreviewTrackOwner>(this);
+            textureStore = new TestTextureStore(parent.Get<IRenderer>());
+            dependencies.CacheAs<LargeTextureStore>(textureStore);
             return dependencies;
         }
 
         [BackgroundDependencyLoader]
-        private void load() => Add(previewTrackManager);
+        private void load(LargeTextureStore wrappedStore)
+        {
+            textureStore.AddStore(wrappedStore);
+            Add(previewTrackManager);
+        }
 
         [Test]
         public void TestThumbnailPreview()
@@ -49,7 +61,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             AddStep("create thumbnail", () =>
             {
                 var beatmapSet = CreateAPIBeatmapSet(Ruleset.Value);
-                beatmapSet.Covers = default;
+                beatmapSet.Covers = localCovers;
 
                 Child = thumbnail = new BeatmapCardThumbnail(beatmapSet, beatmapSet)
                 {
@@ -58,6 +70,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
                     Size = new Vector2(200)
                 };
             });
+            AddUntilStep("cover texture loaded", () => thumbnail.ChildrenOfType<OnlineBeatmapSetCover>().SingleOrDefault()?.Texture != null);
             AddStep("enable dim", () => thumbnail.Dimmed.Value = true);
             AddUntilStep("button visible", () => playButton.Alpha == 1);
 
@@ -100,6 +113,13 @@ namespace osu.Game.Tests.Visual.Beatmaps
 
         private void iconIs(IconUsage usage) => AddUntilStep("icon is correct", () => playButton.ChildrenOfType<SpriteIcon>().Any(icon => icon.Icon.Equals(usage)));
 
+        private static BeatmapSetOnlineCovers localCovers => new BeatmapSetOnlineCovers
+        {
+            Cover = "test-image",
+            Card = "test-image",
+            List = "test-image",
+        };
+
         private partial class TestPreviewTrackManager : PreviewTrackManager
         {
             public TestPreviewTrackManager(IAdjustableAudioComponent mainTrackAdjustments)
@@ -120,6 +140,14 @@ namespace osu.Game.Tests.Visual.Beatmaps
                 }
 
                 protected override Track GetTrack() => trackStore.GetVirtual(10_000);
+            }
+        }
+
+        private class TestTextureStore : LargeTextureStore
+        {
+            public TestTextureStore(IRenderer renderer)
+                : base(renderer, new TextureLoaderStore(new NamespacedResourceStore<byte[]>(TestResources.GetStore(), "Resources/Textures")))
+            {
             }
         }
     }
