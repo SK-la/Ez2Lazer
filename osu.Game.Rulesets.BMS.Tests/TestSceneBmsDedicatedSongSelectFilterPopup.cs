@@ -31,14 +31,9 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             openScreen();
 
-            AddStep("click filter button", () =>
-            {
-                var button = screen.ChildrenOfType<Drawable>()
-                                   .OfType<IHasTooltip>()
-                                   .First(d => d.TooltipText == BmsStrings.SONG_SELECT_FILTER_POPUP_TOOLTIP);
-                InputManager.MoveMouseTo((Drawable)button);
-                InputManager.Click(MouseButton.Left);
-            });
+            moveMouseToAndClick("filter button", () => (Drawable)screen.ChildrenOfType<Drawable>()
+                                                                       .OfType<IHasTooltip>()
+                                                                       .First(d => d.TooltipText == BmsStrings.SONG_SELECT_FILTER_POPUP_TOOLTIP));
 
             AddUntilStep("filter popup visible", () =>
             {
@@ -84,31 +79,21 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             openScreen();
 
-            AddStep("click difficulty table button", () =>
-            {
-                var button = screen.ChildrenOfType<Drawable>()
-                                   .OfType<IHasTooltip>()
-                                   .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_POPUP_TOOLTIP);
-                InputManager.MoveMouseTo((Drawable)button);
-                InputManager.Click(MouseButton.Left);
-            });
+            moveMouseToAndClick("difficulty table button", () => (Drawable)screen.ChildrenOfType<Drawable>()
+                                                                                 .OfType<IHasTooltip>()
+                                                                                 .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_POPUP_TOOLTIP));
 
             AddUntilStep("difficulty table popup visible", () =>
                 screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single().State.Value == Visibility.Visible);
 
-            AddStep("open URL prompt and focus its text box", () =>
-            {
-                var popup = screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single();
-                var button = popup.ChildrenOfType<Drawable>()
-                                  .OfType<IHasTooltip>()
-                                  .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP);
-                InputManager.MoveMouseTo((Drawable)button);
-                InputManager.Click(MouseButton.Left);
+            moveMouseToAndClick("add URL button", () => (Drawable)screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single()
+                                                                        .ChildrenOfType<Drawable>()
+                                                                        .OfType<IHasTooltip>()
+                                                                        .First(d => d.TooltipText == BmsStrings.SONG_SELECT_TABLE_ADD_URL_TOOLTIP));
 
-                var textBox = popup.ChildrenOfType<TextBox>().Single();
-                InputManager.MoveMouseTo(textBox);
-                InputManager.Click(MouseButton.Left);
-            });
+            moveMouseToAndClick("URL text box", () => screen.ChildrenOfType<BmsDifficultyTableSettingsPopup>().Single()
+                                                            .ChildrenOfType<TextBox>()
+                                                            .Single());
 
             AddUntilStep("URL prompt visible", () =>
             {
@@ -164,6 +149,23 @@ namespace osu.Game.Rulesets.BMS.Tests
                                 && screen.SongSelectHudContainer?.ComponentsLoaded == true
                                 && screen.ChildrenOfType<BmsSongHeaderHudComponent>().Any(c => c.IsLoaded));
             AddWaitStep("wait for HUD regions", 5);
+        }
+
+        private void moveMouseToAndClick(string targetDescription, Func<Drawable> getTarget)
+        {
+            Drawable? target = null;
+
+            AddStep($"move mouse to {targetDescription}", () =>
+            {
+                Drawable drawable = getTarget();
+                target = drawable;
+                InputManager.MoveMouseTo(drawable);
+            });
+
+            AddUntilStep($"wait for {targetDescription} hover", () =>
+                target != null && InputManager.HoveredDrawables.Any(drawable => isUnder(drawable, target)));
+
+            AddStep($"click {targetDescription}", () => InputManager.Click(MouseButton.Left));
         }
 
         private static bool isUnder(Drawable drawable, Drawable ancestor)

@@ -109,6 +109,57 @@ namespace osu.Game.Rulesets.BMS.Tests
         }
 
         [Test]
+        public void TestRepairsSchemaVersion5DatabaseMissingEndTimeObjectCountColumn()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-index-v5-repair-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string dbPath = Path.Combine(tempDir, BmsStoragePaths.INDEX_DATABASE_FILE);
+                var repository = new BmsLibraryIndexRepository(dbPath);
+                var chart = new BMSChartCache
+                {
+                    FolderPath = @"E:\bms\legacy",
+                    FileName = "legacy.bms",
+                    FileSize = 100,
+                    LastModified = DateTime.UtcNow,
+                    Title = "Legacy",
+                    Artist = "Artist",
+                    KeyCount = 7,
+                    TotalNotes = 10,
+                    Bpm = 140,
+                    EndTimeObjectCount = 2,
+                };
+
+                Guid beatmapId = Guid.NewGuid();
+                repository.UpsertChart(chart, beatmapId, BmsPathKeys.ComputeChartPathKey(chart.FullPath));
+
+                using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+                {
+                    connection.Open();
+                    using var cmd = connection.CreateCommand();
+                    cmd.CommandText = "ALTER TABLE charts DROP COLUMN end_time_object_count;";
+                    cmd.ExecuteNonQuery();
+                }
+
+                var reopened = new BmsLibraryIndexRepository(dbPath);
+                Assert.That(reopened.TryGetChart(beatmapId, out var indexed), Is.True);
+                Assert.That(indexed.Chart.Title, Is.EqualTo("Legacy"));
+                Assert.That(indexed.Chart.EndTimeObjectCount, Is.EqualTo(0));
+
+                chart.EndTimeObjectCount = 3;
+                reopened.UpsertChart(chart, beatmapId, BmsPathKeys.ComputeChartPathKey(chart.FullPath));
+                Assert.That(reopened.TryLoadChart(chart.FullPath, out var reloaded), Is.True);
+                Assert.That(reloaded.EndTimeObjectCount, Is.EqualTo(3));
+            }
+            finally
+            {
+                cleanupTempDirectory(tempDir);
+            }
+        }
+
+        [Test]
         public void TestImportLegacyLibraryCache()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"bms-index-migrate-{Guid.NewGuid():N}");

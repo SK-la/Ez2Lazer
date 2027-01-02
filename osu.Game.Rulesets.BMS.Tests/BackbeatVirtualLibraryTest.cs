@@ -49,5 +49,26 @@ namespace osu.Game.Rulesets.BMS.Tests
             Assert.That(BackbeatVirtualLibrary.GetVirtualChartPath(bundle_id, "bms"),
                 Is.EqualTo(Path.Combine(BackbeatVirtualLibrary.VIRTUAL_DIRECTORY_NAME, $"{bundle_id}.bms")));
         }
+
+        [TestCase("Backbeat", true)]
+        [TestCase("BMS", true)]
+        [TestCase("Mania", false)]
+        public void TestHashFallbackRequiresBackbeatSource(string source, bool expected)
+        {
+            var beatmap = new BeatmapInfo(
+                new RulesetInfo { ShortName = "bms", Name = "BMS" },
+                new BeatmapDifficulty(),
+                new BeatmapMetadata { Source = source })
+            {
+                Hash = bundle_id,
+            };
+
+            Assert.That(BackbeatVirtualLibrary.TryGetBundleId(beatmap, out string parsed), Is.EqualTo(expected));
+
+            if (expected)
+                Assert.That(parsed, Is.EqualTo(bundle_id));
+            else
+                Assert.That(parsed, Is.Empty);
+        }
     }
 }

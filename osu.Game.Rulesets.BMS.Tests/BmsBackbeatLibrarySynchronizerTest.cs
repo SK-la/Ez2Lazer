@@ -15,6 +15,7 @@ using osu.Game.Database;
 using osu.Game.Models;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Scoring;
 using Realms;
 
@@ -119,7 +120,7 @@ namespace osu.Game.Rulesets.BMS.Tests
         {
             var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS" };
             byte[] chartBytes = Encoding.UTF8.GetBytes(sp_7k_chart);
-            string pathKey = "ordinary-bms-path-key";
+            const string path_key = "ordinary-bms-path-key";
             string chartHash = BmsContentHash.ComputeBytes(chartBytes).PreferredScoreHash;
             var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "Same content", "bms"))
             {
@@ -136,7 +137,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 {
                     ID = Guid.NewGuid(),
                     Hash = chartHash,
-                    MD5Hash = pathKey,
+                    MD5Hash = path_key,
                 };
                 r.Add(ordinaryBeatmap);
                 r.Add(new ScoreInfo(ordinaryBeatmap, managedRuleset) { ID = ordinaryScoreId, BeatmapHash = chartHash, TotalScore = 100 });
@@ -145,7 +146,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 r.Add(new ScoreInfo(backbeatBeatmap, managedRuleset) { ID = backbeatScoreId, BeatmapHash = chartHash, TotalScore = 200 });
             });
 
-            List<ScoreInfo> scores = Task.Run(() => BmsLocalScoreQueries.GetTopLocalScores(realm, pathKey)).GetAwaiter().GetResult();
+            List<ScoreInfo> scores = Task.Run(() => BmsLocalScoreQueries.GetTopLocalScores(realm, path_key)).GetAwaiter().GetResult();
             ScoreInfo? bestByContent = Task.Run(() => BmsLocalScoreQueries.GetBestLocalScoreByContentHash(realm, chartHash)).GetAwaiter().GetResult();
             int countByContent = Task.Run(() => BmsLocalScoreQueries.CountLocalScoresByContentHash(realm, chartHash)).GetAwaiter().GetResult();
 
@@ -215,7 +216,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(beatmap.Hash, Is.EqualTo(bundle_a));
                 Assert.That(beatmap.MD5Hash, Is.Empty, "bundle identity is not an MD5 chart hash");
                 Assert.That(beatmap.Metadata.Title, Is.EqualTo("Artist - First [ANOTHER]"));
-                Assert.That(beatmap.Metadata.Source, Is.EqualTo("Backbeat"));
+                Assert.That(beatmap.Metadata.Source, Is.EqualTo("BMS"));
                 Assert.That(beatmap.Metadata.AudioFile, Is.Empty);
 
                 // No chart content in this fake source: jbms-parser's default mode is BEAT_5K (6 lanes).
@@ -734,6 +735,102 @@ namespace osu.Game.Rulesets.BMS.Tests
 
                 Assert.That(score.BeatmapInfo?.ID, Is.EqualTo(beatmap.ID));
                 Assert.That(beatmap.Scores.Count(), Is.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void TestSynchronizeProjectsDecodedChartMetadataLikeLocalBms()
+        {
+            const string chart = """
+                                 #GENRE TRANCE
+                                 #TITLE Dance with me
+                                 #ARTIST SOMON
+                                 #SUBTITLE [DP 202THER]
+                                 #PLAYLEVEL 11
+                                 #RANK 3
+                                 #BPM 145
+                                 #STAGEFILE title.bmp
+                                 #WAV01 hit.wav
+                                 #00111:01
+                                 #00118:01
+                                 """;
+
+            string chartSha256 = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart)).Sha256;
+            const string description = "SOMON - Dance with me (obj:plum)";
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, description, "bms", chartSha256))
+            {
+                Charts = { [bundle_a] = chart },
+            };
+
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS", OnlineID = 0 };
+            synchronize(rulesetInfo, source);
+            synchronize(rulesetInfo, source);
+            Assert.That(source.OpenCount, Is.EqualTo(1), "persisted metadata should avoid reopening an unchanged chart");
+
+            var repository = new BmsBackbeatIndexRepository(BmsStoragePaths.GetBackbeatIndexDatabasePath(storage));
+            Assert.That(repository.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle indexed), Is.True);
+            BmsChartSummary summary = indexed.ToChartSummary();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(indexed.Title, Is.EqualTo("Dance with me"));
+                Assert.That(indexed.Artist, Is.EqualTo("SOMON"));
+                Assert.That(indexed.SubTitle, Is.EqualTo("[DP 202THER]"));
+                Assert.That(indexed.Genre, Is.EqualTo("TRANCE"));
+                Assert.That(indexed.PlayLevel, Is.EqualTo(11));
+                Assert.That(indexed.Rank, Is.EqualTo(3));
+                Assert.That(indexed.Bpm, Is.EqualTo(145d));
+                Assert.That(indexed.TotalNotes, Is.EqualTo(2));
+                Assert.That(indexed.BackgroundFile, Is.EqualTo("title.bmp"));
+                Assert.That(indexed.FeatureTags, Does.Contain("bms key"));
+                Assert.That(summary.Duration, Is.GreaterThan(0));
+                Assert.That(summary.TotalNotes, Is.EqualTo(2));
+            });
+
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(beatmap.Metadata.Title, Is.EqualTo("Dance with me"));
+                    Assert.That(beatmap.Metadata.Artist, Is.EqualTo("SOMON"));
+                    Assert.That(beatmap.Metadata.Source, Is.EqualTo("BMS"));
+                    Assert.That(beatmap.DifficultyName, Is.EqualTo("★11 [DP 202THER]"));
+                    Assert.That(beatmap.Difficulty.OverallDifficulty, Is.EqualTo(5));
+                    Assert.That(beatmap.BPM, Is.EqualTo(145d));
+                    Assert.That(beatmap.Metadata.BackgroundFile, Is.EqualTo("title.bmp"));
+                    Assert.That(beatmap.TotalObjectCount, Is.EqualTo(2));
+                    Assert.That(beatmap.Metadata.Tags, Does.Contain("bms key"));
+                    Assert.That(beatmap.Metadata.Tags, Does.Not.Contain("Backbeat"));
+                    Assert.That(BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmap), Is.True);
+                });
+            });
+
+            string updatedChart = chart.Replace("#TITLE Dance with me", "#TITLE Changed song", StringComparison.Ordinal)
+                                       .Replace("#BPM 145", "#BPM 160", StringComparison.Ordinal);
+            string updatedChartSha256 = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(updatedChart)).Sha256;
+            var updatedSource = new FakeSource(new BackbeatBundleEntry(bundle_a, description, "bms", updatedChartSha256))
+            {
+                Charts = { [bundle_a] = updatedChart },
+            };
+
+            synchronize(rulesetInfo, updatedSource);
+
+            Assert.That(updatedSource.OpenCount, Is.EqualTo(1), "changed chart content must be reopened even when its description is unchanged");
+            Assert.That(repository.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle updated), Is.True);
+            Assert.That(updated.Title, Is.EqualTo("Changed song"));
+            Assert.That(updated.Bpm, Is.EqualTo(160d));
+
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(beatmap.Metadata.Title, Is.EqualTo("Changed song"));
+                    Assert.That(beatmap.BPM, Is.EqualTo(160d));
+                });
             });
         }
 

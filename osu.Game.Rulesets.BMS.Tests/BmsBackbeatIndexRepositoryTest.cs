@@ -76,7 +76,8 @@ namespace osu.Game.Rulesets.BMS.Tests
 
             repo.ReplaceStoreSnapshot("store-1", new[]
             {
-                new BmsBackbeatIndexedBundle(bundle_a, "store-1", "Alpha Song Lv.10", "Backbeat", "Alpha Song Lv.10", "bms", 8, 10, hashes.Sha256, hashes.Md5, "Alpha Song Lv.10|bms", DateTime.UtcNow.Ticks),
+                new BmsBackbeatIndexedBundle(bundle_a, "store-1", "Alpha Song Lv.10", "Backbeat", "Alpha Song Lv.10", "bms", 8, 10, hashes.Sha256, hashes.Md5, "Alpha Song Lv.10|bms",
+                    DateTime.UtcNow.Ticks),
             });
 
             Assert.Multiple(() =>
@@ -90,6 +91,79 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(repo.TryGetByContentHash(hashes.Md5.ToUpperInvariant(), out BmsBackbeatIndexedBundle byMd5), Is.True);
                 Assert.That(byMd5.BundleId, Is.EqualTo(bundle_a));
             });
+        }
+
+        [Test]
+        public void TestMigratesOlderSchemaAndPersistsDecodedMetadata()
+        {
+            string dbPath = Path.Combine(root, $"backbeat-index-v1-{Guid.NewGuid():N}.sqlite");
+
+            using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = @"
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE bundles (
+    bundle_id TEXT PRIMARY KEY,
+    store_identity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    description TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    key_count INTEGER NOT NULL,
+    play_level INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    md5 TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    updated_utc_ticks INTEGER NOT NULL
+);
+INSERT INTO meta VALUES ('schema_version', '1'), ('store_identity', 'store-A');
+INSERT INTO bundles VALUES ('b-0000000000000000000000000000000000000000000000000000000000000001', 'store-A', 'Old', 'Old Artist', 'Old description', 'bms', 7, 3, '', '', 'Old|bms', 1);";
+                command.ExecuteNonQuery();
+            }
+
+            var repository = new BmsBackbeatIndexRepository(dbPath);
+            Assert.That(repository.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle oldRow), Is.True);
+            Assert.That(oldRow.FeatureTags, Is.Empty);
+
+            repository.ReplaceStoreSnapshot("store-A", new[]
+            {
+                oldRow with
+                {
+                    Title = "Dance with me",
+                    Artist = "SOMON",
+                    SubTitle = "[DP 202THER]",
+                    Genre = "TRANCE",
+                    Rank = 3,
+                    Bpm = 145,
+                    Duration = 120000,
+                    TotalNotes = 3,
+                    EndTimeObjectCount = 1,
+                    BackgroundFile = "title.bmp",
+                    FeatureTags = "bms key7 ln",
+                    PreviewTime = 4500,
+                },
+            });
+
+            Assert.That(repository.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle indexed), Is.True);
+            Assert.Multiple(() =>
+            {
+                Assert.That(indexed.Title, Is.EqualTo("Dance with me"));
+                Assert.That(indexed.Artist, Is.EqualTo("SOMON"));
+                Assert.That(indexed.SubTitle, Is.EqualTo("[DP 202THER]"));
+                Assert.That(indexed.Genre, Is.EqualTo("TRANCE"));
+                Assert.That(indexed.Rank, Is.EqualTo(3));
+                Assert.That(indexed.Bpm, Is.EqualTo(145));
+                Assert.That(indexed.Duration, Is.EqualTo(120000));
+                Assert.That(indexed.TotalNotes, Is.EqualTo(3));
+                Assert.That(indexed.EndTimeObjectCount, Is.EqualTo(1));
+                Assert.That(indexed.BackgroundFile, Is.EqualTo("title.bmp"));
+                Assert.That(indexed.FeatureTags, Is.EqualTo("bms key7 ln"));
+                Assert.That(indexed.PreviewTime, Is.EqualTo(4500));
+            });
+
+            Assert.That(repository.QueryPage("SOMON", null, BmsChartSort.Title, 0, 10).Items, Has.Count.EqualTo(1));
         }
 
         [Test]
@@ -262,7 +336,8 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(result.Failures, Is.EqualTo(1));
                 Assert.That(repo.BundleCount, Is.EqualTo(2));
                 Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle deduped), Is.True);
-                Assert.That(deduped.Title, Is.EqualTo("Duplicate New"));
+                Assert.That(deduped.Title, Is.EqualTo("Alpha Song Lv.10"));
+                Assert.That(deduped.Description, Is.EqualTo("Duplicate New"));
                 Assert.That(repo.TryGetByBundleId(bundle_b, out BmsBackbeatIndexedBundle unreadable), Is.True);
                 Assert.That(unreadable.Sha256, Is.Empty);
             });

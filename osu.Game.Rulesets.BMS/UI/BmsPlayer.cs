@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Logging;
+using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
@@ -184,6 +185,17 @@ namespace osu.Game.Rulesets.BMS.UI
             manager.Update(currentTime);
         }
 
+        public override bool OnExiting(ScreenExitEvent e)
+        {
+            if (base.OnExiting(e))
+                return true;
+
+            // BGM is played as sample channels rather than the beatmap track; stop them as soon as the
+            // player leaves so a long sample does not keep sounding over song select / the next attempt.
+            keySoundManager?.StopSounds();
+            return false;
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             isDisposed = true;
@@ -192,6 +204,8 @@ namespace osu.Game.Rulesets.BMS.UI
                 bmsKeySoundVolume.ValueChanged -= onKeySoundVolumeChanged;
 
             BmsRuntimeAudioContext.Clear();
+
+            keySoundManager?.StopSounds();
 
             if (disposeKeySoundManagerOnExit)
                 keySoundManager?.Dispose();
