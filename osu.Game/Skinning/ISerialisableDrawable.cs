@@ -71,6 +71,24 @@ namespace osu.Game.Skinning
         /// </summary>
         bool SerialisesSize => true;
 
+        /// <summary>
+        /// Optional display name shown by the skin editor instead of the concrete type name.
+        /// </summary>
+        string? EditorDisplayName => null;
+
+        /// <summary>
+        /// Whether selection blueprints show the type/display-name label for this component.
+        /// </summary>
+        bool ShowBlueprintLabel => true;
+
+        /// <summary>
+        /// Called when the component is explicitly removed from the layout by the user in the skin editor.
+        /// Not called when the component is merely disposed due to screen transitions or skin reloads.
+        /// </summary>
+        void OnRemovedFromEditor()
+        {
+        }
+
         void CopyAdjustedSetting(IBindable target, object source)
         {
             if (source is IBindable sourceBindable)
@@ -87,5 +105,23 @@ namespace osu.Game.Skinning
                 parseable.Parse(source, CultureInfo.InvariantCulture);
             }
         }
+    }
+
+    /// <summary>
+    /// Implemented by composite components that expose finer-grained child blueprints and want their own outer blueprint hidden.
+    /// </summary>
+    public interface IHasSubRegionBlueprints
+    {
+        bool SuppressSelfBlueprint { get; }
+    }
+
+    /// <summary>
+    /// Implemented by components that persist runtime-defined settings directly in <see cref="SerialisedDrawableInfo.Settings"/>.
+    /// </summary>
+    public interface IDynamicSerialisableSettings
+    {
+        void WriteDynamicSettings(IDictionary<string, object> settings);
+
+        void ReadDynamicSettings(IReadOnlyDictionary<string, object> settings);
     }
 }

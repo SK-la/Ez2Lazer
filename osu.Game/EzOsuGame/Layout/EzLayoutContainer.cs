@@ -202,7 +202,7 @@ namespace osu.Game.EzOsuGame.Layout
             RemoveInternal(content, false);
             AddInternal(compensation = new Container
             {
-                RelativeSizeAxes = content.RelativeSizeAxes,
+                RelativeSizeAxes = content.AutoSizeAxes == Axes.None ? Axes.Both : content.RelativeSizeAxes,
                 AutoSizeAxes = content.AutoSizeAxes,
                 Anchor = Anchor,
                 Origin = Origin,

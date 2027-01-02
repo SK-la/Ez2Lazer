@@ -90,6 +90,9 @@ namespace osu.Game.Skinning
                 Settings.Add(entry.StorageName.ToSnakeCase(), bindable.GetUnderlyingSettingValue());
             }
 
+            if (component is IDynamicSerialisableSettings dynamicSettings)
+                dynamicSettings.WriteDynamicSettings(Settings);
+
             if (component is Container<Drawable> container)
             {
                 foreach (var child in container.OfType<ISerialisableDrawable>().OfType<Drawable>())

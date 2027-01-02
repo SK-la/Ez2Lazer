@@ -99,7 +99,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
         protected override void AddBlueprintFor(ISerialisableDrawable item)
         {
-            if (!item.CanBeSelected)
+            if (!item.CanBeSelected || (item is IHasSubRegionBlueprints sub && sub.SuppressSelfBlueprint))
                 return;
 
             base.AddBlueprintFor(item);
@@ -115,6 +115,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             LayerTarget = targetContainer,
             DeleteTarget = component =>
             {
+                component.OnRemovedFromEditor();
                 targetContainer.Remove(component, true);
                 onLayoutMutated?.Invoke();
             },

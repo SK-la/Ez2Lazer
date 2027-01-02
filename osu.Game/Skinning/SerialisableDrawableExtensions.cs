@@ -54,6 +54,9 @@ namespace osu.Game.Skinning
 
                     serialisableDrawable.CopyAdjustedSetting(bindable, settingValue);
                 }
+
+                if (component is IDynamicSerialisableSettings dynamicSettings)
+                    dynamicSettings.ReadDynamicSettings(drawableInfo.Settings);
             }
 
             if (component is ISerialisableDrawableContainer drawableContainer)

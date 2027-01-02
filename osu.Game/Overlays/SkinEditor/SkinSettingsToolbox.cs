@@ -12,6 +12,7 @@ using osu.Game.Localisation;
 using osu.Game.Overlays.Settings;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Components;
+using osu.Game.Skinning;
 using osuTK;
 
 namespace osu.Game.Overlays.SkinEditor
@@ -27,7 +28,7 @@ namespace osu.Game.Overlays.SkinEditor
         private SkinHudCommonSettings? commonSettings;
 
         public SkinSettingsToolbox(Drawable component)
-            : base(SkinEditorStrings.Settings(component.GetType().Name))
+            : base(SkinEditorStrings.Settings((component as ISerialisableDrawable)?.EditorDisplayName ?? component.GetType().Name))
         {
             this.component = component;
 
@@ -44,6 +45,9 @@ namespace osu.Game.Overlays.SkinEditor
         private void load()
         {
             rebuild();
+
+            if (component is IScopedSkinSettings scoped)
+                scoped.WatchSettingsScope(() => Scheduler.AddOnce(rebuild));
 
             foreach (var property in component.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {

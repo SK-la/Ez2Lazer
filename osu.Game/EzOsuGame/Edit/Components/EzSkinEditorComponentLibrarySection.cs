@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Game.EzOsuGame.Layout;
+using osu.Game.EzOsuGame.ScriptedSkin;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -69,6 +70,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
             rebuild();
             hudLayer.ActiveTargetChanged += rebuild;
             hudLayer.ActiveTargetComponentsChanged += rebuild;
+            ScriptedHudComponentRegistry.Changed += onScriptedHudRegistryChanged;
         }
 
         protected override void LoadComplete()
@@ -127,6 +129,11 @@ namespace osu.Game.EzOsuGame.Edit.Components
             }
 
             int placeableCount = 0;
+
+            if (family == EzHudComponentFamily.Ez && hudLayer != null)
+            {
+                placeableCount += addScriptedHudComponents(list);
+            }
 
             foreach (var type in availableTypes(target))
             {
@@ -264,6 +271,55 @@ namespace osu.Game.EzOsuGame.Edit.Components
             });
         }
 
+        private void onScriptedHudRegistryChanged() => Schedule(rebuild);
+
+        private int addScriptedHudComponents(FillFlowContainer list)
+        {
+            if (hudLayer == null)
+                return 0;
+
+            ISerialisableDrawableContainer? target = hudLayer.ActiveComponentTarget;
+            CompositeDrawable dependencySource = (CompositeDrawable?)hudLayer.ActiveTarget ?? hudLayer;
+            if (hudLayer.ActiveTarget is not { } activeTarget)
+                return 0;
+
+            string? layoutFile = (activeTarget as EzLayoutContainer)?.LayoutFile;
+            ScriptedHudLayoutSource layoutSource = EzSkinEditorLayerOptions.UsesEzLayoutStore(sceneBar.ActiveLayer.Value) ? ScriptedHudLayoutSource.Ez : ScriptedHudLayoutSource.Skin;
+            var descriptors = ScriptedHudComponentRegistry.GetDescriptors(activeTarget.Lookup, layoutFile, layoutSource);
+            int added = 0;
+
+            for (int i = 0; i < descriptors.Count; i++)
+            {
+                var descriptor = descriptors[i];
+                var preview = new ScriptedHudComponentHost(descriptor) { IsLibraryPreview = true };
+                preview.LayoutSource.Value = layoutSource;
+
+                bool placeable = target == null || preview.CanBePlaced(target.Components);
+                if (!placeable)
+                {
+                    preview.Dispose();
+                    continue;
+                }
+
+                list.Add(new ComponentPlaceButton(preview, dependencySource, displayNameOverride: descriptor.DisplayName)
+                {
+                    Action = () =>
+                    {
+                        var placed = new ScriptedHudComponentHost(descriptor);
+                        placed.LayoutSource.Value = layoutSource;
+                        if (hudLayer?.TryPlaceComponent(placed, applyDefaults: false) != true)
+                        {
+                            placed.Dispose();
+                            Logger.Log($"Could not place scripted HUD component '{descriptor.Id}'; the active layer rejected it.");
+                        }
+                    },
+                });
+                added++;
+            }
+
+            return added;
+        }
+
         private void place(Type type)
         {
             if (hudLayer?.TryPlaceComponent(type) != true)
@@ -288,6 +344,8 @@ namespace osu.Game.EzOsuGame.Edit.Components
                 hudLayer.ActiveTargetComponentsChanged -= rebuild;
             }
 
+            ScriptedHudComponentRegistry.Changed -= onScriptedHudRegistryChanged;
+
             base.Dispose(isDisposing);
         }
 
@@ -299,7 +357,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
             private readonly DependencyBorrowingContainer innerContainer;
 
-            public ComponentPlaceButton(Drawable component, CompositeDrawable dependencySource, Action? onPreviewFailed = null)
+            public ComponentPlaceButton(Drawable component, CompositeDrawable dependencySource, Action? onPreviewFailed = null, string? displayNameOverride = null)
             {
                 this.component = component;
 
@@ -324,7 +382,7 @@ namespace osu.Game.EzOsuGame.Edit.Components
 
                 Add(new OsuSpriteText
                 {
-                    Text = component.GetType().Name,
+                    Text = string.IsNullOrWhiteSpace(displayNameOverride) ? component.GetType().Name : displayNameOverride,
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
                     Font = OsuFont.Default.With(size: 12),

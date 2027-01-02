@@ -85,7 +85,11 @@ namespace osu.Game.Overlays.SkinEditor
 
                 if (!componentsPerTypeLookup.TryGetValue(lookup, out Queue<Drawable>? componentsOfSameType))
                 {
-                    firstTarget.Add((ISerialisableDrawable)skinnableInfo.CreateInstance());
+                    Drawable created = skinnableInfo.CreateInstance();
+                    if (created is ISerialisableDrawable createdSerialisable)
+                        firstTarget.Add(createdSerialisable);
+                    else
+                        created.Dispose();
                     continue;
                 }
 
@@ -99,7 +103,10 @@ namespace osu.Game.Overlays.SkinEditor
                     component = skinnableInfo.CreateInstance();
                 }
 
-                firstTarget.Add((ISerialisableDrawable)component);
+                if (component is ISerialisableDrawable serialisableComponent)
+                    firstTarget.Add(serialisableComponent);
+                else
+                    component.Dispose();
             }
 
             // Dispose components which were not reused.
