@@ -21,7 +21,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
     public static class BmsBackbeatLibrarySynchronizer
     {
         private const int batch_size = 200;
-        private const int sync_algorithm_version = 2;
+        private const int sync_algorithm_version = 3;
         private const string key_count_marker = "kcv2";
         private const string score_hash_marker = BackbeatVirtualLibrary.SCORE_HASH_TAG_MARKER;
         private static readonly SemaphoreSlim sync_gate = new SemaphoreSlim(1, 1);
@@ -349,7 +349,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             long syncTicks)
         {
             cachedByBundleId.TryGetValue(bundle.BundleId, out BmsBackbeatIndexedBundle? existing);
-            string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            BmsChartMetadata? metadata = projection.Metadata;
+            string fallbackTitle = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            string title = !string.IsNullOrWhiteSpace(metadata?.Title) ? metadata!.Title : fallbackTitle;
             string sha256 = projection.ScoreHash ?? existing?.Sha256 ?? string.Empty;
             string md5 = projection.Md5Hash ?? existing?.Md5 ?? string.Empty;
 
@@ -357,15 +359,24 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 BundleId: bundle.BundleId,
                 StoreIdentity: storeIdentity,
                 Title: title,
-                Artist: "Backbeat",
+                Artist: metadata?.Artist ?? string.Empty,
                 Description: bundle.Description,
                 Extension: bundle.Extension,
                 KeyCount: effectiveKeyCount,
-                PlayLevel: parseLevel(title),
+                PlayLevel: metadata?.PlayLevel ?? parseLevel(fallbackTitle),
                 Sha256: BmsContentHash.LooksLikeSha256(sha256) ? sha256.ToLowerInvariant() : string.Empty,
                 Md5: BmsContentHash.LooksLikeMd5(md5) ? md5.ToLowerInvariant() : string.Empty,
                 Revision: BmsBackbeatIndexedBundle.ComputeRevision(bundle),
-                UpdatedUtcTicks: syncTicks);
+                UpdatedUtcTicks: syncTicks,
+                SubTitle: metadata?.SubTitle ?? string.Empty,
+                Genre: metadata?.Genre ?? string.Empty,
+                Rank: metadata?.Rank ?? 2,
+                Bpm: metadata?.Bpm ?? 0,
+                Duration: metadata?.Duration ?? 0,
+                TotalNotes: metadata?.TotalNotes ?? 0,
+                EndTimeObjectCount: metadata?.EndTimeObjectCount ?? 0,
+                BackgroundFile: metadata?.BackgroundFile ?? string.Empty,
+                FeatureTags: metadata?.BuildFeatureTags() ?? string.Empty);
         }
 
         private static int parseLevel(string title)
@@ -668,6 +679,11 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                                               || (hasMatchingCache && cached!.KeyCount > 0 && BmsContentHash.LooksLikeSha256(cached.Sha256)));
                 string? cachedSha256 = hasMatchingCache && BmsContentHash.LooksLikeSha256(cached!.Sha256) ? cached.Sha256 : null;
                 string? cachedMd5 = hasMatchingCache && BmsContentHash.LooksLikeMd5(cached!.Md5) ? cached.Md5 : null;
+                // Every parsed chart carries the "bms" feature tag, so this distinguishes v2 metadata rows
+                // from legacy v1 rows without an extra column.
+                BmsChartMetadata? cachedMetadata = hasMatchingCache && cached!.FeatureTags.Contains("bms", StringComparison.Ordinal)
+                    ? cached.ToChartMetadata()
+                    : null;
 
                 string? scoreHash = hasProjectedHashes && BmsContentHash.LooksLikeSha256(projected.Sha256)
                     ? projected.Sha256
@@ -682,9 +698,9 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     ? cached.KeyCount
                     : null;
 
-                if (keyCountWasCounted && hasSha256 && hasMd5)
+                if (keyCountWasCounted && hasSha256 && hasMd5 && cachedMetadata != null)
                 {
-                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, true);
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, true, cachedMetadata);
                     continue;
                 }
 
@@ -696,12 +712,27 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                     {
                         failures++;
                         Logger.Log($"[BMS] Backbeat bundle '{bundle.BundleId}' could not be opened during sync.", LoggingTarget.Runtime, LogLevel.Debug);
-                        result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, hasSha256);
+                        result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, hasSha256, cachedMetadata);
                         continue;
                     }
 
-                    if (!keyCountWasCounted)
-                        keyCount = BmsChartKeyCounter.CountLanes(chart.ChartData.Span, bundle.Extension);
+                    BmsChartMetadata? metadata = cachedMetadata;
+
+                    if (metadata == null && !chart.ChartData.IsEmpty)
+                    {
+                        BMSBeatmap? decoded = BmsChartFileParser.TryParseBytes(
+                            chart.ChartData.ToArray(),
+                            BackbeatVirtualLibrary.GetVirtualChartPath(bundle.BundleId, bundle.Extension));
+
+                        if (decoded != null)
+                        {
+                            metadata = BmsChartMetadata.FromDecoded(decoded);
+                            keyCount = metadata.KeyCount;
+                        }
+                    }
+
+                    if (!keyCount.HasValue)
+                        keyCount = keyCountWasCounted ? BmsChartKeyCounter.FALLBACK_KEY_COUNT : BmsChartKeyCounter.CountLanes(chart.ChartData.Span, bundle.Extension);
 
                     if (!chart.ChartData.IsEmpty && (!hasSha256 || !hasMd5))
                     {
@@ -720,7 +751,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                         }
                     }
 
-                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, BmsContentHash.LooksLikeSha256(scoreHash));
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, BmsContentHash.LooksLikeSha256(scoreHash), metadata);
                 }
                 catch (OperationCanceledException)
                 {
@@ -730,14 +761,14 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 {
                     failures++;
                     Logger.Log($"[BMS] Backbeat bundle '{bundle.BundleId}' failed to parse during sync: {ex.Message}", LoggingTarget.Runtime, LogLevel.Debug);
-                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, hasSha256);
+                    result[bundle.BundleId] = new BundleProjection(scoreHash, md5Hash, keyCount, hasSha256, cachedMetadata);
                 }
             }
 
             return result;
         }
 
-        private readonly record struct BundleProjection(string? ScoreHash, string? Md5Hash, int? KeyCount, bool HasContentHash);
+        private readonly record struct BundleProjection(string? ScoreHash, string? Md5Hash, int? KeyCount, bool HasContentHash, BmsChartMetadata? Metadata = null);
 
         private static int upsertBundle(Realm realm, RulesetInfo ruleset, BackbeatBundleEntry bundle, BundleProjection projection)
         {
@@ -789,13 +820,22 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap.Status != BeatmapOnlineStatus.LocallyModified)
                 beatmap.Status = BeatmapOnlineStatus.LocallyModified;
 
-            string difficultyName = string.IsNullOrWhiteSpace(bundle.Extension) ? "Backbeat" : bundle.Extension.ToUpperInvariant();
+            BmsChartMetadata? chartMetadata = projection.Metadata;
+            string fallbackTitle = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            string extensionLabel = string.IsNullOrWhiteSpace(bundle.Extension) ? string.Empty : bundle.Extension.ToUpperInvariant();
+            string difficultyName = chartMetadata != null
+                ? chartMetadata.FormatDifficultyName(extensionLabel)
+                : extensionLabel;
 
             if (beatmap.DifficultyName != difficultyName)
                 beatmap.DifficultyName = difficultyName;
 
             if ((int)beatmap.Difficulty.CircleSize != keyCount)
                 beatmap.Difficulty.CircleSize = keyCount;
+
+            float targetOd = mapRankToOD(chartMetadata?.Rank ?? 2);
+            if (!beatmap.Difficulty.OverallDifficulty.Equals(targetOd))
+                beatmap.Difficulty.OverallDifficulty = targetOd;
 
             var markers = new List<string>(2);
 
@@ -805,26 +845,31 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (projection.HasContentHash)
                 markers.Add(score_hash_marker);
 
-            string tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, keyCount, markers.Count == 0 ? null : string.Join(" ", markers));
+            string tags = BackbeatVirtualLibrary.CreateTag(bundle.BundleId, keyCount,
+                markers.Count == 0 ? null : string.Join(" ", markers), chartMetadata?.BuildFeatureTags());
 
             if (beatmap.Metadata.Tags != tags)
                 beatmap.Metadata.Tags = tags;
 
-            if (beatmap.BPM != 0)
-                beatmap.BPM = 0;
+            double targetBpm = chartMetadata?.Bpm ?? 0;
+            if (!beatmap.BPM.Equals(targetBpm))
+                beatmap.BPM = targetBpm;
 
-            if (beatmap.Length != 0)
-                beatmap.Length = 0;
+            double targetLength = chartMetadata?.Duration ?? 0;
+            if (!beatmap.Length.Equals(targetLength))
+                beatmap.Length = targetLength;
 
-            if (scoreHashChanged)
-            {
-                // Statistics are only invalidated when the projected content identity changed. Resetting them on
-                // every pass made the background processor recompute the whole library after each launch.
-                beatmap.TotalObjectCount = -1;
-                beatmap.EndTimeObjectCount = -1;
-            }
+            // Statistics are only invalidated when the projected content identity changed. Parsed charts supply
+            // exact note counts so the background processor does not need to re-decode the whole library.
+            if (scoreHashChanged || beatmap.TotalObjectCount < 0)
+                beatmap.TotalObjectCount = chartMetadata?.TotalNotes ?? -1;
 
-            string title = string.IsNullOrWhiteSpace(bundle.Description) ? bundle.BundleId : bundle.Description;
+            if (scoreHashChanged || beatmap.EndTimeObjectCount < 0)
+                beatmap.EndTimeObjectCount = chartMetadata?.EndTimeObjectCount ?? -1;
+
+            string title = !string.IsNullOrWhiteSpace(chartMetadata?.Title) ? chartMetadata!.Title : fallbackTitle;
+            string artist = chartMetadata?.Artist ?? string.Empty;
+            string backgroundFile = chartMetadata?.BackgroundFile ?? string.Empty;
             BeatmapMetadata metadata = beatmap.Metadata;
 
             if (metadata.Title != title)
@@ -833,26 +878,35 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (metadata.TitleUnicode != title)
                 metadata.TitleUnicode = title;
 
-            if (metadata.Artist != "Backbeat")
-                metadata.Artist = "Backbeat";
+            if (metadata.Artist != artist)
+                metadata.Artist = artist;
 
-            if (metadata.ArtistUnicode != "Backbeat")
-                metadata.ArtistUnicode = "Backbeat";
+            if (metadata.ArtistUnicode != artist)
+                metadata.ArtistUnicode = artist;
 
-            if (metadata.Source != "Backbeat")
-                metadata.Source = "Backbeat";
+            if (metadata.Source != "BMS")
+                metadata.Source = "BMS";
 
             if (metadata.AudioFile != string.Empty)
                 metadata.AudioFile = string.Empty;
 
-            if (metadata.BackgroundFile != string.Empty)
-                metadata.BackgroundFile = string.Empty;
+            if (metadata.BackgroundFile != backgroundFile)
+                metadata.BackgroundFile = backgroundFile;
 
             if (metadata.PreviewTime != -1)
                 metadata.PreviewTime = -1;
 
             return keyCount;
         }
+
+        private static float mapRankToOD(int bmsRank) => bmsRank switch
+        {
+            0 => 9f,
+            1 => 8f,
+            2 => 7f,
+            3 => 5f,
+            _ => 7f,
+        };
 
         private static int removeStaleBeatmaps(Realm realm, IReadOnlyDictionary<string, BackbeatBundleEntry> desired)
         {

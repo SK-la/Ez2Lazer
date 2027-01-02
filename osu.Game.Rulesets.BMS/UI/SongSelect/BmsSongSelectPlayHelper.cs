@@ -117,12 +117,11 @@ namespace osu.Game.Rulesets.BMS.UI.SongSelect
                           ?? new BeatmapInfo(bmsRulesetInfo, new BeatmapDifficulty(), new BeatmapMetadata
                           {
                               Title = title,
-                              Source = "Backbeat",
+                              Source = "BMS",
                           })
                           {
                               ID = BackbeatVirtualLibrary.CreateBeatmapId(bundleId),
                               Hash = bundleId,
-                              DifficultyName = "Backbeat",
                           };
 
             BackbeatBmsChart? chart = backbeatSource.TryOpenChart(bundleId);

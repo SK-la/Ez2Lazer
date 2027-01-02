@@ -205,7 +205,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 Assert.That(projected.Summary.ChartPath, Is.EqualTo(BackbeatVirtualLibrary.GetVirtualChartPath(bundleId(1), "bms")));
                 Assert.That(projected.Summary.FolderPath, Is.Empty, "Backbeat rows never resolve siblings from the local index");
                 Assert.That(unprojected.Summary.KeyCount, Is.EqualTo(BmsChartKeyCounter.FALLBACK_KEY_COUNT));
-                Assert.That(rows.Select(row => row.Summary.Artist), Is.All.EqualTo("Backbeat"));
+                Assert.That(rows.Select(row => row.Summary.Artist), Is.All.Empty, "Backbeat charts display their decoded artist, not a store placeholder");
                 Assert.That(new BmsSongBar(projected.Summary).BackbeatBundleId, Is.Null, "plain rows stay local");
             });
         }

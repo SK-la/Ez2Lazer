@@ -193,11 +193,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
                 : BmsLibrarySource.Local;
 
             if (chartDescription != null)
-            {
                 BeatmapInfo.Metadata.Title = chartDescription;
-                BeatmapInfo.Metadata.Artist = "Backbeat";
-                BeatmapInfo.DifficultyName = Path.GetFileNameWithoutExtension(bmsFilePath);
-            }
 
             if (renderer != null && resourceProvider != null)
             {

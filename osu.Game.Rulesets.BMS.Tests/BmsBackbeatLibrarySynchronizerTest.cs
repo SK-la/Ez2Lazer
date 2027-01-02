@@ -15,6 +15,7 @@ using osu.Game.Database;
 using osu.Game.Models;
 using osu.Game.Rulesets.BMS.Audio;
 using osu.Game.Rulesets.BMS.Beatmaps;
+using osu.Game.Rulesets.BMS.Beatmaps.Persistence;
 using osu.Game.Scoring;
 using Realms;
 
@@ -215,7 +216,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 Assert.That(beatmap.Hash, Is.EqualTo(bundle_a));
                 Assert.That(beatmap.MD5Hash, Is.Empty, "bundle identity is not an MD5 chart hash");
                 Assert.That(beatmap.Metadata.Title, Is.EqualTo("Artist - First [ANOTHER]"));
-                Assert.That(beatmap.Metadata.Source, Is.EqualTo("Backbeat"));
+                Assert.That(beatmap.Metadata.Source, Is.EqualTo("BMS"));
                 Assert.That(beatmap.Metadata.AudioFile, Is.Empty);
 
                 // No chart content in this fake source: jbms-parser's default mode is BEAT_5K (6 lanes).
@@ -295,7 +296,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                     MD5Hash = string.Empty,
                     Metadata =
                     {
-                        Source = "Backbeat",
+                        Source = "BMS",
                         Tags = "backbeat key6",
                     },
                 };
@@ -748,7 +749,7 @@ namespace osu.Game.Rulesets.BMS.Tests
             });
 
             // Adding a bundle triggers a full pass; the untouched bundle keeps its computed statistics while the
-            // new bundle starts with the "statistics missing" marker.
+            // new bundle receives exact note counts from its decoded chart header.
             var extended = new FakeSource(
                 new BackbeatBundleEntry(bundle_a, "Stable A", "bms", hashA.Sha256),
                 new BackbeatBundleEntry(bundle_b, "New B", "bme", hashB.Sha256))
@@ -769,8 +770,8 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BeatmapInfo added = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_b))!;
                 Assert.That(stable.TotalObjectCount, Is.EqualTo(123), "unchanged bundles must keep their statistics");
                 Assert.That(stable.EndTimeObjectCount, Is.EqualTo(45));
-                Assert.That(added.TotalObjectCount, Is.EqualTo(-1), "new rows still need statistics populated");
-                Assert.That(added.EndTimeObjectCount, Is.EqualTo(-1));
+                Assert.That(added.TotalObjectCount, Is.EqualTo(6), "decoded charts supply exact note counts");
+                Assert.That(added.EndTimeObjectCount, Is.EqualTo(0));
             });
 
             // A changed store rebuilds the projection; changed content invalidates the cached statistics.
@@ -788,8 +789,8 @@ namespace osu.Game.Rulesets.BMS.Tests
             {
                 BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
                 Assert.That(beatmap.Hash, Is.EqualTo(hashB.Sha256));
-                Assert.That(beatmap.TotalObjectCount, Is.EqualTo(-1));
-                Assert.That(beatmap.EndTimeObjectCount, Is.EqualTo(-1));
+                Assert.That(beatmap.TotalObjectCount, Is.EqualTo(6));
+                Assert.That(beatmap.EndTimeObjectCount, Is.EqualTo(0));
             });
         }
 
@@ -836,6 +837,65 @@ namespace osu.Game.Rulesets.BMS.Tests
 
                 Assert.That(score.BeatmapInfo?.ID, Is.EqualTo(beatmap.ID));
                 Assert.That(beatmap.Scores.Count(), Is.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void TestSynchronizeProjectsDecodedChartMetadataLikeLocalBms()
+        {
+            const string chart = """
+                                 #GENRE TRANCE
+                                 #TITLE Dance with me
+                                 #ARTIST SOMON
+                                 #SUBTITLE [DP 202THER]
+                                 #PLAYLEVEL 11
+                                 #RANK 3
+                                 #BPM 145
+                                 #STAGEFILE title.bmp
+                                 #WAV01 hit.wav
+                                 #00111:01
+                                 #00118:01
+                                 """;
+
+            BmsContentHashes hashes = BmsContentHash.ComputeBytes(Encoding.UTF8.GetBytes(chart));
+            var source = new FakeSource(new BackbeatBundleEntry(bundle_a, "SOMON - Dance with me (obj:plum)", "bms", hashes.Sha256))
+            {
+                Charts = { [bundle_a] = chart },
+            };
+
+            var rulesetInfo = new RulesetInfo { ShortName = "bms", Name = "BMS", OnlineID = 0 };
+            synchronize(rulesetInfo, source);
+
+            var repo = new BmsBackbeatIndexRepository(BmsStoragePaths.GetBackbeatIndexDatabasePath(storage));
+            Assert.That(repo.TryGetByBundleId(bundle_a, out BmsBackbeatIndexedBundle indexed), Is.True);
+            BmsChartSummary summary = indexed.ToChartSummary();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(summary.Title, Is.EqualTo("Dance with me"));
+                Assert.That(summary.Artist, Is.EqualTo("SOMON"));
+                Assert.That(summary.PlayLevel, Is.EqualTo(11));
+                Assert.That(summary.Bpm, Is.EqualTo(145));
+                Assert.That(summary.TotalNotes, Is.EqualTo(2));
+            });
+
+            read(r =>
+            {
+                BeatmapInfo beatmap = r.Find<BeatmapInfo>(BackbeatVirtualLibrary.CreateBeatmapId(bundle_a))!;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(beatmap.Metadata.Title, Is.EqualTo("Dance with me"));
+                    Assert.That(beatmap.Metadata.Artist, Is.EqualTo("SOMON"));
+                    Assert.That(beatmap.Metadata.Source, Is.EqualTo("BMS"));
+                    Assert.That(beatmap.DifficultyName, Is.EqualTo("★11 [DP 202THER]"));
+                    Assert.That(beatmap.BPM, Is.EqualTo(145));
+                    Assert.That(beatmap.Metadata.BackgroundFile, Is.EqualTo("title.bmp"));
+                    Assert.That(beatmap.TotalObjectCount, Is.EqualTo(2));
+                    Assert.That(beatmap.Metadata.Tags, Does.Contain("bms key"));
+                    Assert.That(beatmap.Metadata.Tags, Does.Not.Contain("Backbeat"));
+                    Assert.That(BackbeatVirtualLibrary.IsBackbeatBeatmap(beatmap), Is.True);
+                });
             });
         }
 

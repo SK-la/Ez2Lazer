@@ -14,7 +14,10 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
     /// </summary>
     public sealed class BmsBackbeatIndexRepository
     {
-        private const int schema_version = 1;
+        private const int schema_version = 2;
+        private const string bundle_columns =
+            "bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks, "
+            + "subtitle, genre, rank, bpm, duration, total_notes, end_time_object_count, background_file, feature_tags";
         private const string table_meta = "meta";
         private const string table_bundles = "bundles";
         private const string meta_schema_version = "schema_version";
@@ -74,7 +77,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 ORDER BY title COLLATE NOCASE ASC, bundle_id ASC;";
 
@@ -120,7 +123,7 @@ ORDER BY title COLLATE NOCASE ASC, bundle_id ASC;";
                 }
 
                 cmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 WHERE bundle_id IN ({string.Join(", ", parameters)});";
 
@@ -148,7 +151,7 @@ WHERE bundle_id IN ({string.Join(", ", parameters)});";
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 WHERE bundle_id = $bundle_id
 LIMIT 1;";
@@ -184,7 +187,7 @@ LIMIT 1;";
             using var connection = openConnection();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 WHERE {column} = $hash
 ORDER BY bundle_id ASC
@@ -223,7 +226,7 @@ LIMIT 1;";
             };
 
             cmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 {where}
 ORDER BY {orderBy}
@@ -268,7 +271,7 @@ LIMIT $limit OFFSET $offset;";
             using var selectCmd = connection.CreateCommand();
             string selectWhere = buildFilterWhere(selectCmd, searchText, keyCounts);
             selectCmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles}
 {selectWhere}
 ORDER BY bundle_id ASC
@@ -323,9 +326,10 @@ LIMIT 1 OFFSET $offset;";
                     upsertCmd.Transaction = tx;
                     upsertCmd.CommandText = $@"
 INSERT INTO {table_bundles}
-(bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks)
+({bundle_columns})
 VALUES
-($bundle_id, $store_identity, $title, $artist, $description, $extension, $key_count, $play_level, $sha256, $md5, $revision, $updated_utc_ticks)
+($bundle_id, $store_identity, $title, $artist, $description, $extension, $key_count, $play_level, $sha256, $md5, $revision, $updated_utc_ticks,
+ $subtitle, $genre, $rank, $bpm, $duration, $total_notes, $end_time_object_count, $background_file, $feature_tags)
 ON CONFLICT(bundle_id) DO UPDATE SET
     store_identity = excluded.store_identity,
     title = excluded.title,
@@ -337,7 +341,16 @@ ON CONFLICT(bundle_id) DO UPDATE SET
     sha256 = excluded.sha256,
     md5 = excluded.md5,
     revision = excluded.revision,
-    updated_utc_ticks = excluded.updated_utc_ticks;";
+    updated_utc_ticks = excluded.updated_utc_ticks,
+    subtitle = excluded.subtitle,
+    genre = excluded.genre,
+    rank = excluded.rank,
+    bpm = excluded.bpm,
+    duration = excluded.duration,
+    total_notes = excluded.total_notes,
+    end_time_object_count = excluded.end_time_object_count,
+    background_file = excluded.background_file,
+    feature_tags = excluded.feature_tags;";
 
                     SqliteParameter pBundleId = upsertCmd.Parameters.Add("$bundle_id", SqliteType.Text);
                     SqliteParameter pStoreIdentity = upsertCmd.Parameters.Add("$store_identity", SqliteType.Text);
@@ -351,6 +364,15 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                     SqliteParameter pMd5 = upsertCmd.Parameters.Add("$md5", SqliteType.Text);
                     SqliteParameter pRevision = upsertCmd.Parameters.Add("$revision", SqliteType.Text);
                     SqliteParameter pUpdated = upsertCmd.Parameters.Add("$updated_utc_ticks", SqliteType.Integer);
+                    SqliteParameter pSubTitle = upsertCmd.Parameters.Add("$subtitle", SqliteType.Text);
+                    SqliteParameter pGenre = upsertCmd.Parameters.Add("$genre", SqliteType.Text);
+                    SqliteParameter pRank = upsertCmd.Parameters.Add("$rank", SqliteType.Integer);
+                    SqliteParameter pBpm = upsertCmd.Parameters.Add("$bpm", SqliteType.Real);
+                    SqliteParameter pDuration = upsertCmd.Parameters.Add("$duration", SqliteType.Real);
+                    SqliteParameter pTotalNotes = upsertCmd.Parameters.Add("$total_notes", SqliteType.Integer);
+                    SqliteParameter pEndTimeObjectCount = upsertCmd.Parameters.Add("$end_time_object_count", SqliteType.Integer);
+                    SqliteParameter pBackgroundFile = upsertCmd.Parameters.Add("$background_file", SqliteType.Text);
+                    SqliteParameter pFeatureTags = upsertCmd.Parameters.Add("$feature_tags", SqliteType.Text);
 
                     foreach (BmsBackbeatIndexedBundle bundle in deduped.Values)
                     {
@@ -369,6 +391,15 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                         pMd5.Value = bundle.Md5.ToLowerInvariant();
                         pRevision.Value = bundle.Revision;
                         pUpdated.Value = bundle.UpdatedUtcTicks;
+                        pSubTitle.Value = bundle.SubTitle;
+                        pGenre.Value = bundle.Genre;
+                        pRank.Value = bundle.Rank;
+                        pBpm.Value = bundle.Bpm;
+                        pDuration.Value = bundle.Duration;
+                        pTotalNotes.Value = bundle.TotalNotes;
+                        pEndTimeObjectCount.Value = bundle.EndTimeObjectCount;
+                        pBackgroundFile.Value = bundle.BackgroundFile;
+                        pFeatureTags.Value = bundle.FeatureTags;
                         upsertCmd.ExecuteNonQuery();
                     }
                 }
@@ -406,7 +437,7 @@ ON CONFLICT(bundle_id) DO UPDATE SET
             using var selectCmd = connection.CreateCommand();
             selectCmd.Transaction = tx;
             selectCmd.CommandText = $@"
-SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
+SELECT {bundle_columns}
 FROM {table_bundles};";
 
             using var reader = selectCmd.ExecuteReader();
@@ -428,7 +459,16 @@ FROM {table_bundles};";
                && stored.PlayLevel == incoming.PlayLevel
                && string.Equals(stored.Sha256, incoming.Sha256, StringComparison.OrdinalIgnoreCase)
                && string.Equals(stored.Md5, incoming.Md5, StringComparison.OrdinalIgnoreCase)
-               && string.Equals(stored.Revision, incoming.Revision, StringComparison.Ordinal);
+               && string.Equals(stored.Revision, incoming.Revision, StringComparison.Ordinal)
+               && string.Equals(stored.SubTitle, incoming.SubTitle, StringComparison.Ordinal)
+               && string.Equals(stored.Genre, incoming.Genre, StringComparison.Ordinal)
+               && stored.Rank == incoming.Rank
+               && stored.Bpm.Equals(incoming.Bpm)
+               && stored.Duration.Equals(incoming.Duration)
+               && stored.TotalNotes == incoming.TotalNotes
+               && stored.EndTimeObjectCount == incoming.EndTimeObjectCount
+               && string.Equals(stored.BackgroundFile, incoming.BackgroundFile, StringComparison.Ordinal)
+               && string.Equals(stored.FeatureTags, incoming.FeatureTags, StringComparison.Ordinal);
 
         public void Clear()
         {
@@ -458,7 +498,7 @@ FROM {table_bundles};";
 
             if (!string.IsNullOrWhiteSpace(searchText))
             {
-                clauses.Add("(title LIKE $search ESCAPE '!' OR description LIKE $search ESCAPE '!' OR bundle_id LIKE $search ESCAPE '!' OR extension LIKE $search ESCAPE '!')");
+                clauses.Add("(title LIKE $search ESCAPE '!' OR artist LIKE $search ESCAPE '!' OR subtitle LIKE $search ESCAPE '!' OR genre LIKE $search ESCAPE '!' OR description LIKE $search ESCAPE '!' OR bundle_id LIKE $search ESCAPE '!' OR extension LIKE $search ESCAPE '!')");
                 cmd.Parameters.AddWithValue("$search", $"%{escapeLike(searchText.Trim())}%");
             }
 
@@ -505,7 +545,16 @@ FROM {table_bundles};";
             Sha256: reader.GetString(8),
             Md5: reader.GetString(9),
             Revision: reader.GetString(10),
-            UpdatedUtcTicks: reader.GetInt64(11));
+            UpdatedUtcTicks: reader.GetInt64(11),
+            SubTitle: reader.GetString(12),
+            Genre: reader.GetString(13),
+            Rank: reader.GetInt32(14),
+            Bpm: reader.GetDouble(15),
+            Duration: reader.GetDouble(16),
+            TotalNotes: reader.GetInt32(17),
+            EndTimeObjectCount: reader.GetInt32(18),
+            BackgroundFile: reader.GetString(19),
+            FeatureTags: reader.GetString(20));
 
         private void ensureInitialized()
         {
@@ -560,12 +609,59 @@ CREATE TABLE IF NOT EXISTS {table_bundles} (
     sha256 TEXT NOT NULL,
     md5 TEXT NOT NULL,
     revision TEXT NOT NULL,
-    updated_utc_ticks INTEGER NOT NULL
+    updated_utc_ticks INTEGER NOT NULL,
+    subtitle TEXT NOT NULL DEFAULT '',
+    genre TEXT NOT NULL DEFAULT '',
+    rank INTEGER NOT NULL DEFAULT 2,
+    bpm REAL NOT NULL DEFAULT 0,
+    duration REAL NOT NULL DEFAULT 0,
+    total_notes INTEGER NOT NULL DEFAULT 0,
+    end_time_object_count INTEGER NOT NULL DEFAULT 0,
+    background_file TEXT NOT NULL DEFAULT '',
+    feature_tags TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_bundles_sha256 ON {table_bundles}(sha256);
 CREATE INDEX IF NOT EXISTS idx_bundles_md5 ON {table_bundles}(md5);
 CREATE INDEX IF NOT EXISTS idx_bundles_title ON {table_bundles}(title COLLATE NOCASE, bundle_id);";
                     createCmd.ExecuteNonQuery();
+                }
+
+                // Migrate v1 snapshots in place so existing libraries do not have to be cleared on upgrade.
+                var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                using (var columnsCmd = connection.CreateCommand())
+                {
+                    columnsCmd.Transaction = tx;
+                    columnsCmd.CommandText = $"PRAGMA table_info({table_bundles});";
+
+                    using var columnsReader = columnsCmd.ExecuteReader();
+
+                    while (columnsReader.Read())
+                        existingColumns.Add(columnsReader.GetString(1));
+                }
+
+                foreach (string column in new[]
+                         {
+                             "subtitle TEXT NOT NULL DEFAULT ''",
+                             "genre TEXT NOT NULL DEFAULT ''",
+                             "rank INTEGER NOT NULL DEFAULT 2",
+                             "bpm REAL NOT NULL DEFAULT 0",
+                             "duration REAL NOT NULL DEFAULT 0",
+                             "total_notes INTEGER NOT NULL DEFAULT 0",
+                             "end_time_object_count INTEGER NOT NULL DEFAULT 0",
+                             "background_file TEXT NOT NULL DEFAULT ''",
+                             "feature_tags TEXT NOT NULL DEFAULT ''",
+                         })
+                {
+                    string name = column.Split(' ', 2)[0];
+
+                    if (existingColumns.Contains(name))
+                        continue;
+
+                    using var alterCmd = connection.CreateCommand();
+                    alterCmd.Transaction = tx;
+                    alterCmd.CommandText = $"ALTER TABLE {table_bundles} ADD COLUMN {column};";
+                    alterCmd.ExecuteNonQuery();
                 }
 
                 writeMeta(connection, tx, meta_schema_version, schema_version.ToString(CultureInfo.InvariantCulture));
@@ -581,13 +677,14 @@ CREATE INDEX IF NOT EXISTS idx_bundles_title ON {table_bundles}(title COLLATE NO
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = $@"
 SELECT (SELECT value FROM {table_meta} WHERE key = $version LIMIT 1),
-       EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $bundles);";
+       EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $bundles),
+       EXISTS(SELECT 1 FROM pragma_table_info($bundles) WHERE name = 'feature_tags');";
                 cmd.Parameters.AddWithValue("$version", meta_schema_version);
                 cmd.Parameters.AddWithValue("$bundles", table_bundles);
 
                 using var reader = cmd.ExecuteReader();
 
-                if (!reader.Read() || reader.IsDBNull(0) || reader.GetInt64(1) == 0)
+                if (!reader.Read() || reader.IsDBNull(0) || reader.GetInt64(1) == 0 || reader.GetInt64(2) == 0)
                     return false;
 
                 return int.TryParse(reader.GetString(0), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version)
@@ -662,9 +759,27 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
         string Sha256,
         string Md5,
         string Revision,
-        long UpdatedUtcTicks)
+        long UpdatedUtcTicks,
+        string SubTitle = "",
+        string Genre = "",
+        int Rank = 2,
+        double Bpm = 0,
+        double Duration = 0,
+        int TotalNotes = 0,
+        int EndTimeObjectCount = 0,
+        string BackgroundFile = "",
+        string FeatureTags = "")
     {
-        public BackbeatBundleEntry ToBundleEntry() => new BackbeatBundleEntry(BundleId, Description, Extension);
+        public BackbeatBundleEntry ToBundleEntry() => new BackbeatBundleEntry(BundleId, Description, Extension, Sha256);
+
+        public BmsChartMetadata ToChartMetadata() => new(
+            Title, Artist, SubTitle, Genre, PlayLevel, Rank, Bpm, Duration, KeyCount,
+            TotalNotes, EndTimeObjectCount, BackgroundFile, string.Empty,
+            FeatureTags.Contains("scratch", StringComparison.Ordinal),
+            FeatureTags.Contains("ln", StringComparison.Ordinal),
+            FeatureTags.Contains("stop", StringComparison.Ordinal),
+            FeatureTags.Contains("scroll", StringComparison.Ordinal),
+            FeatureTags.Contains("bga", StringComparison.Ordinal));
 
         public BmsChartSummary ToChartSummary() => new BmsChartSummary(
             BackbeatVirtualLibrary.CreateBeatmapId(BundleId),
@@ -677,10 +792,11 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
             Artist,
             PlayLevel,
             KeyCount,
-            0,
+            Bpm,
+            TotalNotes,
             -1,
-            -1,
-            !string.IsNullOrEmpty(Sha256) ? Sha256 : Md5);
+            !string.IsNullOrEmpty(Sha256) ? Sha256 : Md5,
+            Duration);
 
         public static string ComputeRevision(BackbeatBundleEntry bundle)
             => string.IsNullOrEmpty(bundle.ChartSha256)

@@ -209,7 +209,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var backbeatInfo = new BeatmapInfo(bmsRuleset, new BeatmapDifficulty(), new BeatmapMetadata
             {
                 Title = "Backbeat Exclusive",
-                Source = "Backbeat",
+                Source = "BMS",
                 Tags = BackbeatVirtualLibrary.CreateTag(bb_only_bundle_id, 7, null),
             })
             {
@@ -244,7 +244,7 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
             var backbeatBeatmap = new BeatmapInfo(bmsRuleset, new BeatmapDifficulty(), new BeatmapMetadata
             {
                 Title = "Backbeat Chart",
-                Source = "Backbeat",
+                Source = "BMS",
                 Tags = BackbeatVirtualLibrary.CreateTag(bb_only_bundle_id, 7, null),
             })
             {

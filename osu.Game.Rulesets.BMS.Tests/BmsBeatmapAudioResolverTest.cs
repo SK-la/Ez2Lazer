@@ -86,7 +86,7 @@ namespace osu.Game.Rulesets.BMS.Tests
                 BeatmapSet = null,
                 Metadata =
                 {
-                    Source = "Backbeat",
+                    Source = "BMS",
                     Tags = BackbeatVirtualLibrary.CreateTag(bundle_id, 6, "kcv2"),
                 },
             };

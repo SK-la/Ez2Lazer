@@ -50,11 +50,17 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap.BeatmapSet != null && TryGetBundleId(beatmap.BeatmapSet, out bundleId))
                 return true;
 
-            return tryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source == "Backbeat";
+            return false;
         }
 
-        public static string CreateTag(string bundleId, int keyCount, string? marker)
-            => $"{bundle_tag_prefix}{bundleId} backbeat key{keyCount}{(marker == null ? string.Empty : $" {marker}")}";
+        /// <summary>
+        /// Uses the same leading <c>bms keyN</c> + feature tag convention as locally imported charts,
+        /// plus the <c>backbeat-bundle:</c> identity marker that distinguishes Backbeat entries.
+        /// </summary>
+        public static string CreateTag(string bundleId, int keyCount, string? marker, string? featureTags = null)
+            => $"bms key{Math.Max(1, keyCount)} {bundle_tag_prefix}{bundleId}"
+               + (string.IsNullOrWhiteSpace(featureTags) ? string.Empty : $" {featureTags}")
+               + (marker == null ? string.Empty : $" {marker}");
 
         // Retained for callers/tests from the pre-standalone implementation; no synchronizer path creates sets.
         public static bool TryGetBundleId(BeatmapSetInfo? beatmapSet, out string bundleId)
