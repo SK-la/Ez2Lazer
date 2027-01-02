@@ -27,5 +27,13 @@ namespace osu.Game.Tests.NonVisual
         {
             Assert.That(EzPlayerLoaderStartGate.CanStartAfterWarmUp(false, true, true), Is.False);
         }
+
+        [Test]
+        public void TestCannotStartBeforeDependenciesAreLoaded()
+        {
+            using var gate = new EzPlayerLoaderStartGate();
+
+            Assert.That(gate.CanStartPlayer, Is.False);
+        }
     }
 }

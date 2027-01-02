@@ -66,10 +66,19 @@ namespace osu.Game.EzOsuGame.Screens.Play
             AlwaysPresent = true;
         }
 
-        public bool CanStartPlayer =>
-            CanStartAfterWarmUp(warmUpFinished, warmUpReleasedEarly, skinManager.IsCurrentSkinReady)
-            && (scoreRaceService?.CanStartPlayer ?? true)
-            && !blocksQuickRotationPool();
+        public bool CanStartPlayer
+        {
+            get
+            {
+                // PlayerLoader may observe the cached gate before its dependencies have been resolved.
+                if (!IsLoaded)
+                    return false;
+
+                return CanStartAfterWarmUp(warmUpFinished, warmUpReleasedEarly, skinManager.IsCurrentSkinReady)
+                       && (scoreRaceService?.CanStartPlayer ?? true)
+                       && !blocksQuickRotationPool();
+            }
+        }
 
         /// <summary>
         /// Warm-up may finish normally, or be released early for timeout / start failure.
