@@ -45,11 +45,7 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
         public IReadOnlyList<BmsBar> BuildRootSourceBars(BmsBarContext context)
         {
             var bars = new List<BmsBar>();
-            var folders = context.FolderTree.GetRootBars()
-                                 .Where(folder => BmsSongSelectGroupCount.Count(folder, context) > 0)
-                                 .ToList();
-
-            bars.AddRange(folders);
+            bars.AddRange(context.FolderTree.GetRootBars());
 
             if (HasBackbeat && backbeat.CountCharts(context) > 0)
                 bars.Add(new BmsBackbeatFolderBar(this));
