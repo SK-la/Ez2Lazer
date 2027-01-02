@@ -24,11 +24,20 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         private const string meta_sync_algorithm_version = "sync_algorithm_version";
 
         private readonly object writeLock = new object();
+        private readonly string connectionString;
         private bool initialized;
 
         public BmsBackbeatIndexRepository(string databasePath)
         {
             DatabasePath = databasePath ?? throw new ArgumentNullException(nameof(databasePath));
+
+            // Pooled connections avoid paying the WAL first-query cost (~5-9ms per open) on every lookup.
+            connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = DatabasePath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = true,
+            }.ToString();
         }
 
         public string DatabasePath { get; }
@@ -177,7 +186,7 @@ LIMIT 1;";
             cmd.CommandText = $@"
 SELECT bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks
 FROM {table_bundles}
-WHERE {column} = $hash COLLATE NOCASE
+WHERE {column} = $hash
 ORDER BY bundle_id ASC
 LIMIT 1;";
             cmd.Parameters.AddWithValue("$hash", hash.Trim().ToLowerInvariant());
@@ -635,7 +644,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
 
         private SqliteConnection openConnection()
         {
-            var connection = new SqliteConnection($"Data Source={DatabasePath};Mode=ReadWriteCreate;Pooling=False");
+            var connection = new SqliteConnection(connectionString);
             connection.Open();
             return connection;
         }
