@@ -55,6 +55,7 @@ namespace osu.Game.EzOsuGame.Audio
         private IBindable<double> musicVolume = null!;
         private bool seekPending = true;
         private bool wasRunning;
+        private bool disposed;
         private bool externallyActive = true;
         private double lastClockTime;
         private double previewEventEndTime;
@@ -64,7 +65,7 @@ namespace osu.Game.EzOsuGame.Audio
 
         public double EndTime => Math.Max(0, editorClock.TrackLength);
 
-        public bool IsActive => externallyActive && (editor == null || editor.IsCurrentScreen() && editor.Mode.Value == EditorScreenMode.Compose);
+        public bool IsActive => !disposed && externallyActive && (editor == null || editor.IsCurrentScreen() && editor.Mode.Value == EditorScreenMode.Compose);
 
         /// <inheritdoc />
         public bool HandlesHitObjectSamples => true;
@@ -174,6 +175,7 @@ namespace osu.Game.EzOsuGame.Audio
                 if (changeHandler != null)
                     changeHandler.OnStateChange -= queueTimelineRebuild;
 
+                disposed = true;
                 audioSession.Dispose();
                 previewEventEndTime = 0;
                 editorClock.PreviewEventEndTime = 0;
@@ -188,6 +190,9 @@ namespace osu.Game.EzOsuGame.Audio
 
         public void SetPlaying(bool playing)
         {
+            if (disposed)
+                return;
+
             if (playing)
             {
                 editorClock.Start();

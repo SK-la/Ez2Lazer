@@ -322,8 +322,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 index.UpsertChart(cache, Guid.NewGuid(), BmsPathKeys.ComputeChartPathKey(chartPath));
             }
 
-            manager.SetRootPaths(new[] { libraryPath });
             manager.LoadCache();
+            manager.SetRootPaths(new[] { libraryPath });
             return manager;
         }
 
