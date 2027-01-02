@@ -31,7 +31,7 @@ namespace osu.Game.Rulesets.BMS.Configuration
             SetDefault(BMSRulesetSetting.KeySoundVolume, 1.0, 0.0, 1.0, 0.01);
             SetDefault(BMSRulesetSetting.DpStageSpacing, 0.0, 0.0, 200.0, 1.0);
             SetDefault(BMSRulesetSetting.GameplayRoute, BMSGameplayRoute.ManiaCompatibility);
-            SetDefault(BMSRulesetSetting.ActiveLibrarySource, BmsLibrarySource.Local);
+            SetDefault(BMSRulesetSetting.ActiveLibrarySource, BmsLibrarySource.MultiSource);
             SetDefault(BMSRulesetSetting.BackbeatLibraryEnabled, false);
             SetDefault(BMSRulesetSetting.BackbeatStoreDirectory, string.Empty);
             SetDefault(BMSRulesetSetting.SongSelectModeFilter, string.Empty);
