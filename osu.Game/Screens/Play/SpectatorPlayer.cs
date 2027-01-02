@@ -62,6 +62,9 @@ namespace osu.Game.Screens.Play
         {
             base.LoadComplete();
 
+            // Frames may be delivered while the player is completing its gameplay start barrier.
+            SpectatorClient.OnNewFrames += userSentFrames;
+
             DrawableRuleset.FrameStableClock.WaitingOnFrames.BindValueChanged(waiting =>
             {
                 if (GameplayClockContainer is MasterGameplayClockContainer master)
@@ -72,24 +75,12 @@ namespace osu.Game.Screens.Play
             }, true);
         }
 
-        protected override void StartGameplay()
-        {
-            base.StartGameplay();
-
-            // Start gameplay along with the very first arrival frame (the latest one).
-            score.Replay.Frames.Clear();
-            SpectatorClient.OnNewFrames += userSentFrames;
-        }
-
         private void userSentFrames(int userId, FrameDataBundle bundle)
         {
             if (userId != score.ScoreInfo.User.OnlineID)
                 return;
 
             if (!LoadedBeatmapSuccessfully)
-                return;
-
-            if (!this.IsCurrentScreen())
                 return;
 
             bool isFirstBundle = score.Replay.Frames.Count == 0;
