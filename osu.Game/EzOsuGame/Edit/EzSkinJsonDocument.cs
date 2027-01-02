@@ -39,6 +39,20 @@ namespace osu.Game.EzOsuGame.Edit
             return document;
         }
 
+        public static EzSkinJsonDocument Merge(EzSkinJsonDocument baseDocument, EzSkinJsonDocument overlay)
+        {
+            var merged = new EzSkinJsonDocument
+            {
+                SchemaVersion = overlay.SchemaVersion,
+                Settings = new Dictionary<string, string>(baseDocument.Settings, StringComparer.Ordinal),
+            };
+
+            foreach (var pair in overlay.Settings)
+                merged.Settings[pair.Key] = pair.Value;
+
+            return merged;
+        }
+
         public string Serialize() => JsonSerializer.Serialize(this, serializer_options);
 
         public static string SerializeNormalized(EzSkinJsonDocument document)

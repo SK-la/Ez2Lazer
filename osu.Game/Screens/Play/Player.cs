@@ -28,6 +28,7 @@ using osu.Game.Extensions;
 using osu.Game.EzOsuGame.Analysis;
 using osu.Game.EzOsuGame.Audio;
 using osu.Game.EzOsuGame.Configuration;
+using osu.Game.EzOsuGame.Edit;
 using osu.Game.EzOsuGame.Layout;
 using osu.Game.EzOsuGame.LocalProfile;
 using osu.Game.EzOsuGame.Performance;
@@ -44,6 +45,7 @@ using osu.Game.Overlays;
 using osu.Game.Replays.Legacy;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Replays.Types;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -326,7 +328,7 @@ namespace osu.Game.Screens.Play
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(OsuConfigManager config, OsuGameBase game, CancellationToken cancellationToken, Ez2ConfigManager ez2Config, EzConfigStore configStore)
+        private void load(OsuConfigManager config, OsuGameBase game, CancellationToken cancellationToken, Ez2ConfigManager ez2Config, EzConfigStore configStore, SkinManager skinManager)
         {
             var gameplayMods = Mods.Value.Select(m => m.DeepClone()).ToArray();
 
@@ -343,6 +345,14 @@ namespace osu.Game.Screens.Play
 
             if (playableBeatmap == null)
                 return;
+
+            if (ez2Config.Get<bool>(Ez2Setting.EzSkinJsonAutoApplyOnSkinChange))
+            {
+                int? keyCount = getKeyCount(playableBeatmap);
+
+                if (keyCount.HasValue)
+                    EzSkinJsonAutoApply.TryApplyForSkin(skinManager, skinManager.CurrentSkinInfo.Value, ez2Config, keyCount.Value);
+            }
 
             if (!ModUtils.CheckModsBelongToRuleset(ruleset, gameplayMods))
             {
@@ -809,6 +819,18 @@ namespace osu.Game.Screens.Play
             }
 
             return playable;
+        }
+
+        private static int? getKeyCount(IBeatmap beatmap)
+        {
+            IHasColumn[] columnObjects = beatmap.HitObjects.OfType<IHasColumn>().ToArray();
+
+            if (columnObjects.Length == 0)
+                return null;
+
+            int objectKeyCount = columnObjects.Max(column => column.Column) + 1;
+            int difficultyKeyCount = (int)Math.Round(beatmap.Difficulty.CircleSize);
+            return Math.Max(1, Math.Max(objectKeyCount, difficultyKeyCount));
         }
 
         /// <summary>
