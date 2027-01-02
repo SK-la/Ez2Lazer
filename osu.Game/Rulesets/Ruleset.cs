@@ -306,6 +306,15 @@ namespace osu.Game.Rulesets
         public virtual HitObjectComposer? CreateSkinEditorComposePreview() => CreateHitObjectComposer();
 
         /// <summary>
+        /// Allows a ruleset to add beatmap-specific audio events to the editor storyboard.
+        /// </summary>
+        /// <param name="storyboard">The storyboard used by the editor.</param>
+        /// <param name="beatmap">The source beatmap being edited.</param>
+        public virtual void AugmentEditorStoryboard(Storyboard storyboard, IBeatmap beatmap)
+        {
+        }
+
+        /// <summary>
         /// Sidebar groups for the skin editor beatmap colouring scene. Inserted between the grid preview and beat-line palette.
         /// </summary>
         public virtual IEnumerable<EzSkinEditorSettingsGroup> CreateSkinEditorColouringSections() => [];

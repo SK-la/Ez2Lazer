@@ -313,12 +313,15 @@ namespace osu.Game.Screens.Edit
             // todo: remove caching of this and consume via editorBeatmap?
             dependencies.Cache(beatDivisor);
 
-            AddInternal(editorBeatmap = new EditorBeatmap(playableBeatmap, loadableBeatmap.GetSkin(), loadableBeatmap.Storyboard, loadableBeatmap.BeatmapInfo));
+            var editorRuleset = loadableBeatmap.BeatmapInfo.Ruleset.CreateInstance();
+            var storyboard = loadableBeatmap.Storyboard;
+            editorRuleset.AugmentEditorStoryboard(storyboard, loadableBeatmap.Beatmap);
+
+            AddInternal(editorBeatmap = new EditorBeatmap(playableBeatmap, loadableBeatmap.GetSkin(), storyboard, loadableBeatmap.BeatmapInfo));
             dependencies.CacheAs(editorBeatmap);
 
             editorBeatmap.UpdateInProgress.BindValueChanged(_ => updateSampleDisabledState());
 
-            var editorRuleset = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance();
             canSave = editorRuleset is ILegacyRuleset
                       || editorRuleset.CreateBeatmapEncoder(editorBeatmap, editorBeatmap.BeatmapSkin, editorBeatmap.Storyboard) != null;
 

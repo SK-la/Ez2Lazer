@@ -398,12 +398,12 @@ namespace osu.Game.Rulesets.Mania.Edit
 
             // The dock draws its own beat lines (it cannot share the playfield's, which lives in a scaled space), so it
             // only needs to be told which range owns them.
-            if (PlayfieldContent != null)
-                PlayfieldContent.ExtensionSelectionTimeRange = extensionSelectionTimeRange();
+            if (PlayfieldContent is { } playfieldContent)
+                playfieldContent.ExtensionSelectionTimeRange = extensionSelectionTimeRange();
 
             // Leaving the selection tool drops the dock's selection, matching the playfield's own selection behaviour.
-            if (PlayfieldContent != null && BlueprintContainer.CurrentTool is not SelectTool)
-                PlayfieldContent.ExtensionOverlay.ClearSelection();
+            if (PlayfieldContent is { } selectionPlayfieldContent && BlueprintContainer.CurrentTool is not SelectTool)
+                selectionPlayfieldContent.ExtensionOverlay.ClearSelection();
         }
 
         /// <summary>
@@ -441,11 +441,13 @@ namespace osu.Game.Rulesets.Mania.Edit
 
             // The columns live outside the encoded beatmap, so they contribute their own block to the shared snapshots
             // and every undo step restores both regions together.
-            if (changeHandler is EditorChangeHandler handler && PlayfieldContent != null)
+            if (PlayfieldContent is { } playfieldContent)
             {
-                extensionStateContributor = new ExtensionColumnSetStateContributor(PlayfieldContent.ColumnSet, EditorBeatmap.Storyboard);
+                extensionStateContributor = new ExtensionColumnSetStateContributor(playfieldContent.ColumnSet, EditorBeatmap.Storyboard);
                 extensionStateContributor.LoadStoryboardSamples();
-                handler.AddContributor(extensionStateContributor);
+
+                if (changeHandler is EditorChangeHandler handler)
+                    handler.AddContributor(extensionStateContributor);
             }
 
             // Only a composer with extension columns shows the editor's column-edit switch.
