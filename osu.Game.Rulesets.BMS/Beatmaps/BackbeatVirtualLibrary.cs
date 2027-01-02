@@ -36,7 +36,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
             if (beatmap.BeatmapSet != null && TryGetBundleId(beatmap.BeatmapSet, out bundleId))
                 return true;
 
-            return tryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source == "Backbeat";
+            return tryValidateBundleId(beatmap.Hash, out bundleId) && beatmap.Metadata.Source is "Backbeat" or "BMS";
         }
 
         public static string CreateTag(string bundleId, int keyCount, string? marker, string? featureTags = null)

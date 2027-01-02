@@ -187,10 +187,13 @@ namespace osu.Game.Rulesets.BMS.UI
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            if (base.OnExiting(e))
+                return true;
+
             // BGM is played as sample channels rather than the beatmap track; stop them as soon as the
             // player leaves so a long sample does not keep sounding over song select / the next attempt.
             keySoundManager?.StopSounds();
-            return base.OnExiting(e);
+            return false;
         }
 
         protected override void Dispose(bool isDisposing)
