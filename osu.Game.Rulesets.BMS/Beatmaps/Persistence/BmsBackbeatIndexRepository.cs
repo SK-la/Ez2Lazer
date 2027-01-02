@@ -514,6 +514,17 @@ FROM {table_bundles};";
                     Directory.CreateDirectory(directory);
 
                 using var connection = openConnection();
+
+                // Fast path: a database already at the current schema needs no write transaction. Opening this
+                // repository happens on every song-select build; taking a write transaction here would contend
+                // with a long-running Backbeat snapshot replacement and block readers behind SQLite's busy
+                // timeout instead of just reading from the WAL snapshot.
+                if (isCurrentSchema(connection))
+                {
+                    initialized = true;
+                    return;
+                }
+
                 using var pragma = connection.CreateCommand();
                 pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;";
                 pragma.ExecuteNonQuery();
@@ -551,6 +562,31 @@ CREATE INDEX IF NOT EXISTS idx_bundles_title ON {table_bundles}(title COLLATE NO
                 writeMeta(connection, tx, meta_schema_version, schema_version.ToString(CultureInfo.InvariantCulture));
                 tx.Commit();
                 initialized = true;
+            }
+        }
+
+        private static bool isCurrentSchema(SqliteConnection connection)
+        {
+            try
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = $@"
+SELECT (SELECT value FROM {table_meta} WHERE key = $version LIMIT 1),
+       EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $bundles);";
+                cmd.Parameters.AddWithValue("$version", meta_schema_version);
+                cmd.Parameters.AddWithValue("$bundles", table_bundles);
+
+                using var reader = cmd.ExecuteReader();
+
+                if (!reader.Read() || reader.IsDBNull(0) || reader.GetInt64(1) == 0)
+                    return false;
+
+                return int.TryParse(reader.GetString(0), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version)
+                       && version == schema_version;
+            }
+            catch (SqliteException)
+            {
+                return false;
             }
         }
 
