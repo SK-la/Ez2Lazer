@@ -57,6 +57,7 @@ namespace osu.Game.Rulesets.BMS.UI
         private Container poorVideoContainer = null!;
 
         private LargeTextureStore? textureStore;
+        private BmsProviderResourceStore? providerStore;
         private BMSWorkingBeatmap? sourceBeatmap;
         private BmsKeySoundManager? keySounds;
         private Playfield? subscribedPlayfield;
@@ -133,7 +134,12 @@ namespace osu.Game.Rulesets.BMS.UI
                     break;
             }
 
-            if (sourceBeatmap != null && Directory.Exists(sourceBeatmap.FolderPath))
+            if (sourceBeatmap?.ResourceProvider != null)
+            {
+                providerStore = new BmsProviderResourceStore(sourceBeatmap.ResourceProvider);
+                textureStore = new LargeTextureStore(renderer, new TextureLoaderStore(providerStore));
+            }
+            else if (sourceBeatmap != null && Directory.Exists(sourceBeatmap.FolderPath))
             {
                 var storage = new NativeStorage(sourceBeatmap.FolderPath);
                 textureStore = new LargeTextureStore(renderer, new TextureLoaderStore(new StorageBackedResourceStore(storage)));
@@ -180,6 +186,11 @@ namespace osu.Game.Rulesets.BMS.UI
                 subscribedPlayfield = null;
             }
 
+            foreach (Texture? texture in textures.Values)
+                texture?.Dispose();
+
+            textures.Clear();
+            providerStore = null;
             textureStore?.Dispose();
             textureStore = null;
 
@@ -356,13 +367,8 @@ namespace osu.Game.Rulesets.BMS.UI
 
             try
             {
-                if (sourceBeatmap?.ResourceProvider != null)
-                {
-                    using Stream? stream = sourceBeatmap.ResourceProvider.OpenStream(filename);
-                    if (stream != null)
-                        texture = Texture.FromStream(renderer, stream);
-                }
-                else if (textureStore != null)
+                // Local folders and Backbeat bundles share the same store lookup and extension fallback.
+                if (textureStore != null)
                 {
                     texture = textureStore.Get(filename);
 
@@ -406,22 +412,33 @@ namespace osu.Game.Rulesets.BMS.UI
 
         private Stream? openFile(string filename)
         {
-            if (sourceBeatmap?.ResourceProvider != null)
-                return sourceBeatmap.ResourceProvider.OpenStream(filename);
+            if (providerStore != null)
+                return openWithExtensionFallback(providerStore.GetStream, filename);
 
             if (sourceBeatmap == null)
                 return null;
 
-            string path = Path.Combine(sourceBeatmap.FolderPath, filename.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(path))
-                return File.OpenRead(path);
+            string folder = sourceBeatmap.FolderPath;
 
-            string stem = Path.Combine(sourceBeatmap.FolderPath, Path.ChangeExtension(filename, null));
+            return openWithExtensionFallback(candidate =>
+            {
+                string full = Path.Combine(folder, candidate.Replace('/', Path.DirectorySeparatorChar));
+                return File.Exists(full) ? File.OpenRead(full) : null;
+            }, filename);
+        }
+
+        private static Stream? openWithExtensionFallback(Func<string, Stream?> open, string filename)
+        {
+            string normalized = filename.Replace('\\', '/').TrimStart('/');
+            string stem = Path.ChangeExtension(normalized, null);
+
+            if (open(normalized) is Stream exact)
+                return exact;
 
             foreach (string ext in BmsFileExtensions.BGA_FALLBACK_EXTENSIONS)
             {
-                if (File.Exists(stem + ext))
-                    return File.OpenRead(stem + ext);
+                if (open(stem + ext) is Stream stream)
+                    return stream;
             }
 
             return null;

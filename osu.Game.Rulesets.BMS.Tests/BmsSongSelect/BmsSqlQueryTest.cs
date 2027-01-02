@@ -19,6 +19,41 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
     public class BmsSqlQueryTest
     {
         [Test]
+        public void TestQueriesReturnEmptyWhenFilterTablesAreMissing()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"bms-songselect-empty-sql-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string filterPath = Path.Combine(tempDir, BmsStoragePaths.FILTER_DATABASE_FILE);
+                var manager = new BMSBeatmapManager(tempDir);
+                manager.LoadCache();
+                var query = new BmsSqlSongQuery(filterPath, manager);
+
+                Assert.That(query.Count("1=1", null), Is.Zero);
+                Assert.That(query.ExecutePage("1=1", null, 10, null), Is.Empty);
+                Assert.That(query.GetRandom("1=1", null, null), Is.Null);
+                Assert.That(File.Exists(filterPath), Is.False, "queries must not create a missing filter database");
+
+                using (var connection = new SqliteConnection($"Data Source={filterPath}"))
+                    connection.Open();
+
+                Assert.That(query.Count("1=1", null), Is.Zero);
+                Assert.That(query.ExecutePage("1=1", null, 10, null), Is.Empty);
+                Assert.That(query.GetRandom("1=1", null, null), Is.Null);
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); }
+                catch
+                {
+                    /* ignore */
+                }
+            }
+        }
+
+        [Test]
         public void TestClearTypePeakDensityAndPlaycountFilters()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"bms-songselect-sql-{Guid.NewGuid():N}");

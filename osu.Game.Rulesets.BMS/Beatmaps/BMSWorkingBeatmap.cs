@@ -449,16 +449,21 @@ namespace osu.Game.Rulesets.BMS.Beatmaps
 
             if (ResourceProvider != null)
             {
-                if (string.IsNullOrEmpty(backgroundFile))
+                // Same candidate rules as local folders (#STAGEFILE/#BACKBMP, then stage/bg names, extension
+                // fallback and #BANNER), resolved against the provider's files and loaded via the same texture store.
+                try
                 {
-                    _ = GetBeatmap();
-                    backgroundFile = BeatmapInfo.Metadata.BackgroundFile;
+                    backgroundFile = BmsArtworkResolver.ResolveStageBackground(ResourceProvider, null) ?? backgroundFile;
+
+                    if (string.IsNullOrWhiteSpace(backgroundFile))
+                        return null;
+
+                    return localBackgroundStore?.Get(backgroundFile.Replace('\\', '/'));
                 }
-
-                if (string.IsNullOrWhiteSpace(backgroundFile))
+                catch
+                {
                     return null;
-
-                return localBackgroundStore?.Get(backgroundFile.Trim().Replace('\\', '/'));
+                }
             }
 
             if (localBackgroundStore == null)
