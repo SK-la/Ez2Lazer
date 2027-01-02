@@ -59,6 +59,23 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
             if (context.LibrarySourceKind == BmsLibrarySource.Backbeat)
                 return buildBackbeatLibraryGroups(context);
 
+            if (context.ActiveSource is BmsMultiSourceLibrarySource)
+            {
+                var sourceEntries = context.ActiveSource.BuildRootSourceBars(context)
+                                           .Where(bar => bar is not BmsSectionLabelBar)
+                                           .ToList();
+
+                if (sourceEntries.Count == 0)
+                    return Array.Empty<BmsBar>();
+
+                var groupBars = new List<BmsBar>
+                {
+                    new BmsSectionLabelBar(BmsStrings.SONG_SELECT_ROOT_FOLDERS.ToString()),
+                };
+                groupBars.AddRange(sourceEntries);
+                return groupBars;
+            }
+
             // Only library roots that actually contain charts are listed.
             var folders = context.FolderTree.GetRootBars()
                                  .Where(folder => BmsSongSelectGroupCount.Count(folder, context) > 0)

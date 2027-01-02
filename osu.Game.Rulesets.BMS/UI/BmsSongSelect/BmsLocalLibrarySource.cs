@@ -32,6 +32,8 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
 
         public BmsLibrarySource Kind => BmsLibrarySource.Local;
 
+        internal BMSBeatmapManager Manager => beatmapManager;
+
         public bool IsAvailable => true;
 
         public string? UnavailableReason => null;
@@ -93,6 +95,52 @@ namespace osu.Game.Rulesets.BMS.UI.BmsSongSelect
                 ? new BmsBarPageCursor(null, summaries[^1].PathKey)
                 : null;
             return new BmsBarPage(bars, next);
+        }
+
+        /// <summary>All command matches (unpaged) for building the merged view.</summary>
+        internal IReadOnlyList<BmsChartSummary> GetAllCommandMatches(BmsBarContext context, string sql, bool showInvisible)
+        {
+            IReadOnlyCollection<int>? keyCounts = showInvisible ? null : context.KeyModeFilter.ToKeyCounts();
+            var all = new List<BmsChartSummary>();
+            string? afterSha = null;
+
+            while (true)
+            {
+                IReadOnlyList<BmsChartSummary> page = sqlQuery.ExecutePage(sql, afterSha, 200, keyCounts);
+
+                if (page.Count == 0)
+                    break;
+
+                all.AddRange(page);
+                string? nextSha = page[^1].PathKey;
+
+                if (string.IsNullOrEmpty(nextSha) || string.Equals(nextSha, afterSha, StringComparison.Ordinal) || page.Count < 200)
+                    break;
+
+                afterSha = nextSha;
+            }
+
+            return all;
+        }
+
+        /// <summary>All text-search matches (unpaged) for building the merged view.</summary>
+        internal IReadOnlyList<BmsChartSummary> GetAllSearchMatches(BmsBarContext context, string query)
+        {
+            var all = new List<BmsChartSummary>();
+            BmsChartPageCursor? cursor = null;
+
+            while (true)
+            {
+                BmsChartSummaryPage page = sqlQuery.SearchByText(query, cursor, 200, context.SortPolicy.IndexSort, context.KeyModeFilter.ToKeyCounts());
+                all.AddRange(page.Items);
+
+                if (page.NextCursor == null || page.Items.Count == 0)
+                    break;
+
+                cursor = page.NextCursor;
+            }
+
+            return all;
         }
 
         public BmsChartSummary? GetRandomCommand(BmsBarContext context, string sql, bool showInvisible, IReadOnlyDictionary<string, JsonElement>? filter)

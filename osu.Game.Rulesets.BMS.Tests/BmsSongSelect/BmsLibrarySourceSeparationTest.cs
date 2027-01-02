@@ -24,7 +24,7 @@ using osu.Game.Rulesets.BMS.UI.SongSelect;
 namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
 {
     [TestFixture]
-    public class BmsLibrarySourceSeparationTest
+    public partial class BmsLibrarySourceSeparationTest
     {
         private const string shared_chart = "#TITLE Shared Anthem\n#ARTIST Shared Artist\n#WAV01 hit.wav\n#00111:01\n#00116:01\n";
         private const string local_only_chart = "#TITLE Local Exclusive\n#ARTIST Local Artist\n#WAV01 hit.wav\n#00111:01\n";
@@ -322,8 +322,8 @@ namespace osu.Game.Rulesets.BMS.Tests.BmsSongSelect
                 index.UpsertChart(cache, Guid.NewGuid(), BmsPathKeys.ComputeChartPathKey(chartPath));
             }
 
-            manager.SetRootPaths(new[] { libraryPath });
             manager.LoadCache();
+            manager.SetRootPaths(new[] { libraryPath });
             return manager;
         }
 
