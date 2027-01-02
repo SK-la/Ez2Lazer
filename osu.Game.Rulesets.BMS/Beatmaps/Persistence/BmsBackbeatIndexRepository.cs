@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         private const string meta_store_identity = "store_identity";
         private const string meta_sync_revision = "sync_revision";
         private const string meta_last_sync_ticks = "last_sync_ticks";
+        private const string meta_sync_algorithm_version = "sync_algorithm_version";
         private const string bundle_columns =
             "bundle_id, store_identity, title, artist, description, extension, key_count, play_level, sha256, md5, revision, updated_utc_ticks, subtitle, genre, rank, bpm, duration, total_notes, end_time_object_count, background_file, feature_tags, preview_time";
 
@@ -48,6 +49,12 @@ namespace osu.Game.Rulesets.BMS.Beatmaps.Persistence
         }
 
         public long SyncRevision => readLongMeta(meta_sync_revision);
+
+        /// <summary>
+        /// Version of the synchronisation algorithm that produced the current snapshot. A mismatch forces one
+        /// full synchronisation pass so existing rows can be repaired by newer logic.
+        /// </summary>
+        public int SyncAlgorithmVersion => (int)readLongMeta(meta_sync_algorithm_version);
 
         public string GetStoreIdentity() => readStringMeta(meta_store_identity);
 
@@ -267,9 +274,10 @@ LIMIT 1 OFFSET $offset;";
 
         /// <summary>
         /// Atomically replaces the indexed Backbeat snapshot for <paramref name="storeIdentity"/>.
-        /// Deduplicates incoming entries defensively by <see cref="BmsBackbeatIndexedBundle.BundleId"/>.
+        /// Deduplicates incoming entries defensively by <see cref="BmsBackbeatIndexedBundle.BundleId"/> and only
+        /// rewrites rows whose stored values actually changed.
         /// </summary>
-        public void ReplaceStoreSnapshot(string storeIdentity, IEnumerable<BmsBackbeatIndexedBundle> bundles)
+        public void ReplaceStoreSnapshot(string storeIdentity, IEnumerable<BmsBackbeatIndexedBundle> bundles, int? syncAlgorithmVersion = null)
         {
             string normalizedStore = string.IsNullOrWhiteSpace(storeIdentity) ? "default" : storeIdentity.Trim();
 
@@ -291,6 +299,7 @@ LIMIT 1 OFFSET $offset;";
                 using var tx = connection.BeginTransaction();
 
                 string previousStore = readStringMeta(connection, tx, meta_store_identity);
+                var existing = new Dictionary<string, BmsBackbeatIndexedBundle>(StringComparer.Ordinal);
 
                 if (!string.Equals(previousStore, normalizedStore, StringComparison.OrdinalIgnoreCase))
                 {
@@ -299,19 +308,8 @@ LIMIT 1 OFFSET $offset;";
                     clearCmd.CommandText = $"DELETE FROM {table_bundles};";
                     clearCmd.ExecuteNonQuery();
                 }
-
-                var existingIds = new HashSet<string>(StringComparer.Ordinal);
-
-                using (var selectCmd = connection.CreateCommand())
-                {
-                    selectCmd.Transaction = tx;
-                    selectCmd.CommandText = $"SELECT bundle_id FROM {table_bundles};";
-
-                    using var reader = selectCmd.ExecuteReader();
-
-                    while (reader.Read())
-                        existingIds.Add(reader.GetString(0));
-                }
+                else
+                    readExistingBundles(connection, tx, existing);
 
                 using (var upsertCmd = connection.CreateCommand())
                 {
@@ -370,6 +368,9 @@ ON CONFLICT(bundle_id) DO UPDATE SET
 
                     foreach (BmsBackbeatIndexedBundle bundle in deduped.Values)
                     {
+                        if (existing.TryGetValue(bundle.BundleId, out BmsBackbeatIndexedBundle? current) && isSameIndexedRow(current, bundle))
+                            continue;
+
                         pBundleId.Value = bundle.BundleId;
                         pStoreIdentity.Value = bundle.StoreIdentity;
                         pTitle.Value = bundle.Title;
@@ -402,7 +403,7 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                     deleteCmd.CommandText = $"DELETE FROM {table_bundles} WHERE bundle_id = $bundle_id;";
                     SqliteParameter pDeleteId = deleteCmd.Parameters.Add("$bundle_id", SqliteType.Text);
 
-                    foreach (string staleId in existingIds)
+                    foreach (string staleId in existing.Keys)
                     {
                         if (deduped.ContainsKey(staleId))
                             continue;
@@ -417,9 +418,51 @@ ON CONFLICT(bundle_id) DO UPDATE SET
                 writeMeta(connection, tx, meta_sync_revision, nextRevision.ToString(CultureInfo.InvariantCulture));
                 writeMeta(connection, tx, meta_last_sync_ticks, DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
 
+                if (syncAlgorithmVersion.HasValue)
+                    writeMeta(connection, tx, meta_sync_algorithm_version, syncAlgorithmVersion.Value.ToString(CultureInfo.InvariantCulture));
+
                 tx.Commit();
             }
         }
+
+        private static void readExistingBundles(SqliteConnection connection, SqliteTransaction tx, Dictionary<string, BmsBackbeatIndexedBundle> existing)
+        {
+            using var selectCmd = connection.CreateCommand();
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = $@"
+SELECT {bundle_columns}
+FROM {table_bundles};";
+
+            using var reader = selectCmd.ExecuteReader();
+
+            while (reader.Read())
+            {
+                BmsBackbeatIndexedBundle bundle = readBundle(reader);
+                existing[bundle.BundleId] = bundle;
+            }
+        }
+
+        private static bool isSameIndexedRow(BmsBackbeatIndexedBundle stored, BmsBackbeatIndexedBundle incoming)
+            => string.Equals(stored.StoreIdentity, incoming.StoreIdentity, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(stored.Title, incoming.Title, StringComparison.Ordinal)
+               && string.Equals(stored.Artist, incoming.Artist, StringComparison.Ordinal)
+               && string.Equals(stored.Description, incoming.Description, StringComparison.Ordinal)
+               && string.Equals(stored.Extension, incoming.Extension, StringComparison.Ordinal)
+               && stored.KeyCount == incoming.KeyCount
+               && stored.PlayLevel == incoming.PlayLevel
+               && string.Equals(stored.Sha256, incoming.Sha256, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(stored.Md5, incoming.Md5, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(stored.Revision, incoming.Revision, StringComparison.Ordinal)
+               && string.Equals(stored.SubTitle, incoming.SubTitle, StringComparison.Ordinal)
+               && string.Equals(stored.Genre, incoming.Genre, StringComparison.Ordinal)
+               && stored.Rank == incoming.Rank
+               && stored.Bpm.Equals(incoming.Bpm)
+               && stored.Duration.Equals(incoming.Duration)
+               && stored.TotalNotes == incoming.TotalNotes
+               && stored.EndTimeObjectCount == incoming.EndTimeObjectCount
+               && string.Equals(stored.BackgroundFile, incoming.BackgroundFile, StringComparison.Ordinal)
+               && string.Equals(stored.FeatureTags, incoming.FeatureTags, StringComparison.Ordinal)
+               && stored.PreviewTime == incoming.PreviewTime;
 
         public void Clear()
         {
